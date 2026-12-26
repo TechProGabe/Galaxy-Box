@@ -168,6 +168,9 @@ void draw_reset();                /* all GPU state unknown */
 uint32_t draw_fence();            /* after everything drawn so far; draw_flush() first */
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth);
 void draw_clear_alpha(uint8_t value);   /* all of the target's */
+bool draw_stencil(uint8_t use);   /* GXB_STENCIL_*. Is there anything in it? */
+void draw_stencil_clean();        /* there is nothing in it any more */
+void draw_shown();                /* the frame buffer is another one now: nobody knows its alpha */
 bool draw_setup(uint8_t* mem, uint32_t size);
 
 /* --- the ring --- */

@@ -474,20 +474,27 @@ void bloom() {
     CHECK(gx::gx_note_count("tex_unknown") == 0);
 }
 
-/* fillSilhouetteColor: half as bright where the scene left alpha. It also clears the alpha, with GXSetDstAlpha, which the layer
- * doesn't do yet (card G12, note dst_alpha): only the colors are compared until then */
+/* fillSilhouetteColor: half as bright where the shadows are. They are in the stencil (tests/fx has all about them), so no copy of the
+ * screen is made to find them */
 void silhouette() {
     Game g;
     g.scene();
     Image want = g.look();
+    setup(false);
+    GXSetColorUpdate(GX_FALSE), GXSetAlphaUpdate(GX_TRUE);
+    gxb_stencil(GXB_STENCIL_MARK);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    for (int i = 0; i < 4; i++) GXPosition3f32(i == 1 || i == 2 ? 400 : 100, i > 1 ? 260 : 60, 0), GXColor4u8(255, 255, 255, 255);
+    gxb_stencil(GXB_STENCIL_OFF);
+    GXSetColorUpdate(GX_TRUE);
+    const uint32_t copies = nv2a::most.copies_bytes;
     g_silhouette();
-    for (Color& c : want.at) {
-        const double k = c.v[3] > 1 ? 1 - 128 / 255.0 : 1;
-        c = {{c.v[0] * k, c.v[1] * k, c.v[2] * k, 0}};
-    }
+    for (int y = 60; y < 260; y++)
+        for (int x = 100; x < 400; x++)
+            for (int i = 0; i < 3; i++) want(x, y).v[i] *= 1 - 128 / 255.0;
     same(g.look(), want, 1.1, "the silhouettes", false);
     g.save("silhouette");
-    CHECK(!find(g_image("alpha")));                              /* given back */
+    CHECK(!find(g_image("alpha")) && nv2a::most.copies_bytes == copies);
 }
 
 /* Everything the game could show in one picture, for a while: what the pool holds, and that nothing has to go early */

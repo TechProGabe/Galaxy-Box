@@ -1,0 +1,27 @@
+diff --git a/src/Game/Player/MarioActorShadow.cpp b/src/Game/Player/MarioActorShadow.cpp
+--- a/src/Game/Player/MarioActorShadow.cpp
++++ b/src/Game/Player/MarioActorShadow.cpp
+@@ -19,6 +19,9 @@
+ #include "Game/Util/MtxUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
+ #include <JSystem/J3DGraphBase/J3DSys.hpp>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ void MarioActorShadow_FORCE_MATCH_SDATA2() {
+     (void)1.0f;
+@@ -586,7 +589,13 @@ void MarioActor::drawSilhouette() const {
+     pModel->setDrawView(1);
+     pModel->mFlags.clear();
+     pModel->mFlags._1C = true;
++#ifdef GXB_PORT
++    gxb_stencil(GXB_STENCIL_MARK);
++#endif
+     pModel->directDraw(nullptr);
++#ifdef GXB_PORT
++    gxb_stencil(GXB_STENCIL_OFF);
++#endif
+     pModel->mFlags._1C = false;
+     GXSetAlphaUpdate(GX_TRUE);
+     GXSetColorUpdate(GX_TRUE);

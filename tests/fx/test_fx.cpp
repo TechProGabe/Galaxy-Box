@@ -4,6 +4,8 @@
 #include "scene.h"
 
 extern "C" void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
+struct GxbMesh;
+namespace gxb { namespace model { void draw(const GxbMesh*, unsigned, unsigned, unsigned) {} } }       /* no meshes here */
 
 namespace fx {
 

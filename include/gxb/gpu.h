@@ -32,6 +32,17 @@ void gxb_draw_back(void);
 /* The frame buffer's alpha becomes this, all of it */
 void gxb_clear_alpha(unsigned char value);
 
+/* --- shadows: src/sdk/gx/draw.cpp, from the thread that draws --- */
+
+/* On GX the frame buffer's alpha is the shadows' stencil. Here a real one is.
+ *   MARK  what a draw would do to alpha it does to the stencil: add and subtract count up and down, GXSetDstAlpha sets
+ *   SHOW  only what is marked is drawn, and the mark goes
+ *   OFF   alpha is alpha. But while anything may be marked, GXSetDstAlpha(1, 0) takes the mark away too, as the game means it
+ * Returns whether anything may be marked. */
+enum { GXB_STENCIL_OFF, GXB_STENCIL_MARK, GXB_STENCIL_SHOW };
+int gxb_stencil(int use);
+void gxb_stencil_clean(void);          /* the caller has shown the whole picture's marks */
+
 /* --- freeing: src/hw/gpu_free.cpp, from any game thread that isn't in a handler --- */
 
 /* The GPU is a picture or two behind the game, so what it drew with can't go at once. Call this before memory is given back that

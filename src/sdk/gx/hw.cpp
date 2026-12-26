@@ -8,6 +8,7 @@ namespace gx {
 
 Hw hw;
 Stats gx_stats;
+bool gx_stencil_on_fail;
 
 } /* namespace gx */
 } /* namespace gxb */

@@ -29,7 +29,10 @@ layout2d = model.layout2d
 
 GAME = [*("Screen/%s.cpp" % name for name in ("BloomEffect", "BloomEffectSimple", "ScreenBlurEffect", "DepthOfFieldBlur", "ScreenAlphaCapture",
                                               "ImageEffectResource", "ImageEffectLocalUtil", "ImageEffectBase", "CopyFilterNegater")),
-        "Util/DrawUtil.cpp", "Util/DirectDraw.cpp", "NameObj/NameObjAdaptor.cpp"]
+        "Util/DrawUtil.cpp", "Util/DirectDraw.cpp", "Util/MathUtil.cpp", "Util/MtxUtil.cpp", "NameObj/NameObjAdaptor.cpp",
+        *("LiveActor/%s.cpp" % name for name in ("ShadowController", "ShadowDrawer", "ShadowVolumeDrawer", "ShadowVolumeModel", "ShadowVolumeBox",
+                                                 "ShadowVolumeCylinder", "ShadowVolumeSphere", "ShadowVolumeOvalPole", "ShadowVolumeLine")),
+        "Player/MarioShadow.cpp"]
 
 
 def build(cxx, folder):

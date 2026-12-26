@@ -136,8 +136,13 @@ struct Stats {
     uint32_t tev_hits, tev_misses, tev_evicted;
     uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
     uint32_t ring_waits, ring_bytes;
+    uint32_t alpha_draws;                           /* made on top, for GXSetDstAlpha */
 };
 extern Stats gx_stats;
+
+/* The shadows' volumes count in the stencil where they are behind the picture. Normally the depth test passes there; with this it
+ * fails there, which comes to the same. For a console on which only one of the two works (the graphics test shows both). */
+extern bool gx_stencil_on_fail;
 
 /* What is being drawn, for the census and logs: a string that stays valid. */
 void gx_name(const char* name);

@@ -1,0 +1,33 @@
+diff --git a/src/Game/LiveActor/ShadowVolumeDrawer.cpp b/src/Game/LiveActor/ShadowVolumeDrawer.cpp
+--- a/src/Game/LiveActor/ShadowVolumeDrawer.cpp
++++ b/src/Game/LiveActor/ShadowVolumeDrawer.cpp
+@@ -3,6 +3,9 @@
+ #include "Game/Scene/SceneObjHolder.hpp"
+ #include "Game/Util/DrawUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace {
+     static Color8 sShapeColor(0xC0, 0xC0, 0, 4);
+@@ -81,6 +84,9 @@ bool ShadowVolumeDrawer::isDraw() const {
+ void ShadowVolumeDrawer::draw() const {
+     if (isDraw()) {
+         loadModelDrawMtx();
++#ifdef GXB_PORT
++        gxb_stencil(GXB_STENCIL_MARK);
++#endif
+         GXColor shapeColor = reinterpret_cast< GXColor& >(::sShapeColor);
+         GXSetTevColor(GX_TEVREG0, shapeColor);
+         GXSetColorUpdate(0);
+@@ -94,6 +100,9 @@ void ShadowVolumeDrawer::draw() const {
+         GXSetCullMode(GX_CULL_NONE);
+         GXSetColorUpdate(1);
+         GXSetDstAlpha(1, 0);
++#ifdef GXB_PORT
++        gxb_stencil(GXB_STENCIL_OFF);
++#endif
+     }
+ }
+ 

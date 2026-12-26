@@ -82,6 +82,7 @@ void copy(const Copy& c, bool clear) {
     hw.inside = true;                     /* the one that shows the picture waits */
     if (hw.drv->copy) hw.drv->copy(c);
     hw.inside = false;
+    if (c.display) draw_shown();
     if (clear) draw_clear(c, frame.clear_color, frame.clear_z);
     /* The driver's textures move when a copy needs room, and asking for one is what keeps it: so once a frame at least */
     ask_again();
@@ -280,6 +281,8 @@ void gxb_draw_back(void) {
 void gxb_clear_alpha(unsigned char value) {
     if (hw.drv) draw_clear_alpha(value);
 }
+int gxb_stencil(int use) { return draw_stencil((uint8_t)use); }
+void gxb_stencil_clean(void) { draw_stencil_clean(); }
 void gxb_copy_done(const void* image) {
     if (!hw.drv || !hw.drv->copy_done) return;
     hw.drv->copy_done(image);
