@@ -115,7 +115,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **U01** | First loading screen, CPU drawn | `src/port/splash_simple.cpp` | - | Draws to a memory buffer in a host test |
+| ☑ | **U01** | First loading screen, CPU drawn | `src/port/splash_simple.cpp` | - | Draws to a memory buffer in a host test |
 | ☐ | **U02** | Settings file | `src/port/settings.cpp` | F02 | Bad files repaired and reported |
 | ☐ | **U03** | Port options, plain version | `src/port/options/` | U02, I01 | All rows work |
 | ☐ | **U04** | Port options with the game's look; pause menu row | `src/port/options/skin.cpp` | U03, G07 | Looks native beside the pause menu; no game data in the repo |
