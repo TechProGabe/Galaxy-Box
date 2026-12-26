@@ -747,7 +747,17 @@ void unit_scale(unsigned coord, unsigned map, float* s, float* t) {
     const uint32_t w = bits(size, 0, 10) + 1, h = bits(size, 10, 10) + 1;
     const uint32_t cw = (hw.bp[0x30 + coord * 2] & 0xFFFF) + 1, ch = (hw.bp[0x31 + coord * 2] & 0xFFFF) + 1;
     *s = made.tex[map].s, *t = made.tex[map].t;
-    if (cw != w) note(N_tex_scale, coord, cw, w), *s *= (float)cw / (float)w;
+    if (made.ind_maps >> map & 1) {           /* often on the coordinate of what it bends, and smaller, with a scale to match */
+        for (unsigned i = 0; i < bits(hw.bp[0], 16, 3); i++)
+            if (bits(hw.bp[0x27], i * 6, 6) == (map | coord << 3)) {
+                const uint32_t by = hw.bp[0x25 + i / 2] >> (i & 1) * 8;
+                *s *= as_float((127u - (by & 15)) << 23), *t *= as_float((127u - (by >> 4 & 15)) << 23);
+                break;
+            }
+    } else if (cw != w) {
+        note(N_tex_scale, coord, cw, w);
+    }
+    if (cw != w) *s *= (float)cw / (float)w;
     if (ch != h) *t *= (float)ch / (float)h;
 }
 
@@ -1576,6 +1586,7 @@ void draw_reset() {
 }
 
 bool draw_setup(uint8_t* mem, uint32_t size) {
+    changed.n = 0;
     const uint32_t skip = (uint32_t)(-(uintptr_t)mem & 15);
     if (!mem || size < (uint32_t)kFifoUsed + skip) return false;
     mem += skip;

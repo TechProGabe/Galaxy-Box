@@ -1,0 +1,368 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What a test with the game's J3D classes stands on: the console's memory, the chip, the camera and the light, some art and some
+ * shapes, and one model on the screen. For one source file of a program: tests/model and tests/misc. */
+#ifndef GXB_TESTS_MODEL_MACHINE_H
+#define GXB_TESTS_MODEL_MACHINE_H
+#include <signal.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <csetjmp>
+#include <map>
+#include <random>
+
+#include "../nv2a/chip.h"
+#include "../nv2a/picture.h"
+#include "bridge.h"
+#include "gxb/mem.h"
+#include "models.h"
+#include "reference.h"
+#include "sdk/dvd/archive.h"
+#include "sdk/gx/gx_calls.h"
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#include <sanitizer/common_interface_defs.h>
+#define FORBID(p, n) ASAN_POISON_MEMORY_REGION(p, n)
+#define ALLOW(p, n) ASAN_UNPOISON_MEMORY_REGION(p, n)
+#define AT_DEATH(f) __sanitizer_set_death_callback(f)
+#endif
+#endif
+#ifndef FORBID
+#define FORBID(p, n) (void)0
+#define ALLOW(p, n) (void)0
+#define AT_DEATH(f) (void)(f)
+#endif
+
+extern "C" {
+uintptr_t gxb_test_memory;
+void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
+}
+
+using namespace gxb;
+using namespace models;
+using reference3d::Lamp;
+
+namespace {
+
+uint32_t seed = 1;
+std::string pictures, converted;
+
+/* ---- memory ----
+ * The console's: a physical address is a place in one block. The game's own memory is in there too, because GX cuts addresses to 29 * bits. Every piece has forbidden bytes behind it. */
+const uint32_t kTexels = 0x02A00000, kTexelBytes = 8u << 20, kShapes = kTexels + kTexelBytes, kShapeBytes = 32u << 20, kHeap = 0x06000000, kEnd = 0x10000000, kBlock = 0x20000000;
+uint32_t heap_used = kHeap;
+std::map<uintptr_t, size_t> pieces;
+size_t taken = 0;
+
+void* take(unsigned long size, unsigned align) {
+    align = std::max(align, 16u);
+    heap_used = (heap_used + 32 + align - 1) & ~(align - 1);
+    if (heap_used + size > kEnd) rec::fail("the test's own memory is full");
+    uint8_t* const p = (uint8_t*)gxb_test_memory + heap_used;
+    heap_used += (uint32_t)((size + 15) & ~15ul);
+    ALLOW(p, size);
+    memset(p, 0xCD, size);                          /* what a new block holds is anyone's guess */
+    pieces[(uintptr_t)p] = size, taken += size;
+    return p;
+}
+void give(void* p) {
+    if (!p) return;
+    const auto it = pieces.find((uintptr_t)p);
+    if (it == pieces.end()) rec::fail("a block that wasn't made was given back");
+    taken -= it->second;
+    FORBID(p, it->second);
+    pieces.erase(it);
+}
+void start_memory() {
+    uint8_t* const p = (uint8_t*)mmap(nullptr, 2ul * kBlock, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+    if (p == MAP_FAILED) rec::fail("no memory");
+    gxb_test_memory = ((uintptr_t)p + kBlock - 1) & ~(uintptr_t)(kBlock - 1);
+    FORBID((uint8_t*)gxb_test_memory + kHeap, kEnd - kHeap);
+    b_take = take, b_give = give;
+}
+
+/* ---- broken files ---- */
+jmp_buf back_to;
+bool may_stop = false;
+std::string stopped;
+void stop(const char* message) {
+    stopped = message;
+    if (!may_stop) printf("stopped: %s\n", message), rec::fail("a good file was refused");
+    longjmp(back_to, 1);
+}
+
+/* ---- the art ---- */
+uint32_t argb(int a, int r, int g, int b) { return (uint32_t)a << 24 | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b; }
+struct Art {
+    files::Pixels pixels{kTexels, 4u << 20};
+    std::vector<std::unique_ptr<files::Texture>> all;
+    files::Texture* texture(const char* name, int w, int h, uint32_t (*color)(int x, int y)) {
+        all.push_back(std::make_unique<files::Texture>());
+        files::Texture& t = *all.back();
+        t.name = name, t.w = w, t.h = h;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) t.argb.push_back(color(x, y));
+        files::convert(pixels, t, files::A8R8G8B8, 6);
+        return &t;
+    }
+    /* soft, so that a hundredth of a texel doesn't matter */
+    files::Texture *waves = texture("waves", 64, 64, [](int x, int y) { return argb(255, 140 + (int)(100 * sin(x * 0.0981748)), 140 + (int)(100 * cos(y * 0.0981748)), 128); });
+    files::Texture *bars = texture("bars", 32, 32, [](int x, int y) { return argb(255, 200, 128 + (int)(100 * sin((x + y) * 0.196350)), 60); });
+    files::Texture *holes = texture("holes", 32, 32, [](int x, int y) { return argb(128 + (int)(120 * sin(x * 0.392699) * cos(y * 0.392699)), 250, 220, 120); });
+    files::Texture *glass = texture("glass", 32, 32, [](int x, int y) { return argb(120 + (int)(80 * sin(x * 0.196350)), 80, 160, 200 + (int)(40 * cos(y * 0.196350))); });
+};
+
+/* ---- the machine ---- */
+struct Machine {
+    Art art;
+    chip::Chip c{1024 * 1024 / 4, 256 * 1024};
+    picture::Screen screen;
+    uint32_t shapes_used = 0;
+    Matrix eye;
+    Lamp lamp;
+    explicit Machine(bool look = true) {
+        c.check_twice = false;
+        if (look) screen.attach(c);
+        c.m.regions.push_back({kTexels, art.pixels.memory.data(), (uint32_t)art.pixels.memory.size()});
+        c.m.regions.push_back({kShapes, (uint8_t*)gxb_test_memory + kShapes, kShapeBytes});
+        gx::gx_stats = gx::Stats{};
+        nv2a::start(chip::config(c));
+        GXInit(take(gx::kFifoUsed + 64, 32), gx::kFifoUsed + 64);
+        gx::gx_set_target(gx::Target{0, 12, 1, 1, 640, 480, 16777215.0f, 0});
+        GXSetViewport(0, 0, 640, 456, 0, 1), GXSetScissor(0, 0, 640, 456);
+        GXSetPixelFmt(0, 0), GXSetColorUpdate(1), GXSetAlphaUpdate(0);
+        b_start();
+        camera({{{1, 1, 1}}, {{1500, -3000, 0}}, {{0, 0, -400}}});
+        light({{150, 200, 100}}, {1, 0.9f, 0.8f, 1});
+        c.on_log = [](const char* l) { printf("  the layer says: %s\n", l); };
+    }
+    ~Machine() { gx::gx_set_driver(nullptr); }
+
+    void camera(const Pose& p) {
+        eye = matrix(p);
+        float m[3][4];
+        eye.floats(m), b_view(m);
+        const reference3d::Screen s;
+        const float n = (float)s.near, f = (float)s.far;
+        const float projection[4][4] = {{(float)(1 / s.wide), 0, 0, 0}, {0, (float)(1 / s.tall), 0, 0}, {0, 0, -n / (f - n), -f * n / (f - n)}, {0, 0, -1, 0}};
+        GXSetProjection(projection, 0);
+    }
+    void light(const std::array<double, 3>& at, const reference::Color& color) {        /* as the camera sees it */
+        lamp = {at, color};
+        GXLightObj o;
+        GXInitLightAttn(&o, 1, 0, 0, 1, 0, 0);
+        GXInitLightPos(&o, (float)at[0], (float)at[1], (float)at[2]), GXInitLightDir(&o, 0, 0, -1);
+        GXInitLightColor(&o, GXColor{(u8)lround(color.r * 255), (u8)lround(color.g * 255), (u8)lround(color.b * 255), 255});
+        GXLoadLightObjImm(&o, 1);
+    }
+    /* As src/sdk/dvd does it: the file for the CPU, the parts for the GPU, addresses filled in by the game's own loader */
+    uint8_t* load(const Written& w) {
+        gxb::arc::GpuParts gpu = {};
+        const std::vector<uint8_t>* const parts[2] = {&w.vertices, &w.commands};
+        for (int i = 0; i < 2; i++) {
+            shapes_used = (shapes_used + 127) & ~127u;
+            CHECK(shapes_used + parts[i]->size() <= kShapeBytes);
+            memcpy((uint8_t*)gxb_test_memory + kShapes + shapes_used, parts[i]->data(), parts[i]->size());
+            gpu.at[gxb::arc::kVertices + i] = kShapes + shapes_used, gpu.size[gxb::arc::kVertices + i] = (uint32_t)parts[i]->size();
+            shapes_used += (uint32_t)parts[i]->size();
+        }
+        uint8_t* const file = (uint8_t*)take(w.file.size(), 32);
+        memcpy(file, w.file.data(), w.file.size());
+        if (const char* wrong = gxb::arc::fill_file(file, (uint32_t)w.file.size(), gpu)) printf("%s\n", wrong), rec::fail("the file loader refuses the model");
+        return file;
+    }
+    uint8_t* load(const std::vector<uint8_t>& animation) {
+        uint8_t* const file = (uint8_t*)take(animation.size(), 32);
+        memcpy(file, animation.data(), animation.size());
+        return file;
+    }
+    void clear(uint32_t v = 0xFF203048) {
+        done();
+        for (size_t i = 0; i < 640 * 480; i++) memcpy(&screen.color[c.back - chip::COLOR_A + i * 4], &v, 4);
+        const uint32_t far = 0xFFFFFF00;
+        for (size_t i = 0; i < 640 * 480; i++) memcpy(&screen.depth[i * 4], &far, 4);
+    }
+    void done() { GXFlush(), c.finish(); }
+    static unsigned draws() { return gx::gx_stats.draws - gx::gx_stats.joined; }
+};
+const reference::Color kBack = {0x20 / 255.0f, 0x30 / 255.0f, 0x48 / 255.0f, 1};
+
+/* How many pixels differ by more than `allowed`. Those where rounding decides between in and out are left out. */
+int compare(Machine& m, const reference3d::Screen& want, const std::string& name, int allowed = 4, int most_edges = 8) {
+    m.done();
+    int wrong = 0, worst = 0, edges = 0, changed = 0, first = -1;
+    for (int y = 0; y < 480; y++)
+        for (int x = 0; x < 640; x++) {
+            const size_t i = (size_t)(y * 640 + x);
+            const reference::Color& w = want.pixels[i];
+            const picture::Rgba8 g = m.screen.look(m.c.back, x, y);
+            changed += abs(g.r - 0x20) + abs(g.g - 0x30) + abs(g.b - 0x48) > 6;
+            if (want.edge[i]) { edges++; continue; }
+            const int off = std::max({abs(g.r - (int)lround(w.r * 255)), abs(g.g - (int)lround(w.g * 255)), abs(g.b - (int)lround(w.b * 255))});
+            worst = std::max(worst, off);
+            if (off > allowed && !wrong++) first = (int)i;
+        }
+    if (!pictures.empty()) {
+        m.screen.save(m.c.back, pictures + "/" + name + ".ppm");
+        FILE* f = fopen((pictures + "/" + name + "_reference.ppm").c_str(), "wb");
+        fprintf(f, "P6 640 480 255\n");
+        for (const auto& p : want.pixels) for (float v : {p.r, p.g, p.b}) fputc((int)lround(v * 255), f);
+        fclose(f);
+    }
+    printf("  %s: %d pixels drawn, off by %d at most, %d on edges left out\n", name.c_str(), changed, worst, edges);
+    if (wrong > 4) {                                /* a silhouette may be a hair off where a joint's turn was rounded */
+        const picture::Rgba8 g = m.screen.look(m.c.back, first % 640, first / 640);
+        const reference::Color& w = want.pixels[(size_t)first];
+        printf("  %d pixels are wrong, the first at %d, %d: %d %d %d, wanted %.0f %.0f %.0f\n", wrong, first % 640, first / 640, g.r, g.g, g.b, w.r * 255,
+               w.g * 255, w.b * 255);
+        rec::fail("the picture isn't the reference's", wrong);
+    }
+    if (changed < 2000) rec::fail("nothing was drawn", changed);
+    if (edges * 100 > 640 * 480 * most_edges) rec::fail("too much was left out", edges);
+    return changed;
+}
+
+/* ---- shapes ---- */
+Color8 shade(double a, double b) {
+    return {{(uint8_t)lround(170 + 80 * sin(a)), (uint8_t)lround(170 + 80 * cos(b)), (uint8_t)lround(170 + 80 * sin(a + b)), 255}};
+}
+/* A ball of bands, clockwise from outside. The seam has its own vertices */
+Shape ball(float radius, int around, int bands, int joint, bool strips = false) {
+    Shape s;
+    for (int y = 0; y <= bands; y++)
+        for (int x = 0; x <= around; x++) {
+            const double a = x * 2 * 3.14159265358979 / around, b = y * 3.14159265358979 / bands;
+            const std::array<float, 3> n = {{(float)(sin(b) * cos(a)), (float)cos(b), (float)(sin(b) * sin(a))}};
+            s.v.push_back({{{n[0] * radius, n[1] * radius, n[2] * radius}}, n, shade(a, b), (float)x * 2 / (float)around, (float)y / (float)bands, 0});
+        }
+    /* positions as the file keeps them, so that the reference has the same */
+    for (Vertex& v : s.v) for (float& x : v.p) x = (float)lround(x * 4) / 4;
+    Batch b;
+    b.palette = {(uint16_t)joint}, b.strip = strips;
+    for (int y = 0; y < bands; y++) {
+        const int row = y * (around + 1);
+        if (strips) {                               /* one strip for all bands, joined by empty triangles */
+            if (y) b.index.push_back(b.index.back()), b.index.push_back((uint16_t)row);
+            for (int x = 0; x <= around; x++) b.index.push_back((uint16_t)(row + x)), b.index.push_back((uint16_t)(row + x + around + 1));
+        } else {
+            for (int x = 0; x < around; x++) for (int k : {0, 1, around + 1, 1, around + 2, around + 1}) b.index.push_back((uint16_t)(row + x + k));
+        }
+    }
+    s.batches = {b};
+    return s;
+}
+Shape box(float w, float h, float d, int joint) {
+    Shape s;
+    Batch b;
+    b.palette = {(uint16_t)joint};
+    for (int axis = 0; axis < 3; axis++)
+        for (int side = -1; side <= 1; side += 2) {
+            const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+            const float size[3] = {w, h, d};
+            const uint16_t at = (uint16_t)s.v.size();
+            for (int i = 0; i < 4; i++) {
+                Vertex x = {};
+                const float a = i & 1 ? 1.0f : -1.0f, c = i & 2 ? 1.0f : -1.0f;
+                x.p[(size_t)axis] = size[axis] * (float)side, x.p[(size_t)u] = size[u] * a, x.p[(size_t)v] = size[v] * c;
+                x.n[(size_t)axis] = (float)side, x.c = shade(i + axis, side * 2 + i), x.u = a, x.v = c * 0.5f;
+                s.v.push_back(x);
+            }
+            const std::array<int, 6> front = {{0, 2, 1, 1, 2, 3}}, back = {{0, 1, 2, 1, 3, 2}};
+            for (int i : side > 0 ? front : back) b.index.push_back((uint16_t)(at + i));
+        }
+    s.batches = {b};
+    return s;
+}
+/* A flat square that is seen from both sides if its material says so */
+Shape card(float w, float h, int joint) {
+    Shape s;
+    Batch b;
+    b.palette = {(uint16_t)joint}, b.index = {0, 1, 2, 1, 3, 2};
+    for (int i = 0; i < 4; i++) {
+        const float x = i & 1 ? 1.0f : -1.0f, y = i & 2 ? -1.0f : 1.0f;
+        s.v.push_back({{{x * w, y * h, 0}}, {{0, 0, 1}}, shade(i, i * 2), (x + 1) / 2, (1 - y) / 2, 0});
+    }
+    s.batches = {b};
+    return s;
+}
+/* A tube along a chain of joints, each `length` above the one before. A ring belongs to one joint or, between two, to both. One
+ * batch reaches `reach` rings, so its palette has as many entries */
+void tube(Model& m, int joints, float length, float radius, int around, int reach) {
+    const int material = (int)m.shapes.size();
+    for (int i = 0; i < joints; i++) m.joints.push_back({"bone" + std::to_string(i), i - 1, {{{1, 1, 1}}, {{0, 0, 0}}, {{0, i ? length : 0, 0}}}, {}});
+    m.joints[0].shapes.push_back(material);
+    struct Ring { int matrix; float height; bool own; };
+    std::vector<Ring> rings;
+    for (int i = 0; i < joints; i++) {
+        rings.push_back({i, (float)i * length, true});
+        if (i + 1 < joints) m.envelopes.push_back({{{i, 0.75f}, {i + 1, 0.25f}}}), rings.push_back({joints + i, ((float)i + 0.5f) * length, false});
+    }
+    Shape s;
+    s.skinned = true;
+    for (size_t first = 0; first + 1 < rings.size(); first += (size_t)reach - 1) {
+        Batch b;
+        const uint16_t start = (uint16_t)s.v.size();
+        const int count = (int)std::min(rings.size() - first, (size_t)reach);
+        for (int r = 0; r < count; r++) {
+            const Ring& ring = rings[first + (size_t)r];
+            b.palette.push_back((uint16_t)ring.matrix);
+            for (int x = 0; x <= around; x++) {
+                const double a = x * 2 * 3.14159265358979 / around;
+                Vertex v = {{{(float)lround(radius * cos(a) * 4) / 4, ring.own ? 0 : ring.height, (float)lround(radius * sin(a) * 4) / 4}},
+                            {{(float)cos(a), 0, (float)sin(a)}}, shade(a, ring.height * 0.05), (float)x * 2 / (float)around, ring.height * 0.01f, r};
+                s.v.push_back(v);
+            }
+            for (int x = 0; r && x < around; x++)
+                for (int k : {0, around + 1, 1, 1, around + 1, around + 2}) b.index.push_back((uint16_t)(start + (r - 1) * (around + 1) + x + k));
+        }
+        s.batches.push_back(b);
+    }
+    m.shapes.push_back(s);
+}
+Material material(const char* name, int texture, int mode = 1) {
+    Material x;
+    x.name = name, x.texture = texture, x.mode = mode;
+    return x;
+}
+
+/* ---- one model on the screen ---- */
+struct Actor {
+    Machine& machine;
+    const Model& model;
+    void *data, *made, *buffer;
+    Matrix base;
+    std::vector<Pose> poses;
+    unsigned changes, hidden = 0;
+    Actor(Machine& m, const Model& what, unsigned change = 0) : machine(m), model(what), changes(change) {
+        data = b_load(m.load(models::write(what)));
+        CHECK(data);
+        made = b_model(data, change), buffer = b_buffer(made, 4);
+        b_add(buffer, made);
+    }
+    void place(const Pose& p) {
+        base = matrix(p);
+        Pose own = p;
+        own.scale = {{1, 1, 1}};
+        float m[3][4];
+        matrix(own).floats(m), b_place(made, m, p.scale.data());
+    }
+    void step() { b_joints(made); }
+    void look() { b_change(made, changes), b_look(made); }
+    void draw() { b_draw(buffer, 0), b_draw(buffer, 1); }
+    void compare_with(const Model& description, const std::string& name, int allowed = 4) {
+        reference3d::Screen want;
+        want.clear(kBack), want.lamp = machine.lamp, want.eye = machine.eye;
+        machine.clear();
+        step(), look(), draw();
+        reference3d::model(want, description, machine.eye, base, poses, hidden);
+        compare(machine, want, name, allowed);
+    }
+    void compare_with(const std::string& name) { compare_with(model, name); }
+};
+
+}  /* namespace */
+#endif
