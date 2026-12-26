@@ -195,6 +195,7 @@
     }
   },
   "music": {
+    "mirror_tag": "music-1",
     "file": "LOADING.GXM",
     "sha256": "fe0d3b9686b5ed822d3a0eff0c238ff4c7cff6dfd9fd26e21d836edd08b7c261",
     "size": 11612672

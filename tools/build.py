@@ -31,7 +31,7 @@ def run(command):
         sys.exit(f"build failed: {Path(command[0]).stem} returned {result.returncode}")
 
 
-def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
+def build(kind, clean=False, jobs=None, verbose=False, crash_test=False, music=False):
     stale = ledger.check_budgets(REPO, ledger.load(REPO / "port" / "ledger.toml"))
     if stale:
         sys.exit(f"build failed: {stale[0]}")
@@ -40,6 +40,7 @@ def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
     missing = [name for name, path in tools.items() if not path.exists()]
     if missing:
         sys.exit(f"missing tools: {', '.join(missing)}. Run tools/setup.py first.")
+    song = setup.install_music(pins) if music else None  # before the long part, in case it can't be had
     exe = ".exe" if os.name == "nt" else ""
     cmake = tools["cmake"] / "bin" / f"cmake{exe}"
     folder = OUT / (kind.lower() + ("-crash-test" if crash_test else ""))
@@ -72,9 +73,11 @@ def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
 
     for name in RESULTS:
         shutil.copyfile(folder / name, OUT / name)
-    music, beside = setup.music_path(pins), OUT / pins["music"]["file"]
-    if music.exists() and not beside.exists():  # one of the player's own stays
-        shutil.copyfile(music, beside)
+    beside = OUT / pins["music"]["file"]
+    if music:
+        shutil.copyfile(song, beside)
+    elif not beside.exists():
+        print("no music for the loading screen, so it is silent. --music gets it")
     data = (OUT / "default.xbe").read_bytes()
     # Bytes of RAM the kernel loads the program into, from the XBE header.
     image = int.from_bytes(data[0x10C:0x110], "little")
@@ -87,10 +90,11 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", help="less optimization, no LTO")
     parser.add_argument("--clean", action="store_true", help="rebuild everything")
     parser.add_argument("--crash-test", action="store_true", help="buttons that crash on purpose; never release it")
+    parser.add_argument("--music", action="store_true", help="with the loading screen's music beside it: for a build to play")
     parser.add_argument("-j", "--jobs", type=int, help="how many compilers at once")
     parser.add_argument("-v", "--verbose", action="store_true", help="show every command")
     args = parser.parse_args()
     try:
-        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose, args.crash_test)
+        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose, args.crash_test, args.music)
     except (setup.SetupError, OSError) as error:
         sys.exit(f"build failed: {error}")
