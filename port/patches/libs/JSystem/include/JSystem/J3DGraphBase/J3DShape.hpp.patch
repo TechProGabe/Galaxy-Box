@@ -1,0 +1,12 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShape.hpp b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShape.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShape.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShape.hpp
+@@ -82,7 +82,7 @@ public:
+     virtual void calcNBTScale(Vec const&, f32 (*)[3][3], f32 (*)[3][3]);
+ 
+     static J3DShapeMtx_LoadFunc sMtxLoadPipeline[4];
+-    static u16 sMtxLoadCache[10];
++    static u16 sMtxLoadCache[16];  // as many as a batch of a converted model has
+     static u32 sCurrentPipeline;
+     static u8* sCurrentScaleFlag;
+     static bool sNBTFlag;

@@ -1,0 +1,41 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
+@@ -1,27 +1,27 @@
+ #pragma once
+ 
++#include "gxb/mesh.h"
+ #include <revolution.h>
+ 
+ class J3DShapeDraw {
+ public:
+-    u32 countVertex(u32);
+-    void addTexMtxIndexInDL(u32, u32, u32);
+-    J3DShapeDraw(u8 const*, u32);
++    void addTexMtxIndexInDL(u32);
++    J3DShapeDraw(const GxbMesh*, u16, u16);
+     void draw() const;
+ 
+     virtual ~J3DShapeDraw();
+ 
++    // A converted model has no GX display lists. Code that walks them finds an empty one.
+     u8* getDisplayList() const {
+-        return (u8*)mDisplayList;
++        return nullptr;
+     }
+     u32 getDisplayListSize() const {
+-        return mDisplayListSize;
+-    }
+-    void setDisplayListSize(u32 size) {
+-        mDisplayListSize = size;
++        return 0;
+     }
+ 
+ private:
+-    /* 0x04 */ u32 mDisplayListSize;
+-    /* 0x08 */ void* mDisplayList;
++    const GxbMesh* mMesh;
++    u16 mShape;
++    u16 mBatch;
++    u8 mTexMtxIndices;  // bit n: texture coordinate n goes through the vertex's own matrix
+ };

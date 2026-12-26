@@ -104,6 +104,7 @@ Same family, bytes instead of bits, also fixed:
   `CamTranslatorSpiral.cpp`: two 16-bit times in one table column. `JAUSoundTable.hpp`: the type in the top byte of an offset.
 - **Sequences stay big-endian**, as on the disc: \* `JASSeqReader` and `AudMeSeqReader` put numbers together byte by byte. `AudMeSeqReader` already did
   for half of them, operands have no alignment, and swapping them on the PC would mean following every jump. P10 must copy them unchanged.
+- J3D's materials (G06): a stage's color and alpha words and the four material and ambient colors go out as one GPU command word, put together byte by byte.
 - `JMapInfo`'s `bool*` getter reads the column's own width \*.
 - `J3DJointInitData::mScaleCompensate` is `u8`, not `bool` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
 
@@ -111,8 +112,7 @@ Read and left for the card that owns the file:
 
 | where | what | who |
 |---|---|---|
-| `J3DTevs.hpp:185`, `J3DTevs.cpp:256-264`, `J3DMatBlock.cpp:11-18` | Four bytes sent as one GPU command word | G05, G06 |
-| `J3DShapeDraw.cpp:16,42`, `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G06, G10 |
+| `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G13 |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |
 | `JASSeqParser.cpp`, `cmdEnvSet` | Points an oscillator at an envelope inside a sequence, so big-endian, while those from banks are swapped | A02 |
 | `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
@@ -379,12 +379,18 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | `Overwrite.cpp:1055,1060` | which side of an ARAM copy is main memory | Safe if ARAM addresses are offsets below `0x04000000` (A02) |
 | `JASBasicWaveBank.cpp`, `JASSimpleWaveBank.cpp` | ARAM address 0 means "not loaded" | Safe if A02 never hands out 0 |
 | `J3DMaterial.hpp:56` | an animation pointer is real if below `0xC0000000` | Safe: they come from the heaps |
-| `J3DShape.cpp:126`, `J3DGD.cpp:342,357` | physical address for a display list | Safe for heap memory. G06 replaces them |
+| `J3DGD.cpp:342,357` | physical address for a display list | Safe for heap memory: textures' records and palettes |
 | `StageDataHolder.cpp:333,652` | compares addresses | Safe: unsigned |
 | `dsptask.cpp:254,257` | addresses for the Wii's sound chip | Never used on the Xbox (A02) |
 | `JUTException.cpp`, `db_assert.cpp`, `nw4r/db/assert.h` | is this a Wii address? For crash text only | Harmless. S01 replaces the crash screen; nw4r's asserts are off |
 | casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
 | all others | flags, colors, bit masks | Not addresses |
+
+### Models
+
+Patched by G06, in J3D: `J3DModelLoader`, `J3DShapeFactory`, `J3DShape`, `J3DShapeMtx` and `J3DShapeDraw` work from the converted mesh (renderer.md, "3D: J3D models"). `J3DGD`'s matrix
+calls go straight to GX, not through the FIFO. The loaders check a file first. Code outside J3D that takes vertices or lists from a model has to change with its card: `FurShader`,
+`FurCtrl` (G13), `KirairaChain.cpp:103`, `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10.
 
 ### Layouts and text
 

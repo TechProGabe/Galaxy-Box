@@ -1,0 +1,60 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphLoader/J3DShapeFactory.hpp b/libs/JSystem/include/JSystem/J3DGraphLoader/J3DShapeFactory.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphLoader/J3DShapeFactory.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphLoader/J3DShapeFactory.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "JSystem/J3DGraphLoader/J3DModelLoader.hpp"
++#include "gxb/mesh.h"
+ 
+ class J3DShape;
+ class J3DShapeMtx;
+@@ -31,7 +32,7 @@ struct J3DShapeDrawInitData {
+ 
+ struct J3DShapeFactory {
+     J3DShapeFactory(J3DShapeBlock const&);
+-    J3DShape* create(int, u32, GXVtxDescList*);
++    J3DShape* create(int, u32);
+     J3DShapeMtx* newShapeMtx(u32, int, int) const;
+     J3DShapeDraw* newShapeDraw(int, int) const;
+     void allocVcdVatCmdBuffer(u32);
+@@ -39,28 +40,20 @@ struct J3DShapeFactory {
+     s32 calcSizeVcdVatCmdBuffer(u32);
+     s32 calcSizeShapeMtx(u32, int, int) const;
+ 
+-    /* 0x00 */ J3DShapeInitData* mShapeInitData;
+-    /* 0x04 */ u16* mIndexTable;
+-    /* 0x08 */ GXVtxDescList* mVtxDescList;
+-    /* 0x0C */ u16* mMtxTable;
+-    /* 0x10 */ u8* mDisplayListData;
+-    /* 0x14 */ J3DShapeMtxInitData* mMtxInitData;
+-    /* 0x18 */ J3DShapeDrawInitData* mDrawInitData;
+-    /* 0x1C */ u8* mVcdVatCmdBuffer;
++    const GxbMesh* mMesh;
++    u8* mVcdVatCmdBuffer;
+ 
+-    u32 getMtxGroupNum(int no) const {
+-        return mShapeInitData[mIndexTable[no]].mMtxGroupNum;
+-    }
+-    GXVtxDescList* getVtxDescList(int no) const {
+-        return (GXVtxDescList*)((u8*)mVtxDescList + mShapeInitData[mIndexTable[no]].mVtxDescListIndex);
++    const GxbMeshShape& getShape(int no) const {
++        return gxb_mesh_shapes(mMesh)[no];
+     }
+-    f32 getRadius(int no) const {
+-        return mShapeInitData[mIndexTable[no]].mRadius;
++    u32 getMtxGroupNum(int no) const {
++        return getShape(no).batch_count;
+     }
+-    Vec& getMin(int no) const {
+-        return mShapeInitData[mIndexTable[no]].mMin;
++    // One of the shape's batches, which take the place of its matrix groups
++    const GxbMeshBatch& getBatch(int no, int mtxGroupNo) const {
++        return gxb_mesh_batches(mMesh)[getShape(no).first_batch + mtxGroupNo];
+     }
+-    Vec& getMax(int no) const {
+-        return mShapeInitData[mIndexTable[no]].mMax;
++    u16* getUseMtxTable(int no, int mtxGroupNo) const {
++        return const_cast< u16* >(gxb_mesh_palette(mMesh)) + getBatch(no, mtxGroupNo).palette_first;
+     }
+ };

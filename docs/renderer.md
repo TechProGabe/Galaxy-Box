@@ -383,6 +383,39 @@ On a Mac, not a console: 500 glyphs through GX take 46 us one by one as the Wii'
 
 The glyph buffer is 1,664 bytes, static. The checks and `TPLBind` keep nothing. The code is about 13 KB, nearly all of it the checks.
 
+## 3D: J3D models
+
+Card G06. The game's J3D runs as it is: joints, skinning, material animation, `DrawBuffer` and its order. Changed is what touches vertices.
+Patches in `port/patches/src/JSystem/J3D*` and its headers, our code in `src/sdk/model/`, reached through `include/gxb/model.h` (Petari's files don't see `src/`).
+
+| J3D | here |
+|---|---|
+| A shape's display list for each matrix group | `J3DShapeDraw` keeps the mesh, the shape's and the batch's number, and calls `gx_draw_mesh`. No GX display list of vertices exists |
+| `J3DShapeMtx::load` through FIFO writes | `gx_load_slot` for each entry of the palette, up to 16. A shape with user data (skinned environment maps) also loads its texture matrices, once: vertices bring their own matrix |
+| `mVcdVatCmd` | one empty list for all shapes. The mesh's layout goes with each draw |
+| A material's `MDL3` list | made once from `MAT3` when the file is opened: `calc(j3dDefaultMtx)`, which includes `calcCurrentMtx()`, then `makeSharedDisplayList()` |
+| `addTexMtxIndexInDL` | notes which texture coordinates get a matrix number; no list is rewritten |
+| Vertex arrays | gone. `J3DVertexData` has the first position and normal as floats, for the mirror's camera |
+
+Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. They are made on the heap, 2,368 bytes for each
+material of the tests, because J3D counts the most a material can need. The source's lists were in the file. If models take too much memory, copying a list to its real size is the first thing to do.
+
+**Two steps in one picture** (S08) draw nothing twice: `DrawBuffer` holds a model's packets from `add` to `remove`, and a step only computes matrices.
+`J3DModel::entry`, which does add packets on every call, is for code that draws by itself; it has to be called once for each picture.
+
+**Rigid environment maps**: the made list has the matrix for the camera at the time of opening, or none if the file asks for post matrices (flag 0x20 in `INF1`).
+What the source's `MDL3` has there can't be known without real files. Compare a shiny rigid object with a Wii.
+
+### What it costs
+
+`python3 tests/model/run.py --only cost`: a made-up scene of a sky, 3 planets, 40 things, 60 coins, 12 skinned enemies of 12 joints and a player of 40 joints and 6 materials.
+117 models, 288 joints, 87,072 triangles, no culling. From the chip model: 306 draws and 664,492 bytes of push buffer, no program made after the first picture.
+
+- **About 522 KB of those are indices**, which the CPU copies into the push buffer for each draw. That is likely the worst of 3D for the Xbox's CPU, and it grows with triangles, not with draws.
+  The files are ready for better: every batch's commands end with a return word, so the GPU could call them where they are. That needs a change in `src/nv2a/`.
+- On a Mac, not a console: joints 7 us, matrices for the camera 4 us, drawing 311 us, 1.0 us a draw.
+- Next: leave out what the camera doesn't see (`cull_center`, `cull_radius` in the mesh) and what is far, before draws are made.
+
 ## Effects that need their own version
 
 | effect | files | approach |
@@ -409,5 +442,8 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - Driver and test pages: `python3 tests/nv2a/run.py`, see "The driver".
 - 2D: `python3 tests/layout2d/run.py` draws made-up layouts, animations, fonts and tags with the game's nw4r and J2D code on the chip model, in 4:3 and 16:9, and
   compares with a renderer of its own. Then it opens about 7,800 broken files under the address sanitizer. `--seed` picks others, `--pictures` keeps the images.
+- 3D: `python3 tests/model/run.py` draws made-up converted models with the game's J3D and `DrawBuffer` on the chip model and compares with a plain renderer of its own: rigid,
+  skinned with 2 to 15 matrices a batch, strips, billboards, lights, registers, environment maps, every kind of animation, models that share data. It loads every model and
+  animation of the made-up packs, then 12,000 damaged files under the address sanitizer. `--seed`, `--pictures`, `--only`.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.

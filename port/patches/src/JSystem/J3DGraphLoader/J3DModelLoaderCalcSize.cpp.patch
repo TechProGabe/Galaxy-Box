@@ -1,0 +1,33 @@
+diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoaderCalcSize.cpp b/src/JSystem/J3DGraphLoader/J3DModelLoaderCalcSize.cpp
+--- a/src/JSystem/J3DGraphLoader/J3DModelLoaderCalcSize.cpp
++++ b/src/JSystem/J3DGraphLoader/J3DModelLoaderCalcSize.cpp
+@@ -38,7 +38,7 @@ u32 J3DModelLoader::calcLoadSize(void const* stream, u32 flags) {
+         case 'MAT3':
+             size += calcSizeMaterial((const J3DMaterialBlock*)nextBlock, flags);
+             break;
+-        case 'SHP1':
++        case 'MSH1':
+             size += calcSizeShape((const J3DShapeBlock*)nextBlock, flags);
+             break;
+         case 'TEX1':
+@@ -111,7 +111,7 @@ u32 J3DModelLoader::calcLoadBinaryDisplayListSize(const void* stream, u32 flags)
+         case 'JNT1':
+             size += calcSizeJoint((const J3DJointBlock*)nextBlock);
+             break;
+-        case 'SHP1':
++        case 'MSH1':
+             size += calcSizeShape((const J3DShapeBlock*)nextBlock, (u32)flags);
+             break;
+         case 'TEX1':
+@@ -218,10 +218,7 @@ u32 J3DModelLoader_v26::calcSizeMaterial(const J3DMaterialBlock* block, u32 flag
+ u32 J3DModelLoader::calcSizeShape(const J3DShapeBlock* block, u32 flags) {
+     int size = 0;
+     J3DShapeFactory factory(*block);
+-    int count = block->mShapeNum;
+-    if (block->mpNameTable) {
+-        size = 0x10;
+-    }
++    int count = factory.mMesh->shape_count;
+     size += count * sizeof(J3DShape*);
+     size += factory.calcSizeVcdVatCmdBuffer(count);
+     for (J3DModelHierarchy* hierarchy = mpModelHierarchy; hierarchy->mType != 0; hierarchy++) {
