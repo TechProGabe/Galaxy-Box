@@ -29,6 +29,9 @@ int gxb_autopad_stage(const char* name, int scenario);  // 1: asked for. 0: not 
 void gxb_autopad_miss(void);                          // Mario loses a life, as if he had fallen out of the stage
 int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
 
+// Where the game is, for a line in the log: "<stage>:<scenario>, step 512, after <stage>:<scenario>". Gives a number of its own for each scene
+unsigned gxb_autopad_where(char* text, unsigned size);
+
 // For the game's file loader: something is about to be read from the disk. While a scene runs that makes the picture wait, so it is
 // logged: "[late] <stage> <file>" (docs/memory.md, "What loads when"). Any thread
 void gxb_late_file(const char* path);
