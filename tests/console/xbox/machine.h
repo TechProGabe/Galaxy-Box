@@ -158,6 +158,7 @@ class Machine {
     }
     static constexpr int kWhole = 60;
     std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first. Found by looks, so an old one may be among them
+    u32 stack_used(const Thread& t) const;                   // the most it ever was. An array that nobody wrote to, at the deepest place, doesn't show
     std::string all_threads() const;                         // the running one first, with all of its stack
     void say(const std::string& line);
 

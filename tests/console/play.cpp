@@ -169,6 +169,7 @@ int main(int argc, char** argv) {
     the_console = &k;
     k.plug_in_pad();
     plug_in_sound(k);
+    k.observe("gxb_crash_guard", [&k](Thread& t) { t.name = k.string(Machine::arg(t, 2)); });
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
     int reads = 0;
     double last_point = 0;
@@ -370,6 +371,9 @@ int main(int argc, char** argv) {
         }
         printf("%s %zu\n", name, bytes.size());
         fwrite(bytes.data(), 1, bytes.size(), stdout);
+    }
+    for (const auto& t : k.threads) {
+        if (t->stack_high - t->stack_low > 64) printf("stack %u %u %s\n", k.stack_used(*t), t->stack_high - t->stack_low, printable(t->name).c_str());
     }
     printf("methods %zu\n", painter.methods.size());
     if (!code && !no_stage.empty()) code = 1, failed = no_stage;

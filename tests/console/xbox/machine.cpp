@@ -607,6 +607,13 @@ void Machine::finish(Thread& t) {
     reschedule();
 }
 
+u32 Machine::stack_used(const Thread& t) const {
+    u32 at = t.stack_low + 64;  // include/gxb/crash.h: the program marks the lowest 64 bytes
+    const u32 fill = load<u32>(at);  // ours, or what src/sdk/os/sched.cpp puts there
+    while (at < t.stack_high && load<u32>(at) == fill) at += 4;
+    return t.stack_high - at;
+}
+
 void Machine::show_threads() {
     for (auto& one : threads) {
         Thread& t = *one;
