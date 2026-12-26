@@ -504,7 +504,14 @@ void gxb_pause_row_update() {
         return;
     }
     if (row.away) gxb_pause_row_appear();
+    // The D-pad's jumps leave out what stands in something hidden (gxb_pointer_ask), and the window around the button is away
+    Pane* hidden[8];
+    int count = 0;
+    for (Pane* pane = row.pane->mpParent; pane; pane = pane->mpParent) {
+        if (!pane->IsVisible() && count < 8) pane->SetVisible(true), hidden[count++] = pane;
+    }
     row.button->update();
+    while (count) hidden[--count]->SetVisible(false);
     row.window->getLayoutManager()->movement();
 }
 

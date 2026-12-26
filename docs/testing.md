@@ -143,7 +143,8 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title can't be heard, or the sound chip refused a voice;
 - the options, in the game's look or the plain one, draw outside of the safe borders or don't save, or the game's pictures after them aren't those of a
   run without them, to the byte;
-- in a developer build: the pause menu's row doesn't open the options, or the pause menu or one of the game's questions looks different after them;
+- in a developer build: the pause menu's row doesn't open the options, by pointer or by D-pad, or the pause menu or one of the game's questions looks
+  different after them; or a question that is fading is seen behind them;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped at any moment; or a skipped one leaves its memory, a voice or a subtitle behind
   (`movie.py`, `movie.cpp`);
@@ -157,6 +158,8 @@ When several people test on one computer, its steps can be shared out that way. 
 - in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
+- in a developer build: the way from the title to the first stage can't be gone with the D-pad, the left stick or the right stick alone
+  (`menus.py`);
 - a function doesn't return to where it was called from;
 - the graphics chip reads a texture, a vertex or a word of commands that the processor wrote and hasn't written back from its cache.
 

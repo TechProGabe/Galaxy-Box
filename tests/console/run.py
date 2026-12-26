@@ -62,6 +62,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import loading_music  # noqa: E402
+import menus  # noqa: E402
 import movie  # noqa: E402
 import play  # noqa: E402
 import prof  # noqa: E402
@@ -623,6 +624,12 @@ def options_pause(s):
         s.fail("the row in the pause menu doesn't open the options")
     if there != plain:
         s.fail("after the options, the pause menu isn't what it was")
+    # And with the D-pad: down to the row, which is the lowest, and up from it again
+    jumps = "visit1+4 tap UP\nvisit1+4.5 tap UP\nvisit1+5 tap DOWN\n"
+    for more, opens in (("", 1), ("visit1+5.5 tap UP\n", 0)):
+        jumped, _ = last(start + jumps + more + "visit1+6 tap A\n", "visit1+7.5")
+        if jumped.log.count("[options] open") != opens:
+            s.fail(f"the D-pad: {'the row in the pause menu is not reached' if opens else 'it does not leave the row'}")
     s.save("options-pause", there)
     if any("crash" in line for line in pressed.log):
         s.fail("a crash")
@@ -962,6 +969,14 @@ def a_crowd(s):
             s.fail("the flare after a scene change: " + flare)
     if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
         s.fail("undrawn steps leave nothing out")
+
+
+@step("menus", developer=True)
+def menu_ways(s):
+    """From the title to the first stage by D-pad, by left stick and by right stick alone (I04)."""
+    text, wrong = menus.run(s.suite.exe, s.suite.options.build, s.suite.pack("stage"))
+    s.say(text.rstrip("\n"))
+    s.problems += wrong
 
 
 @step("shot", developer=True)
