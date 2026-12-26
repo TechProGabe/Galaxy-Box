@@ -291,7 +291,8 @@ void test_run(const TestScreen& how) {
     say_all = true;
     draw("STARTING THE SOUND CHIP", 0.0f);
     if (!gxb_audio_open(memory, bytes)) {
-        while (!draw("NO SOUND: SEE BOOT.LOG. SWITCH THE\nCONSOLE OFF AND ON, THEN TRY AGAIN", 0.0f)) {}
+        while (!draw(gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
+                                       : "NO SOUND: IT DIDN'T START.\nPLEASE SEND BOOT.LOG.", 0.0f)) {}
         return;
     }
     gxb_mem_report();

@@ -26,7 +26,7 @@ Notes:
 ## The voices (A01)
 
 `include/gxb/audio.h` is the whole interface: open, start, set, stop, finish, work. `src/hw/audio.cpp` puts it on DirectSound, `include/gxb/audio_core.h`
-decides everything that can be tested without a console. **None of it has run on a console yet.**
+decides everything that can be tested without a console. **On a console only the start has run, and it failed** (December 2026: `8007000e`, see "Memory" below). The fix has not run there yet.
 
 Read in RXDK's DirectSound, and what follows from it:
 
@@ -47,7 +47,19 @@ master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices
 **Which cache does the chip see?** DirectSound never writes back the CPU's cache, though the chip reads tables that the CPU wrote normally. That suggests that it sees the
 cache, but nobody says so. So samples are written past the cache, which is right either way. Page 6 below answers it.
 
-**No sound** (`gxb_audio_open` returns 0: no DirectSound, or a chip that doesn't move for 250 ms) is logged, and the game goes on without. `src/hw/main.cpp` opens the chip before the game starts. If that fails, the loading screen says so for 10 seconds, or until A, and how to cure it.
+**Memory for DirectSound's objects.** The library makes its objects with the program's `operator new`. In this program that is `JKRHeap`'s, which gives nothing before the game's first heap
+exists, and later would put them into whichever heap is current. So the build links a copy of the library in which `new`, `delete` and three kernel calls have other names (`cmake/xbe.cmake`), and
+`src/hw/audio_memory.nolto.cpp` has the functions: `new` takes from the kernel's pool, and a request that fails is logged with its size. `tools/check_link.py` stops the build if one of the names isn't used.
+
+**No sound** (`gxb_audio_open` returns 0) is logged, and the game goes on without. `src/hw/main.cpp` opens the chip before the game starts. If that fails, the loading screen says so for 10 seconds, or until A:
+
+| the screen | means |
+|---|---|
+| `THE CHIP DOESN'T ANSWER, SWITCH THE CONSOLE OFF AND ON` | The codec didn't get ready, or a voice doesn't move for 250 ms. The owner's other ports have seen this after a crash or a reset in the middle of play. There, only the power switch cured it |
+| `IT DIDN'T START` | A request for memory failed. Switching off can't help; `boot.log` says which one |
+
+**How the chip is left.** Leaving through the kernel resets both units: DirectSound asks the kernel to be told. After a crash `gxb_audio_rest()` stops both outputs of the codec and the chip's work on voices.
+A softmod's own reset and the power switch leave them as they are, and no code of ours can change that. At every start `boot.log` has two lines, `audio: as found`, with the registers of both units.
 
 ### The sound test
 
@@ -68,7 +80,8 @@ For Gabe. It uses no game data; every sound is made by the program.
 | 6 | a beep every second. **High or low?** High: the chip sees the CPU's cache. Low: it doesn't. Low, then high: the cache was written back halfway | |
 | 7 | after about 15 seconds, the cost for 0, 16, 32 and 64 voices, 3 seconds each | |
 
-4. L + R + BACK + BLACK ends it. Send `boot.log`. The lines that count:
+4. L + R + BACK + BLACK ends it. Send `boot.log`. This test writes each line to the disk before it goes on: every request for memory of DirectSound's start, and on pages 1 to 6 the first call of each kind
+   to the chip. So if it stops, the last line is where. The lines that count:
 
 ```
 audio: free memory ? KB before, ? KB after: DirectSound took ? KB, says ? KB, the ledger has 384 KB

@@ -111,7 +111,7 @@ struct DirectSoundChip {
 
 DirectSoundChip chip;
 gxb::core::Voices<DirectSoundChip> voices(chip);
-bool is_open;
+bool is_open, stuck;
 
 uint32_t free_kb() {
     MM_STATISTICS stats = {};
@@ -198,8 +198,9 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     const HRESULT hr = DirectSoundCreate(nullptr, &sound, nullptr);
     if (FAILED(hr)) {
         sound = nullptr;
+        stuck = !gxb::audio::taken.failed;  // everything else that DirectSound's start can say is about the codec
         gxb::audio::say_units("after the failure");
-        gxb_log("audio: DirectSound didn't start: %08lx after %lu ms, %lu requests for memory failed. No sound", hr,
+        gxb_log("audio: DirectSound didn't start: %08lx. No sound (after %lu ms, %lu requests for memory failed)", hr,
                 static_cast<ULONG>((gxb_time_ns() - start) / 1000000u), static_cast<ULONG>(gxb::audio::taken.failed));
         return 0;
     }
@@ -212,6 +213,7 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     bool good = make_buffers(samples, bytes);
     if (good && !chip_moves()) {
         gxb::audio::say_units("not moving");
+        stuck = true;
         gxb_log("audio: the sound chip doesn't move. It can stay stuck after a crash: switch the console off and on");
         good = false;
     }
@@ -239,10 +241,17 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
 }
 
 GXB_WHOLE int gxb_audio_is_open(void) { return is_open; }
+int gxb_audio_stuck(void) { return stuck; }
 
 void gxb_audio_close(void) {
     if (is_open) voices.stop_all();
     is_open = false;  // the memory stays: closing comes right before leaving the program
+}
+
+void gxb_audio_rest(void) {
+    if (!sound) return;  // never started: somebody else's to look after
+    is_open = false;
+    gxb::audio::rest();
 }
 
 GXB_WHOLE int gxb_audio_start(const GxbWave* wave, const GxbSound* how) { return is_open ? voices.start(*wave, *how) : -1; }

@@ -31,4 +31,8 @@ extern uint8_t say_steps;
 // One line each: how the sound units were left by whoever ran before, or how they are now. Only reads.
 void say_units(const char* when);
 
+// After a crash: silence, and nothing reads our memory any more. A few writes to the units, so for any thread and any level. The chip's interrupt
+// stays on, because DirectSound still wants to talk to the chip when the kernel tells it that the console starts again, and would wait for ever.
+void rest();
+
 }  // namespace gxb::audio

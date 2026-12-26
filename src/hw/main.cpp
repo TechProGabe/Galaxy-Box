@@ -97,7 +97,8 @@ void show_step(const char* text, int32_t progress) {
 
 // For 10 seconds, or until A. Two lines of 33 characters are all there is room for. A crash can leave the sound chip stuck, and only its power helps.
 void show_no_sound() {
-    screen.step = "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON.";
+    screen.step = gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
+                                    : "NO SOUND: IT DIDN'T START.\nTHE GAME GOES ON WITHOUT.";
     gxb_watchdog_loading(1);  // it draws without telling the watchdog
     const uint32_t start = time_ms();
     for (uint32_t passed = 0, seen = ~0u; passed < 10000; passed = time_ms() - start) {

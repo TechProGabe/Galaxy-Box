@@ -17,6 +17,8 @@
 
 namespace gxb::audio {
 
+constexpr uint32_t kChip = 0xFE800000, kCodec = 0xFEC00100, kOut = kCodec + 0x10, kDigital = kCodec + 0x70;
+
 Taken taken;
 bool say_all;
 uint8_t say_steps;
@@ -38,12 +40,18 @@ uint32_t read32(uint32_t at) { return *reinterpret_cast<const volatile uint32_t*
 }  // namespace
 
 void say_units(const char* when) {
-    constexpr uint32_t apu = 0xFE800000, ac97 = 0xFEC00100, out = ac97 + 0x10, digital = ac97 + 0x70;
     gxb_log("audio: %s: chip status %08x, interrupts %08x, front end %08x, setup engine %08x, processors %x %x", when,
-            read32(apu + 0x1000), read32(apu + 0x1004), read32(apu + 0x1100), read32(apu + 0x2000), read32(apu + 0x3FFFC), read32(apu + 0x5FFFC));
+            read32(kChip + 0x1000), read32(kChip + 0x1004), read32(kChip + 0x1100), read32(kChip + 0x2000), read32(kChip + 0x3FFFC), read32(kChip + 0x5FFFC));
     gxb_log("audio: %s: codec control %08x, status %08x; out at %u of %u, state %04x, control %02x; digital at %u of %u, state %04x, control %02x", when,
-            read32(ac97 + 0x2C), read32(ac97 + 0x30), read8(out + 4), read8(out + 5), read16(out + 6), read8(out + 0xB), read8(digital + 4),
-            read8(digital + 5), read16(digital + 6), read8(digital + 0xB));
+            read32(kCodec + 0x2C), read32(kCodec + 0x30), read8(kOut + 4), read8(kOut + 5), read16(kOut + 6), read8(kOut + 0xB), read8(kDigital + 4),
+            read8(kDigital + 5), read16(kDigital + 6), read8(kDigital + 0xB));
+}
+
+void rest() {
+    *reinterpret_cast<volatile uint8_t*>(kOut + 0xB) = 0;  // stop, no interrupts
+    *reinterpret_cast<volatile uint8_t*>(kDigital + 0xB) = 0;
+    const uint32_t engine = read32(kChip + 0x2000);
+    *reinterpret_cast<volatile uint32_t*>(kChip + 0x2000) = engine & ~0x18u;  // voices aren't worked on any more
 }
 
 }  // namespace gxb::audio
