@@ -48,7 +48,7 @@ const SettingInfo kTable[] = {
     {GXB_CHOICE2("output", 0, "480p", "480i"), kVideo, true, false, "Video output", "480p needs component cables."},
     {GXB_CHOICE3("widescreen", 0, "auto", "on", "off"), kVideo, true, false, "Widescreen", "auto follows the dashboard."},
     {GXB_CHOICE2("frame_rate", 0, "30", "60"), kVideo, false, false, "Frame rate", "60 when there is time for it."},
-    {GXB_CHOICE3("bloom", 0, "full", "simple", "off"), kVideo, false, false, "Bloom", "The glow around bright things."},
+    {GXB_CHOICE3("bloom", 0, "full", "simple", "off"), kVideo, false, true, "Bloom", "The glow around bright things."},
     {GXB_SWITCH("flicker_filter", 1), kVideo, false, false, "Flicker filter", "Calms thin lines on interlaced screens."},
     {GXB_SWITCH("fps_counter", 0), kVideo, false, false, "FPS counter", "Pictures per second in a corner."},
     {GXB_CHOICE2("right_stick", 0, "pointer", "camera"), kControls, false, false, "Right stick", "What the right stick moves."},

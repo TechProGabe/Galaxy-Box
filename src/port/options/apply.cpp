@@ -4,6 +4,7 @@
 // itself, and sets `ready` in the table in settings.cpp.
 #include "gxb/game_audio.h"
 #include "gxb/pad.h"
+#include "gxb/post.h"
 #include "gxb/settings.h"
 #include "sdk/wpad/remote.h"
 
@@ -13,6 +14,7 @@ void gxb_settings_apply(void) {
     gxb_pad_set_dead_zone(gxb_setting(GXB_SET_DEAD_ZONE));
     gxb_volume_set(gxb_setting(GXB_SET_MUSIC), gxb_setting(GXB_SET_EFFECTS));
 #endif
+    gxb_bloom = gxb_setting(GXB_SET_BLOOM);  // the choices are in the same order
     // From the plain pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));
 }

@@ -218,6 +218,8 @@ void mark_far(int step, uint8_t value) {
 
 }  // namespace
 
+int gxb_bloom;
+
 void gxb_fx_bloom(const GxbBloom* b) {
     const int w = kWide / 4, h = kHigh / 4;
     const float s = 1 / b->aspect;

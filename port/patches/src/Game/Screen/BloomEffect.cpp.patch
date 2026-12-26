@@ -1,29 +1,46 @@
 diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
 --- a/src/Game/Screen/BloomEffect.cpp
 +++ b/src/Game/Screen/BloomEffect.cpp
-@@ -13,6 +13,9 @@
+@@ -13,6 +13,10 @@
  #include <revolution/gx/GXFrameBuf.h>
  #include <revolution/gx/GXStruct.h>
  #include <revolution/gx/GXTev.h>
 +#ifdef GXB_PORT
++#include "Game/Util/SystemUtil.hpp"
 +#include "gxb/post.h"
 +#endif
  
  namespace {
      struct RadAndOfs {
-@@ -89,6 +92,11 @@ void BloomEffect::postDraw() const {
+@@ -72,6 +76,11 @@ void BloomEffect::preDraw() const {
+     if (!isVisible()) {
+         return;
+     }
++#ifdef GXB_PORT
++    if (gxb_bloom) {
++        return;  // the picture stays
++    }
++#endif
+ 
+     {
+         CopyFilterNegater copyFilterNegator;
+@@ -89,6 +98,15 @@ void BloomEffect::postDraw() const {
          return;
      }
  
 +#ifdef GXB_PORT
-+    const GxbBloom bloom = {_24->mImage, _20, {u8(_18 * 255.0f), u8(_1C * 255.0f)}, u8(_14 * getFadeIntensity()), MR::getAspect()};
-+    gxb_fx_bloom(&bloom);
++    if (gxb_bloom) {
++        gxb_fx_bloom_simple(0, 205, u8(_14 * getFadeIntensity() * 0.3f), MR::isScreen16Per9());  // BloomEffectSimple's own settings
++    } else {
++        const GxbBloom bloom = {_24->mImage, _20, {u8(_18 * 255.0f), u8(_1C * 255.0f)}, u8(_14 * getFadeIntensity()), MR::getAspect()};
++        gxb_fx_bloom(&bloom);
++    }
 +    initDraw();
 +#else
      GXRenderModeObj* pRenderObj = JUTVideo::getManager()->getRenderMode();
      GXSetCopyFilter(GX_FALSE, pRenderObj->sample_pattern, GX_FALSE, pRenderObj->vfilter);
  
-@@ -128,6 +136,7 @@ void BloomEffect::postDraw() const {
+@@ -128,6 +146,7 @@ void BloomEffect::postDraw() const {
  
      drawTexture(_24, 1, 0, 0xFF, DrawType_0);
      drawTexture(_3C, 1, 0, 0xFF, DrawType_1);
@@ -31,3 +48,15 @@ diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
  }
  
  u8 BloomEffect::getIntensity1Default() const {
+@@ -139,7 +158,11 @@ u8 BloomEffect::getIntensity2Default() const {
+ }
+ 
+ bool BloomEffect::isForEachModel() const {
++#ifdef GXB_PORT
++    return gxb_bloom == 0;
++#else
+     return true;
++#endif
+ }
+ 
+ void BloomEffect::initDraw() const {

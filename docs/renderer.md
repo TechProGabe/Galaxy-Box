@@ -376,6 +376,11 @@ The estimate is `tests/fx`'s, not a measurement: for each pass the longer of 4 p
 bytes it moves at 3.2 GB/s, which is half of what the memory can do, and 20 us for each change of target. Depth counts as if it weren't compressed. An
 effect that is off sends no words and holds no memory. All four together would be 8.8 ms and 897,408 bytes.
 
+**The setting** Bloom (`gxb_bloom`): full is the game's. simple leaves out the second drawing of the bright models and the saved picture: bloom areas glow as
+`BloomEffectSimple` makes them, 1.3 ms and 433,200 pixels instead of 2.6 and 1,109,298. off draws neither, nor the bright models.
+
+**Never two at once.** `ImageEffectDirector` has one current effect, which fades out before the next starts, so the dearest picture has 3.6 ms of these, not 8.8.
+
 **Not as in the game**: sizes, rings, thresholds and strengths are the game's, and so are the pictures, within 0.1 of 255 on average for the simple
 bloom, 1.3 for the other and for a depth of field with the widest ramp. The depth levels are the only thing simplified. The screen blur was made for
 one step a picture. With more, its strength is taken to that power (`gxb_fx_trail`), so trails last as long in time. Its first picture has nothing to
