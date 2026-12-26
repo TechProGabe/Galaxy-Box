@@ -10,9 +10,10 @@ use gxprep_core::conv::Companions;
 use gxprep_core::disc::{validate, Disc, Input, Key};
 use gxprep_core::pack::format::Kind;
 use gxprep_core::pack::sha1::{hex, DIGEST_SIZE};
-use gxprep_core::pack::{FileMeta, PackWriter, PartSink, WriterOptions};
+use gxprep_core::pack::{FileMeta, PackWriter, PartSink, SceneList, WriterOptions};
+use gxprep_core::plan::{self, Planned, Source};
 
-use crate::steps::{self, Extracted, Files, Image, Source};
+use crate::steps::{self, Extracted, Files, Image};
 
 mod js {
     #[link(wasm_import_module = "gx")]
@@ -102,7 +103,7 @@ thread_local! {
     static HAS_PROGRAM: Cell<bool> = const { Cell::new(true) };
     /// `main.dol`, once there is a plan. Empty for a test disc.
     static PROGRAM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static PLAN: RefCell<Vec<(String, Source)>> = const { RefCell::new(Vec::new()) };
+    static PLAN: RefCell<Vec<Planned>> = const { RefCell::new(Vec::new()) };
     /// What files need of other files, kept for the whole pack.
     static COMPANIONS: RefCell<Companions<'static>> = RefCell::new(Companions::default());
     static PACK: Cell<Option<PackWriter<Parts>>> = const { Cell::new(None) };
@@ -186,11 +187,11 @@ pub extern "C" fn gx_plan() -> i32 {
         if HAS_PROGRAM.get() {
             PROGRAM.set(disc.main_dol().map_err(|e| e.to_string())?);
         }
-        steps::plan(disc, HAS_PROGRAM.get())
+        plan::plan(disc, HAS_PROGRAM.get(), &SceneList::default())
     });
     match plan {
         Ok(plan) => {
-            for path in &plan.skipped {
+            for (path, _) in &plan.skipped {
                 text(SKIPPED, path);
             }
             let files = plan.files.len() as i32;
@@ -208,10 +209,10 @@ pub extern "C" fn gx_plan() -> i32 {
 #[no_mangle]
 pub extern "C" fn gx_file(n: usize) -> u32 {
     PLAN.with_borrow(|plan| {
-        let (path, source) = &plan[n];
-        text(PATH, path);
-        match source {
-            Source::File(i) => DISC.with_borrow(|d| d.as_ref().map_or(0, |d| d.files()[*i].size)),
+        let file = &plan[n];
+        text(PATH, &file.path);
+        match file.source {
+            Source::File(i) => DISC.with_borrow(|d| d.as_ref().map_or(0, |d| d.files()[i].size)),
             Source::Program => PROGRAM.with_borrow(Vec::len) as u32,
         }
     })
@@ -220,7 +221,7 @@ pub extern "C" fn gx_file(n: usize) -> u32 {
 /// Reads part of a file of the plan into input 1 and says where that is. 0 if it failed.
 #[no_mangle]
 pub extern "C" fn gx_piece(n: usize, offset: u32, len: usize) -> *const u8 {
-    let source = PLAN.with_borrow(|plan| plan[n].1);
+    let source = PLAN.with_borrow(|plan| plan[n].source);
     INPUTS.with(|i| {
         let mut buffer = i[DATA].borrow_mut();
         buffer.resize(len, 0);
@@ -250,7 +251,7 @@ pub extern "C" fn gx_companion(n: usize) -> bool {
     let found = PLAN.with_borrow(|plan| {
         DISC.with_borrow_mut(|disc| {
             let disc = disc.as_mut().ok_or("no disc is open")?;
-            COMPANIONS.with_borrow_mut(|c| steps::companion(c, plan, n, disc))
+            COMPANIONS.with_borrow_mut(|c| plan::companion(c, plan, n, disc))
         })
     });
     if let Ok(Some(c)) = &found {

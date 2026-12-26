@@ -4,6 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use gxprep_core::conv::Companions;
+use gxprep_core::disc::{validate, Disc, Input, Target};
+use gxprep_core::pack::{FileMeta, MemoryParts, PackWriter, SceneList, WriterOptions};
+use gxprep_core::plan::{self, Source};
+use gxprep_web::steps;
+
 fn gxprep(args: &[&str]) -> (i32, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_gxprep"))
         .args(args)
@@ -140,4 +146,122 @@ fn pack_leaves_out_the_listed_files_and_says_so() {
         list.contains("sub/a.bcsv") && !list.contains("opening.bnr"),
         "{list}"
     );
+}
+
+/// The parts of a pack in a folder, by name.
+fn parts(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let read = |item: fs::DirEntry| {
+        let name = item.file_name().into_string().unwrap();
+        (name, fs::read(item.path()).unwrap())
+    };
+    let mut parts: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|item| read(item.unwrap()))
+        .collect();
+    parts.sort();
+    parts
+}
+
+fn open(image: &[u8]) -> Disc {
+    let target = Target {
+        disc_id: "RMGE01".into(),
+        main_dol: None,
+        image: None,
+        manifest: None,
+    };
+    let input = Input::Image(Box::new(image.to_vec()));
+    validate(input, None, &target, &mut |_| {}).unwrap().0
+}
+
+/// What the page's workers do with a disc, one file after the other.
+fn as_the_page_does(disc: &mut Disc) -> Vec<Vec<u8>> {
+    let to = MemoryParts::default();
+    let mut writer = PackWriter::new(to, &WriterOptions::default()).unwrap();
+    let plan = plan::plan(disc, false, &SceneList::default()).unwrap();
+    let mut companions = Companions::default();
+    for (n, file) in plan.files.iter().enumerate() {
+        let Source::File(i) = file.source else {
+            unreachable!()
+        };
+        let companion = plan::companion(&mut companions, &plan.files, n, disc).unwrap();
+        let data = plan::whole(disc, i).unwrap();
+        steps::convert(&file.path, &data, companion.as_deref(), &mut |o| {
+            let meta = FileMeta {
+                path: &o.path,
+                scene: 0,
+                kind: o.kind,
+                flags: o.flags,
+            };
+            writer.add(&meta, &mut o.data.as_slice()).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    }
+    writer.finish().unwrap().1 .0
+}
+
+#[test]
+fn a_dump_gives_the_pack_of_its_files_and_of_the_page() {
+    let f = folder("dump");
+    let image = gxfixture::disc_image(gxfixture::Size::Tiny).unwrap();
+    let mut disc = open(&image);
+    fs::write(f.join("disc.rvz"), &image).unwrap();
+    for i in 0..disc.files().len() {
+        let to = f.join("in").join(&disc.files()[i].path);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(to, plan::whole(&mut disc, i).unwrap()).unwrap();
+    }
+    let place = |name: &str| f.join(name).to_str().unwrap().to_string();
+    let (dump, out) = (place("disc.rvz"), place("of the dump"));
+    let pack = ["pack"];
+
+    // Not the right disc, and that is seen before anything is written.
+    let (code, text) = gxprep(&[&pack[..], &[&dump, &out]].concat());
+    assert_eq!(code, 1, "{text}");
+    assert!(!f.join("of the dump").exists());
+
+    let (code, text) = gxprep(&[&pack[..], &["--unchecked", &dump, &out]].concat());
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("(RMGE01, revision 0), RVZ"), "{text}");
+    // Its program was asked for its data too.
+    assert!(
+        text.contains("  main.dol: not the game's program"),
+        "{text}"
+    );
+    let (code, text) = gxprep(&[&pack[..], &[&place("in"), &place("of the files")]].concat());
+    assert_eq!(code, 0, "{text}");
+
+    let made = parts(&f.join("of the dump"));
+    assert!(made == parts(&f.join("of the files")), "not the same");
+    let made: Vec<_> = made.into_iter().map(|(_, bytes)| bytes).collect();
+    assert!(
+        made == as_the_page_does(&mut disc),
+        "the page makes another"
+    );
+}
+
+#[test]
+fn replaces_a_pack_only_when_told_to_and_only_with_a_whole_one() {
+    let (f, input, output) = sample("told");
+    let raw = ["pack", "--raw", "--part-mib", "1"];
+    assert_eq!(gxprep(&[&raw[..], &[&input, &output]].concat()).0, 0);
+    let old = parts(&f.join("out"));
+    assert_eq!(old.len(), 3);
+
+    // What a run that was stopped leaves, and a file that is none of its business.
+    fs::write(f.join("out/GALAXY.007.new"), "half").unwrap();
+    fs::write(f.join("out/default.xbe"), "program").unwrap();
+    let replace = ["pack", "--replace"];
+    let (code, text) = gxprep(&[&replace[..], &[&input, &output]].concat());
+    assert_eq!(code, 1, "{text}");
+    let mut kept = parts(&f.join("out"));
+    assert_eq!(kept.pop().unwrap().0, "default.xbe");
+    assert!(kept == old, "the old pack was touched");
+
+    fs::write(f.join("in/b.txt"), "another").unwrap();
+    let (code, text) = gxprep(&[&replace[..], &["--raw", &input, &output]].concat());
+    assert_eq!(code, 0, "{text}");
+    let names: Vec<_> = parts(&f.join("out")).into_iter().map(|p| p.0).collect();
+    assert_eq!(names, ["GALAXY.GXP", "default.xbe"]);
+    assert_eq!(gxprep(&["verify", &output]).0, 0);
 }
