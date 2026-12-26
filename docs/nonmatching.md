@@ -448,6 +448,12 @@ instead of a copy of depth, and fades by the game's steps. Settings and fades ar
 Patched by G12: `ShadowVolumeDrawer::draw` and `MarioActor::drawSilhouette` say when their draws mean the stencil, `MR::fillSilhouetteColor` darkens by it without a
 copy, and `FallOutFieldDraw` says that alpha is 0 when it is done. The order of draws is unchanged.
 
+### Water
+
+Patched by G11: `OceanBowl`, `OceanBowlBloomDrawer`, `OceanSphere`, `OceanSpherePoint`, `OceanRingDrawer`, `OceanRingPipeInside`, `OceanRingPipeOutside`, `WaterRoad`, `WhirlPool`,
+`WhirlPoolAccelerator` and `MarineSnow` write their points into the vertex ring once and draw them by a list of indices (`include/gxb/water.h`). How the water moves, and its
+materials, are the game's. `OceanSphere` no longer makes display lists. The far parts of an ocean ring move too.
+
 ### Layouts and text
 
 Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, `AnimResource::Set` and `ResFont::SetResource` have the file
