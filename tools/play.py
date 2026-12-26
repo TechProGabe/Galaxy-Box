@@ -44,7 +44,7 @@ def program(folder, sanitize=False):
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
-    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
+    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
                CONSOLE / "second.cpp", ROOT / "tests" / "audio" / "chip.cpp",
                *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
     flags = [cxx, "-std=c++20", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
@@ -87,6 +87,12 @@ class Played:
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
+        self.broken = 0  # the player itself ended, or somebody ended it: its exit code
+        self.near = []  # files that a failed run was busy with, with the option heaps=
+        self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
+        self.stages = {}  # name: number of stars, with the option heaps=
+        self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
+        self.stacks = []  # of each thread: its name, the most it used, its size
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
@@ -97,7 +103,8 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
     with tempfile.TemporaryDirectory(prefix="gxb-pad-") as folder:
         pad = Path(folder) / "pad.txt"
         pad.write_text(script, encoding="utf-8", newline="\n")
-        with subprocess.Popen([exe, build, pack, until, str(every), pad, *options], stdout=subprocess.PIPE) as process:
+        # freed: whatever uses memory after the game gave it back finds rubbish, in every run and not only on a bad day
+        with subprocess.Popen([exe, build, pack, until, str(every), pad, "freed=221", *options], stdout=subprocess.PIPE) as process:
             for line in process.stdout:
                 kind, _, rest = line.decode("utf-8", "replace").rstrip("\n").partition(" ")
                 if kind == "log":
@@ -125,6 +132,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.details = process.stdout.read(int(rest))
                 elif kind == "profile":
                     result.profile = process.stdout.read(int(rest))
+                elif kind == "stack":
+                    used, size, name = rest.split(" ", 2)
+                    result.stacks.append((name, int(used), int(size)))
                 elif kind == "voices":
                     result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":
@@ -133,6 +143,21 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "point":
                     seconds, name = rest.split()
                     result.points[name] = float(seconds)
+                elif kind == "heap":
+                    scene, name, *numbers = rest.split()
+                    result.heaps.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
+                elif kind == "by":
+                    scene, heap, how, size, blocks, name = rest.split(" ", 5)
+                    result.callers.append((scene, heap, how, int(size), int(blocks), name))
+                elif kind == "near":
+                    result.near.append(rest)
+                elif kind == "stage":
+                    stars, name = rest.split()
+                    result.stages[name] = int(stars)
+                elif kind == "pool":
+                    numbers, _, name = rest.partition(" name=")
+                    scene, *numbers = numbers.split()
+                    result.pools.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
                 elif kind == "methods":
                     result.methods = int(rest)
                 elif kind == "end":
@@ -144,6 +169,7 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 else:
                     result.lines.append(line.decode("utf-8", "replace").rstrip())
     if process.returncode and not result.failed:
+        result.broken = process.returncode
         result.failed = "\n".join(result.lines[-5:]) or f"the player ended with {process.returncode}"
     return result
 

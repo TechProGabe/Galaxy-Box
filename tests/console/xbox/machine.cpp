@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "machine.h"
 
+#include <fcntl.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -201,22 +203,22 @@ void Machine::ask_handler(Thread& t) {
 
 // --- program ----------------------------------------------------------------------------------------------------------------
 
-Machine::Machine(const std::string& build) : pages_(kRam / kPage) {
+Machine::Machine(const std::string& build) : pages_(ram / kPage) {
     memory = static_cast<u8*>(mmap(nullptr, (1ull << 32) + (1 << 16), PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0));
     if (memory == MAP_FAILED) throw std::runtime_error("no 4 GB of addresses");
     the_memory = memory;
     // The console's memory twice, as there: cached and write-combined.
     char name[] = "/tmp/gxb-ram-XXXXXX";
-    const int ram = mkstemp(name);
+    const int file = mkstemp(name);
     unlink(name);
-    if (ram < 0 || ftruncate(ram, kRam) != 0) throw std::runtime_error("no file for memory");
+    if (file < 0 || ftruncate(file, ram) != 0) throw std::runtime_error("no file for memory");
     for (u32 view : {kCachedView, kCombinedView}) {
-        if (mmap(memory + view, kRam, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, ram, 0) == MAP_FAILED) {
+        if (mmap(memory + view, ram, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, file, 0) == MAP_FAILED) {
             throw std::runtime_error("no memory");
         }
     }
-    close(ram);
-    memset(memory + kCachedView, dirt, kRam);
+    close(file);
+    memset(memory + kCachedView, dirt, ram);
 
     struct sigaction action = {};
     action.sa_sigaction = on_signal;
@@ -358,35 +360,52 @@ std::string Machine::name_of(u32 address) const {
     auto i = addresses_.upper_bound(address);
     if (i == addresses_.begin()) return text("%08x", address);
     --i;
+    if (address - i->first > 0x100000) return text("%08x, which is no code", address);  // far from everything in the map
     return text("%s+%x", i->second.c_str(), address - i->first);
 }
 
-std::string Machine::where(const Thread& t) const {
+std::string Machine::where(const Thread& t, int deep) const {
     std::string out = text("%08x %s", t.cpu.ip, name_of(t.cpu.ip).c_str());
     int found = 0;
-    for (u32 at = t.cpu.r[ESP] & ~3u; at < t.stack_high && at >= t.stack_low && found < 14; at += 4) {
-        const u32 v = load<u32>(at);
-        if (!is_code(v) || !is_code(v - 6)) continue;
-        const u8* p = memory + v;
-        if (p[-5] != 0xE8 && !(p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) && !(p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) &&
-            !(p[-6] == 0xFF && (p[-5] & 0x38) == 0x10)) {
-            continue;
-        }
-        out += "\n    " + name_of(v);
+    for (auto frame = t.cpu.frames.rbegin(); frame != t.cpu.frames.rend() && found < deep; ++frame) {
+        if (frame->place < t.cpu.r[ESP] || !is_code(frame->back)) continue;  // returned from, or called by the machine
+        out += "\n    " + name_of(frame->back);
         ++found;
     }
     return out;
 }
 
-std::string Machine::all_threads() const {
+// What the registers were, and the 16 numbers at each that is an address.
+std::string Machine::registers(const Cpu& cpu) const {
+    static constexpr const char* kNames[] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
     std::string out;
-    for (const auto& t : threads) {
-        if (t->state == Thread::kDone) continue;
-        out += text("  thread %08x %s, priority %d, %s\n    ", t->object, t->name.c_str(), t->priority,
-                    t->state == Thread::kReady ? "ready" : text("waits for %08x", t->waits_for).c_str()) +
-               where(*t) + "\n";
+    for (int i = 0; i < 8; ++i) {
+        std::string there;
+        if (cpu.r[i] < 0xFD000000) {  // above are the chips
+            u32 words[16];
+            if (!sigsetjmp(bad_access, 0)) {
+                running = 1;
+                memcpy(words, memory + cpu.r[i], sizeof words);
+                running = 0;
+                for (const u32 word : words) there += text(" %08x", word);
+            }
+            running = 0;
+        }
+        out += text("    %s %08x", kNames[i], cpu.r[i]) + (there.empty() ? "" : ":" + there) + "\n";
     }
     return out;
+}
+
+std::string Machine::all_threads() const {
+    std::string first, rest;
+    for (const auto& t : threads) {
+        if (t->state == Thread::kDone) continue;
+        const bool running = t.get() == current;
+        (running ? first : rest) += text("  thread %08x %s, priority %d, %s\n    ", t->object, t->name.c_str(), t->priority,
+                                         running ? "running" : t->state == Thread::kReady ? "ready" : text("waits for %08x", t->waits_for).c_str()) +
+                                    where(*t, running ? kWhole : 14) + "\n" + (running ? registers(t->cpu) : "");
+    }
+    return first + rest;
 }
 
 void Machine::say(const std::string& line) {
@@ -413,6 +432,15 @@ void Machine::replace_simple(const std::string& name, std::function<u32(Thread&)
         t.cpu.ip = t.cpu.pop();
         t.cpu.r[ESP] += 4 * static_cast<u32>(stdcall);
         t.cpu.returned();
+        return false;
+    });
+}
+void Machine::replace_end(const std::string& name, Native f) {
+    trap(symbol(name), [this, f](Thread& t) {
+        f(t);
+        t.cpu.r[ESP] = t.scripts.back()->args_at_;
+        t.cpu.r[EAX] = 0;
+        t.cpu.ip = return_trap_;
         return false;
     });
 }
@@ -595,6 +623,13 @@ void Machine::finish(Thread& t) {
     reschedule();
 }
 
+u32 Machine::stack_used(const Thread& t) const {
+    u32 at = t.stack_low + 64;  // include/gxb/crash.h: the program marks the lowest 64 bytes
+    const u32 fill = load<u32>(at);  // ours, or what src/sdk/os/sched.cpp puts there
+    while (at < t.stack_high && load<u32>(at) == fill) at += 4;
+    return t.stack_high - at;
+}
+
 void Machine::show_threads() {
     for (auto& one : threads) {
         Thread& t = *one;
@@ -723,6 +758,7 @@ u32 Machine::take_virtual(u32 bytes) {
 }
 
 u32 Machine::take_contiguous(u32 bytes, u32 low, u32 high, u32 align) {
+    if (low < kRam) high = std::min(high, kRam - 1);
     const u32 n = (bytes + kPage - 1) / kPage, step = std::max(align / kPage, 1u);
     if (!n || n > pages_.size()) return 0;
     for (s64 first = (std::min(pages_.size(), size_t{high / kPage + 1}) - n) / step * step; first * kPage >= low && first >= 0; first -= step) {
@@ -733,15 +769,33 @@ u32 Machine::take_contiguous(u32 bytes, u32 low, u32 high, u32 align) {
         free_pages -= n;
         return at;
     }
+    if (ram > kRam && high == kRam - 1) return take_contiguous(bytes, kRam, ram - 1, align);
     return 0;
+}
+
+bool Machine::map_file(const std::string& path, const std::string& name) {
+    const int file = ::open(path.c_str(), O_RDONLY);
+    if (file < 0) return false;
+    const off_t size = lseek(file, 0, SEEK_END);
+    void* const at = size > 0 && size < 0xFFFFFFFF ? mmap(nullptr, static_cast<size_t>(size), PROT_READ, MAP_PRIVATE, file, 0) : MAP_FAILED;
+    close(file);
+    if (at == MAP_FAILED) return false;
+    mapped_[name] = {static_cast<const u8*>(at), static_cast<u32>(size)};
+    return true;
+}
+
+Machine::View Machine::view(const std::string& name) const {
+    const auto found = mapped_.find(name);
+    if (found != mapped_.end()) return found->second;
+    const std::vector<u8>& file = files.at(name);
+    return {file.data(), static_cast<u32>(file.size())};
 }
 
 u32 Machine::read_file(Thread& t) {
     // handle, event, function, its argument, status block, buffer, bytes, offset
     Handle& handle = handles_.at(arg(t, 0));
     const u32 status = arg(t, 4), to = arg(t, 5), bytes = arg(t, 6), offset = arg(t, 7) ? load<u32>(arg(t, 7)) : handle.place;
-    const std::vector<u8>& file = files.at(handle.path);
-    const u32 got = offset < file.size() ? std::min(bytes, static_cast<u32>(file.size()) - offset) : 0;
+    const u32 size = view(handle.path).size, got = offset < size ? std::min(bytes, size - offset) : 0;
     handle.place = offset + got;
     ++disk_reads;
     disk_bytes += got;
@@ -754,8 +808,9 @@ u32 Machine::read_file(Thread& t) {
     t.state = Thread::kWaiting;
     t.waits_for = 0;
     t.wait_number = ++number_;
-    after(disk_free_ - now, [this, &t, &file, status, to, offset, got, good] {
-        if (good) memcpy(memory + to, file.data() + offset, got);
+    after(disk_free_ - now, [this, &t, path = handle.path, status, to, offset, got, good] {
+        if (good && got) memcpy(memory + to, view(path).data + offset, got);
+        if (good && disk_gave) disk_gave(to, got);
         store<u32>(status, good ? 0 : 0xC0000185);
         store<u32>(status + 4, good ? got : 0);
         t.cpu.r[EAX] = good ? 0 : 0xC0000185;
@@ -940,7 +995,7 @@ void Machine::kernel() {
         const u32 at = arg(t, 0);
         memset(memory + at + 4, 0, 32);
         store<u32>(at + 4, kRam / kPage);
-        store<u32>(at + 8, free_pages);
+        store<u32>(at + 8, free_pages - std::min(free_pages, (ram - kRam) / kPage));
         return 0;
     });
     import(184, 5, [this](T t) {
@@ -962,7 +1017,7 @@ void Machine::kernel() {
         store<u32>(arg(t, 3), 0);
         // Only E: can be written to. how: 0 supersede, 1 open, 2 create, 3 open or create, 4 overwrite, 5 overwrite or create
         const bool may_create = path[0] == 'E' && path[1] == ':' && how != 1 && how != 4, folder = options & 1;
-        const bool there = files.count(path) || folders_.count(path);
+        const bool there = files.count(path) || mapped_.count(path) || folders_.count(path);
         if (there && how == 2) return 0xC0000035;
         if (!there && !may_create) return 0xC0000034;
         if (folder) folders_.insert(path);
@@ -997,7 +1052,7 @@ void Machine::kernel() {
     import(218, 5, [](T) { return 0xC0000001; });
     import(211, 5, [this](T t) {
         const File one = {handles_.at(arg(t, 0)).path, {}};
-        const u32 out = arg(t, 2), size = static_cast<u32>(files.at(one.path).size());
+        const u32 out = arg(t, 2), size = view(one.path).size;
         memset(memory + out, 0, arg(t, 3));
         if (arg(t, 4) == 14) return store<u32>(out, handles_.at(arg(t, 0)).place), 0;
         if (arg(t, 4) == 5) return store<u32>(out, size), store<u32>(out + 8, size), 0;

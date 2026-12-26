@@ -1,7 +1,13 @@
 diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 --- a/src/Game/LiveActor/LiveActor.cpp
 +++ b/src/Game/LiveActor/LiveActor.cpp
-@@ -23,6 +23,9 @@
+@@ -20,9 +20,15 @@
+ #include "Game/Util/ActorSensorUtil.hpp"
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
++#if GXB_DEVELOPER
++#include "gxb/log.h"
++#endif
  #include "Game/Util/ModelUtil.hpp"
  #include "Game/Util/SoundUtil.hpp"
  #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
@@ -11,7 +17,7 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
  
  LiveActor::LiveActor(const char* pName)
      : NameObj(pName), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f), mScale(1.0f, 1.0f, 1.0f), mVelocity(0.0f, 0.0f, 0.0f),
-@@ -180,6 +183,11 @@ void LiveActor::calcAnmMtx() {
+@@ -180,6 +186,11 @@ void LiveActor::calcAnmMtx() {
  }
  
  void LiveActor::calcViewAndEntry() {
@@ -23,3 +29,34 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
      if (mFlag.mIsNoCalcView) {
          return;
      }
+@@ -437,7 +448,30 @@ void LiveActor::addToSoundObjHolder() {
+     mSoundObject->addToSoundObjHolder();
+ }
+ 
++#if GXB_DEVELOPER
++// Binder goes along a movement in steps of 35, so one of millions stops the game. Whose is it? The first number of the actor and
++// of its nerve are the addresses of their tables of functions: default.map has the names.
++static void checkVelocity(const LiveActor* pActor, const Spine* pSpine) {
++    static u32 lines = 0;
++    const TVec3f& v = pActor->mVelocity;
++    if (v.squared() < 350000.0f * 350000.0f || lines >= 40) {  // not a number: isn't smaller
++        return;
++    }
++
++    lines++;
++    const Nerve* nerve = pSpine != nullptr ? pSpine->getCurrentNerve() : nullptr;
++    const TVec3f& p = pActor->mPosition;
++    const TVec3f& g = pActor->mGravity;
++    gxb_log("[bind] %s, table %08x, nerve %08x, step %d: velocity %.1f %.1f %.1f, position %.1f %.1f %.1f, gravity %.2f %.2f %.2f", pActor->mName,
++            *reinterpret_cast< const u32* >(pActor), nerve != nullptr ? *reinterpret_cast< const u32* >(nerve) : 0,
++            pSpine != nullptr ? pSpine->mStep : 0, v.x, v.y, v.z, p.x, p.y, p.z, g.x, g.y, g.z);
++}
++#endif
++
+ void LiveActor::updateBinder() {
++#if GXB_DEVELOPER
++    checkVelocity(this, mSpine);
++#endif
+     if (mBinder == nullptr) {
+         mPosition += mVelocity;
+     } else if (mFlag.mIsNoBind) {

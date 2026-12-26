@@ -65,7 +65,7 @@ class Gpu : public Io {
     u32 get_ = 0, put_ = 0;
     u32 mark_ = ~0u;
     // what look() has seen of it
-    u32 seen_ = 0, seen_surface_ = 0, back_ = 0;
+    u32 seen_ = 0, seen_surface_ = 0;
     bool flip_seen_ = false, after_flip_ = false, urgent_ = false, deadline_ = false;
     Work work_{};
     u64 held_since_ = 0;

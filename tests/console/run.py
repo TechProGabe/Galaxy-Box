@@ -20,6 +20,8 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     he should with his shadow, and does the same in a second run
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
+  - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
+    while a scene runs, and there is room in the list of files that a scene asks for
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
   - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
@@ -34,6 +36,7 @@ import argparse
 import array
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -55,6 +58,11 @@ OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-sel
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
+ROUNDS = 10  # from the observatory to the galaxy and back
+BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalaxy")) * ROUNDS
+# Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
+# is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
+LATE = {}
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
@@ -188,6 +196,32 @@ def profiled(exe, build, folder):
     return problems
 
 
+def late(log):
+    """Files loaded while a scene ran: a list of sentences."""
+    files = [line.split("[late] ")[1].split(" ", 1) for line in log if "[late] " in line]
+    return [f"{file} is loaded while {stage} runs, and the picture waits for it" for stage, file in files if file not in LATE]
+
+
+def rounds(run, pack):
+    """What is wrong with going back and forth between two stages: a list of sentences."""
+    result, _, took = run(0, until="stage+40", script=BACK_AND_FORTH, pack=pack)
+    changes = [dict(part.split("=", 1) for part in line.split() if "=" in part) for line in result.log if line.startswith("[mem] change=")]
+    kept = {place: [int(c["kept"]) for c in changes if c["scene"] == place] for place in ("AstroGalaxy", "EggStarGalaxy")}
+    files = [[int(n) for n in re.findall(r"\d+", line)] for line in result.log if line.startswith("[files] ")]
+    asked = [n[0] for n in files]
+    loaded = [tuple(n[2:]) for n in files[-2 * ROUNDS + 1:]]  # after each scene has started; the first ones are the title's
+    print(f"back and forth: {len(kept['AstroGalaxy'])} times out of the observatory, {len(kept['EggStarGalaxy'])} out of the galaxy, in {took:.1f} s; "
+          f"{sorted(set(sum(kept.values(), [])))} bytes stay; at most {max(asked, default=0)} files asked for in a scene")
+    problems = sorted(set(late(result.log)))
+    if len(kept["AstroGalaxy"]) < ROUNDS or len(kept["EggStarGalaxy"]) < ROUNDS - 1:
+        problems.append(f"only {len(changes)} changes of the scene")
+    if len(set(kept["AstroGalaxy"] + kept["EggStarGalaxy"])) != 1:
+        problems.append(f"a round leaves something behind, or takes something: {kept}")
+    if len(set(loaded)) != 2 or loaded[2:] != loaded[:-2]:
+        problems.append(f"the files and archives that are loaded aren't the same in every round: {loaded}")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
@@ -203,7 +237,7 @@ def main():
         temp = Path(folder)
         painter = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-ffp-contract=off", "-Wall",
                    "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src", HERE / "test_painter.cpp", HERE / "painter.cpp",
-                   "-o", temp / "test_painter"]
+                   HERE / "second.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp", *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp")), "-o", temp / "test_painter"]
         cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
         divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
@@ -316,9 +350,12 @@ def main():
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)
             count = len(stage.pictures)
-            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            in_air = next((p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4), None)
+            if in_air is None:  # as with the octree of its CollisionArea the wrong way round: lines then look for it for seconds
+                sys.exit(f"the stage's pictures stop {stage.pictures[-1][1] - stage.points['stage']:.1f} s after its start")
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
+            problems += late(stage.log)
             if out:
                 (out / "stage.png").write_bytes(play.png(*images[in_air]))
             if any("GXPeek" in line for line in stage.log):
@@ -352,6 +389,21 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            for heaps, room in (("heaps=1", "a console's"), ("heaps=2", "more")):
+                measured, difference = state(heaps)
+                told = {}  # by the program itself, at the end of the file select
+                for line in measured.log:
+                    words = dict(word.split("=", 1) for word in line.split() if "=" in word)
+                    if line.startswith("[mem] id=scene.") and words.get("scene") == "FileSelect":
+                        told[words["id"]] = int(words["used"])
+                seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
+                print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
+                asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
+                print(f"  {asked} of them with the function that asked for it")
+                if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
+                    problems.append("who asked for the memory in scene.napa isn't known for enough of it")
+                if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
+                    problems.append(f"they should be {told}, with the same game: {difference or 'it is'}")
             sampled, difference = state("prof=0 60", "cpu=24")
             profile = prof.Profile(sampled.profile)
             symbols = sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
@@ -369,6 +421,7 @@ def main():
             print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
             if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
                 problems.append("that is more than such jumps can take, or something else is behind the last function")
+            problems += rounds(run, quiet)
 
             crowd = {}
             for work, first in (("left out", ""), ("done", "0 whole\n")):  # the work that no picture shows

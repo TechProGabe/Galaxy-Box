@@ -8,6 +8,8 @@
 // all      every file of every archive, by path, ID, type and index, with several loads under way
 // cancel   scene changes in the middle of loads, reads from three threads, cancelled reads
 // full     a heap that is too small: ends with a message
+// rooms    the scene's two heaps: which one a file goes to, by its size, and that each gives back what it had (src/sdk/dvd/scene_files.cpp)
+// neither  a file that fits neither of them: ends with a message
 // damage   a list that has changed on the disk: ends with a message
 // unread   the disk stops working: ends with a message
 #include <stdio.h>
@@ -370,6 +372,182 @@ u32 test_full(Script& s) {
     return 0;
 }
 
+// The scene's heaps as the game has them, in the fields of HeapMemoryWatcher.
+struct Scene {
+    enum { kFiles = 0x10, kNapa = 0x14, kGddr = 0x18 };
+    Script& s;
+    Machine& m;
+    u32 heaps, root;
+
+    explicit Scene(Script& script) : s(script), m(script.m), heaps(m.load<u32>(m.symbol("SingletonHolder<HeapMemoryWatcher>::sInstance"))), root(m.load<u32>(heaps + 0x0C)) {}
+
+    u32 heap(u32 which) { return m.load<u32>(heaps + which); }
+    u32 room(u32 of) { return s.call("JKRSolidHeap::do_getFreeSize()", {}, of); }
+    u32 root_room() { return s.call("JKRExpHeap::do_getTotalFreeSize()", {}, root); }
+    void open(u32 which, u32 bytes) {
+        const u32 made = s.call("JKRSolidHeap::create(unsigned long, JKRHeap*, bool)", {bytes, root, 0});
+        need(made, "no heap");
+        m.store<u32>(heaps + which, made);
+    }
+    void start(u32 gddr) {
+        open(kNapa, 4096);
+        open(kGddr, gddr);
+    }
+    void forget(u32 which) { s.call("FileLoader::removeHolderIfIsEqualHeap(JKRHeap*)", {heap(which)}, m.load<u32>(m.symbol("SingletonHolder<FileLoader>::sInstance"))); }
+    void close(u32 which) {
+        s.call("JKRSolidHeap::do_destroy()", {}, heap(which));
+        m.store<u32>(heaps + which, 0);
+    }
+    // As GameSystemSceneController::destroyScene does it: the files stay when the same stage comes again.
+    void end(bool same_stage) {
+        forget(kNapa);
+        if (!same_stage) forget(kFiles), close(kFiles);
+        close(kNapa);
+        close(kGddr);
+    }
+    void request(const Archive& a) { s.call("MR::mountAsyncArchive(char const*, JKRHeap*)", {s.string("/" + a.path), heap(kFiles)}); }  // what getAproposHeapForSceneArchive says
+    u32 receive(const Archive& a) { return s.call("MR::receiveArchive(char const*)", {s.string("/" + a.path)}); }
+    bool mounted(const Archive& a) { return s.call("MR::isMountedArchive(char const*)", {s.string("/" + a.path)}) & 0xFF; }
+    void done() { s.call("FileLoader::clearRequestFileInfo(bool)", {1}, m.load<u32>(m.symbol("SingletonHolder<FileLoader>::sInstance"))); }
+    // Every file as it should be, and the heap it says it is in is the one that it lies in.
+    void lies_in(const Archive& a, u32 which) {
+        const u32 archive = receive(a), out = s.room(8);
+        Game(s).check(a, archive);
+        s.call("MR::getMountedArchiveAndHeap(char const*, JKRArchive**, JKRHeap**)", {s.string("/" + a.path), out, out + 4});
+        const u32 real = s.call("JKRHeap::findFromRoot(void*)", {m.load<u32>(archive + 0x64)});
+        need(m.load<u32>(out) == archive && m.load<u32>(out + 4) == real && real == heap(which),
+             a.path + text(" is in heap %08x and said to be in %08x; it should be %08x", real, m.load<u32>(out + 4), heap(which)));
+    }
+};
+
+u32 test_rooms(Script& s) {
+    const auto run = [&](std::function<void(Scene&)> what) {  // what it puts on the stack goes away with it
+        const u32 body = s.m.function([&](Script& t) {
+            Scene scene(t);
+            const u32 before = scene.root_room();
+            what(scene);
+            scene.done();
+            need(scene.root_room() == before, text("%d bytes were left behind", static_cast<int>(before - scene.root_room())));
+            return 0;
+        });
+        s.call(body);
+    };
+    // What each takes, with what the game keeps beside it. The two largest of about the same size are used below.
+    std::map<const Archive*, u32> takes;
+    std::vector<const Archive*> by_size;
+    for (size_t from = 0; from < archives.size(); from += 12) {
+        run([&](Scene& scene) {
+            scene.open(Scene::kFiles, 6 * 1024 * 1024);
+            scene.start(4096);
+            for (size_t i = from; i < std::min(from + 12, archives.size()); ++i) {
+                const u32 before = scene.room(scene.heap(Scene::kFiles));
+                scene.request(archives[i]);
+                need(scene.receive(archives[i]), "it isn't there");
+                takes[&archives[i]] = before - scene.room(scene.heap(Scene::kFiles)) + 256;  // more than any alignment
+                by_size.push_back(&archives[i]);
+            }
+            scene.end(false);
+        });
+    }
+    std::sort(by_size.begin(), by_size.end(), [&](const Archive* a, const Archive* b) { return takes[a] > takes[b]; });
+    const Archive &one = *by_size[0], &two = *by_size[1], &small = *by_size.back();
+    const u32 large = takes[&one];
+    need(takes[&small] * 4 < large, "the made-up pack has no small archive");
+
+    // It fits only the other heap. A small one that comes later still goes to the first.
+    run([&](Scene& scene) {
+        scene.open(Scene::kFiles, large / 2);
+        scene.start(large + 1024);
+        scene.request(one);
+        scene.request(small);
+        scene.lies_in(one, Scene::kGddr);
+        scene.lies_in(small, Scene::kFiles);
+        scene.end(false);
+        need(!scene.mounted(one) && !scene.mounted(small), "an archive outlived its heap");
+    });
+    // It fits only the first one, and only without what is kept free there.
+    run([&](Scene& scene) {
+        scene.open(Scene::kFiles, large + 1024);
+        scene.start(4096);
+        scene.request(one);
+        scene.lies_in(one, Scene::kFiles);
+        scene.end(false);
+    });
+    // Two wait, and there is room for one in each. Then the same stage again, ten times over: what is in the first heap stays, the other comes
+    // again, and nothing gets less.
+    run([&](Scene& scene) {
+        scene.open(Scene::kFiles, large + large / 5 + 4096);
+        scene.start(large + 1024);
+        scene.request(one);
+        scene.request(two);
+        scene.lies_in(one, Scene::kFiles);
+        scene.lies_in(two, Scene::kGddr);
+        const u32 left = scene.room(scene.heap(Scene::kFiles)), all = scene.root_room();
+        for (int round = 0; round < 10; ++round) {
+            scene.done();
+            scene.end(true);
+            need(scene.mounted(one) && !scene.mounted(two), "the wrong archive went with the scene");
+            scene.start(large + 1024);
+            scene.request(one);  // the game asks for all of them again
+            scene.request(two);
+            need(scene.receive(two), "it didn't come again");
+            need(scene.room(scene.heap(Scene::kFiles)) == left && scene.root_room() == all, text("round %d left something behind", round));
+        }
+        scene.lies_in(one, Scene::kFiles);
+        scene.lies_in(two, Scene::kGddr);
+        scene.end(false);
+        need(!scene.mounted(one) && !scene.mounted(two), "an archive outlived its heap");
+    });
+    // A file that is removed is forgotten in the list of requests too, or the end of loading waits for an entry that is gone. While it is
+    // still on its way, and later. Removing it twice does nothing.
+    run([&](Scene& scene) {
+        scene.open(Scene::kFiles, 2 * large);
+        scene.start(4096);
+        const u32 name = scene.s.string("/" + small.path);
+        for (int round = 0; round < 6; ++round) {
+            scene.s.call("MR::loadAsyncToMainRAM(char const*, unsigned char*, JKRHeap*, JKRDvdRipper::EAllocDirection)", {name, 0, scene.heap(Scene::kFiles), 1});
+            if (round & 1) need(scene.s.call("MR::receiveFile(char const*)", {name}), "it didn't come again");
+            if (round & 2) scene.s.call("OSSleepTicks", {60750 * 2, 0});
+            scene.s.call("MR::removeFileConsideringLanguage(char const*)", {name});
+            need(!(scene.s.call("MR::isLoadedFile(char const*)", {name}) & 0xFF), "a removed file is still there");
+            scene.s.call("MR::removeFileConsideringLanguage(char const*)", {name});
+            if (round == 3) scene.done();
+        }
+        scene.done();
+        scene.end(false);
+    });
+    // The scene ends while files are on their way that may go to either heap.
+    std::mt19937 dice(7);
+    for (int round = 0; round < 40; ++round) {
+        run([&](Scene& scene) {
+            const bool same = round % 2;
+            scene.open(Scene::kFiles, large + large / 5 + 4096);
+            scene.start(2 * large + 4096);
+            scene.request(one);
+            scene.request(two);
+            scene.request(small);
+            scene.s.call("OSSleepTicks", {60750 * u32(dice() % 40), 0});
+            scene.end(same);
+            if (!same) return;
+            scene.start(2 * large + 4096);
+            for (const Archive* a : {&one, &two, &small}) scene.request(*a);
+            for (const Archive* a : {&one, &two, &small}) Game(scene.s).check(*a, scene.receive(*a));
+            scene.end(false);
+        });
+    }
+    return 0;
+}
+
+u32 test_neither(Script& s) {
+    Scene scene(s);
+    scene.open(Scene::kFiles, 8 * 1024);
+    scene.start(4 * 1024);
+    const Archive& a = *std::max_element(archives.begin(), archives.end(), [](const Archive& x, const Archive& y) { return x.size < y.size; });
+    scene.request(a);
+    scene.receive(a);
+    return 0;
+}
+
 // Far from the front of the pack: what comes right after the start's own files is already in the reader's buffer.
 const Archive& last() {
     return *std::max_element(archives.begin(), archives.end(), [](const Archive& a, const Archive& b) { return a.at < b.at; });
@@ -411,7 +589,7 @@ int main(int argc, char** argv) {
     bool done = false;
     console.replace("GameSystemFontHolder::createFontFromEmbeddedData()", [&](Script& s) {
         const u32 result = what == "all" ? test_all(s) : what == "cancel" ? test_cancel(s) : what == "full" ? test_full(s) :
-                           what == "damage" ? test_damage(s) : test_unread(s);
+                           what == "rooms" ? test_rooms(s) : what == "neither" ? test_neither(s) : what == "damage" ? test_damage(s) : test_unread(s);
         done = true;
         return result;
     });

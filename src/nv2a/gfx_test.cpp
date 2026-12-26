@@ -270,7 +270,7 @@ void picture(float x, float y, float w, float h, float s0, float t0, float s1, f
 }
 void blended() { GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_COPY); }
 
-void text(float x, float y, const char* line, Rgba c = kWhite) {
+void text(float x, float y, const char* line, Rgba c = kWhite, float size = 1) {
     plain();
     textured(GX_MODULATE);
     blended();
@@ -283,11 +283,11 @@ void text(float x, float y, const char* line, Rgba c = kWhite) {
         char ch = line[i];
         if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
         const unsigned g = ch >= 0x20 && ch <= 0x5F ? static_cast<unsigned>(ch - 0x20) : 31;
-        const float s = static_cast<float>(g & 15) / 16, t = static_cast<float>(g >> 4) / 4, l = x + static_cast<float>(i) * 12;
+        const float s = static_cast<float>(g & 15) / 16, t = static_cast<float>(g >> 4) / 4, l = x + static_cast<float>(i) * 12 * size;
         corner(l, y, 0, c), GXTexCoord2f32(s, t);
-        corner(l + 12, y, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t);
-        corner(l + 12, y + 16, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t + 0.25f);
-        corner(l, y + 16, 0, c), GXTexCoord2f32(s, t + 0.25f);
+        corner(l + 12 * size, y, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t);
+        corner(l + 12 * size, y + 16 * size, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t + 0.25f);
+        corner(l, y + 16 * size, 0, c), GXTexCoord2f32(s, t + 0.25f);
     }
 }
 
@@ -1250,7 +1250,8 @@ uint32_t s16_pair(float x, float y, float scale) {
 }
 
 constexpr float kTurn = 6.2831853f;
-// A ring: position, normal, texture coordinate in 16 bytes
+// A ring: position, normal, texture coordinate in 16 bytes. It goes round backward, so that its triangles run clockwise seen from
+// outside: GX's front. The owner saw through the other way round (G17)
 void make_ring() {
     begin_layout(&ring_model, 16);
     attribute(&ring_model, GXB_SLOT_POS, GXB_NV_S16X4, 0), attribute(&ring_model, GXB_SLOT_NRM, GXB_NV_CMP, 8);
@@ -1260,7 +1261,7 @@ void make_ring() {
     if (!p) return;
     for (int k = 0; k <= ROUND; k++)
         for (int i = 0; i <= RING; i++, p += 16) {
-            const float a = static_cast<float>(i) * kTurn / RING, b = static_cast<float>(k) * kTurn / ROUND;
+            const float a = static_cast<float>(-i) * kTurn / RING, b = static_cast<float>(k) * kTurn / ROUND;
             const V3 n = {cosf(a) * cosf(b), sinf(a) * cosf(b), sinf(b)};
             const float r = 1.6f + 0.7f * cosf(b);
             put_texel(p, s16_pair(cosf(a) * r, sinf(a) * r, 4096), 4);
@@ -1409,7 +1410,7 @@ void page_skin(float seconds) {
 // --- page: bent pictures, normal maps, fur --------------------------------------------------------------------------
 constexpr int kNormals[4][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {-24, 0, 0}};      // S, T, U in T_NORMALS, by quarter
 constexpr float kSpin[2][3] = {{0.0625f, 0.1875f, 0.3125f}, {0.1875f, 0.0625f, -0.0625f}};
-// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512
+// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512, or what bend_copy says
 void bent_screen() {
     static char name[32];
     const Place soft = cell("SCREEN SOFT", 9), far = cell("SCREEN BENT", 9);
@@ -1435,7 +1436,7 @@ void bent_screen() {
     show_copy(name, 640, COLOR);
     picture(soft.x, soft.y, kHalf, kHigh, soft.x / 640, soft.y / 480, (soft.x + kHalf) / 640, (soft.y + kHigh) / 480);
     // 32 lines down, four times what the chip's matrix allows in pixels
-    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 120, 0, 0}};
+    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 112, 0, 0}};
     bent(T_FAR, down);
     GXTexObj o;
     GXInitTexObj(&o, name, 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
@@ -1445,9 +1446,11 @@ void bent_screen() {
     GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
     plain();
     ramp(soft.right(), 8, 72), stripes(far.right(), kHalf, 4, 8);
-    text(kLeft, 262, "SOFT AND BENT USE A NEW KIND OF SCREEN COPY.");
-    text(kLeft, 280, "FAILED: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
-    text(kLeft, 298, "PLEASE TAKE A PHOTO THEN. OR DID IT FREEZE?");
+    if (test_way) text(kLeft, 256, test_way, {255, 220, 90, 255}, 2);
+    if (test_way_states) text(kLeft, 292, test_way_states);
+    text(kLeft, 310, "LOOK AT SOFT AND BENT. X SHOWS THE NEXT WAY.");
+    text(kLeft, 328, bend_copy == BEND_LINEAR ? "HERE THE HALVES OF BENT DIFFER. THAT IS EXPECTED." : "WRONG: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
+    text(kLeft, 346, "IF IT STOPS, START AGAIN: IT TAKES THE NEXT WAY.");
     gxb_copy_done(name);
 }
 void page_bent(float) {
@@ -1460,10 +1463,10 @@ void page_bent(float) {
         const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
         return moved(x + by[1] * 3 / 32, y - by[0] * 3 / 32);
     });
-    // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
+    // The chip takes a signed byte over 128 (GB21). So far that 127 would show as 3 squares
     p = cell("BEND FAR", 3);
-    const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
-    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times what is seen
+    const f32 far[2][3] = {{0.4375f, 0, 0}, {0, 0, 0}};
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 112 x 3.5 texels, 49 times what is seen
     // The chip takes a matrix up to 8 pictures, so the picture is 64 texels wide, and 8 of them are seen
     use(0, textures[T_FINE], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
     picture(p.x, p.y, kHalf, kHigh, 0, 0, 0.125f, 0.125f);
@@ -1612,7 +1615,7 @@ const Page pages[] = {
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "THIN PALE LINES DRIFT, NO TEARS, NO BLACK."}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
-    {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
+    {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "IF ONE DIFFERS, PLEASE TAKE A PHOTO."}},
     {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
@@ -1655,7 +1658,7 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         const uint8_t t = static_cast<uint8_t>(128 + by[1]);
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
-    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 240}; });
     make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
     make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
@@ -1671,6 +1674,14 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
     make_patch();
     return !full;
 }
+
+unsigned test_bent_page() {
+    unsigned i = 0;
+    while (pages[i].draw != page_bent) i++;
+    return i;
+}
+const char* const kTestWays[3] = {"565 WITH Z16", "8888 WITH Z24S8", "NOT SWIZZLED"};
+const char *test_way, *test_way_states;
 
 unsigned test_pages() { return sizeof pages / sizeof *pages; }
 const char* test_name(unsigned page) { return pages[page % test_pages()].name; }

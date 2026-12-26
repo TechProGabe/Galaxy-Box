@@ -269,6 +269,12 @@ fn samples_of_banks_and_stages() {
         assert!(f.longest < f.bytes);
     }
     assert_eq!((census.sounds.disagree(), census.sounds.unreadable), (0, 0));
+    // Its banks of instruments, by the rules of the console's check.
+    assert_eq!((census.sounds.banks.len(), census.sounds.corrected), (2, 1));
+    for bank in &census.sounds.banks {
+        assert!(bank.wrong.is_empty() && bank.parts.len() == 4, "{bank:?}");
+        assert!(bank.used <= bank.size && bank.size <= bank.room, "{bank:?}");
+    }
     let sum = all[0].bytes + all[1].bytes;
     let report = census.report(CHECKED);
     for wanted in [

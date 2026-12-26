@@ -1,7 +1,30 @@
 diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderThread.cpp
 --- a/src/Game/System/FileLoaderThread.cpp
 +++ b/src/Game/System/FileLoaderThread.cpp
-@@ -33,6 +33,9 @@ void* FileLoaderThread::run() {
+@@ -1,6 +1,7 @@
+ #include "Game/System/FileLoaderThread.hpp"
+ #include "Game/System/FileRipper.hpp"
+ #include "Game/Util/FileUtil.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
+ 
+ namespace {
+     void* loadFileUsingRipper(RequestFileInfo* pInfo) {
+@@ -10,8 +11,12 @@ namespace {
+             val = 1;
+         }
+ 
+-        return FileRipper::loadToMainRAM(pInfo->mFileName, (u8*)pInfo->mFileEntry->mContext, true, pInfo->mFileEntry->mHeap,
+-                                         (FileRipper::AllocDirection)val);
++        void* data = FileRipper::loadToMainRAM(pInfo->mFileName, (u8*)pInfo->mFileEntry->mContext, true, pInfo->mFileEntry->mHeap,
++                                               (FileRipper::AllocDirection)val);
++        if (data != nullptr && pInfo->mFileEntry->mContext == nullptr) {
++            pInfo->mFileEntry->mHeap = JKRHeap::findFromRoot(data);  // it may have gone to the scene's other heap
++        }
++        return data;
+     }
+ };  // namespace
+ 
+@@ -33,6 +38,9 @@ void* FileLoaderThread::run() {
          case 1:
              mountArchiveAndStartCreateResource(info);
              break;
@@ -11,7 +34,15 @@ diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderTh
          }
      }
  }
-@@ -47,7 +50,9 @@ void FileLoaderThread::loadToMainRAM(RequestFileInfo* pInfo) {
+@@ -40,14 +48,16 @@ void* FileLoaderThread::run() {
+ void FileLoaderThread::loadToMainRAM(RequestFileInfo* pInfo) {
+     pInfo->_88 = 1;
+     void* data = ::loadFileUsingRipper(pInfo);
++    pInfo->_88 = 2;  // before the message: afterwards the request may be another file's
+     pInfo->mFileEntry->setContext(data, pInfo->mFileEntry->mHeap);
+-    pInfo->_88 = 2;
+ }
+ 
  void FileLoaderThread::mountArchiveAndStartCreateResource(RequestFileInfo* pInfo) {
      pInfo->_88 = 1;
      void* data = ::loadFileUsingRipper(pInfo);
@@ -19,6 +50,7 @@ diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderTh
 +    if (data != nullptr) {
 +        MR::createAndAddArchive(data, pInfo->mFileEntry->mHeap, pInfo->mFileName);
 +    }
++    pInfo->_88 = 2;  // before the message: afterwards the request may be another file's
      pInfo->mFileEntry->setContext(data, pInfo->mFileEntry->mHeap);
-     pInfo->_88 = 2;
+-    pInfo->_88 = 2;
  }

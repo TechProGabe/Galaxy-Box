@@ -1,0 +1,28 @@
+diff --git a/src/Game/LiveActor/Binder.cpp b/src/Game/LiveActor/Binder.cpp
+--- a/src/Game/LiveActor/Binder.cpp
++++ b/src/Game/LiveActor/Binder.cpp
+@@ -4,6 +4,9 @@
+ #include "Game/Util/MapUtil.hpp"
+ #include "Game/Util/MathUtil.hpp"
+ #include <algorithm>
++#if GXB_DEVELOPER
++#include "gxb/log.h"
++#endif
+ 
+ namespace {
+     // hPrintFixReactionLength
+@@ -191,6 +194,14 @@ u32 Binder::findBindedPos(TVec3f* pPosition, TVec3f* pMovement, bool* pHasRemain
+                           bool stopAtFirstHit) {
+     s32 steps = static_cast< s32 >((1.0f / 35.0f) * pMovement->length()) + 1;
+     TVec3f step(*pMovement);
++#if GXB_DEVELOPER  // LiveActor's checkVelocity tells who it is, if it came with the velocity and not from a collision
++    static u32 lines = 0;
++    if (steps > 10000 && lines < 40) {
++        lines++;
++        gxb_log("[bind] %d steps from %.1f %.1f %.1f, movement %.1f %.1f %.1f, radius %.1f", static_cast< int >(steps), pPosition->x, pPosition->y, pPosition->z,
++                step.x, step.y, step.z, mRadius);
++    }
++#endif
+     if (steps > 1) {
+         step /= steps;
+     }

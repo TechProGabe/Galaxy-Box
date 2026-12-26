@@ -5,9 +5,10 @@
 //
 // The color buffer is read as a linear texture and drawn into linear memory, because the chip's 2D engine would need
 // Direct3D's object bindings. From Prime-X's efb_copy_gpu (GPL-3.0-or-later): waiting for idle before and after, window clips
-// whose far edge is inside, brightness in one combiner stage. Direct3D's own SetRenderTarget sends the surface twice, with a
-// wait between, against a fault of the hardware; so does this. The depth half stays the screen's: it is always large enough,
-// and with depth off nothing touches it.
+// whose far edge is inside, brightness in one combiner stage. The surface is sent as Direct3D's own SetRenderTarget does it: pitch and
+// places twice, with a wait between, against a fault of the hardware, and the format last. The depth half of a linear surface stays
+// the screen's: it is always large enough, and with depth off nothing touches it. A swizzled one has to have as many bits for depth as
+// for color, though there is none: the console stopped at 565 with Z24S8 (G17), and Direct3D (RXDK-Libs, GetSurfaceFormat) says so.
 #include "gx/vp/vp_ops.h"
 #include "nv2a/nv2a.h"
 
@@ -70,8 +71,7 @@ struct Entry {
 };
 Entry entries[kCopies];
 // Copies that draws bend, by the game's pointer. The chip's bump matrix ends at 8, in the texture's own coordinates, which are
-// pixels in a linear one. So these are made swizzled, where 1 is the whole picture.
-constexpr bool kSwizzled = true;      // the one line to change if a console can't draw into such a surface
+// pixels in a linear one. So these are made swizzled, where 1 is the whole picture, if bend_copy says so.
 struct Bends {
     const void* dest;
     bool said;                // by the game's code: this copy is for bending
@@ -172,7 +172,6 @@ struct Words {
 
 void surface(Words& w, const Surfaces& s) {
     for (int twice = 0; twice < 2; twice++) {
-        w.put(0x0208, s.format);
         w.put(0x020C, s.color_pitch | s.depth_pitch << 16);
         w.put(0x0210, s.color);
         w.put(0x0214, s.depth);
@@ -181,6 +180,7 @@ void surface(Words& w, const Surfaces& s) {
     }
     w.put(0x0200, static_cast<uint32_t>(s.width) << 16);
     w.put(0x0204, static_cast<uint32_t>(s.height) << 16);
+    w.put(0x0208, s.format);
 }
 
 struct Source {
@@ -193,11 +193,11 @@ void draw(const Source& from, const Surfaces& to, const Plan& plan, const Surfac
     const uint32_t width = to.width, height = to.height;
     Words w = {config.gpu.begin(gx::kMaxRoom)};
     w.put(0x0110, 0);                     // WAIT_FOR_IDLE: the picture is in memory
-    surface(w, to);
-    for (uint32_t i = 0; i < 8; i++) w.put(0x02C0 + i * 4, (width - 1) << 16), w.put(0x02E0 + i * 4, (height - 1) << 16);
     static const uint16_t off[] = {0x02A4, 0x02B4, 0x0300, 0x0304, 0x0308, 0x030C, 0x0314, 0x032C, 0x035C,
                                    0x17BC, 0x1B4C, 0x1B8C, 0x1BCC, 0x1E78};
     for (uint16_t m : off) w.put(m, 0);   // fog, clip type, tests, blending, culling, lighting, depth writes, units 1 to 3
+    surface(w, to);                       // no depth any more
+    for (uint32_t i = 0; i < 8; i++) w.put(0x02C0 + i * 4, (width - 1) << 16), w.put(0x02E0 + i * 4, (height - 1) << 16);
     w.put(0x0310, plan.dither);
     w.put(0x0358, 0x01010101);
 
@@ -266,15 +266,16 @@ Entry* find(const void* image) {
 }
 
 // Memory and a texture record for a picture that is about to be drawn
-Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height, bool may_swizzle) {
+Entry* hold(const gx::Copy& c, Look& look, uint32_t width, uint32_t height, bool may_swizzle) {
     uint32_t pitch = (width * look.bytes + 63) & ~63u, bytes = pitch * height, x = 0, y = 0;
-    if (kSwizzled && may_swizzle && look.texture == k565.texture && width <= 1024 && height <= 512 && is_bent(c.dest)) {
+    if (bend_copy != BEND_LINEAR && may_swizzle && look.texture == k565.texture && width <= 1024 && height <= 512 && is_bent(c.dest)) {
         while (1u << x < width) x++;
         while (1u << y < height) y++;
         // The screen would be 1024 x 512, and the pool has no room for that beside a picture's other copies. So 640 columns are
         // made to fit in 512, a little softer, which a bent picture hardly shows, and all of it is smaller than a linear one
         if (2u << (x + y) > bytes) x--;
-        bytes = 2u << (x + y);
+        if (bend_copy == BEND_8888) look = k8888;
+        bytes = static_cast<uint32_t>(look.bytes) << (x + y);
     }
     const bool whole = 1u << x < width;     // made to fit
     Entry* const e = entry_for(c, (bytes + 127) & ~127u);        // the next one is a texture too, on a multiple of 128
@@ -297,7 +298,7 @@ Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height
     t.gx_format = c.format, t.gx_palette = 0xFF;
     if (x) {
         t.flags = GXB_TEX_PADDED | (t.flags & ~static_cast<uint32_t>(GXB_TEX_LINEAR));
-        t.nv_format = 0x00010029u | 0x05u << 8 | x << 20 | y << 24;       // R5G6B5
+        t.nv_format = 0x00010029u | (look.bytes == 4 ? 0x06u : 0x05u) << 8 | x << 20 | y << 24;       // A8R8G8B8, R5G6B5
         t.nv_control1 = t.nv_image_rect = 0;
         // src_width / width is what coordinates of 0..1 are multiplied by
         if (!whole) t.width = static_cast<uint16_t>(1u << x);
@@ -312,11 +313,11 @@ Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
     to.format = (screen.format & ~15u) | look.surface;
     to.width = e.record.width, to.height = e.record.height;
     if (!(e.record.flags & GXB_TEX_LINEAR)) {
-        // By its sides' logarithms. The chip stops for a pitch that is too small, and nobody says that it doesn't look at one here
+        // By its sides' logarithms. Pitch, depth's place and format are Direct3D's when a target has no depth buffer
         const uint32_t x = e.record.nv_format >> 20 & 15, y = e.record.nv_format >> 24 & 15;
-        to.format = (to.format & 0xFF) | 2u << 8 | x << 16 | y << 24;
+        to.format = look.surface | (look.bytes == 4 ? 0x20u : 0x10u) | 2u << 8 | x << 16 | y << 24;       // Z24S8, Z16
         to.width = static_cast<uint16_t>(1u << x), to.height = static_cast<uint16_t>(1u << y);
-        to.color_pitch = to.width * look.bytes, to.depth_pitch = to.width * 4u;
+        to.color_pitch = to.depth_pitch = to.width * look.bytes, to.depth = 0;
     }
     return to;
 }
@@ -324,6 +325,7 @@ Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
 }  // namespace
 
 bool read_depth;
+BendCopy bend_copy = BEND_LINEAR;
 
 void copy_reset() {
     memset(entries, 0, sizeof entries);
@@ -349,7 +351,7 @@ void copy_bends(const void* image, bool yes) {
 }
 
 bool copy_bent_far(uint32_t gpu) {
-    if (!kSwizzled) return false;
+    if (bend_copy == BEND_LINEAR) return false;
     for (const Entry& e : entries) {
         if (!e.dest || e.record.rt_gpu_address != gpu || !(e.record.flags & GXB_TEX_LINEAR) || e.record.nv_format >> 8 != (0x00010029u >> 8 | k565.texture)) continue;
         Bends& b = bends_of(e.dest);
@@ -415,7 +417,7 @@ bool copy_into(const gx::Copy* c) {
     config.gpu.surfaces(&to);
     if (c) {
         if (!config.copies) return once(told_none, "no memory was set aside", *c), false;
-        const Look look = plan_for(c->format, c->tex_w, c->tex_h).look;
+        Look look = plan_for(c->format, c->tex_w, c->tex_h).look;
         Entry* const e = hold(*c, look, c->tex_w, c->tex_h, false);
         if (!e) return false;
         to = surface_of(*e, look, to);

@@ -128,7 +128,7 @@ They never return null. Over budget, or no memory left, logs one line, writes it
 there is a crash report with the stack and every line's peak too, and the reset buttons work:
 `out of memory: pool audio, asked 262144 bytes, 0 of 5242880 free, for streams, scene AstroGalaxy`. A budget covers the line and
 the lines inside it. The sizes come from the ledger through `src/sdk/mem/budgets.inc`; after changing the ledger run
-`python3 tests/mem/test_mem.py --write-budgets`. A test fails when it is out of date.
+`python3 tools/ledger.py budgets`. The build and `ledger.py check` fail when it is out of date.
 
 **64 MB on a 128 MB console.** `gxb_mem_hold()` runs before anything allocates and takes every page above 64 MB, in blocks of 4 MB
 down to 4 KB: right after the log and the watchdog, before the code repair, the pads and Direct3D. From then on the kernel and Direct3D can only get the lower half too. Pages above 64 MB that the kernel already uses can't
@@ -144,13 +144,18 @@ big. The sizes are estimates to start with; M02 to M04 set them from measured pe
 |---|---|---|---|---|
 | MEM1 | `system.game_heap` | 262,144 | 262,144 | `HeapMemoryWatcher::createHeaps` |
 | MEM1 | `audio.heap` | 1,966,080 | 1,966,080 | same |
-| MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
-| MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
+| MEM1 | `stationed.napa` | 7,340,032 | 9,437,184 | same |
+| MEM1 | `scene.napa` | 4,194,304 | the rest | the rest of the region |
 | MEM2 | `audio.aram` | 3,203,072 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
-| MEM2 | `stationed.gddr` | 9,699,328 | 20,971,520 | `createHeaps` |
+| MEM2 | `stationed.gddr` | 10,485,760 | 20,971,520 | `createHeaps` |
 | MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
-| MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
-| | **MEM1 + MEM2** | 13,107,200 + 30,949,376 = **44,056,576** | | |
+| MEM2 | `scene.gddr` | 1,851,392 | the rest | the rest of the region |
+| | **MEM1 + MEM2** | 13,762,560 + 30,220,288 = **43,982,848** | | |
+
+**The two always loaded heaps are only this large while the game starts.** When everything for them is loaded, `HeapMemoryWatcher::adjustStationedHeaps` shrinks both to what they hold, and `scene.napa` and `scene.gddr` get the rest. So their lines must hold
+the peak of the start, and the scenes' lines are the least that a scene gets. In `stationed.napa` some of the peak is room that the game sets aside for the player, 5 MB or what is left.
+With the real pack, run on a computer with more room than a console, the peaks were 6,598,888 and 12,160,416 bytes at the title, before the second group of files below was moved. Without that group the second is 9,852,704, by adding up, not measured.
+Then a scene gets about 4.9 MB of `scene.napa`; the observatory needs 4,600,660 in its first scenario.
 
 The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Remote library is the game's system heap, since ours
 asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at
@@ -160,14 +165,53 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 
 | | the Wii's files | ours | room |
 |---|---|---|---|
-| `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 4,587,520: fits |
-| `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 9,699,328: **7.7 MB short** |
-| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 when this was counted. Since then its files stay packed, so about what the Wii has; the next census says | shares 1,966,080, as on the Wii |
+| `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 7,340,032, objects included |
+| `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 10,485,760, objects included: see below |
+| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 142,290, since its files stay packed (913,120 before) | shares 1,966,080, as on the Wii |
 | the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
 
 - `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
 - The sequences are compressed inside the archive, and each is unpacked when it is played, into one of the blocks of 56,000 bytes that the game has for that. So it is here again.
 - All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
+
+### What is loaded when
+
+**Files that are no longer always there.** The Wii keeps the files of `StationedFileInfo.cpp` from the start to the end. In the port, 98 of them are loaded by the scenes that need them: first what stands in the observatory and its domes, who
+lives there, and the map (54), then what stands or lives in many galaxies: people, boxes, stars that carry the player, the sun (44). The list is `kOfTheScene` in `src/sdk/dvd/scene_files.cpp`. Nearly all of them are also in the lists of `NameObjFactory.cpp`, so the stage asks for them by itself while the screen is black. What is in no list
+is asked for by hand, also while the screen is black: `kExtra` for a stage, `kWith` for the counter that goes with what it counts, `kOfComets` for a scenario with a comet. An archive that nobody asked for still loads, when an object
+opens it while the scene is made, and the log says `[load] nobody asked for <file> before an object needed it`. It should be in one of the lists then.
+
+| `stationed.gddr`, with Mario | files | bytes |
+|---|---|---|
+| as on the Wii, without the HOME menu's | 168 | 17,374,016 |
+| without the observatory's | 114 | 10,893,440 |
+| without the 44 for many galaxies | 70 | 8,585,728 |
+
+From the census of the real disc, files only.
+
+**Open:** some stages need more than both heaps of a scene have together, about 17.2 MB after the start. By their files alone three of the disc's 136 scenarios do, and up to seven, since the count can't tell which of an object's shapes a
+scenario uses. What the game makes of the files comes on top: a tenth to a seventh of their size in the first two real stages. With that it is between 10 and 20 scenarios. The count is somewhat too high: for the first real stage it gives about 2 MB more than was loaded. Such a stage ends with a message that names the stage, the heap, what is
+free in both and the last file. It stays so until the memory is split anew and the files are smaller. 27 scenarios, 34 at most, put some files into `scene.gddr`.
+
+**Two heaps for a scene's files.** `scene.files` outlives the scene when the same stage starts again; `scene.gddr` doesn't. The Wii chose when a file was asked for, by how full `scene.files` was then. But the memory is taken when the file's turn
+comes, so with a full stage a file could be sent to a heap without room for it. Now the choice is made when the memory is taken, by size:
+
+1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there. The Wii's game kept 3%, but the first two real stages needed 11% and 14% of the files' size.
+2. Else `scene.gddr`, if it fits. The log says so: `[load] <file> goes to scene.gddr`.
+3. Else `scene.files`, if it fits at all.
+4. Else the game stops, with the file's name, its size and what is free in both.
+
+What the game makes of the files lies beside them. If that doesn't fit, the log says `[load] the files of <stage> and what is made of them don't fit`, with the free bytes of both heaps and the last file, and the game stops with the heap's name.
+
+`tools/stage_files.py` adds up what every stage loads, from the census of your disc.
+
+**Nothing may be loaded while a scene runs:** the picture would wait for the disk. A developer build logs `[late] <stage> <file>` when it happens. `tests/console/run.py` fails on such a line, unless the file is in its list `LATE`, with a reason.
+`[files] <n> asked for, room for 320` in every build says how many files the last scene asked for. Above 320 the game stops. The most that a scenario of the disc has in the lists is 170; with the made-up pack the most is 122, while the game starts.
+
+**What the game needs with the real files** is measured by `tools/owner/measure.py` ([testing.md](testing.md#the-games-memory-with-the-real-files)): each heap's peak in each
+stage, files and objects apart, on the made-up console, so **not measured on a console**. The heaps are filled by the game's own code in the real program, so sizes hold there
+too; what depends on speed, such as how many particles live at once, may not. Seen so far, December 2026: the title and the file select play with a console's memory, and
+`audio.heap` reaches 1,585,420 of 1,966,080 bytes. The stages' totals come here when all of them have been run.
 
 **DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
 264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.

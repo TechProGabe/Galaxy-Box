@@ -1,0 +1,30 @@
+diff --git a/src/Game/Scene/SceneDataInitializer.cpp b/src/Game/Scene/SceneDataInitializer.cpp
+--- a/src/Game/Scene/SceneDataInitializer.cpp
++++ b/src/Game/Scene/SceneDataInitializer.cpp
+@@ -8,6 +8,10 @@
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/SceneUtil.hpp"
+ 
++// src/sdk/dvd/scene_files.cpp
++void gxbRequestSceneFiles(const char*);
++void gxbRequestScenarioFiles();
++
+ SceneDataInitializer::SceneDataInitializer() : NameObj("SceneDataInitializer") {
+     mFileLoader = nullptr;
+     mDataHolder = nullptr;
+@@ -16,6 +20,7 @@ SceneDataInitializer::SceneDataInitializer() : NameObj("SceneDataInitializer") {
+ void SceneDataInitializer::startStageFileLoad() {
+     mFileLoader = new StageFileLoader(MR::getCurrentStageName());
+     mFileLoader->startLoadingStageFile();
++    gxbRequestSceneFiles(MR::getCurrentStageName());
+ 
+     if (!MR::isStageDisablePauseMenu()) {
+         MR::mountAsyncArchive("/LayoutData/PauseMenu.arc", MR::getAproposHeapForSceneArchive(0.03f));
+@@ -43,6 +48,7 @@ void SceneDataInitializer::startActorFileLoadCommon() {
+ 
+ void SceneDataInitializer::startActorFileLoadScenario() {
+     mDataHolder->requestFileLoadScenario();
++    gxbRequestScenarioFiles();
+ }
+ 
+ void SceneDataInitializer::startActorPlacement() {

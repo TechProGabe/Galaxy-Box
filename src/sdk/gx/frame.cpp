@@ -181,7 +181,6 @@ void gx_draw_mesh(const Mesh& m) {
     s.tex_frac = m.layout->tex_frac;
     s.words = m.words;
     s.nwords = m.nwords;
-    s.words_gpu = m.words_gpu;
     s.shell = shell, s.shell_length = shell_length;
     draw(s);
 }

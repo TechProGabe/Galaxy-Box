@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "owner"), str(Path(__file__).resolve().parent)]
 import catalog  # noqa: E402
+import check_pack  # noqa: E402
 import deploy  # noqa: E402
 import private  # noqa: E402
 from small_ftp import SmallFtp  # noqa: E402
@@ -341,6 +343,36 @@ class Private(Case):
         self.assertNotIn("home", " ".join(inside))
         self.assertIn("left out: film.mov", said)
         self.assertIn("left out: broken.jpg", said)
+
+
+class CheckPack(unittest.TestCase):
+    """What tools/owner/check_pack.py finds out by itself. The checks are the program's, and tests/model and others try those."""
+
+    def test_levels(self):
+        def model(*kinds):
+            nodes = b"".join(struct.pack("<HH", kind, 0) for kind in kinds)
+            block = struct.pack("<4s5I", b"1FNI", 24 + len(nodes), 0, 0, 0, 24) + nodes
+            return bytes(32) + struct.pack("<4sI", b"1XTV", 8) + block
+
+        self.assertEqual(check_pack.levels(model(0x10, 1, 0x11, 1, 0x12, 2, 2, 1, 2, 0)), 2)
+        self.assertEqual(check_pack.levels(model(0x10, 0)), 0)
+        for broken in (b"", bytes(40), model(1, 1)[:-3]):
+            check_pack.levels(broken)
+
+    def test_which_check(self):
+        self.assertEqual(check_pack.which_check("objectdata/a.arc", check_pack.ARCHIVE, b"", False), check_pack.LIST)
+        self.assertEqual(check_pack.which_check("audiores/smr.szs", 0, b"Yaz0", False), check_pack.SOUND)
+        self.assertEqual(check_pack.which_check("a.arc/a.bdl", 0, b"2D3J", True), check_pack.MODEL)
+        self.assertEqual(check_pack.which_check("a.arc/a.bti", 0, b"", True), check_pack.TEXTURES)
+        self.assertIsNone(check_pack.which_check("a.arc/jmp/placement/objinfo", 0, b"", False))
+
+    def test_report(self):
+        refused = [(f"a{i}.bdl", check_pack.MODEL, f"INF1, levels ({64 + i})") for i in range(2)]
+        text = "\n".join(check_pack.report(refused, {check_pack.MODEL: 5}, {".0": 2, ".1": 1, ".kcl": 2}, [(3, "a.bdl"), (7, "b.bdl")]))
+        self.assertIn("refused: 2 of 5 files", text)
+        self.assertIn("2 times, model: INF#, levels (#)", text)
+        self.assertIn("3 numbered, 2 .kcl", text)
+        self.assertLess(text.index("7 b.bdl"), text.index("3 a.bdl"))
 
 
 if __name__ == "__main__":

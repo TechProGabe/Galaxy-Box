@@ -301,6 +301,29 @@ fn the_archives_tables_are_little_endian() {
 }
 
 #[test]
+fn a_bank_that_is_longer_than_it_says() {
+    let (archive, _) = made::archive(STREAM);
+    let be32 = |at: usize| u32::from_be_bytes(archive[at..at + 4].try_into().unwrap()) as usize;
+    let out = run("audiores/smr.szs", &archive, None).unwrap();
+    let first = find(&out, b"bnk ", 1);
+    // The next command is of the same kind: a tag and two words.
+    let bank = find(&out, b"bnk ", 4);
+    let list = archive[bank..].windows(4).position(|w| w == b"LIST");
+    let list = bank + list.unwrap();
+    let end = list + 8 + be32(list + 4) - bank;
+    assert_eq!((be32(bank + 4), le32(&out, bank + 4)), (end - 4, end));
+    // The other one's size is right, with what fills it up to the next one.
+    assert_eq!(le32(&out, first + 4), be32(first + 4));
+
+    // More than there is room for, up to the next thing.
+    let mut bad = archive.clone();
+    let size = be32(list + 4) as u32 + 32;
+    bad[list + 4..list + 8].copy_from_slice(&size.to_be_bytes());
+    let error = run("audiores/smr.szs", &bad, None).unwrap_err();
+    assert!(error.contains("the bank at"), "{error}");
+}
+
+#[test]
 fn small_files() {
     let phrases = run("a.bme", &made::phrases(), None).unwrap();
     assert_eq!([0, 4, 8].map(|at| le32(&phrases, at)), [2, 12, 17]);

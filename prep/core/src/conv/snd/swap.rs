@@ -10,6 +10,8 @@ pub struct Swap<'a> {
     out: Vec<u8>,
     /// Per byte: 0 while not claimed, else size and place in the number.
     claimed: Vec<u8>,
+    /// The end of the last thing that was claimed. Whoever wants to know sets it back first.
+    pub end: usize,
 }
 
 impl<'a> Swap<'a> {
@@ -18,6 +20,7 @@ impl<'a> Swap<'a> {
             src,
             out: vec![0; src.len()],
             claimed: vec![0; src.len()],
+            end: 0,
         }
     }
 
@@ -26,6 +29,7 @@ impl<'a> Swap<'a> {
         let Some(end) = end.filter(|e| *e <= self.src.len()) else {
             return Err(format!("{count} values at {at:#x} don't fit in the file"));
         };
+        self.end = self.end.max(end);
         for i in at..end {
             let byte = (i - at) % size;
             let mark = (size + byte) as u8;
@@ -78,6 +82,13 @@ impl<'a> Swap<'a> {
         be::u32(self.src, at)
             .map(|n| n as usize)
             .ok_or_else(|| cut(at))
+    }
+
+    /// Another number than the disc has.
+    pub fn put(&mut self, at: usize, value: usize) -> Result<(), String> {
+        self.words(at, 1)?;
+        self.out[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
+        Ok(())
     }
 
     /// Claims a number and gives it.

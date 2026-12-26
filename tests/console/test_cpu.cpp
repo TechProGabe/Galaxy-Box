@@ -3,6 +3,7 @@
 // The interpreter's second stack (cpu.h): does it see a callback with the wrong calling convention, and only that?
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 #include "xbox/cpu.h"
@@ -48,6 +49,32 @@ int main() {
     check("cdecl, as the caller has it", said.empty(), said);
     said = run(takes, c);
     check("cdecl for a caller of stdcall", said.find("-4 bytes") != said.npos && said.find("pointer: 00002000") != said.npos, said);
+
+    // What the C library and Windows' functions use beside the compiler's own: lock cmpxchg and xadd in 8, 16 and 32 bits, cmpxchg8b.
+    // EAX is what is compared with, ECX what is written, and the word is at 0x3000.
+    const auto word = [&](std::vector<u8> code, u32 have, u32 a, u32 b, u32 want, u32 want_a, u32 want_c, bool same) {
+        std::vector<u8> memory(0x10000);
+        std::copy(code.begin(), code.end(), memory.begin() + kCaller);
+        memcpy(memory.data() + 0x3000, &have, 4);
+        Cpu cpu;
+        cpu.memory = memory.data();
+        cpu.r[EAX] = a, cpu.r[ECX] = b, cpu.r[EDX] = 0, cpu.r[EBX] = b, cpu.r[ESI] = 0x3000, cpu.ip = kCaller;
+        cpu.step();
+        u32 now;
+        memcpy(&now, memory.data() + 0x3000, 4);
+        const bool good = now == want && cpu.r[EAX] == want_a && cpu.r[ECX] == want_c && (cpu.zr == 0) == same && cpu.ip == kCaller + code.size();
+        check("a locked instruction", good, text("%02x %02x %02x %02x: %08x, eax %08x, ecx %08x", code[0], code[1], code[2], code[3], now, cpu.r[EAX], cpu.r[ECX]));
+    };
+    word({0xF0, 0x0F, 0xB0, 0x0E}, 0x11223344, 0xAAAAAA44, 0xBBBBBB55, 0x11223355, 0xAAAAAA44, 0xBBBBBB55, true);
+    word({0xF0, 0x0F, 0xB0, 0x0E}, 0x11223344, 0xAAAAAA00, 0xBBBBBB55, 0x11223344, 0xAAAAAA44, 0xBBBBBB55, false);
+    word({0x66, 0xF0, 0x0F, 0xB1, 0x0E}, 0x11223344, 0xAAAA3344, 0xBBBB5566, 0x11225566, 0xAAAA3344, 0xBBBB5566, true);
+    word({0x66, 0xF0, 0x0F, 0xB1, 0x0E}, 0x11223344, 0xAAAA0000, 0xBBBB5566, 0x11223344, 0xAAAA3344, 0xBBBB5566, false);
+    word({0xF0, 0x0F, 0xB1, 0x0E}, 0x11223344, 0x11223344, 0xBBBB5566, 0xBBBB5566, 0x11223344, 0xBBBB5566, true);
+    word({0xF0, 0x0F, 0xC0, 0x0E}, 0x112233FF, 0, 0xBBBB5501, 0x11223300, 0, 0xBBBB55FF, true);
+    word({0x66, 0xF0, 0x0F, 0xC1, 0x0E}, 0x11223344, 0, 0xBBBB0001, 0x11223345, 0, 0xBBBB3344, false);
+    word({0xF0, 0x0F, 0xC1, 0x0E}, 0x11223344, 0, 1, 0x11223345, 0, 0x11223344, false);
+    word({0xF0, 0x0F, 0xC7, 0x0E}, 0x11223344, 0x11223344, 0x55667788, 0x55667788, 0x11223344, 0x55667788, true);
+    word({0xF0, 0x0F, 0xC7, 0x0E}, 0x11223344, 1, 0x55667788, 0x11223344, 0x11223344, 0x55667788, false);
     said = run(leaves, standard);
     check("stdcall for a caller of cdecl", said.find("4 bytes") != said.npos && said.find("pointer: 00002000") != said.npos, said);
     // mov dword [esp], 5; ret
