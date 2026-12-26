@@ -47,6 +47,8 @@ archives LayoutData WiiRemoteStrap
 
 scene 0
 archives ObjectData MarioAnime
+  # What `MarioActor` starts on itself: with animations of its own archive, a model only looks there.
+  btp for=Body_v ElementEnd ColorChange TornadoElement
   bck for=@body AirControl AppearGhost BallIdle BallRun BallSquat BallWalk BallWalkSoft BattleWait
   bck for=@body BeeCreepLand BeeCreepWait BeeCreepWalk BeeCreepWallWalk BeeFly BeeFlyWait BeeHipDrop
   bck for=@body BeeHipDropLand BeeHipDropStart BeeJump BeeLand BeeSpin BeeSpinGround BeeWait BeeWallJump
@@ -400,7 +402,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect
+  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -413,6 +415,76 @@ archives ParticleData Effect
     | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SlipUp - - - SlipUp - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WallSpark - - - WallSpark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Damage - - - Damage - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario StepOn - - - StepOn - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SuperSpinDriverEnd - - - SuperSpinDriverEnd - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BringBubble - - - BringBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BringBubbleBreak - - - BringBubbleBreak - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashRight - - - WaterSplashRight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashLeft - - - WaterSplashLeft - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashSRight - - - WaterSplashSRight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashSLeft - - - WaterSplashSLeft - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLightBurst - - - SpinLightBurst - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario ElectricDamage - - - ElectricDamage - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireDamageSmoke - - - FireDamageSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BlueFireDamageSmoke - - - BlueFireDamageSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLight - - - SpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceMarioSpinLight - - - IceMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireMarioSpinLight - - - FireMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeMarioSpinLight - - - BeeMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeLuigiSpinLight - - - BeeLuigiSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Sweat - - - Sweat - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario CarryStartShort - - - CarryStartShort - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario AirRecover - - - AirRecover - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Invincible - - - Invincible - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Ice - - - Ice - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireBallThrow - - - FireBallThrow - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Throw - - - Throw - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieBuryBody - - - DieBuryBody - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieBuryHand - - - DieBuryHand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDeathMudBody - - - DieDeathMudBody - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDeathMudHand - - - DieDeathMudHand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLightConcentrate - - - SpinLightConcentrate - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioHandGlowL - - - FooMarioHandGlowL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioHandGlowR - - - FooMarioHandGlowR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioBrakeLampL - - - FooMarioBrakeLampL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioBrakeLampR - - - FooMarioBrakeLampR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioEndL - - - FooMarioEndL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioEndR - - - FooMarioEndR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WallHit - - - WallHit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BarrierBound - - - BarrierBound - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterBound - - - WaterBound - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceWallJump - - - IceWallJump - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario CeilingCrash - - - CeilingCrash - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Coin - - - Coin - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario PunchHit - - - PunchHit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterRipple - - - WaterRipple - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SwimWaitRipple - - - SwimWaitRipple - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SwimSpinLight - - - SwimSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DiveBubble - - - DiveBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SurfaceWave - - - SurfaceWave - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BodyBubble - - - BodyBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario MouthBubble - - - MouthBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SeaSmoke - - - SeaSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Metamorphosis - - - Metamorphosis - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario MetamorphosisEnd - - - MetamorphosisEnd - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeFlowerPollen - - - BeeFlowerPollen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SkateL - - - SkateL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SkateR - - - SkateR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceJumpLand - - - IceJumpLand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Blur - - - Blur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinRing - - - SpinRing - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Vanish - - - Vanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario LandRubber - - - LandRubber - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDarkMatter - - - DieDarkMatter - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HopperMarioHipDropBlur - - - HopperMarioHipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HopperLuigiHipDropBlur - - - HopperLuigiHipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HipDropBlur - - - HipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HipDropBlurLuigi - - - HipDropBlurLuigi - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
 archives StageData ObjNameTable
   table ObjNameTable.tbl en_name:s jp_name:s
     | Coin Coin
