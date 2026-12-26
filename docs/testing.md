@@ -20,7 +20,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select, and a galaxy with one planet. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, and two galaxies with one planet each, the second with a crowd of enemies. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -65,6 +65,7 @@ the console.
 title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds only
 stage+3       stick left 0 1
 stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
+0             whole          # from here every step does all of its work, see "State hash", O07. Developer builds only
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
@@ -105,7 +106,8 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
   slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
-  come on once, or comes and goes. With another build it says `NOT RUN`;
+  come on once, or comes and goes, or still shines after a change to another stage; that stage, with a crowd of enemies, has another state or other
+  pictures when undrawn steps do all of their work. With another build it says `NOT RUN`;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
 - a function doesn't return to where it was called from.
@@ -144,9 +146,18 @@ It says `the same`, or the first step that differs and in which part: `pad`, `ra
 line that it prints, such as `EggStarGalaxy+227f state`, to the script of both runs: `state.txt` then has every living actor at that step, and the
 tool names those that differ, with their values.
 
-- **O07, work skipped on undrawn steps**: compare as above, and also a normal run with a slow one: the player's option `cpu=24` makes an instruction
-  take 24 ns instead of 2, so that four steps go into a picture instead of two. `tests/console/run.py` does this and shows how. What a step leaves
-  out because nobody sees it must not be in the numbers.
+- **O07, work left out on undrawn steps** ([performance](performance.md#what-an-undrawn-step-leaves-out)): needs one build only. Play a script twice,
+  the second time with the line `0 whole` at its start: then every step does all of its work. The state must be the same, and in the made-up console
+  the pictures too. This is how to try it on real stages:
+
+  ```bash
+  python3 tools/play.py --pack ~/GALAXY.GXP --out ~/lean --stage EggStarGalaxy --press pad.txt --until stage+60 --every 60
+  python3 tools/play.py --pack ~/GALAXY.GXP --out ~/whole --stage EggStarGalaxy --press pad-whole.txt --until stage+60 --every 60
+  python3 tools/statehash.py ~/lean ~/whole
+  ```
+
+  Also compare a normal run with a slow one: the player's option `cpu=24` makes an instruction take 24 ns instead of 2, so that four steps go into a
+  picture instead of two. `tests/console/run.py` does all of this with a crowd of enemies.
 - **O08, collision and gravity**: compare before and after, in a stage and with a script that touch the changed code. The made-up pack's stage is one
   flat floor with plane gravity, so it proves next to nothing here: use your own pack with `--pack`, and more than one stage.
 - **On a console** it is the same: `script.txt` beside `default.xbe`, then fetch `state.bin` from `E:\UDATA\<title id>\`. The next run writes it anew.

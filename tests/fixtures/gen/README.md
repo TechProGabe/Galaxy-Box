@@ -15,7 +15,7 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 | Size | What for |
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
-| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, and a galaxy with one planet. About 4 MB. No sound files: the game starts silent. |
+| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, and two galaxies with one planet each: `EggStarGalaxy`, and `HeavensDoorGalaxy` with a crowd of enemies and things. About 4 MB. No sound files: the game starts silent. |
 | `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
