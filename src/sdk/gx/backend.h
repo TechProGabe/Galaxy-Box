@@ -72,9 +72,10 @@ struct Driver {
     void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
     void (*data_written)();                            /* gx_data_written() */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
-    /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
-     * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
-    void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    /* Copies converted texels, unless `to` is `from`, and runs f on them there: an indirect texture's are written once in the form
+     * that the GPU bends with. It has to see to it that the GPU reads the new ones. Without it nothing is bent */
+    void (*change_texels)(uint32_t from, uint32_t to, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    uint32_t bends_gpu, bends_bytes;                 /* room for the second form of textures that are drawn and also bend; may be 0 */
     /* A draw bends this texture, a copy, farther than the GPU can with coordinates in pixels. From now on copy() makes it with
      * coordinates of 0 to 1. False: it isn't a copy, or it already has them */
     bool (*bent_far)(uint32_t gpu);

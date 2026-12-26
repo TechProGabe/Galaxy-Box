@@ -27,18 +27,22 @@ diff --git a/src/JSystem/JKernel/JKRHeap.cpp b/src/JSystem/JKernel/JKRHeap.cpp
  
      OSSetArenaLo(ramEnd);
      OSSetArenaHi(ramEnd);
-@@ -121,7 +121,9 @@ void* JKRHeap::alloc(u32 size, int align, JKRHeap* pHeap) {
+@@ -121,7 +121,13 @@ void* JKRHeap::alloc(u32 size, int align, JKRHeap* pHeap) {
  }
  
  void* JKRHeap::alloc(u32 size, int align) {
 -    return do_alloc(size, align);
++    if (void* block = gxbSceneAlloc(this, size, align)) {
++        return block;
++    }
++
 +    void* ptr = do_alloc(size, align);
 +    gxbHeapAllocated(this);
 +    return ptr;
  }
  
  void JKRHeap::free(void* pData, JKRHeap* pHeap) {
-@@ -295,27 +297,27 @@ JKRErrorHandler JKRHeap::setErrorHandler(JKRErrorHandler errorHandler) {
+@@ -295,27 +301,27 @@ JKRErrorHandler JKRHeap::setErrorHandler(JKRErrorHandler errorHandler) {
      return prev;
  }
  

@@ -25,6 +25,7 @@ namespace {
 
 constexpr uint32_t kKickBytes = 32 * 1024;
 constexpr uint32_t kRingBytes = gx::kRingSize;
+constexpr uint32_t kBendBytes = 64 * 1024;       // for textures that are drawn and bend others, too. The bubble of the first stage has two of 4 KB
 constexpr uint32_t kPhysical = 0x0FFFFFFF;
 
 uint32_t read_register(uint32_t offset) { return *reinterpret_cast<volatile uint32_t*>(0xFD000000u + offset); }
@@ -98,8 +99,9 @@ void set_tiles(const Surfaces& s) {
     D3DDevice_SetTile(1, &depth);
 }
 
-void change(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
-    uint8_t* const p = static_cast<uint8_t*>(gxb_gpu_cached(gpu));
+void change(uint32_t from, uint32_t to, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
+    uint8_t* const p = static_cast<uint8_t*>(gxb_gpu_cached(to));
+    if (to != from) memcpy(p, gxb_gpu_cached(from), bytes);
     f(p, bytes, how);
     gxb_mem_cpu_wrote(p, bytes);
 }
@@ -143,6 +145,9 @@ bool device_start(uint32_t copies_bytes) {
         c.copies = static_cast<uint8_t*>(gxb_mem_take("copies", "screen copies", copies_bytes, 0x4000, GXB_MEM_COMBINED));   // GXB_POOL("copies", 1740 * 1024) at most
         c.copies_gpu = gxb_gpu_address(c.copies), c.copies_bytes = copies_bytes;
     }
+
+    c.bends_bytes = kBendBytes;
+    c.bends_gpu = gxb_gpu_address(gxb_mem_take("frame.bends", "textures that also bend", GXB_POOL("frame.bends", kBendBytes), 0, GXB_MEM_CACHED));
 
     Surfaces s;
     surfaces(&s);

@@ -16,6 +16,11 @@ struct Picture {
     uint32_t* pixels;
     uint32_t pitch;
 };
+// The picture that is on the screen, or will be with the next vertical blank. Right after the GPU has finished it
+Picture on_screen();
+// In words, what the video chip's table makes of the colors on their way out. Reads the chip, in less than a millisecond
+void describe_table(char (&to)[80]);
+
 extern Picture pictures[2];  // where Direct3D's two color buffers are, once both have been drawn to
 
 // The loading screen, drawn by the CPU. show() waits in the kernel until the picture is on the screen, so the game's threads

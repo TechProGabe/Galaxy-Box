@@ -10,7 +10,7 @@
 namespace {
 
 // JKRHeap, JKRSolidHeap and JKRExpHeap, as src/port/layout_asserts.cpp and Petari's headers have them.
-enum : u32 { kStart = 0x30, kEnd = 0x34, kSize = 0x38, kSolidFree = 0x6C, kSolidTail = 0x74, kFreeList = 0x78 };
+enum : u32 { kStart = 0x30, kEnd = 0x34, kSize = 0x38, kSolidFree = 0x6C, kSolidHead = 0x70, kSolidTail = 0x74, kFreeList = 0x78 };
 enum : u32 { kBlockSize = 4, kBlockNext = 12 };
 enum : u32 { kReadTo = 8 };  // GxbPackRead::to
 
@@ -25,8 +25,14 @@ const struct More { const char* id; u32 region, bytes; } kMore[] = {
 
 Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8) {
     more_room(more, less);
-    k_.observe("gxb_mem_watch", [this](Thread& t) {
+    k_.observe("gxb_mem_watch", [this, less](Thread& t) {
         const u32 at = Machine::arg(t, 1);
+        // The scene's two heaps get what is left of their regions, so nobody asks for their size: here all but so much is in use from the start
+        const std::string id = k_.string(Machine::arg(t, 0));
+        if (k_.load<u32>(at) == solid_ && less.compare(0, id.size() + 1, id + ":") == 0) {
+            const u32 left = static_cast<u32>(atoi(less.c_str() + id.size() + 1)) & ~15u, free = k_.load<u32>(at + kSolidFree);
+            if (left < free) k_.store<u32>(at + kSolidHead, k_.load<u32>(at + kSolidHead) + free - left), k_.store<u32>(at + kSolidFree, left);
+        }
         Heap& heap = heaps_[at] = Heap();
         heap.id = k_.string(Machine::arg(t, 0));
         heap.has = on_console(heap, room(at).size);
@@ -159,7 +165,7 @@ void Census::print_callers(const std::string& scene, u32 at, const Heap& heap) c
         Sum& sum = chains[block->second.chain];
         sum.bytes += block->second.bytes, ++sum.blocks;
     }
-    static const char* const kBelow[] = {"JKR", "operator new", "MR::allocFrom"};
+    static const char* const kBelow[] = {"JKR", "gxbSceneAlloc(", "(anonymous namespace)::alloc_in(", "operator new", "MR::allocFrom"};
     static const char* const kMakers[] = {"PlacementInfoOrdered::", "StageDataHolder::", "SceneObjHolder::", "MR::createSceneObj", "GameScene::", "Scene::",
                                           "SceneFunction::", "GameSystemSceneController::", "GameSystem::", "SceneNameObjListExecutor::",
                                           "MR::initLiveActorSystemInfo", "NameObj::initWithoutIter"};

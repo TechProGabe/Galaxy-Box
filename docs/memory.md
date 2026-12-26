@@ -200,9 +200,20 @@ comes, so with a full stage a file could be sent to a heap without room for it. 
 1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there. The Wii's game kept 3%, but the first two real stages needed 11% and 14% of the files' size.
 2. Else `scene.gddr`, if it fits. The log says so: `[load] <file> goes to scene.gddr`.
 3. Else `scene.files`, if it fits at all.
-4. Else the game stops, with the file's name, its size and what is free in both.
+4. Else `scene.napa`, if it fits.
+5. Else the game stops, with the file's name, its size and what is free in all three.
 
 What the game makes of the files lies beside them. If that doesn't fit, the log says `[load] the files of <stage> and what is made of them don't fit`, with the free bytes of both heaps and the last file, and the game stops with the heap's name.
+
+**`scene.napa` and `scene.gddr` help each other out.** A block of up to 1 MB that doesn't fit into one of them goes to the other (`src/sdk/mem/beside.cpp`, called by `JKRHeap::alloc`). The log says it once for each scene and direction:
+`[mem] scene.napa is full: what doesn't fit goes to scene.gddr, which has <n> bytes free`. Only when neither has room does the game stop, with the name of the heap that was asked. Why that is safe:
+
+- Both begin and end with the scene. At its end the game removes the holders of its files for both heaps before it destroys either, and `gxbSceneHeapsEnd()` runs the destructors of both before the first one is gone.
+- Neither ever frees a single block, so nobody has to know where a block lies.
+- `scene.files` doesn't take part. It lives on when the same stage starts again: a scene's block there would stay behind each time, and an object there must not point to a block that ends with the scene.
+- The limit is there for the one heap that the game makes inside of them, a movie's, of 1.7 MB: a heap must lie in its parent. The largest other block is the pool of particles, up to 925,844 bytes in the stages measured so far.
+
+So for a stage these two are one room, in two pieces. The console test `beside` plays the made-up stage with half of what it needs in each of them in turn: same game, and the same memory free after every visit.
 
 `tools/stage_files.py` adds up what every stage loads, from the census of your disc.
 

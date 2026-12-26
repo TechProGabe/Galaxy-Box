@@ -27,6 +27,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     while a scene runs, and there is room in the list of files that a scene asks for
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
+  - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
   - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
@@ -43,6 +44,7 @@ import array
 import hashlib
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -559,6 +561,25 @@ def state_hash(s):
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
 
 
+@step("beside", developer=True)
+def scene_heaps(s):
+    """scene.napa and scene.gddr, each much too small in turn: the other takes the rest, the game is the same, and nothing stays behind."""
+    whole, _ = s.state("heaps=1")
+    for name, other in (("scene.napa", "scene.gddr"), ("scene.gddr", "scene.napa")):
+        needs = next(n["peak"] for scene, heap, n in whole.heaps if (scene, heap) == ("now", name))  # the stage, which runs until the end
+        less = f"less={name}:{needs // 2}"
+        small, difference = s.state("heaps=1", less)
+        said = [line for line in small.log if line.startswith(f"[mem] {name} is full")]
+        peaks = [next(n["peak"] for scene, heap, n in run.heaps if (scene, heap) == ("now", other)) for run in (whole, small)]
+        s.say(f"with {needs // 2} bytes of the {needs} that the stage puts into {name}, {other} takes {peaks[1] - peaks[0]} more; {difference or 'the same game'}")
+        if difference or not said or peaks[1] - peaks[0] < needs // 3:
+            s.fail(f"{other} should have taken the rest, with the same game: {difference}, {said}")
+        result, _, _ = s.run(0, "heaps=1", less, until="visit5+0.2", script=FROM_THE_LIST, pack="stage")
+        free = dict(match.groups() for line in result.log if (match := re.match(r"\[stages\] (\d+) free: (.*)", line)))
+        if len(free) != 5 or free["3"] != free["5"] or free["2"] != free["4"]:
+            s.fail(f"with a small {name}, a stage doesn't find the same memory every time: {free}")
+
+
 @step("sampled", developer=True)
 def sampled_stage(s):
     """The profiler in the stage."""
@@ -702,6 +723,47 @@ def a_crowd(s):
             s.fail("the flare after a scene change: " + flare)
     if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
         s.fail("undrawn steps leave nothing out")
+
+
+@step("shot", developer=True)
+def shots(s):
+    """Pictures of the screen, as files on E:. The ninth takes the first one's place, and a later run goes on counting."""
+    def files(folder):
+        found = {}
+        for path in Path(folder).glob("files*shot_*.bmp"):
+            data = path.read_bytes()
+            kind, size, number, at, _, width, height, _, bits = struct.unpack_from("<2s4I2i2H", data)
+            if (kind, size, at, width, height, bits) != (b"BM", len(data), 54, 640, -480, 32):
+                s.fail(f"{path.name} isn't the .bmp it should be")
+            found[path.name[-10:]] = number, bytes(b for i in range(54, len(data), 4) for b in (data[i + 2], data[i + 1], data[i]))
+        return found
+    normal = s.stage()[0]
+    with tempfile.TemporaryDirectory(prefix="gxb-drive-") as folder:
+        script = STAGE + "".join(f"stage+{0.5 + i * 0.25} tap BACK WHITE\n" for i in range(9))
+        first, images, took = s.run(1, f"drive={folder}", until="stage+3", script=script)
+        nine = files(folder)
+        second, more, again = s.run(1, f"drive={folder}", script=SCRIPT + "file-select+1 tap BACK WHITE\n")
+        ten = files(folder)
+    if {name: number for name, (number, _) in nine.items()} != {f"shot_{i}.bmp": i if i > 1 else 9 for i in range(1, 9)}:
+        s.fail(f"nine shots left {sorted((name, number) for name, (number, _) in nine.items())}")
+    if ten.get("shot_2.bmp", (0,))[0] != 10 or any(ten.get(name) != shot for name, shot in nine.items() if name != "shot_2.bmp"):
+        s.fail("the next run's shot isn't number 10 in the place of the oldest")
+    seen = {bytes(image[2]) for image in images.values()}
+    strange = [name for name, (_, pixels) in nine.items() if pixels not in seen]
+    if "shot_2.bmp" in ten and ten["shot_2.bmp"][1] not in {bytes(image[2]) for image in more.values()}:
+        strange.append("the next run's")
+    if strange:
+        s.fail(f"shots that are no picture of the game: {strange}")
+    difference = statehash.compare(statehash.read(normal.states, "without shots"), statehash.read(first.states, "with shots"))
+    if isinstance(difference, tuple) and set(difference[2]) == {"pad"}:
+        difference = None  # only what the pad says: the two buttons themselves
+    if difference or "[options] open" in first.log:
+        s.fail(f"a shot does something in the game: {difference or 'it opens the options'}")
+    words = [line for line in first.log + second.log if "color table" in line]
+    for part in ("video: color table NOT straight", "[shot] color table straight"):
+        if not any(part in line for line in words):
+            s.fail(f"the log doesn't say \"{part}\"")
+    s.say(f"Back + White: ten shots, the same as the pictures seen but for {len(strange)}; {difference or 'the same state'}, in {took + again:.1f} s")
 
 
 def main():

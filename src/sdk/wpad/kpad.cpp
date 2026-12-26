@@ -186,7 +186,7 @@ u32 wii_buttons(Channel& ch, const GxbPad& pad) {
     if (held & GXB_PAD_A) wii |= WPAD_BUTTON_A;
     if ((held & GXB_PAD_R) || ((held & GXB_PAD_B) && !ch.b_spins)) wii |= WPAD_BUTTON_B;
     if (held & GXB_PAD_L) wii |= WPAD_BUTTON_Z;
-    if (held & (GXB_PAD_WHITE | GXB_PAD_LSTICK)) wii |= WPAD_BUTTON_C;
+    if ((held & GXB_PAD_LSTICK) || (held & (GXB_PAD_WHITE | GXB_PAD_BACK)) == GXB_PAD_WHITE) wii |= WPAD_BUTTON_C;  // with Back it is for gxb/shot.h
     if (held & GXB_PAD_UP) wii |= WPAD_BUTTON_UP;
     if (held & GXB_PAD_DOWN) wii |= WPAD_BUTTON_DOWN;
     if (held & GXB_PAD_LEFT) wii |= WPAD_BUTTON_LEFT;

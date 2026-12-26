@@ -143,7 +143,28 @@ void ramp(DWORD flags, bool dark) {
 
 }  // namespace
 
+// The table turns 0 to 255 of red, green and blue into what goes to the TV's chip. VGA's registers for it are in the chip's own at 0x6813C0:
+// 3C7 takes the number to read from, 3C9 gives red, green and blue in turn (nouveau's NV_PRMDIO_*). 0x680600 says how the table is used.
+void describe_table(char (&to)[80]) {
+    volatile uint8_t* const dac = reinterpret_cast<volatile uint8_t*>(0xFD6813C0u);
+    dac[7] = 0;
+    int differ = 0, most = 0, quarter[3] = {};
+    for (int i = 0; i < 256; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            const int v = dac[9], off = v > i ? v - i : i - v;
+            differ += off != 0;
+            if (off > most) most = off;
+            if (c == 1 && i && i % 64 == 0) quarter[i / 64 - 1] = v;
+        }
+    }
+    const ULONG control = *reinterpret_cast<volatile ULONG*>(0xFD680600u);
+    if (!differ) snprintf(to, sizeof to, "straight (%08lx)", control);
+    else snprintf(to, sizeof to, "NOT straight, %d differ by up to %d, 64 128 192 are %d %d %d (%08lx)", differ, most, quarter[0], quarter[1], quarter[2], control);
+}
+
 bool open(bool draws) {
+    char before[80], after[80];
+    describe_table(before);
     gxb_log("video: cable %lu, standard %lu, dashboard flags %02lx, encoder %s", XGetAVPack(), XGetVideoStandard(), XGetVideoFlags(), encoder());
     const int wide_wanted = gxb_setting(GXB_SET_WIDESCREEN);  // auto, on, off
     const bool wide_dashboard = (XGetVideoFlags() & XC_VIDEO_FLAGS_WIDESCREEN) != 0;
@@ -161,6 +182,10 @@ bool open(bool draws) {
     if (!make_device(d3d, mode, draws) && !(pick_mode(d3d, mode, false, true) && make_device(d3d, mode, draws))) return false;
     gxb_mem_note("push", "push buffer", draws ? nv2a::kPushBytes : 512 * 1024);
     gxb_mem_note("video", draws ? "two color buffers and depth" : "two color buffers", (draws ? 3 : 2) * kWidth * kHeight * 4);
+    // Nobody promises that the table is straight: the program before this one may have left its own
+    describe_table(after);
+    gxb_log("video: color table %s, with Direct3D %s", before, after);
+    ramp(D3DSGR_IMMEDIATE, false);
     screen.refresh_hz = static_cast<int>(mode.RefreshRate);
     screen.progressive = (mode.Flags & D3DPRESENTFLAG_PROGRESSIVE) != 0;
     place();
@@ -170,14 +195,21 @@ bool open(bool draws) {
     return true;
 }
 
-Picture begin() {
+static Picture buffer(int number) {
     IDirect3DSurface8* back = nullptr;
-    device->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+    device->GetBackBuffer(number, D3DBACKBUFFER_TYPE_MONO, &back);
+    if (!back) return {};
     D3DLOCKED_RECT locked;
     back->LockRect(&locked, nullptr, 0);
     back->UnlockRect();
     back->Release();
-    const Picture picture = {static_cast<uint32_t*>(locked.pBits), static_cast<uint32_t>(locked.Pitch)};
+    return {static_cast<uint32_t*>(locked.pBits), static_cast<uint32_t>(locked.Pitch)};
+}
+
+Picture on_screen() { return buffer(-1); }
+
+Picture begin() {
+    const Picture picture = buffer(0);
     if (picture.pixels != pictures[0].pixels) {
         pictures[1] = pictures[0];
         pictures[0] = picture;

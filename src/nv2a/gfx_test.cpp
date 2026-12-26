@@ -1471,6 +1471,42 @@ void bent_screen() {
     text(kLeft, 346, "IF IT STOPS, START AGAIN: IT TAKES THE NEXT WAY.");
     gxb_copy_done(name);
 }
+// Rings that are a picture and also bend another one, as in the bubble that brings Mario back: on the left one texture does both, on the
+// right it is two. The upper ring is first drawn, the lower one first bends. Where a ring ends nothing may be seen: no square
+Texture rings[4];
+void ring_alone(float x, float y, const Texture& ring) {
+    plain(), textured(GX_MODULATE), blended();
+    use(0, ring, GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    picture(x, y, kHalf / 2, kHigh / 2, 0, 0, 1, 1, {0, 114, 255, 255});
+}
+void ring_bends(float x, float y, const Texture& bends, const Texture& ring) {
+    static const f32 matrix[2][3] = {{0.0625f, 0, 0}, {0, 0.0625f, 0}};
+    plain(), textured();
+    use(0, textures[T_8888], GX_REPEAT, GX_REPEAT, GX_LINEAR, GX_LINEAR), use(2, bends, GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    use(3, ring, GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    GXSetNumIndStages(1);
+    GXSetIndTexOrder(0, GX_TEXCOORD0, GX_TEXMAP2), GXSetIndTexCoordScale(0, 0, 0), GXSetIndTexMtx(1, matrix, 0);
+    GXSetTevIndirect(GX_TEVSTAGE0, 0, 0, 7, 1, 0, 0, GX_FALSE, GX_FALSE, 0);      // ITF_8, ITB_STU, ITM_0
+    GXSetNumTevStages(2);
+    GXSetTevDirect(1), GXSetTevSwapMode(1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevOrder(1, GX_TEXCOORD0, 3, GX_COLOR0A0), GXSetTevOp(1, GX_MODULATE);
+    GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_CPREV, GX_CC_ZERO), GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_COPY);
+    GXSetAlphaCompare(GX_GREATER, 41, GX_AOP_AND, GX_ALWAYS, 0);
+    picture(x, y, kHalf / 2, kHigh / 2, 0, 0, 1, 1);
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+}
+void drawn_and_bends() {
+    const Place p = cell("RINGS ALONE", 3);
+    constexpr float kRing = kHalf / 2;
+    for (int half = 0; half < 2; half++) {
+        const float x = half ? p.right() : p.x;
+        plain(), box(x, p.y, kHalf, kHigh, kGray);
+        const Texture &first = rings[half ? 2 : 0], &second = rings[half ? 2 : 1], &first_bends = rings[half ? 3 : 0], &second_bends = rings[half ? 3 : 1];
+        ring_alone(x, p.y, first), ring_bends(x + kRing, p.y, first_bends, first);
+        ring_bends(x + kRing, p.y + kRing, second_bends, second), ring_alone(x, p.y + kRing, second);
+    }
+}
 void page_bent(float) {
     // S and T change places on their way
     Place p = cell("BEND TURNED", 3);
@@ -1536,6 +1572,7 @@ void page_bent(float) {
         box(p.right() + l, p.y + 16 + static_cast<float>(i), r - l, 1, {240, 200, 60, 255});
     }
     bent_screen();
+    drawn_and_bends();
 }
 
 // --- page: visibility counts ----------------------------------------------------------------------------
@@ -1830,7 +1867,7 @@ const Page pages[] = {
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "PALE LINES DRIFT, NO TEARS. DARK EDGES ARE FINE"}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
-    {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "IF ONE DIFFERS, PLEASE TAKE A PHOTO."}},
+    {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "RINGS ALONE: RINGS WITHOUT A SQUARE AROUND THEM."}},
     {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
     {"SECOND COLOR, SHINE", page_second, {HALVES, "SMOOTH BALLS. WHAT MARIO IS DRAWN WITH: IF A LEFT", "HALF IS BRIGHTER, PLEASE TAKE A PHOTO."}},
@@ -1883,6 +1920,13 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         const uint8_t t = static_cast<uint8_t>(128 + by[1]);
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
+    for (Texture& ring : rings)
+        make(&ring, AY8, 32, 32, [](uint32_t x, uint32_t y) {
+            const float across = static_cast<float>(x) - 15.5f, down = static_cast<float>(y) - 15.5f;
+            const float off = (sqrtf(across * across + down * down) - 9) / 5;
+            const uint8_t v = clamp8(230 * (1 - off * off));
+            return Rgba{v, v, v, v};
+        });
     make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 240}; });
     make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
