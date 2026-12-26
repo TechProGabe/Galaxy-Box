@@ -29,37 +29,3 @@ const savesToFolder = () => typeof showDirectoryPicker === "function";
 function openSave(isImage) {
   return savesToFolder() ? openFolder(isImage) : openKept(isImage);
 }
-
-// Writes files into a folder of the browser's kind, the player's own or one that only the page sees.
-class Files {
-  constructor(folder, isImage) {
-    this.folder = folder;
-    this.isImage = isImage;
-    this.parts = [];
-  }
-
-  async write(part, offset, bytes) {
-    if (!this.parts[part]) {
-      const file = await this.folder.getFileHandle(fileName(this.isImage, part), { create: true });
-      this.parts[part] = { file };
-      this.parts[part].stream = await file.createWritable();
-    }
-    await this.parts[part].stream.write({ type: "write", position: offset, data: bytes });
-  }
-
-  // The browser writes to a file of its own and puts it in place here; until then ours is empty. The first part comes last:
-  // whatever happens in between, GALAXY.GXP has something in it only if the pack is whole.
-  async close() {
-    for (const part of this.parts.toReversed()) {
-      await part.stream.close();
-      part.stream = null;
-    }
-  }
-
-  async abandon() {
-    for (const [part, { stream }] of this.parts.entries()) {
-      await stream?.abort().catch(() => {});
-      await this.folder.removeEntry(fileName(this.isImage, part)).catch(() => {});
-    }
-  }
-}

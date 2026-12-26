@@ -1,4 +1,5 @@
-// One script for two kinds of worker. The page starts one reader and, for building, several converters.
+// One script for three kinds of worker. The page starts one reader and, for building, several converters; and in some browsers a
+// writer, which only does what save/place.js asks of it.
 //
 // The reader opens the dump, hands files to the converters through message ports, and puts what comes back into the pack
 // in the planned order. So the pack is the same whichever converter finishes first, and the same as gxprep's.
@@ -45,6 +46,31 @@ function startConverter(module, port) {
     port.postMessage({ n, failed, outputs }, outputs.map((o) => o.data.buffer));
     outputs = null;
   };
+}
+
+// --- writer ---
+
+const open = new Map();
+
+async function put({ place, name, offset, bytes }) {
+  let file = open.get(name);
+  if (!file) {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(place);
+    file = await (await folder.getFileHandle(name, { create: true })).createSyncAccessHandle();
+    open.set(name, file);
+  }
+  if (file.write(bytes, { at: offset }) !== bytes.length) throw new Error("the disk is full");
+  discard(bytes.buffer);
+  postMessage({ is: "put" });
+}
+
+async function putAll() {
+  for (const file of open.values()) {
+    await file.flush();
+    await file.close();
+  }
+  open.clear();
+  postMessage({ is: "put" });
 }
 
 // --- reader ---
@@ -250,6 +276,6 @@ onmessage = serve((message) => {
   } else if (message.do === "hello") {
     postMessage({ is: "ready", canRead: canRead() });
   } else {
-    return { check, build, convert: ({ module, port }) => startConverter(module, port) }[message.do](message);
+    return { check, build, put, putAll, convert: ({ module, port }) => startConverter(module, port) }[message.do](message);
   }
 });

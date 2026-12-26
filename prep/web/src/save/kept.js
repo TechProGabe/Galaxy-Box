@@ -4,15 +4,18 @@
 async function openKept(isImage) {
   const place = await Place.open(PLACES[1]);
   if (!place) throw new Problem(TAKEN);
-  const files = new Files(place.folder, isImage);
+  let count = 0;
   let urls = [];
   return {
-    write: (...what) => files.write(...what),
+    write(part, offset, bytes) {
+      count = Math.max(count, part + 1);
+      return place.write(fileName(isImage, part), offset, bytes);
+    },
     async finish() {
-      await files.close();
+      await place.finishWriting();
       const kept = [];
-      for (const [part, { file }] of files.parts.entries()) {
-        const whole = await file.getFile();
+      for (let part = 0; part < count; part++) {
+        const whole = await (await place.folder.getFileHandle(fileName(isImage, part))).getFile();
         // With a type that says nothing, no browser changes the name or opens the file.
         const url = URL.createObjectURL(whole.slice(0, whole.size, "application/octet-stream"));
         urls.push(url);
@@ -23,7 +26,6 @@ async function openKept(isImage) {
     async abandon() {
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls = [];
-      await files.abandon();
       await place.close();
     },
   };

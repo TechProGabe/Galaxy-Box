@@ -104,6 +104,7 @@ class Job {
       writes = writes.then(async () => {
         if (this.stopped) return;
         await save.write(part, offset, bytes);
+        // Unless the save gave it to somebody.
         discard(bytes.buffer);
         this.reader.postMessage({ do: "saved", bytes: length });
       });

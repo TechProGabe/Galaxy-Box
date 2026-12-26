@@ -501,7 +501,7 @@ const mine = {
 
 for (const [name, kind] of Object.entries({ firefox, webkit })) {
   const skip = !existsSync(kind.executablePath()) && `NOT RUN: npx --prefix tests/web playwright-core install ${name}`;
-  const onKept = (what, body) => test(`${name}: ${what}`, { timeout: 180_000, skip }, async () => {
+  const onKept = (what, body) => test(`${name}: ${what}`, { timeout: 90_000, skip }, async () => {
     // macOS makes a Downloads folder that can't be deleted, unless there is one.
     for (const folder of ["Library/Application Support", "Downloads", "Documents"]) mkdirSync(join(work, "home", folder), { recursive: true });
     const profile = mkdtempSync(join(work, `${name}-`));
@@ -561,10 +561,11 @@ for (const [name, kind] of Object.entries({ firefox, webkit })) {
     await inputs.RVZ(page);
     await good(page);
     await page.evaluate(() => {
-      const { write } = FileSystemWritableFileStream.prototype;
+      const { postMessage } = Worker.prototype;
       let count = 0;
-      FileSystemWritableFileStream.prototype.write = function (...what) {
-        return ++count < 3 ? write.apply(this, what) : new Promise(() => (window.stopped = true));
+      Worker.prototype.postMessage = function (message, ...more) {
+        if (message.do === "put" && message.place === "galaxy-box" && ++count > 3) window.stopped = true;
+        else postMessage.call(this, message, ...more);
       };
     });
     await page.getByRole("button", { name: /build/i }).click();

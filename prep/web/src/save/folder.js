@@ -1,5 +1,38 @@
 // Chrome and Edge: straight into a folder that the player picks. Nothing stays in memory.
 
+class FolderFiles {
+  constructor(folder, isImage) {
+    this.folder = folder;
+    this.isImage = isImage;
+    this.parts = [];
+  }
+
+  async write(part, offset, bytes) {
+    if (!this.parts[part]) {
+      const file = await this.folder.getFileHandle(fileName(this.isImage, part), { create: true });
+      this.parts[part] = { file };
+      this.parts[part].stream = await file.createWritable();
+    }
+    await this.parts[part].stream.write({ type: "write", position: offset, data: bytes });
+  }
+
+  // The browser writes to a file of its own and puts it in place here; until then ours is empty. The first part comes last:
+  // whatever happens in between, GALAXY.GXP has something in it only if the pack is whole.
+  async close() {
+    for (const part of this.parts.toReversed()) {
+      await part.stream.close();
+      part.stream = null;
+    }
+  }
+
+  async abandon() {
+    for (const [part, { stream }] of this.parts.entries()) {
+      await stream?.abort().catch(() => {});
+      await this.folder.removeEntry(fileName(this.isImage, part)).catch(() => {});
+    }
+  }
+}
+
 async function openFolder(isImage) {
   let folder;
   try {
@@ -22,7 +55,7 @@ async function openFolder(isImage) {
     throw new Problem(`The folder ${folder.name} already holds ${what}. Remove it first, or pick another folder.`);
   }
 
-  const files = new Files(folder, isImage);
+  const files = new FolderFiles(folder, isImage);
   return {
     write: (...what) => files.write(...what),
     async finish() {

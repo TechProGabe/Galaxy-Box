@@ -19,8 +19,9 @@ const work = mkdtempSync(join(realpathSync(tmpdir()), "gxb-measure-"));
 const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
 
 async function memory(kind) {
-  // Some of WebKit's processes are nobody's children, but all are in the browser's folder.
-  const folder = /^.*ms-playwright[^/]*\/[^/]+/.exec(kind.executablePath())[0];
+  // Some of WebKit's processes are nobody's children, but all are in the browser's folder. Chromium without a window has another one than
+  // executablePath() says, with the same beginning.
+  const folder = /^.*\/(chromium|firefox|webkit)(?=[^/]*-\d+\/)/.exec(kind.executablePath())[0];
   const { stdout } = await ask("ps", ["-axo", "pid=,rss=,command="], { maxBuffer: 1 << 26 });
   const rows = stdout.split("\n").filter((row) => row.includes(folder)).map((row) => row.trim().split(/\s+/));
   if (process.platform !== "darwin") return rows.reduce((sum, [, rss]) => sum + rss * 1024, 0);
@@ -87,6 +88,7 @@ try {
       }
       await tab.goto(address);
       const idle = await memory(kind);
+      assert.ok(idle > 0, "the browser's processes weren't found");
       let peak = 0, isWatching = true;
       const watch = (async () => {
         while (isWatching) {
@@ -98,7 +100,10 @@ try {
         peak = 0;
         const start = performance.now();
         await action();
-        return `${((performance.now() - start) / 1000).toFixed(1)} s, peak ${mb(peak)}`;
+        const seconds = (performance.now() - start) / 1000;
+        // One look at least, however short the step was.
+        peak = Math.max(peak, await memory(kind));
+        return `${seconds.toFixed(1)} s, peak ${mb(peak)}`;
       };
       const heading = (title) => tab.getByRole("heading", { name: title }).waitFor();
       const line = [`${name}, ${image} (${mb(statSync(disc(image)).size)}) to ${forImage ? "an Xbox ISO" : "a pack"}: idle ${mb(idle)}`];
