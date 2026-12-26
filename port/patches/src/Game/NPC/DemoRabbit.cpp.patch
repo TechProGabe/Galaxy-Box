@@ -1,0 +1,17 @@
+diff --git a/src/Game/NPC/DemoRabbit.cpp b/src/Game/NPC/DemoRabbit.cpp
+--- a/src/Game/NPC/DemoRabbit.cpp
++++ b/src/Game/NPC/DemoRabbit.cpp
+@@ -148,7 +148,13 @@ void DemoRabbit::updateStopVelocity() {
+     MR::reboundVelocityFromCollision(this);
+ 
+     TVec3f normal;
++#ifdef GXB_PORT  // Without ground there, nothing sets the normal. What lay on the stack made it a velocity of millions.
++    if (!MR::getFirstPolyNormalOnLineToMap(&normal, mPosition, mGravity * 10.0f, nullptr, nullptr)) {
++        return;
++    }
++#else
+     MR::getFirstPolyNormalOnLineToMap(&normal, mPosition, mGravity * 10.0f, nullptr, nullptr);
++#endif
+     MR::vecKillElement(mVelocity, normal, &normal);
+     mVelocity.sub(normal);
+ }
