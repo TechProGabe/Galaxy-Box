@@ -647,6 +647,15 @@ def state_hash(s):
             s.fail("who asked for the memory in scene.napa isn't known for enough of it")
         if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 4:
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
+        most = {name: max(n["peak"] for _, other, n in measured.heaps if other == name) for name in {name for _, name, _ in measured.heaps}}
+        if heaps == "heaps=1":
+            # The player's two heaps get 5 MB each at the start, and other threads ask for memory while they are made
+            making, _ = s.state(heaps, "making=1")
+            asked = sum(scene == "making" for scene, _, _ in making.heaps)
+            wrong = {name: (n["peak"], most.get(name)) for _, name, n in making.heaps if n["peak"] > most.get(name, 0)}
+            s.say(f"  asked {asked} times more while a heap was being made: {wrong or 'no heap was fuller'}")
+            if wrong or asked < 50:
+                s.fail(f"a heap that isn't finished counts as full: {wrong}")
 
 
 @step("beside", developer=True)
