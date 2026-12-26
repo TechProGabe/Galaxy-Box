@@ -135,7 +135,8 @@ let wake = () => {};
 const something = () => new Promise((resolve) => (wake = resolve));
 
 async function build({ partBytes, ports }) {
-  const count = core.must(-1, "gx_plan").result;
+  const plan = core.must(-1, "gx_plan");
+  const count = plan.result, skipped = plan.said.skipped ?? [];
   core.must(0, "gx_pack_start", partBytes);
 
   const finished = new Map();
@@ -212,7 +213,7 @@ async function build({ partBytes, ports }) {
   }
   const { result, said } = core.must(0, "gx_pack_finish");
   flush();
-  postMessage({ is: "built", count: result, root: said.root[0] });
+  postMessage({ is: "built", count: result, root: said.root[0], skipped });
 }
 
 onmessage = serve((message) => {

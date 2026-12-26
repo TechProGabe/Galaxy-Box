@@ -115,3 +115,29 @@ fn usage_errors() {
     }
     assert_eq!(gxprep(&["help"]).0, 0);
 }
+
+#[test]
+fn pack_leaves_out_the_listed_files_and_says_so() {
+    let f = folder("skipped");
+    let input = f.join("in");
+    // A table with no columns and no rows.
+    let mut table = Vec::new();
+    for v in [0u32, 0, 16, 0] {
+        table.extend(v.to_be_bytes());
+    }
+    fs::write(input.join("Sub/a.bcsv"), table).unwrap();
+    fs::write(input.join("opening.bnr"), "banner").unwrap();
+    let output = f.join("out").to_str().unwrap().to_string();
+    let (code, text) = gxprep(&["pack", input.to_str().unwrap(), &output]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("1 files, 1 parts"), "{text}");
+    assert!(
+        text.contains("1 files left out on purpose:\n  opening.bnr: Wii Menu banner\n"),
+        "{text}"
+    );
+    let (_, list) = gxprep(&["list", &output]);
+    assert!(
+        list.contains("sub/a.bcsv") && !list.contains("opening.bnr"),
+        "{list}"
+    );
+}

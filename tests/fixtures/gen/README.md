@@ -67,7 +67,8 @@ others play once, because the game waits for them.
 - Files no converter takes yet: `HomeButton2/SpeakerSe.arc`, `home.csv` and `config.txt`, the two files in
   `ModuleData/`, `MiiFaceDatabase.arc` (`RFL_Res.dat`), and all sound (card P10).
 - The column of the story table that has a Japanese name.
-- `HomeButton.arc` is only a layout with that name; the home menu's own files aren't known here.
+- `HomeButton.arc` is only a layout with that name. It is on the disc and left out of the pack, as on a real one
+  (`prep/core/src/conv/skip.rs`). The home menu's own files aren't on it.
 - Scenes after file select, and Mario's movements as anything but a turning box.
 
 The names come from reading Petari's source. No game code has run with this pack so far, so some will be missing.

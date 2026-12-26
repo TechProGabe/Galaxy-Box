@@ -26,7 +26,7 @@ const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Stage,
         "e61032f704b1f7438c23fbc50e60c20b6f813338",
-        "dda863c419a72aa433c0d31250043c391f0a1c4e",
+        "545aeac63b2892a57f50c7465b7b7bfde2f7e090",
     ),
 ];
 
@@ -121,4 +121,19 @@ fn stage_boots() {
     ] {
         assert!(there.contains(path), "{path}");
     }
+}
+
+/// The stage list has the HOME menu's layout on its disc.
+#[test]
+fn stage_leaves_out_the_home_menu_and_says_so() {
+    let (stage, parts) = made(Size::Stage);
+    let skipped: Vec<&str> = stage.skipped.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(skipped, ["layoutdata/homebutton.arc"]);
+    assert!(stage
+        .manifest(Size::Stage)
+        .contains("\n# left out on purpose: layoutdata/homebutton.arc: "));
+    let pack = Pack::open(parts).unwrap();
+    assert!(pack
+        .files_in_data_order()
+        .all(|(path, _)| !path.starts_with("layoutdata/homebutton.arc")));
 }

@@ -106,6 +106,12 @@ fn run() -> Result<(), String> {
         s.bytes / 1024,
         hex(&s.root)
     );
+    if !made.skipped.is_empty() {
+        println!("{} files left out on purpose:", made.skipped.len());
+        for (path, why) in &made.skipped {
+            println!("  {path}: {why}");
+        }
+    }
     Ok(())
 }
 

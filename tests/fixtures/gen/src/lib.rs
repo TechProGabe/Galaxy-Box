@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use gxprep_core::conv::{self, dol, ConvertError, Converter, Emit, CONVERTERS};
+use gxprep_core::conv::{self, dol, skip, ConvertError, Converter, Emit, CONVERTERS};
 use gxprep_core::disc::{self, validate, Target};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::sha1::hex;
@@ -57,6 +57,8 @@ pub struct Made {
     pub entries: Vec<Entry>,
     /// Every converter that had a file to convert, by name.
     pub converters: BTreeSet<&'static str>,
+    /// Files of the disc that are left out on purpose: path and why.
+    pub skipped: Vec<(String, &'static str)>,
 }
 
 impl Made {
@@ -67,6 +69,9 @@ impl Made {
             size.name(),
             hex(&self.summary.root)
         );
+        for (path, why) in &self.skipped {
+            out += &format!("# left out on purpose: {path}: {why}\n");
+        }
         for e in &self.entries {
             let kind = e.kind.name().unwrap_or("?");
             out += &format!(
@@ -182,7 +187,12 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
     let paths: Option<Vec<String>> = files.iter().map(|f| canonical_path(&f.path)).collect();
     let paths = paths.ok_or("a path that can't be stored in a pack")?;
     let scenes = SceneList::parse(&source.scenes).map_err(|e| text(&e))?;
+    let mut skipped = Vec::new();
     for (scene, i) in scenes.plan(&paths).map_err(|e| text(&e))? {
+        if let Some(s) = skip::find(&paths[i]) {
+            skipped.push((paths[i].clone(), s.reason));
+            continue;
+        }
         let mut data = vec![0; files[i].size as usize];
         disc.read_file(i, 0, &mut data).map_err(|e| text(&e))?;
         convert(&paths[i], &data, scene)?;
@@ -213,6 +223,7 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
         summary,
         entries,
         converters,
+        skipped,
     };
     Ok((made, sink))
 }

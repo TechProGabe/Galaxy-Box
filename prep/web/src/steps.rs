@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io;
 
-use gxprep_core::conv::{self, Emit};
+use gxprep_core::conv::{self, skip, Emit};
 use gxprep_core::disc::{Disc, DiscError, Folder, Note, ReadAt, Report, Target};
 use gxprep_core::pack::format::canonical_path;
 use gxprep_core::pack::sha1::Digest;
@@ -105,25 +105,44 @@ pub enum Source {
     Program,
 }
 
-/// The path of each source file, in pack order: the same as `gxprep pack` gives for a folder with the disc's files and
-/// `main.dol`. A test disc's made-up program has nothing in it, so there `program` is false.
-pub fn plan(disc: &Disc, program: bool) -> Result<Vec<(String, Source)>, String> {
+/// What goes into the pack.
+pub struct Plan {
+    /// The path of each source file, in pack order.
+    pub files: Vec<(String, Source)>,
+    /// The disc's files that are left out on purpose, in the same order.
+    pub skipped: Vec<String>,
+}
+
+/// The same files in the same order as `gxprep pack` gives for a folder with the disc's files and `main.dol`. A test
+/// disc's made-up program has nothing in it, so there `program` is false.
+pub fn plan(disc: &Disc, program: bool) -> Result<Plan, String> {
     let files = disc.files().iter().map(|f| f.path.as_str());
     let paths = files.chain(program.then_some("main.dol")).map(|path| {
         canonical_path(path).ok_or_else(|| format!("{path}: name can't be stored in a pack"))
     });
     let paths = paths.collect::<Result<Vec<_>, _>>()?;
-    let plan = SceneList::default().plan(&paths);
-    let plan = plan.map_err(|e| e.to_string())?;
-    if plan.len() != paths.len() {
+    let order = SceneList::default().plan(&paths);
+    let order = order.map_err(|e| e.to_string())?;
+    if order.len() != paths.len() {
         return Err("two files on the disc differ only in capitals".into());
     }
-    let source = |i| match i < disc.files().len() {
-        true => Source::File(i),
-        false => Source::Program,
+    let mut plan = Plan {
+        files: Vec::new(),
+        skipped: Vec::new(),
     };
-    let plan = plan.iter().map(|&(_, i)| (paths[i].clone(), source(i)));
-    Ok(plan.collect())
+    for (_, i) in order {
+        let path = paths[i].clone();
+        if skip::find(&path).is_some() {
+            plan.skipped.push(path);
+            continue;
+        }
+        let source = match i < disc.files().len() {
+            true => Source::File(i),
+            false => Source::Program,
+        };
+        plan.files.push((path, source));
+    }
+    Ok(plan)
 }
 
 pub fn convert(path: &str, data: &[u8], emit: &mut Emit) -> Result<(), String> {

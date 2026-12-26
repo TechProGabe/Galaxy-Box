@@ -151,6 +151,8 @@ fn small_files() -> Vec<File> {
             yaz0(&archive(&list))
         }),
         ("Zeta.bcsv", table("zeta", 1)),
+        // Left out of the pack on purpose.
+        ("opening.bnr", noise("banner", 3000)),
     ];
     // Enough small ones that several workers finish out of order.
     for i in 0..40 {
@@ -266,15 +268,16 @@ fn discs() {
     // Only that there is no list of files yet, and not even that once there is one: it doesn't fit this disc.
     assert_eq!(notes.len(), 1, "{notes:?}");
     // A real disc's program goes through its converter too. That one takes only the real program, so here it says no.
-    let plan = steps::plan(&disc, true).unwrap();
+    let plan = steps::plan(&disc, true).unwrap().files;
     assert!(plan.windows(2).all(|w| w[0].0 < w[1].0));
     assert!(plan.contains(&("main.dol".into(), Source::Program)));
     let error = steps::convert("main.dol", &made.dol, &mut |_| Ok(())).unwrap_err();
     assert!(error.starts_with("main.dol: program: "), "{error}");
 
     let plan = steps::plan(&disc, false).unwrap();
-    assert_eq!(plan.len(), made.files.len());
-    for (path, source) in plan {
+    assert_eq!(plan.skipped, ["opening.bnr"]);
+    assert_eq!(plan.files.len(), made.files.len() - 1);
+    for (path, source) in plan.files {
         let Source::File(i) = source else {
             panic!("{path}");
         };

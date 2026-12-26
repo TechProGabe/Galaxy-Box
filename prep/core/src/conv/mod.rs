@@ -32,6 +32,9 @@ pub mod kcl;
 pub mod lyt;
 pub mod thp;
 
+// P09
+pub mod skip;
+
 // P10
 
 /// Every converter. Order doesn't matter: a file that two of them claim is an error.
@@ -248,6 +251,13 @@ pub fn convert_with(
     emit: &mut Emit,
 ) -> Result<(), ConvertError> {
     let input = &Input { list, ..*input };
+    // A caller that forgot to ask would otherwise pack a file that is meant to stay out.
+    if input.depth == 0 && skip::find(input.path).is_some() {
+        return Err(input.bad(
+            "skip",
+            "left out on purpose: ask conv::skip::find before converting",
+        ));
+    }
     let claims: Vec<_> = list.iter().filter(|c| c.matches(input)).collect();
     let signed = claims.iter().any(|c| c.by_signature());
     let mut claims = claims.iter().filter(|c| c.by_signature() == signed);
@@ -339,6 +349,18 @@ mod tests {
                 Err(ConvertError::UnknownType { .. })
             ));
         }
+    }
+
+    #[test]
+    fn a_skipped_file_does_not_convert_by_mistake() {
+        let e = run(&[&Ext(".bnr")], "Opening.bnr").unwrap_err();
+        assert!(matches!(
+            e,
+            ConvertError::Bad {
+                converter: "skip",
+                ..
+            }
+        ));
     }
 
     #[test]

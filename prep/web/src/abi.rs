@@ -43,6 +43,7 @@ const NOTE: u32 = 3;
 const GOOD_NOTE: u32 = 4;
 const PATH: u32 = 5;
 const ROOT: u32 = 6;
+const SKIPPED: u32 = 7;
 
 fn text(what: u32, text: &str) {
     // SAFETY: the page copies the text before it returns. The same goes for every pointer below.
@@ -171,7 +172,8 @@ pub extern "C" fn gx_check(folder: bool, key: bool) -> u32 {
     }
 }
 
-/// How many files the pack is made from, after a check that passed. -1 if it can't be made.
+/// How many files the pack is made from, after a check that passed. -1 if it can't be made. Sends the path of each
+/// file that is left out on purpose.
 #[no_mangle]
 pub extern "C" fn gx_plan() -> i32 {
     let plan = DISC.with_borrow_mut(|disc| {
@@ -183,8 +185,11 @@ pub extern "C" fn gx_plan() -> i32 {
     });
     match plan {
         Ok(plan) => {
-            let files = plan.len() as i32;
-            PLAN.set(plan);
+            for path in &plan.skipped {
+                text(SKIPPED, path);
+            }
+            let files = plan.files.len() as i32;
+            PLAN.set(plan.files);
             files
         }
         Err(e) => {
