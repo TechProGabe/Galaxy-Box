@@ -526,9 +526,11 @@ Thread& Machine::new_thread(u32 stack_bytes, u32 tls_bytes) {
     next_system_ += 0x10000;  // a hole below each stack, as big as the pages of the computer this runs on
     t.stack_low = next_system_;
     t.stack_high = t.stack_low + stack_bytes;
+    t.object = (t.stack_high + 0xFFFF) & ~0xFFFFu;
+    // Addresses aren't used again. Behind these lies the console's memory: a stack there would wipe whatever the program has in it.
+    if (t.object + 0x2000 > kCombinedView) throw std::runtime_error("the made-up console has had too many threads");
     commit(t.stack_low, stack_bytes);
     memset(memory + t.stack_low, dirt, stack_bytes);
-    t.object = (t.stack_high + 0xFFFF) & ~0xFFFFu;
     commit(t.object, 0x2000);
     next_system_ = t.object + 0x10000;
     free_pages -= stack_bytes / kPage + 1;
