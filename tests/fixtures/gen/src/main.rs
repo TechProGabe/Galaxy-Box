@@ -13,7 +13,7 @@ use gxprep_core::pack::PartSink;
 const USAGE: &str = "\
 Makes a Galaxy-Box pack without any game data, for tests.
 
-gxfixture [--size tiny|stage] [--disc] <out folder>
+gxfixture [--size tiny|stage|loud] [--disc] <out folder>
 
 Writes GALAXY.GXP, GALAXY.001 and manifest.txt, which lists every file in the pack. The size is `tiny` unless given.
 --disc also writes disc.rvz, the made-up disc that the pack was made from.";

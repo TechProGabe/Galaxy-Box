@@ -313,9 +313,10 @@ fn effects() -> Vec<u8> {
     b.0
 }
 
-pub const EFFECTS: [&str; 2] = ["SE_MADE_HIT", "SE_MADE_TONE"];
+/// Names that the title screen asks for, so that the start with sound has something to play.
+pub const EFFECTS: [&str; 2] = ["SE_SY_GAME_START", "SE_SY_GALAXY_SELECTED"];
 pub const MUSIC: [&str; 1] = ["BGM_MADE_SEQUENCE"];
-pub const STREAMS: [&str; 1] = ["STM_MADE_LOOP"];
+pub const STREAMS: [&str; 1] = ["STM_TITLE"];
 
 /// Sections 0 to 2 have a group each: effects, sequences, streams.
 fn sounds(stream: &str) -> Vec<u8> {

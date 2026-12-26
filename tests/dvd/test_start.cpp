@@ -4,11 +4,14 @@
 // the title screen to the file select, on the made-up console. No part of the game is replaced, so it also runs the converted models,
 // effects, layouts and saves of the made-up pack.
 //
-//   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit]
+//   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit | silent]
 //
 // quit: in the logo scene, hold the buttons that end the game, until it leaves.
+// silent: a pack without sound files. The others need `gxfixture --size loud`.
 // trace: print the log, and the first time each part of the start runs.
 #include <algorithm>
+#include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -16,7 +19,16 @@
 #include <fstream>
 #include <iterator>
 
+#include "../audio/on_console.h"
 #include "console.h"
+
+extern "C" void gxb_log(const char* format, ...) {  // the sound chip's model
+    va_list words;
+    va_start(words, format);
+    vprintf(format, words);
+    va_end(words);
+    printf("\n");
+}
 
 namespace {
 
@@ -42,6 +54,21 @@ const char* const steps[] = {
     "NrvFileSelector::FileSelectorNrvTitleEnd::execute(Spine*) const",
     "NrvFileSelector::FileSelectorNrvFileSelect::execute(Spine*) const",
 };
+
+// The title's music is a stream with a tone on each side, and pressing the buttons there has a sound: those of the made-up
+// archive (tests/fixtures/gen/src/wii/sound.rs).
+void hear() {
+    const auto first = std::find_if(chip.left.begin(), chip.left.end(), [](float x) { return x != 0.0f; });
+    if (chip.left.end() - first < 48000) throw std::runtime_error("no sound");
+    const long from = first - chip.left.begin();
+    const auto tone = [from](const std::vector<float>& side) { return frequency({side.begin() + from, side.begin() + from + 40000}, 0); };
+    const double left = tone(chip.left), right = tone(chip.right);
+    GxbAudioStats stats;
+    gxb_audio_stats(&stats);
+    printf("the title's music: %.2f Hz on the left, %.2f Hz on the right, and %u sounds\n", left, right, stats.started - 2);
+    if (fabs(left / 320.0 - 1.0) > 0.0006 || fabs(right / 480.0 - 1.0) > 0.0006) throw std::runtime_error("it should be 320 and 480 Hz");  // a cent
+    if (stats.started < 3 || stats.refused || stats.stuck) throw std::runtime_error("a voice is missing");
+}
 
 }  // namespace
 
@@ -69,6 +96,7 @@ int main(int argc, char** argv) {
     }
     // The title waits for A and B together, and only a press counts.
     console.plug_in_pad();
+    plug_in_sound(console);
     const auto press = [&console](u8 how_far) { console.pressure[0] = console.pressure[1] = how_far; };
     u64 selecting = 0;  // when the file select came up
     for (const char* step : steps) {
@@ -122,6 +150,8 @@ int main(int argc, char** argv) {
         for (const std::string& line : console.log) {
             if (line.find("isn't in the pack") != std::string::npos && line.find("/AudioRes/") == std::string::npos) throw std::runtime_error(line);
         }
+        if (what == "silent" && !lines("The game is silent")) throw std::runtime_error("the log should say that there is no sound");
+        if (what != "silent") hear();
         printf("%sthe start: the file select runs, %ld loads, %u pictures, %.1f s of the made-up console's time\n", order.c_str(),
                static_cast<long>(lines("[load] ")), console.pictures, static_cast<double>(console.now) / 1e9);
         code = 0;

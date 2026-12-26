@@ -1,0 +1,15 @@
+diff --git a/src/Game/AudioLib/AudSoundNameConverter.cpp b/src/Game/AudioLib/AudSoundNameConverter.cpp
+--- a/src/Game/AudioLib/AudSoundNameConverter.cpp
++++ b/src/Game/AudioLib/AudSoundNameConverter.cpp
+@@ -74,6 +74,11 @@ void AudSoundNameConverter::init() {
+ 
+ void AudSoundNameConverter::initDataTable(const JAUSoundNameTable* pTable) {
+     mGroupItemOffsets = new u32[17];
++#ifdef GXB_PORT  // a kind of sound that the archive doesn't have: no name is found there
++    for (s32 i = 0; i < 17; i++) {
++        mGroupItemOffsets[i] = 0x7fffffff;
++    }
++#endif
+     mNumItems = 0;
+     mNumItemsSection0 = getSoundNameTableNumItem_inSection(pTable, 0);
+     mNumItemsSection1 = getSoundNameTableNumItem_inSection(pTable, 1);

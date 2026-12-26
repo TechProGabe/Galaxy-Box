@@ -143,9 +143,12 @@ void release_all() {
 
 }  // namespace
 
+// By its own name in the map, so that tests/dvd can put a model of the chip in its place (tests/audio/on_console.h).
+#define GXB_WHOLE __attribute__((noinline))
+
 extern "C" {
 
-int gxb_audio_open(void* samples, unsigned int bytes) {
+GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     if (is_open) return 1;
     if (!gxb_gpu_can_see(samples) || gxb_gpu_address(samples) % kPage || bytes < 2 * kPage || bytes % kPage) {
         gxb_log("audio: the sample memory is unusable: %p, %u bytes. No sound", samples, bytes);
@@ -194,25 +197,25 @@ void gxb_audio_close(void) {
     is_open = false;  // the memory stays: closing comes right before leaving the program
 }
 
-int gxb_audio_start(const GxbWave* wave, const GxbSound* how) { return is_open ? voices.start(*wave, *how) : -1; }
-void gxb_audio_set(int voice, const GxbSound* how) {
+GXB_WHOLE int gxb_audio_start(const GxbWave* wave, const GxbSound* how) { return is_open ? voices.start(*wave, *how) : -1; }
+GXB_WHOLE void gxb_audio_set(int voice, const GxbSound* how) {
     if (is_open) voices.set(voice, *how);
 }
 int gxb_audio_playing(int voice) { return is_open && voices.playing(voice); }
-void gxb_audio_stop(int voice) {
+GXB_WHOLE void gxb_audio_stop(int voice) {
     if (is_open) voices.stop(voice);
 }
-void gxb_audio_finish(int voice) {
+GXB_WHOLE void gxb_audio_finish(int voice) {
     if (is_open) voices.finish(voice);
 }
-void gxb_audio_master(unsigned short volume) { voices.master(volume); }
+GXB_WHOLE void gxb_audio_master(unsigned short volume) { voices.master(volume); }
 
-void gxb_audio_work(void) {
+GXB_WHOLE void gxb_audio_work(void) {
     if (!is_open) return;
     DirectSoundDoWork();
     voices.work();
 }
 
-void gxb_audio_stats(GxbAudioStats* out) { *out = voices.stats(); }
+GXB_WHOLE void gxb_audio_stats(GxbAudioStats* out) { *out = voices.stats(); }
 
 }  // extern "C"
