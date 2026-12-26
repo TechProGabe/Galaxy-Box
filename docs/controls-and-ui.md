@@ -118,12 +118,11 @@ art that we draw ourselves (card U07, low priority).
 
 ## Port options
 
-Reached from the title screen (**Back**), and as an extra row in the pause menu. It uses the game's own window frames, font
-and sounds from the player's pack, driven through the game's layout code, so it looks like it belongs. Nothing from
-the game is stored in this repo. If the layouts can't load, a plain built-in version appears. That look and the pause menu row
-are card U04.
+Reached with **Back** from anywhere, and with an extra row in the pause menu. It has the game's own window, letters and sounds from the
+player's pack, drawn by the game's own code ([the game's look](#the-games-look-u04)). Nothing of the game is stored in this repo. Where the
+game can't draw it, a plain built-in version appears ([below](#the-plain-version-u03)).
 
-Hold the game while it is open and run a small loop of its own; Prime-X's first version drew over the running game and felt slow.
+The game is held while it is open, and a small loop of our own runs; Prime-X's first version drew over the running game and felt slow.
 
 | page | rows |
 |---|---|
@@ -134,15 +133,36 @@ Hold the game while it is open and run a small loop of its own; Prime-X's first 
 
 `*` applies after a restart. If the dashboard doesn't allow a mode, show what will really be used.
 
+### The game's look (U04)
+
+Code: `src/port/options/skin.cpp`, `include/gxb/skin.h`. Tests: the steps `options`, `options-simple` and `options-pause` of
+`tests/console/run.py`, with the made-up pack. It hasn't been on a console yet.
+
+- **The window is borrowed.** The question window about saving is loaded with the system files, never leaves, and lies idle. The options are
+  drawn with it: its frame made larger, its button stretched to mark the row, its one text pane for all words, one after the other. All that is
+  put back after each drawing. While a save is going on, or before the system files are loaded, the plain version opens.
+- **No heap is touched.** Open, it takes less than 100 bytes of static memory. The pause menu's row takes 84 bytes of the scene's heap for as long as the
+  scene lives. Both are in the log (`[options]`).
+- **The picture behind it is drawn anew** each time by the game, with no step in between (`gxb_frame_hold()`, `include/gxb/frame.h`), so it costs
+  what the scene costs. The game's sound goes on. Trails and blurs that mix in the picture before them fade out behind the window.
+- **Four pages**, Video, Controls, Sound and System. L and R turn them; up and down also go on to the next one. Opening, moving and changing
+  have the game's sounds.
+- **The pause menu's row** "Options" is at 65% below the game's two buttons, which keep their places. The pointer chooses it like the others. It
+  is a button of the pause menu's own question window ("leave?"), so it isn't there while that question is asked. B goes back to the pause menu.
+- Panes are found by the names that the game's code uses, and below them by their kind. If something isn't there, the log says so, and the plain
+  version opens.
+
 ### The plain version (U03)
 
-Code: `src/port/options/`, `include/gxb/options.h`. Tests: `python3 tests/options/run.py`. Nothing has run on a console yet.
+Code: `src/port/options/`, `include/gxb/options.h`. Tests: `python3 tests/options/run.py`. What the table says about buttons and rows is true of
+both looks.
 
 | | |
 |---|---|
 | Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting), or White (a picture of the screen, [testing.md](testing.md)) |
 | Closes | B, Back or Start. Settings are written then, if one changed |
 | Move | d-pad or left stick; held, it repeats after 350 ms, then every 100 ms |
+| Pages | L and R |
 | Change | left and right stop at the ends; A goes round. A value takes effect as it changes |
 | Defaults, Quit | A twice |
 | Buttons | the screen waits until all are let go before the game goes on |
@@ -166,7 +186,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Quit to dashboard | | | at once |
 
 While one of the four picture rows is chosen, a green frame shows the true edge of what the game draws: change them until the TV shows
-all of it. The game's picture itself moves when the screen is closed.
+all of it. The game's picture itself moves at once in the game's look, and when the screen is closed in the plain one.
 
 It opens over the loading screen and over the running game. There it holds the game between two pictures, so no step runs, and
 never opens during a save. The game doesn't see Back any more; Start pauses.

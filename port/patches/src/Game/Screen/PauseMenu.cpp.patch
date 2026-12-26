@@ -1,0 +1,82 @@
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
+--- a/src/Game/Screen/PauseMenu.cpp
++++ b/src/Game/Screen/PauseMenu.cpp
+@@ -14,6 +14,10 @@
+ #include "Game/Util/ScreenUtil.hpp"
+ #include "Game/Util/SequenceUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#include "gxb/skin.h"
++#endif
+ 
+ namespace {
+     const s32 cBackSequenceFadeFrame = 90;
+@@ -101,6 +105,9 @@ void PauseMenu::init(const JMapInfoIter& rIter) {
+         MR::hidePaneRecursive(this, "LetterButton");
+     }
+ 
++#ifdef GXB_PORT
++    gxb_pause_row_init(this);
++#endif
+     initNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+ }
+ 
+@@ -137,6 +144,9 @@ void PauseMenu::appear() {
+     if (MR::isOnLuigiHiding()) {
+         _38->appear();
+     }
++#ifdef GXB_PORT
++    gxb_pause_row_appear();
++#endif
+ 
+     setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
+     LayoutActor::appear();
+@@ -163,7 +173,15 @@ void PauseMenu::appear() {
+ }
+ 
+ void PauseMenu::draw() const {
++#ifdef GXB_PORT
++    if (gxb_frame_held()) {  // the options are open: they come up in its place
++        return;
++    }
++#endif
+     LayoutActor::draw();
++#ifdef GXB_PORT
++    gxb_pause_row_draw();
++#endif
+ 
+     if (mLuigiLetter != nullptr) {
+         mLuigiLetter->draw();
+@@ -193,6 +211,9 @@ void PauseMenu::control() {
+     }
+ 
+     mStageTitleOffset.y = 39.0f;
++#ifdef GXB_PORT
++    gxb_pause_row_update();
++#endif
+ }
+ 
+ void PauseMenu::updateStarPane() {
+@@ -265,6 +286,11 @@ void PauseMenu::forceToWaitAllButton() {
+ }
+ 
+ void PauseMenu::exeSelecting() {
++#ifdef GXB_PORT
++    if (gxb_pause_row_selecting()) {
++        return;
++    }
++#endif
+     bool isPointingTrigger = _20->isPointingTrigger() || (_24 != nullptr && _24->isPointingTrigger()) ||
+                              (!(_38 == nullptr || _38->isHidden()) && _38->isPointingTrigger());
+ 
+@@ -331,6 +357,9 @@ void PauseMenu::exeDecided() {
+ void PauseMenu::exeDisappear() {
+     if (MR::isFirstStep(this)) {
+         startPaneAnimWithoutButton("End");
++#ifdef GXB_PORT
++        gxb_pause_row_disappear();
++#endif
+         _20->disappear();
+ 
+         if (_24 != nullptr) {

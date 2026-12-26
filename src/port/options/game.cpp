@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The options screen over the running game (gxb/options.h). It holds the game's main thread between two pictures, so no step
-// runs, and draws with the CPU into both of Direct3D's color buffers. Settings are written by a thread of ours (16 KB stack)
-// while the screen is still up: no game step runs, so no save can start meanwhile, and it doesn't open during one.
+// runs. The game draws it (gxb/skin.h), or, if it can't, the CPU does, into both of Direct3D's color buffers. Settings are
+// written by a thread of ours (16 KB stack) while the screen is still up: no game step runs, so no save can start meanwhile, and it doesn't open during one.
 #ifndef GXB_HOST
 #include <xtl.h>
 
@@ -15,6 +15,7 @@
 #include "gxb/pack.h"
 #include "gxb/shaders.h"
 #include "gxb/shot.h"
+#include "gxb/skin.h"
 #include "gxb/skip.h"
 #include "gxb/video.h"
 #include "gxb/watchdog.h"
@@ -92,6 +93,15 @@ const GxbOptionsHost kGame = {poll,
                               [] { check_wanted = true, ask_writer(); },
                               [] { gxb_leave_game(); }};
 
+const GxbOptionsHost kSkin = {poll,
+                              gxb_skin_show,
+                              gxb_skin_picture,
+                              time_ms,
+                              stop_rumble,
+                              [] { gxb_skin_picture(), save_wanted = true, ask_writer(); },  // "Saving" is seen first
+                              [] { check_wanted = true, ask_writer(); },
+                              [] { gxb_leave_game(); }};
+
 bool wanted;
 
 void between() {
@@ -103,11 +113,13 @@ void between() {
     wanted = gxb_options_wanted() || wanted;
     if (!wanted || gxb_save_busy()) return;  // during a save it opens when the save has ended
     wanted = false;
-    gxb_options_hold(&kGame);
+    const bool skin = gxb_skin_open();
+    gxb_options_hold(skin ? &kSkin : &kGame);
+    if (skin) gxb_skin_close();
 #if GXB_DEVELOPER
     gxb_stage_list_held();
 #endif
-    gxb_video_borders();
+    if (!skin) gxb_video_borders();
 }
 
 }  // namespace

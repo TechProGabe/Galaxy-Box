@@ -38,23 +38,12 @@ void right(const text::Screen& s, int y, const char* words, uint32_t color) {
 }
 
 void value_text(char* out, unsigned size, const Options& options, int row, bool selected) {
-    if (row < GXB_SETTINGS) {
-        const SettingInfo& s = setting_info(row);
-        char value[12];
-        if (s.kind == SettingKind::kRange && !(s.choices[0] && gxb_setting(row) == s.max)) {
-            snprintf(value, sizeof value, "%d%s", gxb_setting(row), s.unit);
-        } else {
-            snprintf(value, sizeof value, "%s", s.choices[s.kind == SettingKind::kRange ? 0 : gxb_setting(row)]);
-            for (char* c = value; *c; ++c) {
-                if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
-            }
-        }
-        if (selected) snprintf(out, size, "< %s >", value);
-        else snprintf(out, size, "%s  ", value);
-        return;
+    char value[16];
+    options_value(value, sizeof value, options, row);
+    for (char* c = value; *c; ++c) {
+        if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
     }
-    const char* words = row == kRowCheckFiles && options.check_asked() ? "NEXT START" : selected && options.asking() ? "A AGAIN?" : "";
-    snprintf(out, size, "%s  ", words);
+    snprintf(out, size, selected && row < GXB_SETTINGS ? "< %s >" : "%s  ", value);
 }
 
 // The outermost two pixels of what the game draws, on all four sides
@@ -62,16 +51,6 @@ void picture_frame(const text::Screen& s) {
     const GxbVideoArea a = gxb_video_area();
     text::fill(s, a.x, a.y, a.width, 2, text::kGreen), text::fill(s, a.x, a.y + a.height - 2, a.width, 2, text::kGreen);
     text::fill(s, a.x, a.y, 2, a.height, text::kGreen), text::fill(s, a.x + a.width - 2, a.y, 2, a.height, text::kGreen);
-}
-
-// Two lines: what the row does, and when it takes effect.
-const char* help_of(int row, const char*& when) {
-    if (row < GXB_SETTINGS) {
-        when = setting_info(row).restart ? "Takes effect after a restart." : "Takes effect at once.";
-        return setting_info(row).help;
-    }
-    when = row == kRowCheckFiles ? "Takes effect after a restart." : "A asks again first.";
-    return row == kRowCheckFiles ? "Reads every byte of the game files." : row == kRowDefaults ? "All settings as at first." : "Leaves Galaxy-Box.";
 }
 
 }  // namespace
@@ -90,7 +69,6 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     text::fill(s, kLeft, kTitleY + 36, kWidth, 2, text::kFrame);
 
     static const char* const kPages[] = {"VIDEO", "CONTROLS", "SOUND", "SYSTEM"};
-    static const char* const kActions[] = {"Check game files", "Defaults", "Quit to dashboard"};
     int y = kListY, lines = 0, page = -1;
     for (int i = options.top(); i < options.rows(); ++i) {
         const int row = options.row(i);
@@ -105,7 +83,7 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
         const bool selected = i == options.cursor();
         const uint32_t color = selected ? text::kGreen : text::kWhite;
         if (selected) put(s, kLeft, y, ">", color);
-        put(s, kLeft + 2 * kChar, y, row < GXB_SETTINGS ? setting_info(row).label : kActions[row - kRowCheckFiles], color);
+        put(s, kLeft + 2 * kChar, y, options_label(row), color);
         char value[20];
         value_text(value, sizeof value, options, row, selected);
         right(s, y, value, color);
@@ -114,7 +92,7 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
 
     // The help of the selected row, wrapped to two lines, then when it takes effect.
     const char* when = "";
-    const char* help = help_of(options.row(options.cursor()), when);
+    const char* help = options_help(options.row(options.cursor()), when);
     text::fill(s, kLeft, kHelpY - 6, kWidth, 2, text::kFrame);
     const char* p = help;
     const char* const end = help + text::text_length(help);
@@ -125,9 +103,7 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     }
     put(s, kLeft, at, gxb_settings_problems() ? "settings.ini repaired: see log" : when, text::kGrey);
 
-    centered(s, kCreditsY + 4, "Thanks to Petari, Prime-X, RXDK", text::kGrey);
-    centered(s, kCreditsY + 4 + kLine, "and Nebula Engine by keepvaibin.", text::kGrey);
-    centered(s, kCreditsY + 4 + 2 * kLine, "GPL-3.0. Details: NOTICE", text::kGrey);
+    for (int i = 0; i < 3; ++i) centered(s, kCreditsY + 4 + i * kLine, kOptionsThanks[i], text::kGrey);
     centered(s, kHintY, "A, LEFT/RIGHT change    B back", text::kWhite);
 }
 

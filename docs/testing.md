@@ -44,7 +44,8 @@ With your own pack, let a script begin with `0 press B` and `1 release B`: that 
 If the game played anything, the folder also gets `sound.wav`: what the sound chip's model heard, from the start on. `--quiet` makes the made-up pack
 without sound files.
 
-While the options screen is open the game stands still, and the processor draws on the picture that is shown. Each such change is saved too:
+The options are pictures like all others, but for the plain version, before the game's files are loaded: the game stands still, and the processor draws
+on the picture that is shown. Each such change is saved too:
 `00238-1.png` is the first after picture 238.
 
 It needs clang++, on a Mac or Linux (on Windows: WSL2), and draws between 1000 and 2500 pictures of the made-up pack a minute.
@@ -140,7 +141,9 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title, the file select or the options screen doesn't look like the small pictures in `tests/console/pictures/` (the average color of every
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
-- the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
+- the options, in the game's look or the plain one, draw outside of the safe borders or don't save, or the game's pictures after them aren't those of a
+  run without them, to the byte;
+- in a developer build: the pause menu's row doesn't open the options, or the pause menu or one of the game's questions looks different after them;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped at any moment; or a skipped one leaves its memory, a voice or a subtitle behind
   (`movie.py`, `movie.cpp`);

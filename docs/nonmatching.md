@@ -551,6 +551,15 @@ Patched by G15 ([audio.md](audio.md#movies-g15)).
 | `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end. Its heap is in the scene's part of MEM2 | The Wii panicked or waited forever, and stopping waited for the drive. 1.7 MB don't fit beside the scene's objects in MEM1 |
 | `MoviePlayingSequence` | Subtitles and rumble go through every picture number since the last step, once each. A movie that can't be played goes on to the wipe and the end | They were compared with the number that is shown, and a number that is left out was missed |
 
+### The port's options
+
+Patched by U04 ([controls-and-ui.md](controls-and-ui.md#the-games-look-u04)).
+
+| file | what | why |
+|---|---|---|
+| `GameSystem` | `draw()` ends with the options. While they are open, no star pointer is drawn, and the picture isn't kept for the screen saver | They are drawn by the game's code, over all it draws |
+| `PauseMenu` | One more button, with calls beside those of its own two. While it is pressed, its own aren't asked. While the options are open, the menu isn't drawn | The row "Options" |
+
 ## What clang says
 
 From a tool, not a read. A scratch copy of all 508 game and engine objects went through Apple clang 21, i686 target, syntax only, with stand-in headers.

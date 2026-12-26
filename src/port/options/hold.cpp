@@ -25,6 +25,8 @@ void gxb_options_watch(unsigned held) {
     back_down = spoiled = false;
 }
 
+void gxb_options_ask(void) { wanted = true; }
+
 int gxb_options_wanted(void) {
     const bool was = wanted;
     wanted = false;

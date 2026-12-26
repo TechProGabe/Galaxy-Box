@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The port's options screen (U03), plain version: src/port/options/. Back opens it. Rows come from the table in
+// The port's options screen (U03): src/port/options/. Back opens it. Rows come from the table in
 // settings.cpp (only those whose feature is there), then a few actions. Built-in types only.
 //
 // Who holds the program calls gxb_options_hold() and gives it pads, a picture and a way to save. It returns when the screen
 // is closed and no button is held any more, so the game never sees what was used here. Meanwhile no game step may run.
 //
-// SEAM drawing: all of the look is gxb::options_draw(), into any 640x480 XRGB buffer. U04 replaces it.
+// It has two looks. options_draw() is the simple one, into any 640x480 XRGB buffer. In the game its own window, button and letters are
+// used (U04): gxb/skin.h, src/port/options/skin.cpp. The simple one is there before the game's files are loaded, and if anything of the
+// other is missing.
 #pragma once
 
 #include <stdint.h>
@@ -66,6 +68,12 @@ private:
 
 int options_page(int row);  // its SettingPage
 
+// The words, for both looks: src/port/options/words.cpp
+const char* options_label(int row);
+void options_value(char* out, unsigned size, const Options& options, int row);  // "" if it has none
+const char* options_help(int row, const char*& when);                           // what it does, and when that happens
+extern const char* const kOptionsThanks[3];
+
 // Rows that fit the list, page names included.
 constexpr int kOptionsLines = 10;
 
@@ -98,6 +106,8 @@ void gxb_options_hold(const GxbOptionsHost* host);
 void gxb_options_watch(unsigned held);
 // True once for each such press.
 int gxb_options_wanted(void);
+// Opens it too, from the pause menu's row.
+void gxb_options_ask(void);
 
 // Reads all four pads of gxb/pad.h into an OptionsInput, without polling.
 void gxb_options_read_pads(gxb::OptionsInput* input);

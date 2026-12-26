@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ *
+ * The options in the game's own look, and their row in the pause menu (U04). src/port/options/skin.cpp.
+ *
+ * Nothing of the game is in the program for it: the game's code draws its own question window, buttons and letters, from the files it has
+ * loaded anyway, in other places and with our words. No heap is touched. */
+#ifndef GXB_SKIN_H
+#define GXB_SKIN_H
+
+#ifdef __cplusplus
+namespace gxb {
+class Options;
+}
+class PauseMenu;
+
+extern "C" {
+#endif
+
+/* 0: the game can't draw the screen now, so the simple look has to. Otherwise the screen comes up, and gxb_frame_hold() is on. */
+int gxb_skin_open(void);
+
+/* Lets the screen go away as the game's windows do, and ends the hold. */
+void gxb_skin_close(void);
+
+/* One more picture of the game, without a step, and the screen over it. The game's sound goes on. */
+void gxb_skin_picture(void);
+
+/* From the game: at the end of all that it draws. Nothing while the screen is closed. */
+void gxb_skin_draw(void);
+
+#ifdef __cplusplus
+/* The cursor or a value is another one: what to draw from now on. */
+void gxb_skin_show(const gxb::Options* options);
+
+/* The row in the pause menu. From the game, at the same places as its own buttons. */
+void gxb_pause_row_init(PauseMenu* menu);
+void gxb_pause_row_appear(void);
+void gxb_pause_row_disappear(void);
+void gxb_pause_row_update(void);
+int gxb_pause_row_selecting(void); /* 1: it was pressed, and the game's own buttons aren't asked */
+void gxb_pause_row_draw(void);
+}
+#endif
+#endif

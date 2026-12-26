@@ -69,7 +69,10 @@ import statehash  # noqa: E402
 import sym  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
-OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap RIGHT\nfile-select+1.3 tap B\n"
+# Opened, down, "Widescreen" on, closed. In the logo scene the game's files aren't there yet
+SIMPLE = "logo+0.2 tap BACK\nlogo+0.5 tap DOWN\nlogo+0.8 tap RIGHT\nlogo+1.1 tap B\n" + SCRIPT
+# While the game holds, the script's clock runs at half speed: the pads are read once a picture. So the last line is 4.4 s after the first
+OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+1.4 tap DOWN\nfile-select+1.8 tap RIGHT\nfile-select+2.6 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
@@ -166,6 +169,19 @@ def outside_of_safe(width, height, data):
         return True
     lines = [data[y * width * 3:(y + 1) * width * 3] for y in range(top, bottom)]
     return any(line[:left * 3] != corner * left or line[right * 3:] != corner * (width - right) for line in lines)
+
+
+def beside_safe(one, other):
+    """The pixels outside of the safe borders that differ between two pictures."""
+    width, height, data = one
+    left, top, right, bottom = SAFE
+    found = []
+    for y in range(height):
+        for start, end in ((0, left), (right, width)) if top <= y < bottom else ((0, width),):
+            a, b = ((y * width + x) * 3 for x in (start, end))
+            if data[a:b] != other[2][a:b]:
+                found += [(x, y) for x in range(start, end) if any(data[(y * width + x) * 3 + c] != other[2][(y * width + x) * 3 + c] for c in range(3))]
+    return found
 
 
 def profiled(exe, build, folder, say):
@@ -529,30 +545,103 @@ def the_loading_music(s):
         s.fail(f"at volume 0 it still looks for the file: {said}")
 
 
-@step("options")
-def options_screen(s):
-    """The options screen over the file select."""
-    plain, images, _ = s.start()
-    count = len(images)
-    opened, more, took = s.run(1, until="file-select+3.5", script=OPTIONS)
-    s.say(f"the options screen: {len(opened.stills)} pictures of it, {len(opened.pictures)} of the game, in {took:.1f} s")
-    if len(opened.stills) != 4 or len(opened.pictures) < count:
+@step("options-simple")
+def options_simple(s):
+    """The options screen before the game's files are loaded: the port draws it itself."""
+    opened, more, took = s.run(1, until="file-select+0.2", script=SIMPLE)
+    s.say(f"the simple options screen, in the logo scene: {len(opened.stills)} pictures of it, in {took:.1f} s")
+    if len(opened.stills) != 4:
         s.fail(f"the options screen changed {len(opened.stills)} times, not 4")
     else:
         screens = [more[name] for name, _ in opened.stills]  # opened, down, "Widescreen" on, saving
-        s.compare("options", screens[2])
+        s.compare("options-simple", screens[2])
         if any(outside_of_safe(*screen) for screen in screens):
             s.fail("the options screen draws outside of the safe borders")
-        s.save("options", screens[2])
-    said = [line for line in opened.log if line in ("[options] open", "[settings] saved", "[options] closed")]
-    if said != ["[options] open", "[settings] saved", "[options] closed"]:
-        s.fail(f"the options screen didn't open, save and close: {said}")
+        s.save("options-simple", screens[2])
+    s.fail(options_log(opened, []))
+
+
+def options_log(run, before):
+    said = [line for line in run.log if line in ("[options] open", "[settings] saved", "[options] closed") or line.startswith("[options] drawn")]
+    wanted = [*before, "[options] open", "[settings] saved", "[options] closed"]
+    if len(said) != len(wanted) or not all(line.startswith(start) for line, start in zip(said, wanted)):
+        return f"the options screen didn't open, save and close: {said}"
+    return ""
+
+
+@step("options")
+def options_screen(s):
+    """The options over the file select, drawn by the game while no step of it runs."""
+    plain, images, _ = s.start()
+    opened, more, took = s.run(1, until="file-select+7", script=OPTIONS)
+    s.fail(options_log(opened, ["[options] drawn"]))
+    if opened.stills:
+        s.fail("the port has drawn on the screen itself")
     # From where the logo scene has loaded its files. How many pictures come before that depends on when exactly that is: the loading
     # screen's, and black ones, which the_start() looks at
     ours, theirs = (next(p[0] for p in run.pictures if p[1] >= run.points["file-select-loads"]) for run in (plain, opened))
+    count = len(images)
     other = next((n for n in range(ours, count + 1) if images[n] != more.get(n - ours + theirs)), None)
-    if other:
-        s.fail(f"after the options screen, picture {other} isn't what it is without")
+    if not other:
+        return s.fail("the options screen isn't seen")
+    first, last = other - ours + theirs, max(p[0] for p in opened.pictures)
+    # The game goes on where it was, so the pictures after it are the plain run's, only later
+    back = next((n for n in range(first, last) if all(images[other + i] == more.get(n + i) for i in range(4))), None)
+    if back is None:
+        return s.fail("after the options screen, the game's pictures aren't what they are without")
+    wrong = next((i for i in range(count + 1 - other) if images[other + i] != more.get(back + i, images[other + i])), None)
+    if wrong is not None:
+        s.fail(f"after the options screen, picture {other + wrong} isn't what it is without")
+    # Behind them stands the picture that the game would have drawn next, but for its star pointer
+    pointer = beside_safe(images[other], more[first])
+    if pointer and max(y for _, y in pointer) - min(y for _, y in pointer) >= 64:  # its made-up layout is a row across the picture
+        s.fail("the options draw outside of the safe borders, or the game behind them isn't where it was")
+    moved = next((n for n in range(first + 1, back) if beside_safe(more[first], more[n])), None)
+    if moved:
+        s.fail(f"picture {moved}: the options draw outside of the safe borders, or the game behind them moves")
+    screen = more[first + round(3.4 * 30)]  # "Widescreen" on
+    s.compare("options", screen)
+    s.save("options", screen)
+    s.say(f"the options, drawn by the game: {back - first} pictures of them, and {count + 1 - other} of the game after it, in {took:.1f} s")
+
+
+@step("options-pause", developer=True)
+def options_pause(s):
+    """The row in the pause menu, and that the game's questions look as always after the options have used their window."""
+    pause = LEAVE.splitlines()[:2]
+    lines = [line.partition(" ")[::2] for line in LEAVE.splitlines()[2:]]
+    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + "\n".join(pause) + "\n"
+
+    def last(script, until):
+        result, images, _ = s.run(1, until=until, script=script, pack="stage")
+        return result, images[max(n for n in images if isinstance(n, int))]
+
+    # The pointer goes down from the middle to the row
+    down = "visit1+4 stick right 0 -1\nvisit1+254f stick right 0 0\n"
+    pressed, there = last(start + down + "visit1+5 tap A\nvisit1+7 tap DOWN\nvisit1+8 tap B\n", "visit1+13")
+    _, plain = last(start + down, "visit1+8")
+    if [line for line in pressed.log if line in ("[options] open", "[options] closed")] != ["[options] open", "[options] closed"]:
+        s.fail("the row in the pause menu doesn't open the options")
+    if there != plain:
+        s.fail("after the options, the pause menu isn't what it was")
+    s.save("options-pause", there)
+    if any("crash" in line for line in pressed.log):
+        s.fail("a crash")
+
+    # Later by three seconds, for Back and B before it; then the game asks about saving, and whether to leave
+    def later(when):
+        return f"visit1+{int(when[7:-1]) + 180}f" if when.endswith("f") else f"visit1+{float(when[7:]) + 3:g}"
+    questions = "".join(f"{later(when)} {what}\n" for when, what in lines)
+    used = "visit1+4 tap BACK\nvisit1+5 tap DOWN\nvisit1+6 tap B\n"
+    for name, until in (("whether to save", 7.8), ("whether to leave", 16.8)):
+        _, without = last(start + questions, f"visit1+{until + 3:g}")
+        _, after = last(start + used + questions, f"visit1+{until + 6:g}")
+        if without == plain:
+            s.fail(f"the game doesn't ask {name}")
+        if after != without:
+            s.fail(f"after the options, the game's question {name} looks different")
+        s.save("options-pause-" + name.replace(" ", "-"), after)
+    s.say("the options from the pause menu and back, and the game's two questions after them")
 
 
 @step("menu-stick")
