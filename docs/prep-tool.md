@@ -544,8 +544,9 @@ It doesn't stop at a failed file: every error is listed with its path, also insi
 of files; no text, pixels, table contents, hashes of content or other game data, so it can be committed. Error messages lose what is in brackets or quotes, and their numbers.
 A second file, `<report>.tev-states.txt`, has the materials' TEV states for `tests/tev/run.py --states FILE --list`. A third,
 `<report>.loaded.txt`, has a line for every file of the disc that is loaded whole: its bytes on the Wii once unpacked, then here for the CPU and for the GPU. With the game's own lists of
-files that gives what each heap needs. A fourth, `<report>.bends.txt`, lists the materials, effects and layouts that bend the copy of the screen, by the size of their indirect matrix. **Unlike the
-others it has names of materials and textures**, so it stays out of the repository. A dump that fails the checks gives no report.
+files that gives what each heap needs. A fourth, `<report>.bends.txt`, lists the materials, effects and layouts that bend the copy of the screen, by the size of their indirect matrix. **It has names of materials and
+textures**, so it stays out of the repository. `<report>.textures.txt` has a line for every texture record: bytes on the Wii and here, formats, sizes, and the file it is in. `<report>.placed.txt` has the
+objects that each zone places, by layer, and the layers of each scenario. **It has names of zones and objects**, so it stays out as well. A dump that fails the checks gives no report.
 `--unchecked` takes a test disc.
 
 Scenes are those of `--scenes`, the same file `pack` takes. Without one, everything is scene 0.

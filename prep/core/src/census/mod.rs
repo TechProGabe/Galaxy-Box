@@ -4,18 +4,20 @@
 //! text, pixels, table contents, hashes of content or other game data, so that the owner can commit it. Everything
 //! that reaches [`Census::report`] is either a number, a word of this tool, a file path, or an error message that went
 //! through [`scrub`]. [`Census::states`] is a second file: the TEV setups of the materials, in the form
-//! `tests/tev/run.py --states` reads. It has no constants, colors or names. [`Census::bends`] is another, with names of
-//! materials and textures: look at it before it goes anywhere.
+//! `tests/tev/run.py --states` reads. It has no constants, colors or names. [`Census::bends`] has names of materials and textures and
+//! [`Census::placed`] those of objects: look at them before they go anywhere.
 //!
 //! It does not stop at the first file that fails: every error is collected with its path, also inside archives. One
 //! file is held at a time (an archive with everything in it), never the disc.
 
 mod bend;
+mod placed;
 mod report;
 mod sound;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard};
 
@@ -108,6 +110,7 @@ struct Log {
     bends: Vec<bend::Bend>,
     unread_bends: u64,
     bend_animations: BTreeSet<String>,
+    placed: placed::Placed,
     /// The disc's file that is being converted, and its size once unpacked.
     whole: (String, u64),
 }
@@ -118,11 +121,13 @@ impl Log {
         self.errors.entry(key).or_default().push(path.into());
     }
 
-    fn bends(&mut self, input: &Input, converter: &str) {
+    /// Looks into a file for the lists that aren't counts.
+    fn look(&mut self, input: &Input, converter: &str) {
         let found = match converter {
             "model" => bend::model(input.path, input.data),
             "jpc" => bend::particles(input.path, input.data),
             "brlyt" => bend::layout(input.path, input.data),
+            "bcsv" => return self.placed.add(input.path, input.data),
             "brlan" if input.data.windows(4).any(|w| w == b"RLIM") => {
                 self.bend_animations.insert(folder(input.path).into());
                 return;
@@ -276,7 +281,7 @@ impl Converter for Watch<'_> {
             lock(self.log).unused(input.path, input.data.len() as u64);
         }
         if failed.is_none() {
-            lock(self.log).bends(input, converter);
+            lock(self.log).look(input, converter);
         }
         if let Some(message) = failed {
             lock(self.log).error(input.path, converter, &message);
@@ -327,6 +332,7 @@ pub struct Census {
     /// GX format, stored format and size class to textures and pixel bytes.
     textures: BTreeMap<(&'static str, &'static str, u32), Sum>,
     bad_records: u64,
+    texture_list: String,
     models: Models,
     materials: tev::Materials,
     sounds: sound::Sounds,
@@ -468,10 +474,10 @@ impl Census {
             Kind::MODEL if o.flags & FLAG_GPU == 0 => {
                 self.model(&o.data);
                 self.materials.add(&o.data);
-                self.textures(&o.data);
+                self.textures(&o.path, &o.data);
             }
             Kind::TEXTURE | Kind::PARTICLES | Kind::FONT if o.flags & FLAG_GPU == 0 => {
-                self.textures(&o.data);
+                self.textures(&o.path, &o.data);
             }
             _ => {}
         }
@@ -505,8 +511,9 @@ impl Census {
     }
 
     /// Finds the texture records in a converted file. They start on 4 bytes and check themselves.
-    fn textures(&mut self, data: &[u8]) {
+    fn textures(&mut self, path: &str, data: &[u8]) {
         let mut at = 0;
+        let mut number = 0;
         while at + RECORD_SIZE <= data.len() {
             if data[at..at + 4] != TEXTURE_MAGIC {
                 at += 4;
@@ -518,6 +525,21 @@ impl Census {
                     let key = (r.gx_format.name(), r.format.name(), side);
                     let sum = self.textures.entry(key).or_default();
                     sum.add(u64::from(r.pixel_size));
+                    let (w, h) = (r.src_width.into(), r.src_height.into());
+                    let levels = u32::from(r.levels) + u32::from(r.dropped);
+                    let _ = writeln!(
+                        self.texture_list,
+                        "{} {} {} {} {w}x{h} {}x{} {levels} {:x} {:x} {number} {path}",
+                        r.gx_format.chain_size(w, h, levels),
+                        r.pixel_size,
+                        key.0,
+                        key.1,
+                        r.width,
+                        r.height,
+                        r.flags,
+                        r.pixel_offset,
+                    );
+                    number += 1;
                     at += RECORD_SIZE;
                 }
                 Err(_) => {
@@ -600,6 +622,19 @@ impl Census {
     /// The materials that bend the screen's copy, and by how much. Unlike everything else this has names out of the files.
     pub fn bends(&self) -> String {
         bend::write(&self.log.bends, self.log.unread_bends)
+    }
+
+    /// Every texture record, a line each.
+    pub fn textures_list(&self) -> String {
+        String::from(
+            "# From gxprep census. Bytes on the Wii for the same levels, bytes here, GX format, stored as, size on the disc, size as\n\
+             # stored, levels, flags and pixel offset (hex; the same offset in one file is one picture), number in the file, path\n",
+        ) + &self.texture_list
+    }
+
+    /// The objects that each stage places. It has names of objects.
+    pub fn placed(&self) -> String {
+        self.log.placed.write()
     }
 
     /// The TEV states of all materials: hex of `gxb::tev::State`, times seen, a fixed word.

@@ -26,8 +26,17 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     let states_to = options.report.with_extension("tev-states.txt");
     let loaded_to = options.report.with_extension("loaded.txt");
     let bends_to = options.report.with_extension("bends.txt");
+    let textures_to = options.report.with_extension("textures.txt");
+    let placed_to = options.report.with_extension("placed.txt");
     // Before the long part, so that nothing is lost to a name that is taken.
-    for to in [&options.report, &states_to, &loaded_to, &bends_to] {
+    for to in [
+        &options.report,
+        &states_to,
+        &loaded_to,
+        &bends_to,
+        &textures_to,
+        &placed_to,
+    ] {
         if to.exists() {
             let to = to.display();
             return Err(format!("{to} exists already. Remove it or pick another name").into());
@@ -75,6 +84,8 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     write_new(&states_to, &census.states())?;
     write_new(&loaded_to, &census.loaded())?;
     write_new(&bends_to, &census.bends())?;
+    write_new(&textures_to, &census.textures_list())?;
+    write_new(&placed_to, &census.placed())?;
     writeln!(out, "wrote {}", options.report.display())?;
     writeln!(out, "wrote {}", states_to.display())?;
     writeln!(out, "wrote {}", loaded_to.display())?;
@@ -82,6 +93,12 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
         out,
         "wrote {}. It has names of materials and textures",
         bends_to.display()
+    )?;
+    writeln!(out, "wrote {}", textures_to.display())?;
+    writeln!(
+        out,
+        "wrote {}. It has names of zones and objects",
+        placed_to.display()
     )?;
     writeln!(
         out,
