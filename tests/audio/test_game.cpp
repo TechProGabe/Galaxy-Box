@@ -3,71 +3,14 @@
 // The game's own sequencer, banks, channels and streams play made-up music, through src/sdk/ax/ and gxb/audio_core.h, on the
 // model of the sound chip. What comes out is compared with what the Wii's mixer computes from the same numbers.
 #include <math.h>
-#include <stdarg.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include <algorithm>
 #include <random>
-#include <string>
-#include <vector>
 
-#include "bridge.h"
-#include "chip.h"
-#include "sound_data.h"
-
-extern "C" {
-unsigned long long test_now = 5000000000ull;
-const TestFile* test_files;
-int test_file_count;
-bool test_read_fails;
-unsigned test_disc_steps = 8;  // 20 ms
-unsigned char test_memory[4 << 20];
-}
-static int failures;
-static std::vector<std::string> log_lines;
-void test_log(const char* line) { log_lines.push_back(line); }
-
-#define CHECK(ok, ...)                                         \
-    do {                                                       \
-        if (!(ok)) {                                           \
-            ++failures;                                        \
-            printf("%s:%d: %s: ", __FILE__, __LINE__, #ok);    \
-            printf(__VA_ARGS__);                               \
-            printf("\n");                                      \
-        }                                                      \
-    } while (0)
+#include "stage.h"
 
 namespace {
-
-constexpr double kRate = 3202847.0 / 100.0, kStep = 80.0 / kRate;  // a step in seconds
-constexpr double kLoudest = 12000.0 / 65536.0 * 0x3999 / 4096.0;    // the game's loudest voice, of full scale
-constexpr int kLevel = 14000;                                       // of the made-up waves
-constexpr double kPi = 3.14159265358979;
-
-int logged(const char* part) {
-    int n = 0;
-    for (const std::string& line : log_lines) n += line.find(part) != std::string::npos;
-    return n;
-}
-
-// --- time: one step after the other, and the chip in between -----------------------------------------------------------------------------
-double steps_done;
-double chip_ahead;
-void advance(int steps) {
-    for (int i = 0; i < steps; ++i) {
-        steps_done += 1.0;
-        test_now = 5000000000ull + static_cast<unsigned long long>(ceil(steps_done * kStep * 1e9));
-        game_round();
-        chip_ahead += kStep * 48000.0 / ChipModel::kFrame;
-        const int frames = static_cast<int>(chip_ahead);
-        chip.run(frames);
-        chip_ahead -= frames;
-    }
-}
-void seconds(double s) { advance(static_cast<int>(s / kStep)); }
-void listen() { chip.left.clear(), chip.right.clear(), chip.keep = true; }
 
 // --- the made-up sounds ---------------------------------------------------------------------------------------------------------------------
 int sine(uint32_t i, int cycles) { return static_cast<int>(lround(sin(i * 2.0 * kPi * cycles / 4096.0) * kLevel)); }
@@ -103,7 +46,6 @@ std::vector<WaveGroup> made_up_waves() {
 Bytes bank_bytes;
 WaveSet waves;
 std::vector<TestFile> files;
-Bytes stream_loop, stream_once, stream_long, stream_disc;
 
 void open() {
     game_reset();
@@ -121,22 +63,6 @@ void* start(const Sequence& sequence) {
     void* track = game_start(test_memory + at, 0);
     at += (sequence.at() + 31) & ~31u;
     return track;
-}
-
-double loudest(const std::vector<float>& x, size_t from = 0) {
-    double most = 0.0;
-    for (size_t i = from; i < x.size(); ++i) most = fmax(most, fabs(x[i]));
-    return most;
-}
-// How sharp the sharpest corner is: a click has one that a sine of this size and frequency doesn't.
-double sharpest(const std::vector<float>& x, size_t from) {
-    double most = 0.0;
-    for (size_t i = from + 2; i < x.size(); ++i) most = fmax(most, fabs(x[i] - 2.0 * x[i - 1] + x[i - 2]));
-    return most;
-}
-bool smooth(const std::vector<float>& x, size_t from, double top, double hz) {
-    const double turn = 2.0 * kPi * hz / 48000.0;
-    return sharpest(x, from) < top * turn * turn * 1.1 + top * 0.03;
 }
 
 // The frequency near `hz` that a wave of any shape has most of.
@@ -549,64 +475,6 @@ void filters() {
     printf("\n");
 }
 
-// --- streams ----------------------------------------------------------------------------------------------------------------------------------------
-double difference(double a, double b) { return fabs(a - b); }
-
-void streams() {
-    open();
-    const double top = kLevel / 32768.0 * kLoudest;
-    // Five blocks, the last three round and round. The tones fit blocks, so a wrong or a late block is a jump.
-    void* loop = game_stream(2, -1);
-    advance(300);
-    CHECK(loop && game_stream_start(loop), "a stream is ready");
-    advance(10);
-    listen();
-    seconds(12.0);
-    CHECK(!game_stream_over(loop), "a loop has no end");
-    const double hz = 32000.0 * 20.0 / 640.0;
-    CHECK(fabs(1200.0 * log2(frequency(chip.left, 0) / hz)) < 1.0, "%f Hz, not %f", frequency(chip.left, 0), hz);
-    CHECK(loudest(chip.left) > 0.2 * top && smooth(chip.left, 0, loudest(chip.left), hz), "no jump in 12 seconds: %f", sharpest(chip.left, 0));
-    const double at = game_stream_seconds(loop);
-    CHECK(difference(at, 12.02) < 0.05, "it says %f s", at);
-    game_stream_pause(loop, 1);
-    advance(10);
-    listen();
-    advance(100);
-    CHECK(loudest(chip.left) == 0.0 && difference(game_stream_seconds(loop), at) < 0.03, "a pause");
-    game_stream_pause(loop, 0);
-    advance(10);
-    listen();
-    seconds(1.0);
-    CHECK(loudest(chip.left) > 0.2 * top && smooth(chip.left, 0, loudest(chip.left), hz), "and on");
-    game_stream_stop(loop, 0);
-    advance(100);
-    CHECK(game_stream_over(loop), "stopped");
-
-    for (int file : {3, 4}) {  // shorter than the ring in memory, and longer
-        const double length = (file == 3 ? 5.0 : 22.0) * kStreamSamples / 32000.0;
-        void* once = game_stream(file, -1);
-        advance(300);
-        CHECK(once && game_stream_start(once), "a stream without a loop");
-        listen();
-        int steps = 0;
-        while (steps < 6000 && !game_stream_over(once)) advance(1), ++steps;
-        CHECK(difference(steps * kStep, length) < 0.05, "over after %f s, not %f", steps * kStep, length);
-        size_t last = chip.left.size(), first = 0;
-        while (last && chip.left[last - 1] == 0.0f) --last;
-        while (first < last && chip.left[first] == 0.0f) ++first;
-        const double heard = static_cast<double>(last - first) / 48000.0;
-        CHECK(difference(heard, length) < 0.01, "heard for %f s, not %f", heard, length);
-        chip.left.resize(last - 400), chip.left.erase(chip.left.begin(), chip.left.begin() + static_cast<int64_t>(first) + 400);
-        CHECK(smooth(chip.left, 0, loudest(chip.left), hz), "no jump in it: %f", sharpest(chip.left, 0));
-    }
-    // Damaged and foreign ones aren't played, and nothing waits for a file that can't be read.
-    CHECK(!logged("isn't in the pack's format"), "all were good");
-    void* foreign = game_stream(5, -1);
-    advance(300);
-    CHECK(foreign && !game_stream_start(foreign) && logged("isn't in the pack's format") == 1, "a stream of the disc's format");
-    printf("streams: a loop for 12 s without a jump, the place within %.0f ms, the end where it is\n", difference(at, 12.02) * 1000.0);
-}
-
 // --- what isn't there -------------------------------------------------------------------------------------------------------------------------------
 void missing() {
     open();
@@ -764,16 +632,8 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     bank_bytes = make_bank(made_up_bank(), 0);
     waves = make_waves(made_up_waves(), 0);
-    const auto stream_tone = [](uint32_t channel, uint32_t i) { return static_cast<int>(lround(sin(i * 2.0 * kPi * 20.0 / 640.0) * kLevel * (channel ? 0.5 : 1.0))); };
-    stream_loop = make_stream(2, 5, 2, 32000, stream_tone), stream_once = make_stream(2, 5, -1, 32000, stream_tone);
-    stream_long = make_stream(2, 22, -1, 32000, stream_tone), stream_disc = stream_once;
-    stream_disc[8] = 0, stream_disc[9] = 1;
     files = {{"tones.aw", waves.files[0].data(), static_cast<unsigned>(waves.files[0].size())},
-             {"once.aw", waves.files[1].data(), static_cast<unsigned>(waves.files[1].size())},
-             {"loop.ast", stream_loop.data(), static_cast<unsigned>(stream_loop.size())},
-             {"once.ast", stream_once.data(), static_cast<unsigned>(stream_once.size())},
-             {"long.ast", stream_long.data(), static_cast<unsigned>(stream_long.size())},
-             {"disc.ast", stream_disc.data(), static_cast<unsigned>(stream_disc.size())}};
+             {"once.aw", waves.files[1].data(), static_cast<unsigned>(waves.files[1].size())}};
     test_files = files.data(), test_file_count = static_cast<int>(files.size());
     game_open();
     if (argc > 1 && !strcmp(argv[1], "long")) {
@@ -785,13 +645,8 @@ int main(int argc, char** argv) {
         ends();
         stealing();
         filters();
-        streams();
         missing();
         damaged(600);
     }
-    if (failures) {
-        printf("%d checks failed. The end of the log:\n", failures);
-        for (size_t i = log_lines.size() > 12 ? log_lines.size() - 12 : 0; i < log_lines.size(); ++i) printf("    %s\n", log_lines[i].c_str());
-    }
-    return failures != 0;
+    return result();
 }

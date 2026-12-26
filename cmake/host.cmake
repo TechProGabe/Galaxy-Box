@@ -43,7 +43,7 @@ list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
 list(REMOVE_ITEM GXB_SOURCES src/sdk/mem/let_go.cpp)  # for the same heaps
-list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/voices.cpp)  # they call the game's JAudio2. tests/audio/ runs them
+list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/stream.cpp src/sdk/ax/voices.cpp)  # they call the game's JAudio2. tests/audio/ runs them
 foreach(pair IN LISTS GXB_HOST_REPLACED)
   string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
   set(stand_in ${CMAKE_MATCH_2})

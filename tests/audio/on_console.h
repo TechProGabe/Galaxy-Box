@@ -32,6 +32,15 @@ inline void plug_in_sound(Console& console) {
         const GxbSound s = sound(console.arg(t, 1));
         return static_cast<u32>(gxb_audio_start(&w, &s));
     });
+    put("gxb_audio_start_together", [&console, wave, sound, now](Thread& t) {
+        now();
+        const GxbWave w = wave(console.arg(t, 0));
+        const GxbSound s = sound(console.arg(t, 1));
+        return static_cast<u32>(gxb_audio_start_together(&w, &s));
+    });
+    put("gxb_audio_hold", [&console, now](Thread& t) { return now(), gxb_audio_hold(static_cast<int>(console.arg(t, 0))), 0u; });
+    put("gxb_audio_go", [&console, now](Thread& t) { return now(), gxb_audio_go(static_cast<int>(console.arg(t, 0))), 0u; });
+    put("gxb_audio_place", [&console, now](Thread& t) { return now(), static_cast<u32>(gxb_audio_place(static_cast<int>(console.arg(t, 0)))); });
     put("gxb_audio_set", [&console, sound, now](Thread& t) {
         now();
         const GxbSound s = sound(console.arg(t, 1));

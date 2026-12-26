@@ -44,6 +44,21 @@ void gxbAudioRound();              // once for each AUDIOMSG_DMA: all steps that
 void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 to + 15 are up to date for this step
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
 void gxbDspMixerLevel(float level);
+void gxbDspStream(JASDsp::TChannel* channel);  // it belongs to a stream. Said anew before each step
+// Corrects the place of a stream's channels, all by the same number of samples, to where the chip really is. False: it didn't tell.
+// `next` is when the next step is due. `lost`: steps were left out, so the chip may be far ahead.
+bool gxbDspFollow(JASDsp::TChannel* const* group, int count, unsigned long long next, bool lost, int& samples);
+void gxbStreamsFollow(unsigned long long next, bool lost);  // that, for all streams. After each round
+
+struct GxbStreamStats {
+    unsigned rows;       // read, 0.56 s each
+    unsigned dry;        // how often a stream had to stop because the drive didn't keep up
+    unsigned silent;     // rows that couldn't be read
+    unsigned failed;     // streams given up
+    unsigned worst_ms;   // the longest a row took
+};
+const GxbStreamStats& gxbStreamStats();  // since the start. worst_ms: since the last gxbStreamStatsSeen()
+void gxbStreamStatsSeen();
 
 void gxbAudioMissingBank(unsigned bank);  // one line in the log for each bank, not for each note
 

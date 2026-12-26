@@ -8,8 +8,11 @@
 //   void pitch(int voice, int units)            1/4096 octave, 0 is 48,000 Hz
 //   void volume(int voice, int left, int right) 1/100 dB, 0 or less
 //   void filter(int voice, int units)           1/4096 octave under 48,000 Hz * 1/2pi; kNoFilter: off
-//   void play(int voice, bool loop), void stop(int voice)
+//   void play(int voice, bool loop, bool together), void stop(int voice)
+//   void hold(const int* voices, int count)     they stand still from the same moment on
+//   void go(const int* voices, int count)       held ones go on, and the ones played `together` begin, all at once
 //   bool playing(int voice)                     also true while it is turning off
+//   int place(int voice)                        bytes from the wave's start, -1: not known
 //   uint32_t now_ms()
 #pragma once
 
@@ -93,10 +96,11 @@ public:
         master_ = 0x1000;
         stats_ = {};
         next_ = 0;
+        together_ = false;
         for (Voice& voice : voices_) voice = {};
     }
 
-    int start(const GxbWave& wave, const GxbSound& sound) {
+    int start(const GxbWave& wave, const GxbSound& sound, bool together = false) {
         if (!fits(wave)) {
             gxb_log("audio: refused a wave outside the sample memory: %u + %u, skip %u, loop %u + %u", wave.start, wave.length,
                     wave.skip, wave.loop_start, wave.loop_length);
@@ -110,10 +114,12 @@ public:
             if (voice.state != kFree) continue;
             voice.state = kBusy;
             voice.loops = wave.loop_length != 0;
+            voice.held = voice.changes = false;
             chip_.wave(number, wave);
             voice.fresh = true;
             set(number, sound);
-            chip_.play(number, voice.loops);
+            chip_.play(number, voice.loops, together);
+            together_ |= together;
             ++stats_.started;
             stats_.writes += 2;
             if (++stats_.busy > stats_.most_busy) stats_.most_busy = stats_.busy;
@@ -141,8 +147,28 @@ public:
 
     bool playing(int number) { return valid(number) && chip_.playing(number); }
 
+    int place(int number) { return valid(number) ? chip_.place(number) : -1; }
+    bool resting(int number) const {
+        return number >= 0 && number < GXB_AUDIO_VOICES && (voices_[number].state == kLeaving || voices_[number].state == kStuck);
+    }
+
+    void hold(int number) {
+        if (!valid(number) || voices_[number].held) return;
+        together_ = voices_[number].held = true;
+        voices_[number].changes = !voices_[number].changes;  // held again before it went on: nothing to do
+    }
+    void go(int number) {
+        if (!valid(number) || !voices_[number].held) return;
+        together_ = true;
+        voices_[number].held = false;
+        voices_[number].changes = !voices_[number].changes;
+    }
+
     void stop(int number) {
         if (!valid(number)) return;
+        // Whether the chip turns a voice off that stands still isn't known.
+        if (voices_[number].held || together_) chip_.go(&number, 1);
+        voices_[number].held = voices_[number].changes = false;
         chip_.stop(number);
         ++stats_.writes;
         let_go(number, kStopWait);
@@ -157,6 +183,18 @@ public:
     void master(uint32_t volume) { master_ = volume; }
 
     void work() {
+        if (together_) {
+            int lists[2][GXB_AUDIO_VOICES], counts[2] = {};
+            for (int i = 0; i < GXB_AUDIO_VOICES; ++i) {
+                Voice& voice = voices_[i];
+                if (voice.changes) lists[voice.held][counts[voice.held]++] = i;
+                voice.changes = false;
+            }
+            if (counts[1]) chip_.hold(lists[1], counts[1]);
+            chip_.go(lists[0], counts[0]);
+            stats_.writes += static_cast<unsigned>(counts[0] + counts[1]);
+            together_ = false;
+        }
         if (!leaving_) return;
         const uint32_t now = chip_.now_ms();
         for (int i = 0; i < GXB_AUDIO_VOICES; ++i) {
@@ -194,7 +232,7 @@ private:
     static constexpr uint16_t kStopWait = 250, kEndWait = 400;  // ms
     struct Voice {
         State state;
-        bool loops, fresh;
+        bool loops, fresh, held, changes;
         uint16_t wait;
         uint32_t since;
         int pitch, left, right, filter;
@@ -222,6 +260,7 @@ private:
     GxbAudioStats stats_ = {};
     uint32_t bytes_ = 0, master_ = 0x1000;
     int next_ = 0, leaving_ = 0;
+    bool together_ = false;
 };
 
 }  // namespace gxb::core

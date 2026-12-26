@@ -25,6 +25,7 @@ public:
     void start(unsigned long long now) { next_ = now, part_ = 0, running_ = true; }
     void stop() { running_ = false; }
     bool running() const { return running_; }
+    unsigned long long next() const { return next_; }  // when the next step is due
 
     // How many steps to do now. `lost` is set to the ms that were given up, or 0.
     unsigned due(unsigned long long now, unsigned& lost) {

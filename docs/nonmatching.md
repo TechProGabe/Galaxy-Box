@@ -407,10 +407,11 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | `JASSeqParser::cmdPrintf` | Proven: five or more numbers were written past an array of 4 | Stack |
 | `JASTrack::setIIR` | Proven: copied 8 numbers out of an array of 4 | Found by the address sanitizer |
 | `JASOscillator` | Points out of a sequence are big-endian. A table without an end stops after a limit | See above |
-| `JASAramStream` | Reads the pack's stream format and refuses another. A short stream that doesn't loop is ready once all of it is there; the original waited for more forever | [audio-format.md](audio-format.md) |
+| `JASAramStream` | Not compiled. `src/sdk/ax/stream.cpp` has the class, written anew (A03) | [audio.md](audio.md#streams-a03) |
+| `AudBgm`: `isPreparedPlay` | Music that isn't there any more counts as ready | The title and the staff roll waited forever for music that couldn't be read |
 | `JASWaveArcLoader`, `JAUSectionHeap` | A wave file that can't be read, or has no room, counts as loaded. It is logged, and its sounds are silent | The game waited for it forever |
 | `OverwriteJAudio` | Proven: a note from a bank that isn't there looks at address 0. Now there's no sound and the track goes on, which is what the Wii did in effect. A line per missing bank. A wave file without room is logged | x86 has no memory at 0 |
-| `AudParams` | The size of the sample memory | 3,200 KB, not 14 MB |
+| `AudParams` | The size of the sample memory. 20 blocks for a stream, not 36 | 3,200 KB, not 14 MB. A hard disk needs less |
 | `AudEffector` | No effect lines: 81,920 bytes less. Every reader checks for null | A05 |
 | `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
 | `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |

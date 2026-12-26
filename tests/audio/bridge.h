@@ -15,6 +15,7 @@ struct TestFile {
 };
 extern const TestFile* test_files;
 extern int test_file_count;
+#define TEST_FILE_SECTORS 0x10000u  // files are this far apart in the pack: 128 MB
 extern bool test_read_fails;
 extern unsigned test_disc_steps;  // how many steps the loading thread needs for each thing it is told to do
 extern unsigned char test_memory[4 << 20];  // MEM1. Sequences have to be in it
@@ -49,7 +50,16 @@ struct GameChannel {
 void game_channel(int index, GameChannel* channel);  // of the 64
 void game_output_mode(int mode);                      // 0 mono, 1 stereo, 2 surround
 
-void* game_stream(int file, int first_blocks);
+#define TEST_RING_BLOCKS 20  // AudParams::streamAramBlocks_perChunk
+void* game_stream(int file, int ring);  // ring: 0 or 1, which part of the sample memory it gets
+void game_stream_cancel(void* stream);
+void game_stream_sound(void* stream, float volume, float pitch);
+int game_stream_ready(void* stream);
+int game_stream_held(void* stream);  // 1: by the game, 2: ran dry
+unsigned game_stream_place(void* stream, unsigned* loops);
+unsigned game_streams_dry(void);
+unsigned game_streams_worst(void);   // ms that a row took, since game_streams_seen()
+void game_streams_seen(void);
 int game_stream_start(void* stream);
 void game_stream_pause(void* stream, int paused);
 void game_stream_stop(void* stream, int release);

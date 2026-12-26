@@ -37,6 +37,12 @@ void report() {
     gxb_log("[audio] steps=%u rounds=%u most=%u lost_ms=%u step_us=%u round_most_us=%u voices_most=%u refused=%u stuck=%u", minute.steps,
             minute.rounds, minute.most, minute.lost_ms, static_cast<unsigned>(minute.busy_ns / 1000 / minute.steps),
             static_cast<unsigned>(minute.worst_ns / 1000), voices.most_busy, voices.refused, voices.stuck);
+    const GxbStreamStats& streams = gxbStreamStats();
+    if (streams.rows) {
+        gxb_log("[audio] streams: rows=%u dry=%u silent=%u failed=%u row_most_ms=%u", streams.rows, streams.dry, streams.silent, streams.failed,
+                streams.worst_ms);
+    }
+    gxbStreamStatsSeen();
     minute = {};
 }
 
@@ -56,6 +62,7 @@ void gxbAudioRound() {
         JASDriver::updateDSP();
     }
     gxb_audio_work();
+    gxbStreamsFollow(steps_clock.next(), lost != 0);
 
     const unsigned long long took = gxb_time_ns() - now;
     minute.steps += count, ++minute.rounds, minute.lost_ms += lost, minute.busy_ns += took;

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What the Wii's mixer did with the game's 64 channels, done with voices of the sound chip. JAudio2 fills in a TChannel each step
-// and reads back where it is and whether it is over; both stay exactly as they were. The chip never tells where it is, so the
-// place is counted here, from the pitch: the same arithmetic as the mixer's, and exact against the sequencer.
+// and reads back where it is and whether it is over; both stay exactly as they were. The place is counted here, from the pitch:
+// the same arithmetic as the mixer's, and exact against the sequencer. Only a stream lasts long enough for the chip's own clock to
+// make a difference: gxbDspFollow() corrects it.
 //
 // What the mixer could do and the chip can't is listed in docs/audio.md, "What sounds different".
 #include "gxb/audio.h"
+#include "gxb/clock.h"
 #include "gxb/game_audio.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
@@ -37,8 +39,12 @@ struct Channel {
     bool playing = false;  // between its start and its end, whether a voice was free or not
     u32 place = 0;         // sample in the wave
     u32 part = 0;          // and 1/4096 of one
-    s32 told = 0;          // what _74 was set to, to notice when the game changes it
     s32 left = 0;          // samples until the end, or until the loop goes back
+    // A stream's. Its voices begin, stand still and go on together, so that left and right never are a step of the chip apart.
+    enum Hold : u8 { kGoes, kTurnedDown, kHeld };
+    bool stream = false, marked = false;  // marked: said for the step to come
+    Hold hold = kGoes;
+    bool fresh = false;  // the chip hasn't told yet where it began
     GxbSound sound = {};
     s16 fir[8] = {}, iir[4] = {};  // what `fir_hz` and `iir_hz` belong to
     u16 fir_hz = 0, iir_hz = 0;
@@ -117,6 +123,26 @@ void leave(Channel& state) {
     gxb_audio_set(state.voice, &state.sound);
     leaving[leaving_count++] = state.voice;
     state.voice = -1;
+    state.hold = Channel::kGoes;
+}
+
+// A pause that keeps the voice. Turned down in one step and held in the next.
+void stand(Channel& state) {
+    if (state.voice < 0 || state.hold == Channel::kHeld) return;
+    if (state.hold == Channel::kTurnedDown) {
+        gxb_audio_hold(state.voice);
+        state.hold = Channel::kHeld;
+        return;
+    }
+    state.sound.left = state.sound.right = 0;
+    gxb_audio_set(state.voice, &state.sound);
+    state.hold = Channel::kTurnedDown;
+}
+void go_on(Channel& state) {
+    if (state.hold == Channel::kGoes) return;
+    if (state.hold == Channel::kHeld) gxb_audio_go(state.voice);
+    state.hold = Channel::kGoes;
+    state.fresh = true;
 }
 
 // False only when no voice is free, which passes within 2 ms.
@@ -130,7 +156,8 @@ bool take_voice(const JASDsp::TChannel& ch, Channel& state) {
         wave.loop_start = gxbAdpcmBytes(ch._110);
         wave.loop_length = wave.length - wave.loop_start;
     }
-    state.voice = gxb_audio_start(&wave, &state.sound);
+    state.voice = state.stream ? gxb_audio_start_together(&wave, &state.sound) : gxb_audio_start(&wave, &state.sound);
+    state.fresh = true;
     return state.voice >= 0;
 }
 
@@ -210,11 +237,10 @@ void finish(JASDsp::TChannel& ch, Channel& state) {
     ch.mIsFinished = 1;
 }
 
-// Where the game's stream code looks. It expects _74 to be short of the block in hand, _64.
 void show_place(JASDsp::TChannel& ch, Channel& state) {
     ch._68 = static_cast<int>(state.place);
     ch._70 = static_cast<int>(ch._118 + gxbAdpcmBytes(state.place));
-    ch._74 = state.told = state.left - static_cast<s32>(kBlock);
+    ch._74 = state.left - static_cast<s32>(kBlock);
 }
 
 void begin(JASDsp::TChannel& ch, Channel& state) {
@@ -241,7 +267,6 @@ void begin(JASDsp::TChannel& ch, Channel& state) {
 
 // 80 samples on, at the pitch of this step.
 void move(JASDsp::TChannel& ch, Channel& state) {
-    state.left += ch._74 - state.told;  // a stream without a loop shortens its last round
     state.part += static_cast<u32>(ch.mPitch) * gxb::steps::kSamples;
     const u32 samples = state.part >> 12;
     state.part &= 0xFFF;
@@ -252,18 +277,16 @@ void move(JASDsp::TChannel& ch, Channel& state) {
         if (state.left <= 0) state.left += static_cast<s32>((static_cast<u32>(-state.left) / round + 1) * round);
         if (state.place >= ch._114) state.place = ch._110 + (state.place - ch._114) % round;
     } else if (state.left <= 0) {
-        // The voice is at its end too, give or take a millisecond, and stops there by itself. One that goes round and round
-        // was a stream's: what follows is silence.
-        if (state.voice >= 0) {
-            if (state.place >= ch._114) gxb_audio_finish(state.voice), state.voice = -1;
-            else leave(state);
-        }
+        // The voice is at its end too, give or take a millisecond, and stops there by itself.
+        if (state.voice >= 0) gxb_audio_finish(state.voice), state.voice = -1;
         return finish(ch, state);
     }
     show_place(ch, state);
 }
 
 void render(JASDsp::TChannel& ch, Channel& state) {
+    state.stream = state.marked;
+    state.marked = false;
     if (!ch.mIsActive || ch.mIsFinished) {
         leave(state);
         state.playing = false;
@@ -278,7 +301,8 @@ void render(JASDsp::TChannel& ch, Channel& state) {
         leave(state);
         return finish(ch, state);
     }
-    if (ch.mPauseFlag || !ch.mPitch) return leave(state);  // it stands still, which is silence
+    if (ch.mPauseFlag || !ch.mPitch) return state.stream ? stand(state) : leave(state);
+    go_on(state);
 
     set_filters(ch, state);
     state.sound.pitch = ch.mPitch;
@@ -319,6 +343,51 @@ void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned 
     u32 from = ch._102 && skip == 1 ? ch._110 : gxbWaveSample(skip, wave.mpLastSample);
     if (from >= ch._114) from = 0;  // as the mixer did
     ch._68 = static_cast<int>(from);
+}
+
+void gxbDspStream(JASDsp::TChannel* channel) { channels[channel - JASDsp::CH_BUF].marked = true; }
+
+bool gxbDspFollow(JASDsp::TChannel* const* group, int count, unsigned long long next, bool lost, int& ahead) {
+    ahead = 0;
+    JASDsp::TChannel& ch = *group[0];
+    Channel& state = channels[&ch - JASDsp::CH_BUF];
+    if (state.voice < 0 || !state.playing || state.hold != Channel::kGoes) return false;
+    const unsigned long long now = gxb_time_ns();
+    const int bytes = gxb_audio_place(state.voice);
+    // If somebody got in between, the two don't belong together.
+    if (bytes < 0 || next < now || gxb_time_ns() - now > 500000) return false;
+
+    // `place` is where the wave is when the next step begins. The chip says a block, and moves on 32 of its samples at a time.
+    const s32 round = static_cast<s32>(ch._114 - ch._110);
+    const u32 step = static_cast<u32>(ch.mPitch) * gxb::steps::kSamples >> 12;
+    const s32 ours = static_cast<s32>(state.place) - static_cast<s32>(step * ((next - now) / 1000) / (gxb::steps::kWhole / 1000));
+    const s32 wide = static_cast<s32>(kBlock + (ch.mPitch * 22u >> 12));
+    ahead = (static_cast<s32>(static_cast<u32>(bytes) / GXB_ADPCM_BLOCK_BYTES * kBlock) - ours) % round;
+    if (ahead < -round / 2) ahead += round;
+    if (ahead > round / 2) ahead -= round;
+    if (ahead < 0) ahead = ahead < -wide ? ahead + wide : 0;
+
+    // At first the chip is as far off as the step in which it began was late. After that only the crystals are, by a few in 10,000, and
+    // the place moves smoothly. So a chip that stands still can't hold the stream up.
+    constexpr s32 kBegin = 3400, kSmooth = 8;
+    if (lost) {
+        if (ahead < -kBegin) ahead += round;  // it can only have gone on
+    } else {
+        const s32 most = state.fresh ? kBegin : kSmooth;
+        if (ahead > kBegin || ahead < -kBegin) GXB_LOG_ONCE("audio: the chip isn't where a stream should be");
+        ahead = ahead > most ? most : ahead < -most ? -most : ahead;
+    }
+    state.fresh = false;
+    if (!ahead) return true;
+    for (int i = 0; i < count; ++i) {
+        JASDsp::TChannel& other = *group[i];
+        Channel& its = channels[&other - JASDsp::CH_BUF];
+        const s32 place = static_cast<s32>(its.place - other._110) + ahead;
+        its.place = other._110 + static_cast<u32>((place % round + round) % round);
+        its.left = static_cast<s32>(other._114 - its.place);
+        show_place(other, its);
+    }
+    return true;
 }
 
 void gxbAudioMissingBank(unsigned bank) {

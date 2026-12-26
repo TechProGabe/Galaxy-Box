@@ -132,7 +132,7 @@ s32 DVDConvertPathToEntrynum(const char* path) {
 }
 BOOL DVDFastOpen(s32 entry, DVDFileInfo* file) {
     if (entry < 0 || entry >= test_file_count) return FALSE;
-    file->startAddr = entry;
+    file->startAddr = entry * TEST_FILE_SECTORS;
     file->length = test_files[entry].bytes;
     return TRUE;
 }
@@ -140,7 +140,7 @@ BOOL DVDClose(DVDFileInfo*) { return TRUE; }
 s32 DVDGetDriveStatus() { return DVD_STATE_END; }
 s32 DVDReadPrio(DVDFileInfo* file, void* to, s32 bytes, s32 offset, s32) {
     if (test_read_fails || offset < 0 || bytes < 0 || static_cast<u32>(offset + bytes) > file->length) return -1;
-    memcpy(to, test_files[file->startAddr].data + offset, bytes);
+    memcpy(to, test_files[file->startAddr / TEST_FILE_SECTORS].data + offset, bytes);
     return bytes;
 }
 }
@@ -236,7 +236,7 @@ void game_open(void) {
     JASPoolAllocObject_MultiThreaded<JASChannel>::newMemPool(0x48);
     JASDriver::startDMA();
     JASDriver::setDSPLevel(0.9f);  // AudSystemWrapper
-    JASAramStream::initSystem(0x2760, 2);
+    JASAramStream::initSystem(0x2760, 4);  // AudParams
     JASDriver::setOutputMode(1);
 }
 void game_round(void) {
@@ -318,12 +318,12 @@ void game_channel(int index, GameChannel* out) {
 }
 void game_output_mode(int mode) { JASDriver::setOutputMode(mode); }
 
-void* game_stream(int file, int first_blocks) {
+void* game_stream(int file, int ring) {
     Stream* stream = new (heap(), 0) Stream;
-    const u32 blocks = 36, bytes = blocks * JASAramStream::getBlockSize();
-    const u32 address = (GXB_MEM_ARAM_BYTES - bytes) & ~31u;  // the test's waves are at the low end
+    const u32 bytes = TEST_RING_BLOCKS * JASAramStream::getBlockSize();
+    const u32 address = ((GXB_MEM_ARAM_BYTES - (ring + 1) * bytes) & ~31u);  // the test's waves are at the low end
     stream->stream.init(address, bytes, stream_tells, stream);
-    return stream->stream.prepare(file, first_blocks) ? stream : nullptr;
+    return stream->stream.prepare(file, -1) ? stream : nullptr;
 }
 int game_stream_start(void* s) {
     Stream* stream = static_cast<Stream*>(s);
@@ -331,6 +331,21 @@ int game_stream_start(void* s) {
 }
 void game_stream_pause(void* s, int paused) { static_cast<Stream*>(s)->stream.pause(paused != 0); }
 void game_stream_stop(void* s, int release) { static_cast<Stream*>(s)->stream.stop(static_cast<u16>(release)); }
+void game_stream_cancel(void* s) { static_cast<Stream*>(s)->stream.cancel(); }
+void game_stream_sound(void* s, float volume, float pitch) {
+    static_cast<Stream*>(s)->stream.setVolume(volume);
+    static_cast<Stream*>(s)->stream.setPitch(pitch);
+}
+int game_stream_ready(void* s) { return static_cast<Stream*>(s)->ready; }
+int game_stream_held(void* s) { return static_cast<Stream*>(s)->stream._0AE; }
+unsigned game_stream_place(void* s, unsigned* loops) {
+    const JASAramStream& stream = static_cast<Stream*>(s)->stream;
+    *loops = stream._0C4;
+    return stream._0B8;
+}
+unsigned game_streams_dry(void) { return gxbStreamStats().dry; }
+unsigned game_streams_worst(void) { return gxbStreamStats().worst_ms; }
+void game_streams_seen(void) { gxbStreamStatsSeen(); }
 int game_stream_over(void* s) { return static_cast<Stream*>(s)->over; }
 float game_stream_seconds(void* s) { return static_cast<Stream*>(s)->stream._0C8; }
 

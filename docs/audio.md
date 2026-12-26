@@ -7,7 +7,7 @@ effects that follow the background music. The sequencer and sound logic stay as 
 |---|---|
 | `JASDSPChannel` voices mixed on the DSP | one DirectSound hardware voice each, playing Xbox ADPCM |
 | Samples in ARAM | one contiguous block, 3,200 KB, filled per scene |
-| `JASAramStream` (AST, 32 kHz) | DirectSound stream, two reads ahead |
+| `JASAramStream` (AST, 32 kHz) | a ring in the sample memory for each stream, played by ordinary voices |
 | AUX reverb and delay | leave out first; then try the audio DSP's effects image |
 | Remote speaker | mixed into the main output (A05) |
 | Audio thread | one thread, woken by timer, sequencer only |
@@ -109,20 +109,59 @@ the DSP's mixer did, sets voices, and writes back what the game reads: where a c
 | Pitch up to 16 times the wave's rate | Up to 6 times (the chip's 191,983 Hz) |
 | The sound of a movie | Taken and dropped until G15 |
 
-### Streams
-
-A02 only keeps them from breaking; the rest is A03's. The game's `JASAramStream` plays a ring of 36 blocks in sample memory that it fills from the disc. The place comes from our clock and not
-from the chip, whose crystal is another one: over a long stream they may drift apart, and the ring has room for that, but nothing corrects it yet.
-
 ### What the game does without its sounds
 
 If one of the six sound files is missing from the pack, the log names it, no `AudSystem` is made, and the game runs silently: the title and the staff roll don't wait for their music. A single
 sound, bank or wave file that's missing or too big for the memory is silent, with one line. Loading waves for each scene is A04's: all of them need about 14 MB, and there is room for 2.5 MB.
 
-### Tests
+## Streams (A03)
 
-`python3 tests/audio/run.py`: the voices on a model of the chip, and the game's own sequencer, banks and streams on made-up data against the mixer's arithmetic, with damaged files and ten
-minutes of music. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
+Streamed music is `src/sdk/ax/stream.cpp`, our own code behind the game's `JASAramStream`: the class keeps its layout and its promises, because `JAIStream` drives it and
+`AudBgmTempoAdjuster` reads the place out of it. **It has run on a Mac with models of the chip and the drive, not on a console.**
+
+A stream has a ring in the sample memory, 20 blocks (the Wii had 36), cut into rows: one block of each channel, 0.56 s at 32 kHz. With four channels, for music that comes in two
+versions, that is 2.8 s, in stereo 5.6 s. Two streams can play at once. The audio thread does everything, a little in each step:
+
+| | |
+|---|---|
+| Reading | One row at a time, straight from the pack's reader with the priority `GXB_PACK_STREAM`, so it waits for at most one read of 128 KB. The disk reads into one buffer of 40 KB; the audio thread copies from there. The stream with less left goes first. The Wii's thread for sound files, where a stream waited behind a whole file of samples, isn't used |
+| Ready | With 4 rows. The Wii filled the whole ring first |
+| Where it is | Counted from the pitch, and every 40 ms corrected to the chip: `gxb_audio_place()` gives the block that it plays. By at most 8 samples each time, so the drums that follow the music never jump. After a start or a hold of the program by as much as it takes. A chip that says nothing useful changes nothing |
+| Loops | Lie on whole rows ([audio-format.md](audio-format.md#streams)). The ring goes round and round, and which row comes next is all there is to a loop |
+| Left and right | Begin, stand still and go on in the same chip step, `gxb_audio_start_together()`, `_hold()`, `_go()`. Started one by one they could be 0.67 ms apart, which moves the sound to one side |
+| Pause | The voices stay and stand still, 2.5 ms after their volume went to 0 |
+| Fade, pan, pitch, stop | The game's own code, in each step |
+
+**When the drive doesn't keep up:**
+
+| what happens | what is heard |
+|---|---|
+| A row comes late | Nothing, for up to 2.1 s with four channels, 4.9 s in stereo |
+| Later than that | 32 ms before the last row ends, the voices stand still. The game sees a pause, and stops the drums that go with the music. Once 4 rows are there it goes on where it was. The log says `ran dry` |
+| A row can't be read (the pack's reader tried 4 times, twice) | 0.56 s of silence in its place, then on. A line in the log |
+| 8 in a row | The stream ends, as if the game had stopped it |
+| The header can't be read, 3 times | The stream ends before it began. The title and the staff roll no longer wait for it |
+| The audio thread itself is held for longer than the ring lasts | Behind the last row there is always a silent one. After that old rows come round again: only code that stops the audio thread can do this |
+
+On the Wii one read error stopped all streams until the console was switched off.
+
+**The simulation** (`python3 tests/audio/run.py --only streams`). After every step it compares the block that the chip plays with the one that belongs there. The drive model takes 20 MB/s
+([boot-safety.md](boot-safety.md)) and 5,400 turns a minute ([prep-tool.md](prep-tool.md)). **Seek times are an assumption, as no document of ours has them:** 2 ms to the next track, 25 ms across
+the disk, 0.3 ms for a command, and a random part of a turn. Results with made-up music, one stream with four channels and one in stereo at once:
+
+| while | ready after | a row takes up to | underruns in 20 minutes |
+|---|---|---|---|
+| files of 4 MB load without a pause | 0.2 s | 45 ms | 0 |
+| files of 32 KB load, 8 at a time, all over the disk | 0.2 s | 42 ms | 0 |
+| every single read crosses the disk and waits a whole turn | 0.4 s | 82 ms | 0 |
+
+A chip crystal that is 200 parts in a million fast or slow (an assumption: two ordinary crystals, each 100 off) would be 1.4 s away after two hours. With the correction the place stays within 1.5 ms
+of the chip's.
+
+## Tests
+
+`python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music; and
+streams with a model of the drive. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
 
 With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 
@@ -130,3 +169,4 @@ With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 2. listen for clicks in long notes, and for notes that are missing or hang;
 3. send `boot.log`. `[audio]` comes once a minute: `steps` must be 24,021, `lost_ms`, `refused` and `stuck` 0. `step_us` is what the sequencer costs in each step of 2,498 us.
    The line `audio: free memory ...` must not say `TOO SMALL`.
+4. For streams: `[audio] streams:` must say `dry=0 silent=0 failed=0`, also while scenes load. `row_most_ms` is the longest that a row took; the simulation's worst is 82.
