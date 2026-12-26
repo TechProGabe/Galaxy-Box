@@ -277,7 +277,7 @@ impl Folder {
 
     fn model(&mut self, i: &mut Item) -> Result<(), String> {
         let kind = i.take("kind").unwrap_or("bdl4".into());
-        let skinned = i.flag("skinned");
+        let (skinned, inside) = (i.flag("skinned"), i.flag("inside"));
         let texture = i.take("texture").unwrap_or("cmpr".into());
         let size = f32::from(i.number("size", 50)?);
         let (joints, materials) = (i.list("joints"), i.list("materials"));
@@ -313,6 +313,7 @@ impl Folder {
                     .collect(),
                 skinned,
                 size,
+                inside,
                 kind: kind.clone(),
             };
             let about = format!(

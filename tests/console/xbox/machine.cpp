@@ -102,7 +102,12 @@ u32 Script::call(u32 function, std::vector<u32> args, u32 self) {
     args_ = std::move(args);
     self_ = self;
     yield();
+    takes_ = false;
     return result_;
+}
+u32 Script::call_back(u32 function, std::vector<u32> args) {
+    takes_ = true;
+    return call(function, std::move(args));
 }
 u32 Script::room(u32 bytes) {
     sp_ = (sp_ - bytes) & ~15u;
@@ -134,6 +139,8 @@ void Machine::resume_script(Thread& t) {
         if (s.self_) t.cpu.r[ECX] = s.self_;
         t.cpu.push(return_trap_);
         t.cpu.ip = s.target_;
+        t.cpu.called(s.target_);
+        s.args_at_ = sp;
         return;
     }
     t.cpu.r[EAX] = s.result_;
@@ -141,6 +148,7 @@ void Machine::resume_script(Thread& t) {
     t.scripts.pop_back();
     delete &s;
     t.cpu.ip = t.cpu.pop();
+    t.cpu.returned();
 }
 
 // --- program ----------------------------------------------------------------------------------------------------------------
@@ -171,11 +179,17 @@ Machine::Machine(const std::string& build) : pages_(kRam / kPage) {
     commit(0xFE000000, 0x100000);
     return_trap_ = next_trap_++;
     trap(return_trap_, [this](Thread& t) {
-        t.scripts.back()->result_ = t.cpu.r[EAX];
+        Script& s = *t.scripts.back();
+        s.result_ = t.cpu.r[EAX];
+        const u32 taken = (t.cpu.r[ESP] - s.args_at_) / 4;
+        if (s.takes_ && taken != s.args_.size()) {
+            throw Fault(text("the kernel called %s with %zu arguments, and it took %u of them off the stack", name_of(s.target_).c_str(), s.args_.size(), taken));
+        }
         resume_script(t);
         return false;
     });
     load_map(build + "/default.map");
+    Cpu::name = [this](u32 at) { return name_of(at); };
     kernel();
     load_program(build);
 }
@@ -207,15 +221,11 @@ void Machine::load_program(const std::string& build) {
     free_pages -= (size + kPage - 1) / kPage;
     memcpy(memory + base, xbe.data(), headers);
     const u32 sections = at(0x11C), table = at(0x120) - base;
-    code_low_ = ~0u;
     for (u32 i = 0; i < sections; ++i) {
         const size_t s = table + 0x38 * i;
         const u32 to = at(s + 4), from = at(s + 12), bytes = at(s + 16);
         memcpy(memory + to, xbe.data() + from, bytes);
-        if (string(at(s + 0x14)) == ".text") {
-            code_low_ = to;
-            code_high_ = to + at(s + 8);
-        }
+        if (at(s) & 4) code_.push_back({to, to + at(s + 8)});  // executable: ours and one for each library
     }
     u32 thunks = at(0x158) ^ 0x5B6D40B6;
     if (thunks < base || thunks >= base + size) thunks = at(0x158) ^ 0xEFB1F152;
@@ -276,7 +286,7 @@ u32 Machine::symbol(const std::string& name) const {
 std::vector<std::string> Machine::names_with(const std::string& part) const {
     std::vector<std::string> out;
     for (const auto& [name, all] : names_) {
-        if (name.find(part) != std::string::npos && all.size() == 1 && all[0] >= code_low_ && all[0] < code_high_) out.push_back(name);
+        if (name.find(part) != std::string::npos && all.size() == 1 && is_code(all[0])) out.push_back(name);
     }
     return out;
 }
@@ -293,7 +303,7 @@ std::string Machine::where(const Thread& t) const {
     int found = 0;
     for (u32 at = t.cpu.r[ESP] & ~3u; at < t.stack_high && at >= t.stack_low && found < 14; at += 4) {
         const u32 v = load<u32>(at);
-        if (v < code_low_ + 6 || v >= code_high_) continue;
+        if (!is_code(v) || !is_code(v - 6)) continue;
         const u8* p = memory + v;
         if (p[-5] != 0xE8 && !(p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) && !(p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) &&
             !(p[-6] == 0xFF && (p[-5] & 0x38) == 0x10)) {
@@ -339,6 +349,7 @@ void Machine::replace_simple(const std::string& name, std::function<u32(Thread&)
         t.cpu.r[EAX] = f(t);
         t.cpu.ip = t.cpu.pop();
         t.cpu.r[ESP] += 4 * static_cast<u32>(stdcall);
+        t.cpu.returned();
         return false;
     });
 }
@@ -418,6 +429,7 @@ Thread& Machine::new_thread(u32 stack_bytes, u32 tls_bytes) {
     threads.push_back(std::make_unique<Thread>());
     Thread& t = *threads.back();
     t.cpu.memory = memory;
+    t.cpu.io = io_;
     stack_bytes = (stack_bytes + kPage - 1) & ~(kPage - 1);
     next_system_ += 0x10000;  // a hole below each stack, as big as the pages of the computer this runs on
     t.stack_low = next_system_;
@@ -588,8 +600,14 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
 
 // --- kernel -----------------------------------------------------------------------------------------------------------------
 
+void Machine::set_io(Io* io) {
+    io_ = io;
+    for (auto& t : threads) t->cpu.io = io;
+}
+
 void Machine::import(int ordinal, int args, std::function<u32(Thread&)> f, bool fast) {
-    const u32 at = exports_[ordinal] = next_trap_++;
+    if (!exports_.count(ordinal)) exports_[ordinal] = next_trap_++;
+    const u32 at = exports_[ordinal];
     trap(at, [args, f, fast](Thread& t) {
         Cpu& cpu = t.cpu;
         const u32 back = cpu.load<u32>(cpu.r[ESP]);
@@ -598,6 +616,7 @@ void Machine::import(int ordinal, int args, std::function<u32(Thread&)> f, bool 
         cpu.r[EAX] = v;
         cpu.r[ESP] = sp + 4 + 4 * static_cast<u32>(fast ? std::max(0, args - 2) : args);
         cpu.ip = back;
+        cpu.returned();
         return false;
     });
 }
@@ -634,10 +653,11 @@ u32 Machine::take_contiguous(u32 bytes, u32 low, u32 high, u32 align) {
 
 u32 Machine::read_file(Thread& t) {
     // handle, event, function, its argument, status block, buffer, bytes, offset
-    const Handle& handle = handles_.at(arg(t, 0));
-    const u32 status = arg(t, 4), to = arg(t, 5), bytes = arg(t, 6), offset = arg(t, 7) ? load<u32>(arg(t, 7)) : 0;
+    Handle& handle = handles_.at(arg(t, 0));
+    const u32 status = arg(t, 4), to = arg(t, 5), bytes = arg(t, 6), offset = arg(t, 7) ? load<u32>(arg(t, 7)) : handle.place;
     const std::vector<u8>& file = files.at(handle.path);
     const u32 got = offset < file.size() ? std::min(bytes, static_cast<u32>(file.size()) - offset) : 0;
+    handle.place = offset + got;
     ++disk_reads;
     disk_bytes += got;
     const u64 place = std::hash<std::string>()(handle.path) + offset;
@@ -692,6 +712,21 @@ void Machine::kernel() {
         return 0;
     });
     import(145, 3, [this](T t) { const u32 old = load<u32>(arg(t, 0) + 4); signal(arg(t, 0)); return old; });
+    import(189, 4, [this](T t) {  // NtCreateEvent
+        const u32 at = take_virtual(kPage);
+        store<u32>(at, arg(t, 2)), store<u32>(at + 4, arg(t, 3) & 0xFF);
+        store<u32>(at + 8, at + 8), store<u32>(at + 12, at + 8);
+        store<u32>(arg(t, 0), next_handle_);
+        handles_[next_handle_] = {Handle::kOther, at, "", false};
+        next_handle_ += 4;
+        return 0;
+    });
+    import(225, 2, [this](T t) {  // NtSetEvent
+        const u32 at = handles_.at(arg(t, 0)).object, old = load<u32>(at + 4);
+        signal(at);
+        if (arg(t, 1)) store<u32>(arg(t, 1), old);
+        return 0;
+    });
     import(159, 5, [this, wait_time](T t) { return wait(t, arg(t, 0), wait_time(arg(t, 4)), arg(t, 4) != 0); });
     import(233, 3, [this, wait_time](T t) { return wait(t, handles_.at(arg(t, 0)).object, wait_time(arg(t, 2)), arg(t, 2) != 0, true); });
     import(234, 4, [this, wait_time](T t) { return wait(t, handles_.at(arg(t, 0)).object, wait_time(arg(t, 3)), arg(t, 3) != 0, true); });
@@ -809,6 +844,13 @@ void Machine::kernel() {
     import(174, 1, [](T t) { return arg(t, 0) >= 0x10000; });
     import(182, 3, [](T) { return 0; });
     import(179, 1, [](T) { return 4u; });
+    import(180, 1, [this](T t) {  // the bytes from here to the end of its block
+        const u32 at = arg(t, 0);
+        const auto next = blocks_.upper_bound(at);
+        if (next == blocks_.begin()) return 0u;
+        const auto& [first, pages] = *std::prev(next);
+        return at < first + pages * kPage ? first + pages * kPage - (at & ~(kPage - 1)) : 0;
+    });
     import(181, 1, [this](T t) {
         const u32 at = arg(t, 0);
         memset(memory + at + 4, 0, 32);
@@ -827,31 +869,53 @@ void Machine::kernel() {
     import(199, 3, [](T) { return 0; });
     import(217, 2, [this](T t) { memset(memory + arg(t, 1), 0, 28); return 0; });
     // files
-    const auto open = [this](T t, bool may_create) -> u32 {
+    const auto open = [this](T t, u32 how, u32 options) -> u32 {
         const u32 name = load<u32>(arg(t, 2) + 4);
         std::string path(reinterpret_cast<const char*>(memory + load<u32>(name + 4)), load<u16>(name));
         const size_t drive = path.find(":\\");
         path = drive == std::string::npos ? "?" + path : path[drive - 1] == 'D' ? path.substr(drive + 2) : path.substr(drive - 1);
         store<u32>(arg(t, 3), 0);
-        (void)may_create;
-        if (!files.count(path)) return 0xC0000034;
+        // Only E: can be written to. how: 0 supersede, 1 open, 2 create, 3 open or create, 4 overwrite, 5 overwrite or create
+        const bool may_create = path[0] == 'E' && path[1] == ':' && how != 1 && how != 4, folder = options & 1;
+        const bool there = files.count(path) || folders_.count(path);
+        if (there && how == 2) return 0xC0000035;
+        if (!there && !may_create) return 0xC0000034;
+        if (folder) folders_.insert(path);
+        else if (!there || how == 0 || how >= 4) files[path].clear();
         store<u32>(arg(t, 0), next_handle_);
         handles_[next_handle_] = {Handle::kFile, 0, path, false};
         next_handle_ += 4;
         return 0;
     };
-    import(190, 9, [open](T t) { return open(t, true); });
-    import(202, 6, [open](T t) { return open(t, false); });
+    import(190, 9, [open](T t) { return open(t, arg(t, 7), arg(t, 8)); });
+    import(202, 6, [open](T t) { return open(t, 1, arg(t, 5)); });
     import(219, 8, [this](T t) { return read_file(t); });
-    import(236, 8, [this](T t) { store<u32>(arg(t, 4), 0); store<u32>(arg(t, 4) + 4, arg(t, 6)); return 0; });
+    import(236, 8, [this](T t) {  // at once: nothing here is about how long a write takes
+        Handle& handle = handles_.at(arg(t, 0));
+        const u32 from = arg(t, 5), bytes = arg(t, 6), offset = arg(t, 7) ? load<u32>(arg(t, 7)) : handle.place;
+        store<u32>(arg(t, 4), 0);
+        store<u32>(arg(t, 4) + 4, bytes);
+        std::vector<u8>& file = files.at(handle.path);
+        if (file.size() < offset + bytes) file.resize(offset + bytes);
+        memcpy(file.data() + offset, memory + from, bytes);
+        handle.place = offset + bytes;
+        return 0;
+    });
     import(187, 1, [this](T t) { handles_.erase(arg(t, 0)); return 0; });
     import(198, 2, [](T) { return 0; });
-    import(226, 5, [](T) { return 0; });
+    import(226, 5, [this](T t) {
+        Handle& handle = handles_.at(arg(t, 0));
+        if (arg(t, 4) == 14) handle.place = load<u32>(arg(t, 2));                   // where the file goes on
+        if (arg(t, 4) == 20) files.at(handle.path).resize(load<u32>(arg(t, 2)));    // its end
+        return 0;
+    });
     import(218, 5, [](T) { return 0xC0000001; });
     import(211, 5, [this](T t) {
         const File one = {handles_.at(arg(t, 0)).path, {}};
         const u32 out = arg(t, 2), size = static_cast<u32>(files.at(one.path).size());
         memset(memory + out, 0, arg(t, 3));
+        if (arg(t, 4) == 14) return store<u32>(out, handles_.at(arg(t, 0)).place), 0;
+        if (arg(t, 4) == 5) return store<u32>(out, size), store<u32>(out + 8, size), 0;
         if (arg(t, 4) != 34) throw Fault("facts about a file that the test doesn't have");
         store<u32>(out + 16, 0x12345678);  // last written
         store<u32>(out + 32, size);
@@ -859,7 +923,7 @@ void Machine::kernel() {
         return 0;
     });
     import(67, 2, [](T) { return 0; });
-    import(301, 1, [](T t) { return arg(t, 0) == 0xC0000034 ? 2u : 5u; });
+    import(301, 1, [](T t) { return arg(t, 0) == 0xC0000034 ? 2u : arg(t, 0) == 0xC0000035 ? 183u : 5u; });
     import(289, 2, [this](T t) {
         const u32 s = arg(t, 1), n = s ? static_cast<u32>(strlen(string(s).c_str())) : 0;
         store<u16>(arg(t, 0), static_cast<u16>(n));
@@ -869,6 +933,8 @@ void Machine::kernel() {
     });
     import(24, 5, [this](T t) {
         if (arg(t, 2)) memset(memory + arg(t, 2), 0, arg(t, 3));
+        const auto found = settings.find(arg(t, 0));
+        if (found != settings.end() && arg(t, 3) >= 4) store<u32>(arg(t, 2), found->second);
         if (arg(t, 4)) store<u32>(arg(t, 4), arg(t, 3));
         return 0;
     });
@@ -880,6 +946,7 @@ void Machine::kernel() {
     import(49, 1, [](T) -> u32 { throw Fault("the program went back to the dashboard"); });
     for (int type : {16, 22, 30, 31, 64, 70, 71, 240, 249, 259}) data(type, 4, [this](u32 at) { store<u32>(at, 0); });
     data(40, 4, [this](u32 at) { store<u32>(at, 3); });
+    data(356, 4, [this](u32 at) { store<u32>(at, 1); });  // the plain AV cable
     data(164, 4, [this](u32 at) { store<u32>(at, 0); });
     data(322, 8, [this](u32 at) { store<u32>(at, 0x202); store<u32>(at + 4, 0xA1D3); });
     data(324, 8, [this](u32 at) { store<u16>(at, 1); store<u16>(at + 4, 5838); });

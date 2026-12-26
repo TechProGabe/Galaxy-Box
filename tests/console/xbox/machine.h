@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Enough of an Xbox to run our own default.xbe up to where it needs the GPU (card S06): its CPU, its kernel's threads, waits, memory
-// and files, a slow disk, and a clock that only moves when something happens, so every run is the same.
+// Enough of an Xbox to run our own default.xbe (card S06): its CPU, its kernel's threads, waits, memory and files, a slow disk, and a
+// clock that only moves when something happens, so every run is the same.
 //
 // A test puts functions of its own in place of the program's, by the names in default.map, and can call the program's from a
 // Script, which looks like ordinary code and runs as a thread of the console.
 //
-// No GPU, no sound, no pads. The kernel is only what our program calls; anything else stops with its number.
+// No sound, no pads, and the GPU only with gpu.h. The kernel is only what our program calls; anything else stops with its number.
 #pragma once
 
+#include <array>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -55,6 +56,7 @@ class Script {
     u32 arg(int i) const;                                           // of the function that this stands for
     u32 call(u32 function, std::vector<u32> args = {}, u32 self = 0);  // self: `this`
     u32 call(const std::string& name, std::vector<u32> args = {}, u32 self = 0);
+    u32 call_back(u32 function, std::vector<u32> args);             // as the kernel does: the function has to take its arguments off the stack
     u32 string(const std::string& s);                               // on the thread's stack, until the script ends
     u32 room(u32 bytes);
     void sleep_ms(u32 ms);                                          // without the game's scheduler knowing
@@ -70,7 +72,8 @@ class Script {
     std::condition_variable turn_;
     bool mine_ = false, ended_ = false, quit_ = false;
     std::exception_ptr error_;
-    u32 entry_sp_, sp_, target_ = 0, self_ = 0, result_ = 0;
+    u32 entry_sp_, sp_, target_ = 0, self_ = 0, result_ = 0, args_at_ = 0;
+    bool takes_ = false;
     std::vector<u32> args_;
 };
 
@@ -88,6 +91,9 @@ class Machine {
     u64 now = 0;  // ns
     std::vector<std::string> log;
     bool print = false;
+
+    // What the dashboard has set, by its number in the kernel: the region NTSC, no video flags (0x10000: 16:9).
+    std::map<u32, u32> settings = {{0x103, 0x100}, {8, 0}};
 
     // The disk: D:\ is a table of files. Each read costs a seek, unless it goes on where the last one ended, and its bytes.
     std::map<std::string, std::vector<u8>> files;  // "GALAXY.GXP"
@@ -138,6 +144,12 @@ class Machine {
     Thread* current = nullptr;
     std::vector<std::unique_ptr<Thread>> threads;
 
+    // For parts of the console that are files of their own (gpu.h).
+    void set_io(Io* io);
+    void import(int ordinal, int args, std::function<u32(Thread&)> f, bool fast = false);  // a function of the kernel, also in place of an older one
+    u32 exported(int ordinal) const { return exports_.at(ordinal); }
+    void signal_event(u32 object) { signal(object); }
+
   private:
     friend class Script;
     struct Trap {
@@ -154,12 +166,13 @@ class Machine {
         u32 object;
         std::string path;
         bool writes;
+        u32 place = 0;  // of the next read or write without one
     };
+    std::set<std::string> folders_;
 
     void load_program(const std::string& build);
     void load_map(const std::string& path);
     void kernel();
-    void import(int ordinal, int args, std::function<u32(Thread&)> f, bool fast = false);
     void data(int ordinal, u32 bytes, std::function<void(u32)> fill);
     void trap(u32 at, std::function<bool(Thread&)> f);
     void resume_script(Thread& t);
@@ -186,6 +199,13 @@ class Machine {
     u64 disk_next_ = 0, disk_free_ = 0;
     u64 number_ = 0;
     u32 next_handle_ = 0x100, next_trap_ = 0xFE000000, next_virtual_ = 0x01000000, next_system_ = 0xD0000000, return_trap_ = 0;
-    u32 code_low_ = 0, code_high_ = 0;
+    std::vector<std::pair<u32, u32>> code_;
+    bool is_code(u32 at) const {
+        for (const auto& [low, high] : code_) {
+            if (at >= low && at < high) return true;
+        }
+        return false;
+    }
     bool switch_ = false;
+    Io* io_ = nullptr;
 };

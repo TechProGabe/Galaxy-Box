@@ -18,7 +18,7 @@
 #include <random>
 #include <sstream>
 
-#include "console.h"
+#include "../console/console.h"
 
 namespace {
 

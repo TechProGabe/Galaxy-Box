@@ -17,6 +17,7 @@ std::string text(const char* format, ...) {
 }
 
 static u32 instruction_start;
+static constexpr u32 kMachine = 0xFE000000;  // from here on: functions that the machine stands in for
 
 void Cpu::unknown(u32 from) const {
     std::string bytes;
@@ -238,6 +239,33 @@ static Real load_80(const u8* from) {
     }
     if (high & 0x8000) v.d = -v.d;
     return v;
+}
+
+// fxsave and fxrstor, in the kernel's layout.
+void Cpu::save_floats() {
+    if (ea % 16) throw Fault(text("fxsave to %08x isn't aligned", ea));
+    u8* const to = memory + ea;
+    memset(to, 0, 512);
+    const u16 now = status();
+    memcpy(to, &fcw, 2);
+    memcpy(to + 2, &now, 2);
+    to[4] = 0xFF;
+    memcpy(to + 24, &mxcsr, 4);
+    for (int i = 0; i < 8; ++i) {
+        store_80(to + 32 + 16 * i, fp(i));
+        memcpy(to + 160 + 16 * i, &x[i], 16);
+    }
+}
+void Cpu::load_floats() {
+    const u8* const from = memory + ea;
+    memcpy(&fcw, from, 2);
+    memcpy(&fsw, from + 2, 2);
+    top = fsw >> 11 & 7;
+    memcpy(&mxcsr, from + 24, 4);
+    for (int i = 0; i < 8; ++i) {
+        fp(i) = load_80(from + 32 + 16 * i);
+        memcpy(&x[i], from + 160 + 16 * i, 16);
+    }
 }
 
 void Cpu::x87(u8 op) {
@@ -607,6 +635,7 @@ void Cpu::escape_0f(u8 prefix) {
         case 0xAE:
             modrm();
             if (is_register) return;  // fences
+            if (reg < 2) return reg == 0 ? save_floats() : load_floats();
             if (reg == 2) mxcsr = load<u32>(ea);
             else if (reg == 3) store<u32>(ea, mxcsr);
             else break;
@@ -663,12 +692,34 @@ void Cpu::escape_0f(u8 prefix) {
             if (v) r[reg] = op == 0xBC ? static_cast<u32>(__builtin_ctz(v)) : 31u - static_cast<u32>(__builtin_clz(v));
             return;
         }
+        case 0x31: {
+            if (!io) break;
+            const u64 v = io->cycles();
+            r[EAX] = static_cast<u32>(v);
+            r[EDX] = static_cast<u32>(v >> 32);
+            return;
+        }
         case 0x0B: throw Fault(text("ud2 at %08x: code that can't be reached was", instruction_start));
     }
     if ((op >= 0x10 && op <= 0x17) || (op >= 0x28 && op <= 0x2F) || (op >= 0x50 && op <= 0x5F) || op == 0xC2 || op == 0xC6) {
         return sse(op, prefix);
     }
     unknown(instruction_start);
+}
+
+void Cpu::give_back() {
+    const u32 place = r[ESP], to = pop();
+    if (frames.empty() && to >= kMachine) return (void)(ip = to);  // the end of a thread
+    if (frames.empty() || frames.back().place != place || frames.back().back != to) {
+        const Frame f = frames.empty() ? Frame{} : frames.back();
+        if (f.back == to && name(f.function).starts_with("___chkstk")) return frames.pop_back(), void(ip = to);  // makes room for a big frame
+        throw Fault(name(instruction_start) + text(" returns to a wrong place, %08x: ", to) +
+                    (f.place == place ? "the address was written over" : text("the stack is %d bytes from where it was at the call of ",
+                                                                             static_cast<s32>(place - f.place)) + name(f.function)) +
+                    (f.pointer ? ". The last that it called through a pointer: " + name(f.pointer) : ""));
+    }
+    frames.pop_back();
+    ip = to;
 }
 
 void Cpu::step() {
@@ -868,11 +919,11 @@ void Cpu::step() {
             });
         case 0xC2: {
             const u16 n = fetch<u16>();
-            ip = pop();
+            give_back();
             r[ESP] += n;
             return;
         }
-        case 0xC3: ip = pop(); return;
+        case 0xC3: return give_back();
         case 0xC6:
         case 0xC7:
             modrm();
@@ -892,6 +943,7 @@ void Cpu::step() {
             const u32 by = fetch<u32>();
             push(ip);
             ip += by;
+            called(ip);
             return;
         }
         case 0xE9: {
@@ -903,6 +955,22 @@ void Cpu::step() {
             const s32 by = fetch<s8>();
             ip += static_cast<u32>(by);
             return;
+        }
+        case 0xE4:
+        case 0xE5:
+        case 0xE6:
+        case 0xE7:
+        case 0xEC:
+        case 0xED:
+        case 0xEE:
+        case 0xEF: {
+            if (!io) break;
+            const u32 port = op & 8 ? r[EDX] & 0xFFFF : fetch<u8>();
+            return sized([&](auto zero) {
+                using T = decltype(zero);
+                if (op & 2) io->port_out(port, static_cast<u32>(get_reg<T>(EAX)), sizeof(T));
+                else set_reg<T>(EAX, static_cast<T>(io->port_in(port, sizeof(T))));
+            });
         }
         case 0xF5: cf = !cf; return;
         case 0xF6:
@@ -930,6 +998,7 @@ void Cpu::step() {
                 const u32 to = get_rm<u32>();
                 push(ip);
                 ip = to;
+                called(ip, true);
                 return;
             }
             if (reg == 4) return void(ip = get_rm<u32>());

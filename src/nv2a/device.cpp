@@ -64,7 +64,8 @@ void surfaces(Surfaces* s) {
     s->format = 0x0128;                                        // by rows, Z24S8, A8R8G8B8
 }
 
-void __cdecl on_wait(DWORD flags) {
+// stdcall, whatever d3d8.h says: the library leaves the argument to us (D3D::BlockOnTime)
+void __stdcall on_wait(DWORD flags) {
     wait_began(flags & D3DWAIT_PUSHBUFFER ? WAIT_PUSH : flags & D3DWAIT_PRESENT ? WAIT_FLIP : WAIT_OTHER);
 }
 
@@ -144,7 +145,7 @@ bool device_start(uint32_t copies_bytes) {
     // Direct3D allocates the memory for the answers with the first test, so that happens here and not in play
     D3DDevice_BeginVisibilityTest();
     D3DDevice_EndVisibilityTest(0);
-    D3DDevice_SetWaitCallback(on_wait);
+    D3DDevice_SetWaitCallback(reinterpret_cast<D3DWAITCALLBACK>(on_wait));
     c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0};
     find_push_buffer(&c.gpu);
     start(c);
