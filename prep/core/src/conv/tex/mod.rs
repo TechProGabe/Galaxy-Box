@@ -28,7 +28,7 @@ use std::fmt;
 use crate::pack::sha1::sha1;
 use exceptions::Rule;
 use gx::{level_side, GxFormat, PaletteFormat, MAX_SIDE};
-use nv::{NvFormat, ALIGN};
+use nv::{NvFormat, Palette, ALIGN};
 use record::{Record, Sampler, RECORD_SIZE};
 use resize::Image;
 use score::{Meter, Score, EXACT};
@@ -268,6 +268,7 @@ pub fn convert(src: &Source, opt: &Options) -> Result<Texture, TexError> {
                 .palette
                 .map(|p| p.0)
                 .filter(|_| src.format.has_palette()),
+            palette: None,
             sampler: src.sampler,
             pixel_offset: 0,
             pixel_size: pixels.len() as u32,
@@ -325,7 +326,7 @@ impl Content {
             NvFormat::A1r5g5b5 => binary && red_blue & green & FIVE != 0,
             NvFormat::A4r4g4b4 => red_blue & green & alpha & FOUR != 0,
             NvFormat::A8r8g8b8 => true,
-            NvFormat::Dxt1 | NvFormat::Dxt5 => false,
+            NvFormat::Dxt1 | NvFormat::Dxt5 | NvFormat::P8 => false,
         };
         Content {
             opaque,
@@ -566,6 +567,61 @@ fn encode(shape: Shape, levels: &[Level], content: &Content) -> Encoded {
         flags,
         pixels,
         score: meter.score(),
+    }
+}
+
+/// Stores the sheets of a font in half the room without changing a texel, where they were kept exactly: IA4 has 8 bits and I4 has 4, but
+/// the NV2A's own formats for them take 16 and 8. IA4 becomes a number into a palette, and two I4 sheets share the bytes of one.
+pub fn halve_sheets(sheets: &mut [Texture]) {
+    let nibbles = |t: &Texture| -> Option<Vec<u8>> {
+        let r = &t.record;
+        let want = match r.gx_format {
+            GxFormat::I4 => NvFormat::Ay8,
+            GxFormat::Ia4 => NvFormat::A8y8,
+            _ => return None,
+        };
+        let plain = r.flags & (record::LINEAR | record::PADDED | record::RESIZED) == 0;
+        if r.format != want || !plain || r.levels != 1 {
+            return None;
+        }
+        let texels = r.decode(&t.pixels, 0).ok()?;
+        let byte = |p: &gx::Rgba| ((p[3] / 17) << 4) | (p[0] / 17);
+        Some(texels.iter().map(byte).collect())
+    };
+    let store = |t: &mut Texture, bytes: &[u8], palette: Palette| {
+        let r = &mut t.record;
+        (r.format, r.palette) = (NvFormat::P8, Some(palette));
+        let texels: Vec<gx::Rgba> = bytes.iter().map(|b| [*b; 4]).collect();
+        let (w, h) = (r.width.into(), r.height.into());
+        t.pixels.clear();
+        // The bytes as they are, in the order of the chip.
+        nv::encode_level(NvFormat::Ay8, &texels, w, h, false, &mut t.pixels);
+        t.pixels.resize(t.pixels.len().next_multiple_of(ALIGN), 0);
+        r.pixel_size = t.pixels.len() as u32;
+    };
+    // An I4 sheet that waits for a second one of its size.
+    let mut waiting: Option<(usize, Vec<u8>)> = None;
+    for i in 0..sheets.len() {
+        let Some(bytes) = nibbles(&sheets[i]) else {
+            continue;
+        };
+        if sheets[i].record.gx_format == GxFormat::Ia4 {
+            store(&mut sheets[i], &bytes, Palette::Ia4);
+            continue;
+        }
+        let size = |t: &Texture| (t.record.width, t.record.height);
+        match waiting.take() {
+            Some((first, low)) if size(&sheets[first]) == size(&sheets[i]) => {
+                let both: Vec<u8> = low
+                    .iter()
+                    .zip(&bytes)
+                    .map(|(l, h)| l & 15 | h << 4)
+                    .collect();
+                store(&mut sheets[first], &both, Palette::I4Low);
+                store(&mut sheets[i], &both, Palette::I4High);
+            }
+            _ => waiting = Some((i, bytes)),
+        }
     }
 }
 

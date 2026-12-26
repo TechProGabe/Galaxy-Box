@@ -170,7 +170,8 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 | `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 142,290, since its files stay packed (913,120 before) | shares 1,966,080, as on the Wii |
 | the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
 
-- `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
+- `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap alone.
+- The letters are now stored with palettes, in half the room and without a changed texel ([Fonts](texture-format.md#fonts)): by the sheets of the USA disc that is 1,769,472 bytes less in `stationed.gddr`. Counted from the list of textures, not measured yet; the table above is from before.
 - The sequences are compressed inside the archive, and each is unpacked when it is played, into one of the blocks of 56,000 bytes that the game has for that. So it is here again.
 - All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
 

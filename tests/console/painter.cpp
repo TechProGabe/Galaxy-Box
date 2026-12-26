@@ -412,7 +412,7 @@ struct Format { u8 kind, bytes, bits; bool linear, blocks; };
 // bits: of a texel, whatever the layout
 const Format kFormats[] = {
     {0x00, 1, 8, false, false},  {0x01, 1, 8, false, false},  {0x02, 2, 16, false, false}, {0x03, 2, 16, false, false}, {0x04, 2, 16, false, false},
-    {0x05, 2, 16, false, false}, {0x06, 4, 32, false, false}, {0x07, 4, 32, false, false}, {0x0C, 8, 4, false, true},   {0x0E, 16, 8, false, true},
+    {0x05, 2, 16, false, false}, {0x0B, 1, 8, false, false},  {0x06, 4, 32, false, false}, {0x07, 4, 32, false, false}, {0x0C, 8, 4, false, true},   {0x0E, 16, 8, false, true},
     {0x0F, 16, 8, false, true},  {0x10, 2, 16, true, false},  {0x11, 2, 16, true, false},  {0x12, 4, 32, true, false},  {0x19, 1, 8, false, false},
     {0x1A, 2, 16, false, false}, {0x1B, 1, 8, true, false},   {0x1E, 4, 32, true, false},  {0x20, 2, 16, true, false},  {0x13, 1, 8, true, false},
     {0x17, 2, 16, true, false},  {0x1C, 2, 16, true, false},  {0x1D, 2, 16, true, false},  {0x1F, 1, 8, true, false},   {0x28, 2, 16, false, false},
@@ -510,7 +510,18 @@ const Texture* Painter::texture(u32 unit) {
     if (!p) return nullptr;
     if (reads) reads(reg(o) & 0x0FFFFFFF, total, "a texture");
     u64 sum = sum_of(p, total, (static_cast<u64>(pitch) << 40) ^ (static_cast<u64>(w) << 20) ^ h);
-    Texture& t = textures_[static_cast<u64>(format) << 32 | reg(o)];
+    // Texels that are numbers into a palette. Two textures may have the same ones with other colors.
+    const u32 colors = kind == 0x0B ? reg(o + 32) : 0;
+    const u8* const palette = kind == 0x0B ? memory(colors & ~63u, 1024) : nullptr;
+    if (kind == 0x0B && (!palette || colors & 63)) {
+        note("a palette of another size or channel");
+        return nullptr;
+    }
+    if (palette) {
+        if (reads) reads(colors, 1024, "a palette");
+        sum = sum_of(palette, 1024, sum);
+    }
+    Texture& t = textures_[static_cast<u64>(format) << 32 | reg(o) | (colors >> 6 & 127)];  // a texture lies on 128 bytes
     t.used = draw_number_;
     if (!t.levels.empty() && t.sum == sum) return &t;
     t.sum = sum;
@@ -532,7 +543,7 @@ const Texture* Painter::texture(u32 unit) {
                 }
                 const u8* const from = p + (f->linear ? y * pitch + x * f->bytes : swizzled(x, y, lw, lh) * f->bytes);
                 const u32 v = f->bytes == 1 ? from[0] : f->bytes == 2 ? from[0] | static_cast<u32>(from[1]) << 8 : load(from);
-                to.texels[y * lw + x] = texel(kind, v);
+                to.texels[y * lw + x] = palette ? load(palette + v * 4) : texel(kind, v);
             }
         }
     }

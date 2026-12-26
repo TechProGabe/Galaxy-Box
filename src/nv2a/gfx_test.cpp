@@ -61,9 +61,9 @@ uint32_t log2_of(uint32_t v) {
     return n;
 }
 
-enum Format { AY8 = 0x01, A1R5G5B5 = 0x02, A4R4G4B4 = 0x04, R5G6B5 = 0x05, A8R8G8B8 = 0x06, DXT1 = 0x0C, DXT5 = 0x0F, A8Y8 = 0x1A,
+enum Format { AY8 = 0x01, A1R5G5B5 = 0x02, A4R4G4B4 = 0x04, R5G6B5 = 0x05, A8R8G8B8 = 0x06, P8 = 0x0B, DXT1 = 0x0C, DXT5 = 0x0F, A8Y8 = 0x1A,
               LIN_R5G6B5 = 0x11, LIN_A8R8G8B8 = 0x12, LIN_AY8 = 0x1B };
-uint32_t bytes_of(int f) { return f == AY8 || f == LIN_AY8 ? 1 : f == A8R8G8B8 || f == LIN_A8R8G8B8 ? 4 : 2; }
+uint32_t bytes_of(int f) { return f == AY8 || f == LIN_AY8 || f == P8 ? 1 : f == A8R8G8B8 || f == LIN_A8R8G8B8 ? 4 : 2; }
 
 // A color as the format holds it, and what the texture unit makes of that. GX repeats the top bits as this does.
 uint32_t pack(int f, Rgba c, Rgba* back) {
@@ -73,6 +73,10 @@ uint32_t pack(int f, Rgba c, Rgba* back) {
     switch (f) {
     case AY8: case LIN_AY8: *back = {c.r, c.r, c.r, c.r}; return c.r;
     case A8Y8: *back = {c.r, c.r, c.r, c.a}; return static_cast<uint32_t>(c.r | c.a << 8);
+    case P8:                  // with GXB_TEX_PALETTE_IA4
+        r = n(c.r, 4), a = n(c.a, 4);
+        *back = {w(r, 4), w(r, 4), w(r, 4), w(a, 4)};
+        return a << 4 | r;
     case R5G6B5: case LIN_R5G6B5:
         r = n(c.r, 5), g = n(c.g, 6), b = n(c.b, 5);
         *back = {w(r, 5), w(g, 6), w(b, 5), 255};
@@ -188,7 +192,7 @@ void make_levels(Texture* t) {
     describe(&t->record, A8R8G8B8, 32, 32, 6, gpu);
 }
 
-enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS,
+enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS, T_IA4, T_LOW, T_HIGH,
        T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, T_FINE, TEXTURES };
 Texture textures[TEXTURES];
 
@@ -639,6 +643,20 @@ void page_formats(float) {
         const Rgba c = patches(i & 15, i >> 4);
         box(p.right() + static_cast<float>(i & 15) * 4, p.y + static_cast<float>(i >> 4) * 16, 4, 16, {c.r, c.g, c.b, 255});
     }
+    format_cell("FONT IA4", textures[T_IA4], 3);
+    // two sheets in the same bytes: the upper half shows one, the lower half the other
+    p = cell("FONT 2 X I4", 3);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    textured();
+    blended();
+    Rgba two[64];
+    for (int i = 0; i < 64; i++) two[i] = textures[i < 32 ? T_LOW : T_HIGH].want[i];
+    use(0, textures[T_LOW]);
+    picture(p.x, p.y, kHalf, kHigh / 2, 0, 0, 1, 0.5f);
+    use(0, textures[T_HIGH]);
+    picture(p.x, p.y + kHigh / 2, kHalf, kHigh / 2, 0, 0.5f, 1, 1);
+    plain();
+    answer(p, two, &kGray);
 }
 
 // --- page: sampling ---------------------------------------------------------------------------------------
@@ -1832,6 +1850,15 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
     static const struct { int at, format; } plain_ones[] = {{T_AY8, AY8}, {T_A8Y8, A8Y8}, {T_565, R5G6B5}, {T_1555, A1R5G5B5}, {T_4444, A4R4G4B4},
         {T_8888, A8R8G8B8}, {T_LIN8888, LIN_A8R8G8B8}, {T_LIN565, LIN_R5G6B5}, {T_LIN8, LIN_AY8}, {T_PADDED, A8R8G8B8}};
     for (const auto& p : plain_ones) make(&textures[p.at], p.format, 8, 8, patches);
+    // The sheets of fonts: the same bytes, with each of the three palettes
+    make(&textures[T_IA4], P8, 8, 8, patches);
+    textures[T_IA4].record.palette = GXB_TEX_PALETTE_IA4;
+    textures[T_LOW] = textures[T_HIGH] = textures[T_IA4];
+    textures[T_LOW].record.palette = GXB_TEX_PALETTE_I4_LOW, textures[T_HIGH].record.palette = GXB_TEX_PALETTE_I4_HIGH;
+    for (int i = 0; i < 64; i++) {
+        const Rgba c = textures[T_IA4].want[i];
+        textures[T_LOW].want[i] = {c.r, c.r, c.r, c.r}, textures[T_HIGH].want[i] = {c.a, c.a, c.a, c.a};
+    }
     textures[T_PADDED].record.src_width = textures[T_PADDED].record.src_height = 6;
     textures[T_PADDED].record.flags |= GXB_TEX_PADDED;
     make(&water_waves, A8R8G8B8, 32, 32, [](uint32_t x, uint32_t y) {

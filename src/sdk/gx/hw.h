@@ -176,6 +176,7 @@ bool draw_outside(const float center[3], float radius, unsigned row);   /* with 
 void draw(const Source& s);
 void draw_flush();                /* push the draw that is being joined */
 void draw_reset();                /* all GPU state unknown */
+void draw_palettes();             /* writes the fonts' palettes for a new driver */
 uint32_t draw_fence();            /* after everything drawn so far; draw_flush() first */
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth);
 void draw_clear_alpha(uint8_t value);   /* all of the target's */

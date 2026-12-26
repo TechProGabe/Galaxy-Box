@@ -253,7 +253,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | TEV programs | 49,136 | the same |
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
-| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`) |
+| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`). Its last 3,072 bytes are the palettes of the fonts |
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 

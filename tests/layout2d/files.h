@@ -47,7 +47,7 @@ inline void header(Bytes& f, uint32_t magic, int version) { f.u32(magic), f.u16(
 inline void finish(Bytes& f, int blocks) { f.set(8, (uint32_t)f.size()), f.set(14, (uint16_t)blocks); }
 
 /* ---- textures ---- */
-enum { AY8 = 0x01, A8R8G8B8 = 0x06, DXT1 = 0x0C, A8Y8 = 0x1A, LIN_A8R8G8B8 = 0x12 };
+enum { AY8 = 0x01, A8R8G8B8 = 0x06, DXT1 = 0x0C, A8Y8 = 0x1A, LIN_A8R8G8B8 = 0x12, P8_LOW = 0x20B, P8_HIGH = 0x30B };   /* palette << 8 | format */
 struct Color { float r, g, b, a; };                 /* 0 to 1 */
 
 struct Pixels {                                     /* what the GPU sees */
@@ -88,7 +88,7 @@ inline uint32_t swizzled(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
 inline void convert(Pixels& to, Texture& t, int format, int gx) {
     const bool linear = format == LIN_A8R8G8B8;
     const uint32_t w = linear ? (uint32_t)t.w : up((uint32_t)t.w), h = linear ? (uint32_t)t.h : up((uint32_t)t.h);
-    const uint32_t bytes = format == AY8 ? 1 : format == A8Y8 ? 2 : 4, pitch = (w * bytes + 63) & ~63u;
+    const uint32_t bytes = format == AY8 || format == P8_LOW || format == P8_HIGH ? 1 : format == A8Y8 ? 2 : 4, pitch = (w * bytes + 63) & ~63u;
     const uint32_t size = format == DXT1 ? w * h / 2 : linear ? pitch * h : w * h * bytes;
     GxbTexture& r = t.record;
     r = GxbTexture{};
@@ -106,14 +106,16 @@ inline void convert(Pixels& to, Texture& t, int format, int gx) {
     } else {
         for (uint32_t y = 0; y < h; y++)
             for (uint32_t x = 0; x < w; x++) {
-                const uint32_t v = texel(x, y), out = format == AY8 ? v & 255 : format == A8Y8 ? (v & 255) | v >> 24 << 8 : v;
+                const uint32_t v = texel(x, y), i = v & 15, other = x * 5 + y * 3 & 15;   /* a font's second sheet, here anything */
+                const uint32_t out = format == P8_LOW ? i | other << 4 : format == P8_HIGH ? i << 4 | other : format == AY8 ? v & 255 : format == A8Y8 ? (v & 255) | v >> 24 << 8 : v;
                 memcpy(p + (linear ? y * pitch + x * 4 : swizzled(x, y, w, h) * bytes), &out, bytes);
             }
     }
     r.magic = GXB_TEX_MAGIC, r.version = GXB_TEX_VERSION, r.levels = 1;
     r.flags = linear ? GXB_TEX_LINEAR : w != (uint32_t)t.w || h != (uint32_t)t.h ? GXB_TEX_PADDED : 0;
     if (format == DXT1) r.flags |= GXB_TEX_ALPHA_FROM_BLUE;
-    r.nv_format = 0x29u | (uint32_t)format << 8 | 1u << 16 | (linear ? 0 : bits(w) << 20 | bits(h) << 24);
+    r.palette = (uint8_t)(format >> 8);
+    r.nv_format = 0x29u | ((uint32_t)format & 255) << 8 | 1u << 16 | (linear ? 0 : bits(w) << 20 | bits(h) << 24);
     if (linear) r.nv_control1 = pitch << 16, r.nv_image_rect = w << 16 | h;
     r.src_width = (uint16_t)t.w, r.src_height = (uint16_t)t.h, r.width = (uint16_t)w, r.height = (uint16_t)h;
     r.gx_format = (uint8_t)gx, r.gx_palette = 0xFF, r.pixel_size = size;

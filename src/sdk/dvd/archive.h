@@ -255,8 +255,8 @@ inline const char* fill_textures(uint8_t* file, uint32_t size, uint32_t pixels, 
     for (uint32_t at = 0; size >= sizeof(GxbTexture) && at <= size - sizeof(GxbTexture); at += 4) {
         GxbTexture* t = reinterpret_cast<GxbTexture*>(file + at);
         if (t->magic != GXB_TEX_MAGIC) continue;
-        if (t->version != GXB_TEX_VERSION || !t->levels || t->levels > 11 || t->reserved || t->pixel_offset % 128 || t->pixel_size % 128 ||
-            !t->pixel_size || t->pixel_offset > pixels_size || t->pixel_size > pixels_size - t->pixel_offset)
+        if (t->version != GXB_TEX_VERSION || !t->levels || t->levels > 11 || t->pixel_offset % 128 || t->pixel_size % 128 || !t->pixel_size ||
+            t->palette > GXB_TEX_PALETTE_I4_HIGH || (t->palette != 0) != ((t->nv_format >> 8 & 0xFF) == GXB_TEX_P8) || t->pixel_offset > pixels_size || t->pixel_size > pixels_size - t->pixel_offset)
             return "a texture has no pixels";
         t->rt_gpu_address = pixels + t->pixel_offset;
         ++found;

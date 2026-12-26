@@ -26,6 +26,36 @@ pub enum NvFormat {
     A1r5g5b5,
     A4r4g4b4,
     A8r8g8b8,
+    /// A number into a [`Palette`]. Not in [`Self::ALL`]: it says nothing without one, and only fonts have it.
+    P8,
+}
+
+/// The renderer has these three, always the same, for `NvFormat::P8` (`src/sdk/gx/hw.cpp`). The number is in the record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Palette {
+    /// The byte is GX's IA4: alpha above, intensity below.
+    Ia4 = 1,
+    /// Two I4 pictures share the bytes. This one has the low half,
+    I4Low = 2,
+    /// and this one the high.
+    I4High = 3,
+}
+
+impl Palette {
+    pub fn from_code(code: u8) -> Option<Self> {
+        [Self::Ia4, Self::I4Low, Self::I4High]
+            .into_iter()
+            .find(|p| *p as u8 == code)
+    }
+
+    pub fn color(self, byte: u8) -> Rgba {
+        let (low, high) = ((byte & 15) * 17, (byte >> 4) * 17);
+        match self {
+            Self::Ia4 => [low, low, low, high],
+            Self::I4Low => [low; 4],
+            Self::I4High => [high; 4],
+        }
+    }
 }
 
 impl NvFormat {
@@ -54,6 +84,7 @@ impl NvFormat {
             Self::A1r5g5b5 => "a1r5g5b5",
             Self::A4r4g4b4 => "a4r4g4b4",
             Self::A8r8g8b8 => "a8r8g8b8",
+            Self::P8 => "p8",
         }
     }
 
@@ -70,6 +101,7 @@ impl NvFormat {
             (Self::A4r4g4b4, false) => 0x04,
             (Self::R5g6b5, false) => 0x05,
             (Self::A8r8g8b8, false) => 0x06,
+            (Self::P8, false) => 0x0B,
             (Self::Dxt1, false) => 0x0C,
             (Self::Dxt5, false) => 0x0F,
             (Self::A8, false) => 0x19,
@@ -82,7 +114,7 @@ impl NvFormat {
             (Self::A4r4g4b4, true) => 0x1D,
             (Self::A8, true) => 0x1F,
             (Self::A8y8, true) => 0x20,
-            (Self::Dxt1 | Self::Dxt5, true) => return None,
+            (Self::Dxt1 | Self::Dxt5 | Self::P8, true) => return None,
         })
     }
 
@@ -90,6 +122,7 @@ impl NvFormat {
     pub fn from_code(code: u8) -> Option<(Self, bool)> {
         Self::ALL
             .into_iter()
+            .chain([Self::P8])
             .flat_map(|f| [(f, false), (f, true)])
             .find(|(f, linear)| f.code(*linear) == Some(code))
     }
@@ -103,7 +136,7 @@ impl NvFormat {
         match self {
             Self::Dxt1 => 8,
             Self::Dxt5 => 16,
-            Self::Y8 | Self::Ay8 | Self::A8 => 1,
+            Self::Y8 | Self::Ay8 | Self::A8 | Self::P8 => 1,
             Self::A8y8 | Self::R5g6b5 | Self::A1r5g5b5 | Self::A4r4g4b4 => 2,
             Self::A8r8g8b8 => 4,
         }
@@ -166,6 +199,7 @@ fn pack(format: NvFormat, p: Rgba) -> u32 {
         NvFormat::A4r4g4b4 => s(3, 15) << 12 | s(0, 15) << 8 | s(1, 15) << 4 | s(2, 15),
         NvFormat::A8r8g8b8 => u32::from_be_bytes([p[3], p[0], p[1], p[2]]),
         NvFormat::Dxt1 | NvFormat::Dxt5 => unreachable!("blocks, not texels"),
+        NvFormat::P8 => unreachable!("needs its palette"),
     }
 }
 
@@ -189,6 +223,7 @@ pub(super) fn unpack(format: NvFormat, b: &[u8]) -> Rgba {
         }
         NvFormat::A8r8g8b8 => [b[2], b[1], b[0], b[3]],
         NvFormat::Dxt1 | NvFormat::Dxt5 => unreachable!("blocks, not texels"),
+        NvFormat::P8 => unreachable!("needs its palette"),
     }
 }
 

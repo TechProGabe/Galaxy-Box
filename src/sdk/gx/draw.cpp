@@ -153,6 +153,7 @@ VpWork* work;
 
 struct Texture {                  /* of a map */
     uint32_t offset, format, address, control0, control1, filter, rect;
+    uint32_t palette;             /* 0 without one, else the word for the chip */
     float s, t;                   /* what coordinates of 0..1 are multiplied by */
     bool blue, ok;
     uint8_t role;                 /* 1: resolved as an indirect texture */
@@ -350,6 +351,9 @@ void put_light(unsigned n) {
 
 void resolve_offsets(unsigned m, const GxbTexture* r);
 
+/* SET_TEXTURE_PALETTE: 256 colors, by DMA channel A like the texture */
+uint32_t palette_at(unsigned which) { return (hw.drv->ring_gpu + hw.drv->ring_size - kPaletteBytes + (which - 1) * 1024) & 0x03FFFFC0; }
+
 unsigned map_reg(unsigned base, unsigned m) { return base + (m & 3) + (m >> 2) * 0x20; }
 
 void resolve_texture(unsigned m) {
@@ -402,6 +406,7 @@ void resolve_texture(unsigned m) {
         t.control0 = 1u << 30 | lod(mode1 & 0xFF) << 18 | (r->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(bits(mode1, 8, 8))) << 6;
         t.control1 = r->nv_control1;
         t.rect = r->nv_image_rect;
+        if (r->palette) t.palette = palette_at(r->palette);
         t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
         t.ok = true;
         if (made.ind_maps >> m & 1) resolve_offsets(m, r);
@@ -1249,12 +1254,18 @@ void send_words(unsigned index) {
             continue;
         }
         const Texture& t = made.tex[p.unit[u] & 7];
+        if (t.palette) {
+            /* the chip may keep the colors that it loaded, or lose them to another texture: each new texture names its palette again */
+            const unsigned at = place(0x1B20) + u * 16;
+            if (sent[place(0x1B00) + u * 16] != t.offset) known[at >> 5] &= ~(1u << (at & 31));
+        }
         set_n<0x1B00>(u * 16, t.offset);
         set_n<0x1B04>(u * 16, t.format);
         set_n<0x1B08>(u * 16, t.address);
         set_n<0x1B0C>(u * 16, t.control0);
         if (t.rect) set_n<0x1B10>(u * 16, t.control1), set_n<0x1B1C>(u * 16, t.rect);
         set_n<0x1B14>(u * 16, t.filter);
+        if (t.palette) set_n<0x1B20>(u * 16, t.palette);
     }
     set<0x1E70>(stages);
     set<0x1E78>((uint32_t)p.from[2] << 16 | (uint32_t)p.from[3] << 20);
@@ -1821,6 +1832,14 @@ void gx_constants_lost(unsigned row, unsigned n) {
     for (; n-- && row < 192; row++) now_stale(row);
 }
 
+void draw_palettes() {
+    if (!hw.drv || !hw.drv->ring || hw.drv->ring_size < 2 * kPaletteBytes) return;
+    uint32_t* const to = (uint32_t*)(hw.drv->ring + hw.drv->ring_size - kPaletteBytes);
+    for (uint32_t i = 0; i < 256; i++) to[i] = (i & 15) * 0x111111 | (i >> 4) * 0x11000000;     /* GXB_TEX_PALETTE_IA4 */
+    for (uint32_t i = 0; i < 256; i++) to[256 + i] = (i & 15) * 0x11111111;
+    for (uint32_t i = 0; i < 256; i++) to[512 + i] = (i >> 4) * 0x11111111;
+}
+
 void draw_reset() {
     pending.count = 0;
     out = Push{};
@@ -1950,7 +1969,7 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
     (void)stride;
     uint32_t at = ring.at;
     if (ring.apart) at = (at + RING_LINE - 1 & ~(uint32_t)(RING_LINE - 1)) + RING_LINE, ring.apart = false;
-    const bool wrapped = at + bytes > d.ring_size;
+    const bool wrapped = at + bytes > d.ring_size - kPaletteBytes;
     if (wrapped) at = 0;
     const unsigned from = at / segment, to = (at + bytes - 1) / segment;
     unsigned mine = 0;            /* the segments of this draw, which isn't pushed yet */

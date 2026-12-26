@@ -27,7 +27,7 @@ typedef struct GxbTexture {
     uint8_t  version;         /* 04 1 */
     uint8_t  levels;          /* 05 1 to 11 */
     uint8_t  dropped;         /* 06 top levels left out */
-    uint8_t  reserved;        /* 07 0 */
+    uint8_t  palette;         /* 07 for P8: 1 IA4, 2 the low half of I4, 3 the high half; else 0 */
     uint32_t flags;           /* 08 GXB_TEX_* */
     uint32_t nv_format;       /* 0C NV097_SET_TEXTURE_FORMAT, DMA channel A */
     uint32_t nv_address;      /* 10 NV097_SET_TEXTURE_ADDRESS */
@@ -78,6 +78,7 @@ typedef struct GxbTexture {
 | AY8 | 01 / 1B | 1 | I | I, I, I, I |
 | A8 | 19 / 1F | 1 | A | 1, 1, 1, A |
 | A8Y8 | 1A / 20 | 2 | I, A | I, I, I, A |
+| P8 | 0B / - | 1 | a number from 0 to 255 | that color of the palette, see [Fonts](#fonts) |
 | R5G6B5 | 05 / 11 | 2 | 16-bit word | color, 1 |
 | A1R5G5B5 | 02 / 10 | 2 | 16-bit word | color and alpha |
 | A4R4G4B4 | 04 / 1D | 2 | 16-bit word | color and alpha |
@@ -118,9 +119,9 @@ Bits are widened by repeating them, as GX does: 3, 4, 5 and 6 bits to 8. Palette
 
 | GX | bytes a texel | exact form | usual form | bytes a texel after |
 |---|---|---|---|---|
-| I4 | 1/2 | AY8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
+| I4 | 1/2 | AY8, in fonts P8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
 | I8 | 1 | AY8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
-| IA4 | 1 | A8Y8 | DXT5 | 1, or 2 |
+| IA4 | 1 | A8Y8, in fonts P8 | DXT5 | 1, or 2 |
 | IA8 | 2 | A8Y8 | DXT5 | 1, or 2 |
 | RGB565 | 2 | R5G6B5 | DXT1 | 1/2, or 2 |
 | RGB5A3, opaque | 2 | A1R5G5B5 | DXT1 | 1/2, or 2 |
@@ -179,6 +180,22 @@ P05 has to pass `exact` as well for every model texture that a material uses in 
 "Drawn 1:1" is known by the kind of file: only nw4r layouts use `.tpl`. An odd size with mipmaps is always scaled.
 Scaling up is linear between texel centers; down is the average of the covered area. Channels are scaled apart, and color isn't weighted by alpha, as the GPU's filter doesn't do it either.
 
+### Fonts
+
+A sheet of letters is exact: no DXT, no scaling. GX has 8 bits a texel in IA4 and 4 in I4, but the NV2A's own formats for them take 16 and 8, so exact sheets were twice as big as on the disc. `halve_sheets()` stores them as `P8`:
+
+| sheets | a byte is | palette in the record | bytes a texel |
+|---|---|---|---|
+| IA4 | GX's texel: alpha above, intensity below | 1 | 1 instead of 2 |
+| I4, two of one size | the first sheet's texel below, the second's above. Both records point at the same pixels | 2 and 3 | 1/2 each instead of 1 |
+| I4, one left over | as before: AY8 | 0 | 1 |
+
+- Every texel stays what it was, between texels too: the palette is looked up before the filter mixes.
+- The three palettes are always the same, so they aren't in the file. The renderer writes them once into the last 3 KB of the vertex ring (`draw_palettes()`, `src/sdk/gx/draw.cpp`): no memory is added. It names the palette again with every new texture in a unit.
+- Only sheets with sides that are powers of two and that were kept exactly. RGB5A3 fonts and a font with a rule in the exception list stay as they are.
+- The version stays 1: a program from before this refuses a file with such a record, because the byte had to be 0, and this one reads all older files.
+- Not for textures that bend others (indirect ones): those read the bytes themselves.
+
 ### Mip levels
 
 - Source levels are kept, and scaled one by one when the size changes.
@@ -210,5 +227,5 @@ All math is in integers and in a fixed order. A test holds a hash over 198 made-
 | Does the NV2A mix DXT1's middle colors at 16 bits? GeForce chips of that time did, which shows as bands in smooth skies | Assumed not. If a console shows it, `dxt5` in the exception list avoids it at twice the size |
 | Exact rounding of widened and mixed colors on the NV2A | Repeated bits, and mixes cut down. xemu differs by 1 of 255 at most |
 | How many cutout textures have colored holes? They double in size | Count with the census. A rule `dxt1` accepts the dark rim |
-| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Answered by the real disc (P12): no. It has no texture with a palette |
+| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Answered by the real disc (P12): no. It has no texture with a palette. For fonts yes, with palettes that they share: [Fonts](#fonts) |
 | Are 33 and 22 dB right? | Set from real textures by P09 |
