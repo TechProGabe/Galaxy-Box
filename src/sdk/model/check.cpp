@@ -243,11 +243,15 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
     const uint32_t flags = b.table(0x0C, stored, 1, 1, "matrix kinds"), which = b.table(0x10, stored, 2, 2, "matrices");
     // The envelopes are there twice, and J3D drops the second time. From the first envelope on it takes all for envelopes.
     bool blended = false;
+    uint32_t whole = 0;
     for (uint32_t i = 0; i < stored - envelopes; ++i) {
         const uint32_t kind = b.u8(flags + i), n = b.u16(which + i * 2);
         blended |= kind == 1;
+        whole += !blended;
         if (kind > 1 || (kind && n >= envelopes) || (!kind && n >= joints) || (blended && n >= envelopes)) b.bad("a matrix", i);
     }
+    // It writes one number for each envelope after those of the whole matrices, into a list with room for all matrices.
+    if (whole + envelopes > stored - envelopes) b.bad("fewer blended matrices than envelopes", whole);
     return stored - envelopes;
 }
 
@@ -330,6 +334,11 @@ void colors(const Block& b, uint32_t table, uint32_t count, bool keys, uint32_t 
         if (number && b.u8(at + n * record + 24) > 3) b.bad("a register", n);
     }
 }
+// The table whose offset is at `field` doesn't touch these bytes.
+void apart(const Block& b, uint32_t field, uint32_t bytes, uint32_t other, uint32_t other_bytes) {
+    const uint32_t at = b.u32(field);
+    if (bytes && other_bytes && at < other + other_bytes && other < at + bytes) b.bad("a table inside another", at);
+}
 void single(const Block& b, uint32_t record, bool keys, const Pool& pool) {
     const uint32_t count = b.u16(0x0C), at = b.table(0x10, count, record, 2, "tracks");
     for (uint32_t n = 0; n < count; ++n) track(b, at + n * record, keys, pool);
@@ -391,17 +400,22 @@ void animation(const Block& b) {
     case tag("VCF1"):
         b.need(0, 1, 0x40, "its header");
         for (uint32_t set = 0; set < 2; ++set) {
-            const uint32_t count = b.u16(0x0C + set * 2), field = set * 4;
+            const uint32_t count = b.u16(0x0C + set * 2), field = set * 4, each = b.kind == tag("VCK1") ? 24 : 16;
             colors(b, 0x18 + field, count, b.kind == tag("VCK1"), 0x30, false);
             // Which vertices a track colors: how many, and the first in a list of numbers. J3D writes an address over the second one, so
-            // a file that is opened twice ends here.
+            // a file that is opened twice ends here, and nothing that was checked may be in the same place.
             const uint32_t at = b.table(0x20 + field, count, 8, 4, "colored vertices");
             for (uint32_t i = 0; i < count; ++i) {
                 const uint32_t many = b.u16(at + i * 8), first = b.u32(at + i * 8 + 4), list = b.table(0x28 + field, many, 2, 2, "a list of vertices");
                 if (!many) continue;
                 if (first > b.size / 2) b.bad("a list of vertices", first);
                 b.need(list + first * 2, many, 2, "a list of vertices");
+                for (uint32_t other = 0; other < 2; ++other) apart(b, 0x20 + other * 4, b.u16(0x0C + other * 2) * 8, list + first * 2, many * 2);
             }
+            apart(b, 0x20 + field, count * 8, 0, 0x40);
+            apart(b, 0x20, b.u16(0x0C) * 8, b.u32(0x18 + field), count * each);
+            apart(b, 0x24, b.u16(0x0E) * 8, b.u32(0x18 + field), count * each);
+            if (set) apart(b, 0x20, b.u16(0x0C) * 8, at, count * 8);
         }
         return;
     default:
