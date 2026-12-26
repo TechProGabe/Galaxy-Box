@@ -95,6 +95,8 @@ def sources(folder):
 def build(cxx, folder, name, jparticle, chip, checked):
     extra = CHECKED if checked else [] if chip else REFERENCE
     flags = [*layout2d.game_flags(folder), *extra]
+    if not chip:
+        flags.append("-DGXB_EFFECTS_AS_ON_THE_WII")
     if not checked:
         flags[flags.index("-O1")] = "-O2"
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]

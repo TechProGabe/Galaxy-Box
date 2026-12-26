@@ -609,7 +609,11 @@ impl Folder {
     fn effects(&mut self, i: &mut Item) -> Result<(), String> {
         let blocks = usize::from(i.flag("blocks"));
         let names: BTreeSet<&String> = i.names.iter().collect();
-        let extras: Vec<usize> = (0..names.len()).map(|n| blocks * n.min(7)).collect();
+        let extras: Vec<(usize, bool)> = names
+            .iter()
+            .enumerate()
+            .map(|(n, name)| (blocks * n.min(7), name.contains("Loop")))
+            .collect();
         let picture = Picture::new("effect", "ia8", 16, 16);
         let about = format!("{} effects, one texture", names.len());
         self.add(

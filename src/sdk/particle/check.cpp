@@ -19,6 +19,7 @@
 #include "gxb/crash.h"
 #include "sdk/layout/record.h"
 #include "sdk/particle/check.h"
+#include "sdk/particle/packed.h"
 
 namespace {
 typedef __UINT64_TYPE__ Offset;
@@ -49,12 +50,6 @@ private:
     const char* fault_ = nullptr;
 };
 
-struct Header {
-    char magic[4];
-    u32 version;
-    u16 resources, textures;
-    u32 texture_offset;
-};
 struct Resource {
     u16 number, blocks;
     u8 fields, keys, ids, pad;
@@ -66,7 +61,7 @@ struct KeyBlock {
     Block block;
     u8 id, keys, pad, loops;
 };
-static_assert(sizeof(Header) == 16 && sizeof(Resource) == 8 && sizeof(KeyBlock) == 12);
+static_assert(sizeof(Resource) == 8 && sizeof(KeyBlock) == 12);
 
 // The parts of one effect: where they are, 0 for none
 struct Parts {
@@ -180,15 +175,49 @@ u32 check_resource(File& f, u32 at, u32 textures) {
     if (f.good()) check_parts(f, p, r.ids);
     return at;
 }
+
+// Every effect, group by group. The faults inside a group have the group's place.
+u32 check_groups(File& f, const u8* file, const gxb::effects::Header& h) {
+    using namespace gxb::effects;
+    const u16* const numbers = f.at<u16>(sizeof(Header), h.resources);
+    const u32 table = groups_at(h.resources);
+    f.need(h.groups <= h.resources, "more groups than effects", 0);
+    const Group* const groups = f.at<Group>(table, h.groups + 1);
+    u32 end = table + (h.groups + 1) * sizeof(Group);
+    if (!f.good()) return end;
+    f.need(groups[0].offset == end && groups[0].first == 0 && groups[h.groups].first == h.resources, "groups that don't have every effect", table);
+    for (u32 i = 0; f.good() && i < h.groups; ++i) {
+        const u32 from = groups[i].offset;
+        end = groups[i + 1].offset;
+        f.need(!(from & 3) && from < end && groups[i].first < groups[i + 1].first, "groups out of order", table + i * sizeof(Group));
+        if (f.good()) f.at<u8>(from, end - from);
+        if (!f.good()) break;
+        f.need(room.take(file + from, file + end), "a group that can't be unpacked", from);
+        if (!f.good()) break;
+        File inside(room.bytes, room.size);
+        u32 at = 0;
+        for (u32 k = groups[i].first; inside.good() && k < groups[i + 1].first; ++k) {
+            const u16 number = inside.at<Resource>(at)->number;
+            at = check_resource(inside, at, h.textures);
+            inside.need(number == numbers[k], "an effect with another number", at);
+        }
+        inside.need(at == room.size, "a group that goes on behind its effects", at);
+        if (const char* fault = inside.fault(nullptr)) f.need(false, fault, from);
+    }
+    return end;
+}
 }  // namespace
 
 const char* gxb_particles_fault(const void* jpc, unsigned size, unsigned* where) {
+    using namespace gxb::effects;
     File f(jpc, size);
     const Header h = *f.at<Header>(0);
-    // Only the version is a number to the game's loader, so only that is stored as one: the file begins with "JPAC01-2"
-    f.need(!__builtin_memcmp(h.magic, "JPAC", 4) && h.version == '2-10', "not a particle file", 0);
-    u32 at = sizeof(Header);
-    for (u32 i = 0; f.good() && i < h.resources; ++i) at = check_resource(f, at, h.textures);
+    // Only the version is a number to the game's loader, so only that is stored as one: the file begins with "JPACG1-2"
+    f.need(!__builtin_memcmp(h.magic, "JPAC", 4) && h.version == kVersion, "not a particle file, or one from an old pack", 0);
+    room.group = nullptr;
+    u32 at = check_groups(f, static_cast<const u8*>(jpc), h);
+    room.group = nullptr;
+    f.need(h.texture_offset >= at, "textures inside the effects", 0xC);
     at = h.texture_offset;
     for (u32 i = 0; f.good() && i < h.textures; ++i) {
         const Block b = *f.at<Block>(at);
@@ -216,5 +245,6 @@ void gxb_check_particles(const void* jpc) {
     }
     OSUnlockMutex(&JKRFileLoader::sVolumeListMutex);
     unsigned where = 0;
+    OSInitMutex(&gxb::effects::room.mutex);  // the one file is opened before there is an emitter
     if (const char* fault = gxb_particles_fault(jpc, size, &where)) gxb_fatal("Particle file at %p, byte 0x%x: %s", jpc, where, fault);
 }

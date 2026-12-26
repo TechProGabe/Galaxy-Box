@@ -445,6 +445,7 @@ void gx_set_driver(const Driver* d) {
     vtx_forget();
     draw_reset();
     hw.drv = d;
+    draw_palettes();
     memset(hw.slot_src, 0xFF, sizeof hw.slot_src);
     hw.dirty = D_ALL;
     hw.tex_dirty = 0xFF;

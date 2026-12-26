@@ -20,6 +20,9 @@ int gxb_frame_steps(void);
 /* The same number again, for the few things that count time while they draw. */
 int gxb_frame_last_steps(void);
 
+/* How many pictures there were, for logs that count by the picture. */
+unsigned gxb_frame_pictures(void);
+
 /* At the start of each of these steps, with how many are left, this one too. src/port/frame_skip.cpp has it and the next two (O07). */
 void gxb_frame_step(int left);
 

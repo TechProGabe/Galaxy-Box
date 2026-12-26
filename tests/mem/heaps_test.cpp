@@ -18,6 +18,7 @@
 
 #include "gxb/gpu.h"
 #include "gxb/mem.h"
+#include "sdk/dvd/shared.h"
 
 // --- what stands in for the rest of the program ---
 extern "C" void _exit(int);
@@ -46,6 +47,12 @@ const void* asked[8];
 long asked_bytes[8];
 unsigned asked_count;
 int logged;  // lines of gxb_log
+// src/sdk/dvd/shared.cpp: it has to hear of the same memory just before
+const void* forgotten;
+u32 forgotten_bytes;
+void gxb::dvd::forget(const void* start, u32 bytes) { forgotten = start, forgotten_bytes = bytes; }
+unsigned pairs_forgotten;  // it hears of both of a scene's heaps before either goes
+void gxb::dvd::forget_files(JKRHeap*) { ++pairs_forgotten; }
 
 extern "C" {
 void gxb_log(const char* format, ...) {
@@ -58,6 +65,11 @@ void gxb_log(const char* format, ...) {
     ++logged;
 }
 void gxb_gpu_let_go(const void* start, long bytes) {
+    if (forgotten != start || forgotten_bytes != static_cast<u32>(bytes)) {
+        gxb::host::log_line("FAILED: %p goes, and the list of shared pictures wasn't told", start);
+        quit(1);
+    }
+    forgotten = nullptr;
     asked[asked_count % 8] = start, asked_bytes[asked_count % 8] = bytes;
     ++asked_count;
 }
@@ -262,10 +274,10 @@ void test_beside(HeapMemoryWatcher* watcher) {
         CHECK(!gxbSceneAlloc(heap, 1024 * 1024 + 4, 32));
         CHECK(!gxbSceneAlloc(watcher->mFileCacheHeap, 16, 4) && !gxbSceneAlloc(watcher->mStationedHeapNapa, 16, 4));
         CHECK(logged == lines + 1);  // said once, not for every block
-        Watched::gone = 0;
+        Watched::gone = 0, pairs_forgotten = 0;
         if (own) watcher->destroyGameHeap(), watcher->createFileCacheHeapOnGameHeap(0x1040400);
         else watcher->destroySceneHeap();
-        CHECK(Watched::gone == 2);
+        CHECK(Watched::gone == 2 && pairs_forgotten == 1);
         watcher->createSceneHeapOnGameHeap();
         // The new pair is where the old one was, and empty
         CHECK(watcher->mSceneHeapNapa == pair[0] && watcher->mSceneHeapGDDR == pair[1]);

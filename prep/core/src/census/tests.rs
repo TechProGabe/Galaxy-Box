@@ -361,8 +361,51 @@ fn a_material_becomes_a_state() {
     materials.add(&model);
     assert_eq!((materials.count, materials.unreadable), (1, 0));
     let states = materials.states();
+    assert_eq!(materials.drawn_and_bent_by, 0);
     let line = states.lines().nth(1).unwrap();
     // "modulate" in tests/tev/materials.txt, written by the C++ side.
     let modulate = "010e77000000000003000000000000008ffa47750010100c1c0004e4e4000000";
     assert_eq!(line, format!("{modulate} 1 material"));
+
+    // Its one stage draws map 0. Now an indirect stage bends that by a map, too.
+    for (map, count) in [(1, 0), (0, 1)] {
+        let mut bending = model[0x20..].to_vec();
+        let at = bending.len() as u32;
+        put(&mut bending, 0x18, at);
+        let mut indirect = [0u8; 0x138];
+        (indirect[0], indirect[1], indirect[5], indirect[0x7B]) = (1, 1, map, 1);
+        bending.extend(indirect);
+        let size = bending.len() as u32;
+        put(&mut bending, 4, size);
+        let mut materials = tev::Materials::default();
+        materials.add(&[&model[..0x20], &bending[..]].concat());
+        assert_eq!(
+            (materials.unreadable, materials.drawn_and_bent_by),
+            (0, count)
+        );
+    }
+}
+
+/// The whole way from a disc to the report: textures that an animation puts on a map that an indirect stage reads.
+#[test]
+fn animated_offsets_are_counted() {
+    use crate::conv::j3d::tests::{bending_model, texture_animation};
+    use crate::conv::rarc::tests::{rarc, Node::File};
+    let (model, material, map) = bending_model();
+    let track = |map| texture_animation(&material, map, &[0, 1]);
+    let whole = rarc(&[File(b"a.bdl", model), File(b"a.btp", track(map))]);
+    let other = rarc(&[File(b"b.btp", track(map)), File(b"c.btp", track(map + 1))]);
+    let mut disc = disc(&[("ObjectData/a.arc", &whole), ("ObjectData/b.arc", &other)]);
+    let census = Census::take(&mut disc, &SceneList::default(), &mut |_, _| {}).unwrap();
+    let report = census.report(CHECKED);
+    let line = report.lines().find(|l| l.contains("(.btp)")).unwrap();
+    for words in [
+        "3 tracks. 1 of them put 2 textures",
+        "1 pairs of an animation",
+        "1 materials, 1 of them with an indirect stage; 1 tracks have",
+        "0 files could not be read",
+    ] {
+        assert!(line.contains(words), "{words}: {line}");
+    }
+    assert!(census.bends().contains("b.arc/b.btp"), "{}", census.bends());
 }

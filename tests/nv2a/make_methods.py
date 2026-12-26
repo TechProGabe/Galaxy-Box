@@ -68,6 +68,8 @@ METHODS = [
     ("SET_TEXTURE_CONTROL1", 4, "mask", 0xFFC00000, 64),
     ("SET_TEXTURE_FILTER", 4, "mask", 0xFF07FFFF, 64),
     ("SET_TEXTURE_IMAGE_RECT", 4, "any", None, 64),
+    # 256 colors by DMA channel A: bits 2 and 3 are the length, bit 0 the channel
+    ("SET_TEXTURE_PALETTE", 4, "mask", 0x03FFFFC0, 64),
     # -8 to 8 without 8: D3DTSS_BUMPENVMAT00 and so on in Microsoft's D3D9 reference. The console refused 12.65 with a data error (G17)
     ("SET_TEXTURE_SET_BUMP_ENV_MAT_0", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_1", 3, "eight", None, 64),
     ("SET_TEXTURE_SET_BUMP_ENV_MAT_2", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_3", 3, "eight", None, 64),
@@ -75,7 +77,7 @@ METHODS = [
     ("SET_ZSTENCIL_CLEAR_VALUE", 1, "any"), ("SET_COLOR_CLEAR_VALUE", 1, "any"), ("CLEAR_SURFACE", 1, "mask", 0xF3),
     ("SET_CLEAR_RECT_HORIZONTAL", 1, "mask", 0x0FFF0FFF), ("SET_CLEAR_RECT_VERTICAL", 1, "mask", 0x0FFF0FFF),
     ("SET_SPECULAR_FOG_FACTOR", 2, "any"), ("SET_COMBINER_COLOR_OCW", 8, "mask", 0x000FFFFF), ("SET_COMBINER_CONTROL", 1, "mask", 0x0001110F),
-    ("SET_SHADER_STAGE_PROGRAM", 1, "mask", 0x000FFFFF), ("SET_SHADER_OTHER_STAGE_INPUT", 1, "mask", 0x00330000 | 0x3),
+    ("SET_SHADER_STAGE_PROGRAM", 1, "mask", 0x000FFFFF), ("SET_DOT_RGBMAPPING", 1, "mask", 0x777), ("SET_SHADER_OTHER_STAGE_INPUT", 1, "mask", 0x00330000 | 0x3),
     ("SET_TRANSFORM_EXECUTION_MODE", 1, "bits", "MODE RANGE_MODE"), ("SET_TRANSFORM_PROGRAM_CXT_WRITE_EN", 1, "bool"),
     ("SET_TRANSFORM_PROGRAM_LOAD", 1, "mask", 0xFF), ("SET_TRANSFORM_PROGRAM_START", 1, "mask", 0xFF), ("SET_TRANSFORM_CONSTANT_LOAD", 1, "mask", 0xFF),
     ("FLIP_INCREMENT_WRITE", 1, "zero"), ("FLIP_STALL", 1, "zero"),

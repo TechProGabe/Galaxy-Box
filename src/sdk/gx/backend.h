@@ -57,7 +57,8 @@ struct Driver {
     /* --- vertices --- */
     uint8_t* ring;                     /* write-combined, only ever written, in order */
     uint32_t ring_gpu;                 /* its address for NV097_SET_VERTEX_DATA_ARRAY_OFFSET */
-    uint32_t ring_size;                /* a multiple of 4096; kRingSize is what the game needs */
+    uint32_t ring_size;                /* a multiple of 4096; kRingSize is what the game needs. The last kPaletteBytes of it are for the
+                                          three palettes of fonts, written once, in gx_set_driver() */
 
     /* --- textures and copies --- */
     const GxbTexture* (*texture)(const TexQuery& q); /* NULL: don't know it. Filters and wrap modes in the answer
@@ -92,6 +93,7 @@ enum {
     /* The game's own drawing is about 1,000 particles of 4 vertices x 24 bytes, ropes, water rings and layouts:
      * under 200 KB a frame by the counts in its source. Two frames can be in flight. To be measured (stats). */
     kRingSize = 512 * 1024,
+    kPaletteBytes = 3 * 1024,
     /* Program caches and scratch, taken from the start of the block the game passes to GXInit for the FIFO, which
      * has no other use here */
     kTevCache = 48 * 1024, kVpCache = 40 * 1024, kListSize = 46 * 1024, kWork = 25600,

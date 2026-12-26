@@ -43,6 +43,7 @@ void gxbSceneHeaps(JKRHeap* napa, JKRHeap* gddr) {
 }
 
 void gxbSceneHeapsEnd() {
+    if (pair[0]) gxbFilesLetGo(pair[0]);  // of both at once: an archive in one may use a picture in the other
     for (JKRHeap* heap : pair) {
         if (heap) gxbHeapLetGo(heap);
     }

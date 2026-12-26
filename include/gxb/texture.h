@@ -29,15 +29,22 @@ enum {
     GXB_TEX_MIPS_MADE = 1u << 5,       /* levels the game doesn't know of; nv_* use them */
     GXB_TEX_HAS_ALPHA = 1u << 6,
     GXB_TEX_BINARY_ALPHA = 1u << 7,
+    GXB_TEX_OFFSETS = 1u << 8,         /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()): never shared */
+    GXB_TEX_BOTH = 1u << 9,            /* a picture that is also read for offsets: those are the record right after this one */
     GXB_TEX_RT_DRAWN = 1u << 31        /* never in the file; the GX layer sets it: drawn as a picture, so its texels have to stay */
 };
+
+/* GxbTexture.palette, for P8 (NV097_SET_TEXTURE_FORMAT_COLOR 0x0B): which of the renderer's own palettes makes a color of a byte.
+ * Only fonts have them. Two I4 pictures share their bytes, one in each half */
+enum { GXB_TEX_PALETTE_IA4 = 1, GXB_TEX_PALETTE_I4_LOW = 2, GXB_TEX_PALETTE_I4_HIGH = 3 };
+#define GXB_TEX_P8 0x0Bu
 
 typedef struct GxbTexture {
     uint32_t magic;
     uint8_t version;
     uint8_t levels;          /* 1 to 11 */
     uint8_t dropped;         /* top levels left out */
-    uint8_t reserved;
+    uint8_t palette;         /* GXB_TEX_PALETTE_*, 0 without one */
     uint32_t flags;          /* GXB_TEX_* */
     uint32_t nv_format;      /* NV097_SET_TEXTURE_FORMAT and so on, ready to send */
     uint32_t nv_address;
@@ -63,6 +70,7 @@ typedef struct GxbTexture {
 
 GXB_TEX_ASSERT(sizeof(GxbTexture) == 64, "GxbTexture is 64 bytes in the file");
 GXB_TEX_ASSERT(offsetof(GxbTexture, version) == 0x04, "GxbTexture.version");
+GXB_TEX_ASSERT(offsetof(GxbTexture, palette) == 0x07, "GxbTexture.palette");
 GXB_TEX_ASSERT(offsetof(GxbTexture, flags) == 0x08, "GxbTexture.flags");
 GXB_TEX_ASSERT(offsetof(GxbTexture, nv_format) == 0x0C, "GxbTexture.nv_format");
 GXB_TEX_ASSERT(offsetof(GxbTexture, nv_address) == 0x10, "GxbTexture.nv_address");

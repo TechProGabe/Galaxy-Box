@@ -587,11 +587,64 @@ fn content_matches_texel_by_texel_checks() {
         }]);
         let want: Vec<_> = NvFormat::ALL
             .into_iter()
-            .filter(|f| !f.is_dxt() && nv::holds(*f, p))
+            .filter(|f| !f.is_dxt() && *f != NvFormat::G8b8 && nv::holds(*f, p))
             .collect();
         assert_eq!(content.exact, want, "{p:?}");
         assert_eq!(content.opaque, p[3] == 255);
     }
+}
+
+/// What the console bends with: every texel as it was, and never in blocks, which it can't rewrite.
+#[test]
+fn offsets_are_exact_and_never_compressed() {
+    let mut rng = Rng(78);
+    let colors = rng.bytes(2 << 14);
+    for f in GxFormat::ALL {
+        for (w, h) in [(64, 64), (20, 12)] {
+            let data = rng.bytes(f.level_size(w, h));
+            let src = Source {
+                palette: Some((PaletteFormat::Rgb5a3, &colors)),
+                ..source(f, w, h, &data)
+            };
+            let opt = Options {
+                rule: Some(Rule::Offsets),
+                odd_size: OddSize::Keep,
+                ..Options::default()
+            };
+            let t = convert(&src, &opt).unwrap();
+            let stored = t.record.format;
+            assert!(stored.holds_offsets() && !stored.is_dxt(), "{stored:?}");
+            let same = convert(
+                &src,
+                &Options {
+                    rule: Some(Rule::Exact),
+                    ..opt
+                },
+            )
+            .unwrap();
+            let rows = |t: &Texture| -> Vec<Rgba> {
+                let wide = u32::from(t.record.width);
+                let texels = sampled(t, 0);
+                (0..w * h)
+                    .map(|i| texels[(i / w * wide + i % w) as usize])
+                    .collect()
+            };
+            assert_eq!(rows(&t), rows(&same), "{f:?}");
+        }
+    }
+    // The case from the first real level: a flat rule keeps the blocks, this one doesn't.
+    let data = rng.bytes(GxFormat::Cmpr.level_size(64, 64));
+    let src = source(GxFormat::Cmpr, 64, 64, &data);
+    let of = |rule| {
+        let opt = Options {
+            rule: Some(rule),
+            ..Options::default()
+        };
+        convert(&src, &opt).unwrap().record.format
+    };
+    let opaque = GxFormat::Cmpr.level_size(64, 64);
+    assert_eq!(opaque, 2048);
+    assert_eq!(of(Rule::Offsets), NvFormat::A8r8g8b8);
 }
 
 #[test]
@@ -856,13 +909,10 @@ fn psnr_matches_floating_point() {
 #[test]
 fn exceptions() {
     assert_eq!(rule_for("a/b/SomeFurLength.bti"), Some(Rule::KeepGx));
-    assert_eq!(rule_for("x/FurIndirect.bti"), Some(Rule::Exact));
-    for name in [
-        "WaterCameraFilter",
-        "WaterPipeInside",
-        "Water",
-        "OceanSphere",
-    ] {
+    for name in ["FurIndirect", "WaterCameraFilter", "WaterPipeInside"] {
+        assert_eq!(rule_for(&format!("x/{name}.bti")), Some(Rule::Offsets));
+    }
+    for name in ["Water", "OceanSphere"] {
         assert_eq!(rule_for(&format!("x/{name}.bti")), Some(Rule::Exact));
     }
     assert_eq!(rule_for("x/UnderWater.bti"), None);
@@ -1174,6 +1224,63 @@ fn sets_share_pixels() {
         .map(|r| Record::parse(r).unwrap().pixel_offset)
         .collect();
     assert_eq!(at, [0, 128, 0]);
+}
+
+/// A picture that also moves another: like any other, and right behind it the offsets, in pixels of their own even if they are the same.
+#[test]
+fn a_texture_for_both_is_stored_twice() {
+    let mut rng = Rng(16);
+    let grey = rng.bytes(64);
+    // Two colors to a block, the first one larger: no holes
+    let mut blocks = rng.bytes(GxFormat::Cmpr.level_size(16, 16));
+    for b in blocks.chunks_exact_mut(8) {
+        b[0] |= 0x80;
+        b[2] &= 0x7F;
+    }
+    let both = Options {
+        rule: Some(Rule::Both),
+        ..Options::default()
+    };
+    let mut set = TextureSet::new();
+    let greys = source(GxFormat::I8, 8, 8, &grey);
+    let colors = source(GxFormat::Cmpr, 16, 16, &blocks);
+    assert_eq!(set.convert(&greys, &both), Ok(0));
+    assert_eq!(set.convert(&colors, &both), Ok(2));
+    assert_eq!(set.convert(&greys, &both), Ok(0));
+    assert_eq!(set.convert(&greys, &Options::default()), Ok(4));
+    let (records, pixels) = set.finish();
+    let r: Vec<_> = records
+        .chunks(RECORD_SIZE)
+        .map(|r| Record::parse(r).unwrap())
+        .collect();
+    let uses = |r: &Record| r.flags & (record::OFFSETS | record::BOTH);
+    let (picture, offsets) = (record::BOTH, record::OFFSETS);
+    assert_eq!(
+        r.iter().map(uses).collect::<Vec<_>>(),
+        [picture, offsets, picture, offsets, 0]
+    );
+    assert_eq!(
+        [r[1], r[2], r[3]].map(|r| r.format),
+        [NvFormat::Ay8, NvFormat::Dxt1, NvFormat::G8b8]
+    );
+    assert_ne!(r[0].pixel_offset, r[1].pixel_offset);
+    assert_eq!(r[0].pixel_offset, r[4].pixel_offset);
+    let plain = convert(
+        &colors,
+        &Options {
+            rule: Some(Rule::Offsets),
+            ..both
+        },
+    )
+    .unwrap();
+    let texels = |r: &Record| {
+        let from = r.pixel_offset as usize;
+        nv::decode_level(r.format, &pixels[from..from + 512], 16, 16, false)
+    };
+    let green_blue = |t: Vec<Rgba>| t.iter().map(|p| [p[1], p[2]]).collect::<Vec<_>>();
+    let whole = nv::decode_level(NvFormat::A8r8g8b8, &plain.pixels, 16, 16, false);
+    assert!(whole.iter().all(|p| p[3] == 255));
+    assert_eq!(green_blue(texels(&r[3])), green_blue(whole));
 }
 
 #[test]

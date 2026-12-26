@@ -29,6 +29,7 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     let textures_to = options.report.with_extension("textures.txt");
     let placed_to = options.report.with_extension("placed.txt");
     let colors_to = options.report.with_extension("colors.txt");
+    let parts_to = options.report.with_extension("parts.txt");
     // Before the long part, so that nothing is lost to a name that is taken.
     for to in [
         &options.report,
@@ -38,6 +39,7 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
         &textures_to,
         &placed_to,
         &colors_to,
+        &parts_to,
     ] {
         if to.exists() {
             let to = to.display();
@@ -89,6 +91,7 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     write_new(&textures_to, &census.textures_list())?;
     write_new(&placed_to, &census.placed())?;
     write_new(&colors_to, &census.colors_list())?;
+    write_new(&parts_to, &census.parts())?;
     writeln!(out, "wrote {}", options.report.display())?;
     writeln!(out, "wrote {}", states_to.display())?;
     writeln!(out, "wrote {}", loaded_to.display())?;

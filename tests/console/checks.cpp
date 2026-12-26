@@ -90,7 +90,7 @@ class Checks {
             if (bytes[i + 1]) row(++n, name_hash(kPartNames[i]), bytes[i + 1], at[i + 1], 1);
         }
         m_.store<u16>(list + 8, 1), m_.store<u16>(list + 10, static_cast<u16>(n));
-        if (n) text(s.call("gxb::arc::fill_archive(", {list, physical_, 0}));
+        if (n) text(s.call("gxb::arc::fill_archive(", {list, 32 + 20 * (n + 1), physical_, 0}));
     }
 
     void check(Script& s, Check which, const std::vector<u32>& at, const u32* bytes) {

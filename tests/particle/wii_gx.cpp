@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <functional>
 
+#define GXB_EFFECTS_AS_ON_THE_WII
 #include "scenes.h"
 #include "sdk/gx/gx_calls.h"
 

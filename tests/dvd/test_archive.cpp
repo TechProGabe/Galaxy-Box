@@ -36,6 +36,7 @@ uint8_t* gxb::arc::at_address(uint32_t a) { return (a >> 28) && (a >> 28) <= blo
 static std::vector<uint8_t> pack;
 static uint32_t physical(const void* p) { return address_of(p) & 0x0FFFFFFF; }
 static std::mt19937 dice(6);
+static int borrowed;
 
 // Null when it loaded. `damage`: bits to flip in what comes from the disk.
 static const char* load(uint32_t at, uint32_t size, int damage) {
@@ -62,18 +63,33 @@ static const char* load(uint32_t at, uint32_t size, int damage) {
     uint8_t *block = static_cast<uint8_t*>(c), *gpu = static_cast<uint8_t*>(g);
     Room room = {block + round_up(size, kAlignCpu), block + cpu, gpu, gpu + head.gpu_size};
     Walk walk;
-    Walk::File file = {at / kSector, size, block, true};
+    Walk::File file = {at / kSector, size, block, true, 0};
     const char* wrong = nullptr;
-    for (;;) {
-        read(file.to, uint64_t{file.sector} * kSector, file.size);
+    // Some pictures are there already: they lie in a block of their own, which has just them
+    std::vector<uint8_t*> own;
+    for (bool first = true;; first = false) {
+        read(file.to, uint64_t{file.sector} * kSector + file.offset, file.size);
         if (file.list && !walk.enter(reinterpret_cast<List*>(file.to), file.size, file.sector + sectors_of(file.size))) break;
+        if (Pictures* const p = first ? pictures(reinterpret_cast<List*>(block), size) : nullptr) {
+            for (uint32_t i = 0; i < p->count && blocks.size() < 14; ++i) {
+                if (rows(p)[i].same || dice() % 2) continue;
+                void* there = nullptr;
+                if (posix_memalign(&there, 128, rows(p)[i].size)) abort();
+                own.push_back(static_cast<uint8_t*>(there));
+                blocks.push_back(own.back());
+                rows(p)[i].rt_at = address_of(there), rows(p)[i].same = kBorrowed;
+                ++borrowed;
+            }
+        }
         if (walk.next(room, file) != Walk::kRead) break;
+        if (file.offset % kAlignGpu || !file.size) return "test: a read that makes no sense";
     }
     wrong = walk.wrong;
-    if (!wrong) wrong = fill_archive(reinterpret_cast<List*>(block), physical);
-    if (!wrong) wrong = fill_archive(reinterpret_cast<List*>(block), physical);  // a second time changes nothing
+    if (!wrong) wrong = fill_archive(reinterpret_cast<List*>(block), size, physical);
+    if (!wrong) wrong = fill_archive(reinterpret_cast<List*>(block), size, physical);  // a second time changes nothing
     free(c);
     free(g);
+    for (uint8_t* one : own) free(one);
     return wrong;
 }
 
@@ -143,6 +159,32 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    // Every kind of nonsense about the pictures by itself, in the first list that has some
+    for (const One& one : all) {
+        std::vector<uint32_t> list((one.size + 3) / 4), was;
+        memcpy(list.data(), &pack[one.at], one.size);
+        List* const l = reinterpret_cast<List*>(list.data());
+        Pictures* const p = pictures(l, one.size);
+        if (!p || p->count < 2) continue;
+        was = list;
+        Picture* const row = rows(p);
+        const std::vector<void (*)(Pictures*, Picture*)> wrongs = {
+            [](Pictures* q, Picture*) { ++q->count; }, [](Pictures* q, Picture*) { q->count = 0xFFFFFFFF; }, [](Pictures* q, Picture*) { q->rt_next = 4; },
+            [](Pictures* q, Picture*) { q->rt_heap = 4; }, [](Pictures* q, Picture*) { q->rt_life = 3; }, [](Pictures*, Picture* r) { r->size = 0; },
+            [](Pictures*, Picture* r) { r->size += 64; }, [](Pictures*, Picture* r) { r->size += 128; }, [](Pictures*, Picture* r) { r->size -= 128; },
+            [](Pictures*, Picture* r) { r->size = 0xFFFFFF80; }, [](Pictures*, Picture* r) { r->part = 0xFFFF; }, [](Pictures*, Picture* r) { ++r[0].part; },
+            [](Pictures*, Picture* r) { r[1].part = r[0].part == r[1].part ? r[1].part + 1 : r[0].part; }, [](Pictures*, Picture* r) { r->rt_at = 128; },
+            [](Pictures*, Picture* r) { r->rt_next = 128; }, [](Pictures*, Picture* r) { r->same = 1; },
+            [](Pictures*, Picture* r) { r[1].same = r[1].same ? 0xFFFF : 1, r[1].id[0] ^= 1; }};
+        if (const char* wrong = check(l, one.size)) return printf("%s: %s\n", one.path.c_str(), wrong), 1;
+        for (size_t i = 0; i < wrongs.size(); ++i) {
+            wrongs[i](p, row);
+            if (!check(l, one.size)) return printf("%s: nonsense %zu about its pictures wasn't seen\n", one.path.c_str(), i), 1;
+            list = was;
+        }
+        printf("%zu kinds of nonsense about pictures refused\n", wrongs.size());
+        break;
+    }
     const int rounds = atoi(argv[3]);
     int refused = 0;
     for (int i = 0; i < rounds; ++i) {
@@ -150,5 +192,5 @@ int main(int argc, char** argv) {
         refused += load(one.at, one.size, 1 + static_cast<int>(dice() % 6)) != nullptr;
     }
     if (refused < rounds / 4) return printf("only %d of %d were refused\n", refused, rounds), 1;
-    printf("%zu archives loaded, %d of %d damaged ones refused, %d packed files unpacked, none went out of bounds\n", all.size(), refused, rounds, packed);
+    printf("%zu archives loaded, %d of %d damaged ones refused, %d packed files unpacked, %d pictures borrowed, none went out of bounds\n", all.size(), refused, rounds, packed, borrowed);
 }

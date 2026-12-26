@@ -212,6 +212,7 @@ uint32_t textures(const Block& b) {
         if (image > b.size || (uintptr_t(b.at) + p + image) % 32) b.bad("a texture's place", i);
         b.need(p + image, 1, sizeof(GxbTexture), "a texture's record");
         if (b.u32(p + image) != GXB_TEX_MAGIC) b.bad("a texture's record", i);
+        if (b.u32(p + image + offsetof(GxbTexture, flags)) & GXB_TEX_BOTH) b.need(p + image, 2, sizeof(GxbTexture), "a texture's offsets");
         if (b.u8(p + 0x14) > 5 || b.u8(p + 0x15) > 1 || b.u8(p + 0x11) > 1 || b.u8(p + 0x12) > 1) b.bad("a texture's filter", i);
         if (b.u8(p + 8) && b.u32(p + 0x0C) > b.size - p) b.bad("a texture's palette", i);
     }

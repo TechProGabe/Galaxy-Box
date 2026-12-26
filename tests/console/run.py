@@ -23,7 +23,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
-    he should with his shadow, and does the same in a second run
+    he should with his shadow, and does the same in a second run. He has effects (src/sdk/particle/pool.cpp)
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
@@ -590,6 +590,10 @@ def the_stage(s):
     s.say(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
     s.compare("stage", images[in_air])
     s.problems += late(stage.log)
+    effects = [line for line in stage.log if "effects: scene loaded:" in line]
+    s.say(effects[-1] if effects else "no effects")
+    if not effects or " 0 unpacked" in effects[-1] or any("in the pool have emitters" in line for line in stage.log):
+        s.fail("the stage has no effects, or their pool is too small for them")
     if any("GXPeek" in line for line in stage.log):
         s.fail("something still wants to read the picture with GXPeekZ or GXPeekARGB")
     again, others, _ = s.run(20, "threads=1", f"compare={in_air}", until="stage+3", script=STAGE)
@@ -636,7 +640,9 @@ def state_hash(s):
         seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
         s.say(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
         asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
-        s.say(f"  {asked} of them with the function that asked for it")
+        s.say(f"  {asked} of them with the function that asked for it; {measured.tables} tables in memory at most, written to: {measured.wrote or 'none'}")
+        if measured.wrote or measured.tables < 20:
+            s.fail("columns of a table can share their bytes, so nobody may write to one")
         if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
             s.fail("who asked for the memory in scene.napa isn't known for enough of it")
         if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 4:

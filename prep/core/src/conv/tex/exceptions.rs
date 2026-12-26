@@ -7,7 +7,25 @@ use super::TexError;
 pub enum Rule {
     Format(NvFormat),
     Exact,
+    /// [`Self::Exact`], and a format whose bytes the console can use to move another texture: not a compressed one, however
+    /// exact, and none with fewer than 5 bits a channel (`resolve_offsets` in `src/sdk/gx/draw.cpp`).
+    Offsets,
+    /// Moves another texture and is drawn as a picture too: stored twice, as a picture like any other and by [`Self::OnlyOffsets`].
+    Both,
+    /// [`Self::Offsets`] for what is never drawn: red, which GX doesn't read there, may be left out.
+    OnlyOffsets,
     KeepGx,
+}
+
+impl Rule {
+    pub fn offsets(self) -> bool {
+        matches!(self, Rule::Offsets | Rule::OnlyOffsets)
+    }
+
+    /// For a texture that indirect stages read, or not, and that is drawn itself, or not.
+    pub fn for_uses(moves: bool, drawn: bool) -> Option<Rule> {
+        moves.then_some(if drawn { Rule::Both } else { Rule::Offsets })
+    }
 }
 
 /// The rule for a texture, if the built-in list has one.
@@ -28,6 +46,8 @@ pub fn find(list: &str, name: &str) -> Result<Option<Rule>, TexError> {
             .ok_or(TexError("exception list: a line has no '='"))?;
         let rule = match rule.trim() {
             "exact" => Rule::Exact,
+            "offsets" => Rule::Offsets,
+            "both" => Rule::Both,
             "gx" => Rule::KeepGx,
             f => Rule::Format(
                 NvFormat::from_name(f).ok_or(TexError("exception list: unknown rule"))?,
