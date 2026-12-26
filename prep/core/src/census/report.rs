@@ -187,10 +187,12 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
     let _ = writeln!(out, "## Source files\n");
     let _ = writeln!(out, "Everything converted, files inside archives included. Compressed files count with their unpacked size.\n");
     for (what, sums) in [("type", &c.log.types), ("top folder", &c.log.folders)] {
-        let rows = sums
-            .iter()
-            .map(|(name, s)| vec![path(name), s.files.to_string(), s.bytes.to_string()]);
-        table(out, &[what, "files", "bytes"], rows);
+        let rows = sums.iter().map(|(name, s)| {
+            let mut row = vec![path(name)];
+            row.extend([s.files, s.bytes, s.largest].map(|n| n.to_string()));
+            row
+        });
+        table(out, &[what, "files", "bytes", "largest"], rows);
     }
 
     let _ = writeln!(out, "## Converted files\n");

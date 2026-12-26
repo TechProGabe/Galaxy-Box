@@ -37,12 +37,14 @@ const LARGEST: usize = 25;
 struct Sum {
     files: u64,
     bytes: u64,
+    largest: u64,
 }
 
 impl Sum {
     fn add(&mut self, bytes: u64) {
         self.files += 1;
         self.bytes += bytes;
+        self.largest = self.largest.max(bytes);
     }
 }
 
@@ -100,6 +102,8 @@ struct Log {
     errors: BTreeMap<(String, String, String), Vec<String>>,
     /// Files left out of their archives: the rule and why, to the paths and their bytes.
     unused: BTreeMap<(&'static str, &'static str), (Vec<String>, u64)>,
+    /// The disc's file that is being converted, and its size once unpacked.
+    whole: (String, u64),
 }
 
 impl Log {
@@ -125,6 +129,9 @@ impl Log {
     fn source(&mut self, path: &str, bytes: u64) {
         self.types.entry(file_type(path)).or_default().add(bytes);
         self.folders.entry(top_folder(path)).or_default().add(bytes);
+        if self.whole.0 == path {
+            self.whole.1 = bytes;
+        }
     }
 }
 
@@ -296,6 +303,8 @@ pub struct Census {
     /// The largest archives: bytes in memory, path, CPU and GPU bytes.
     archives: BTreeSet<(u64, String, u64, u64)>,
     archive_count: u64,
+    /// Every file of the disc that is loaded whole: its size on the Wii once unpacked, then CPU and GPU bytes here.
+    loaded: BTreeMap<String, [u64; 3]>,
     /// Path hash of every output, for what the pack writer would refuse.
     hashes: HashMap<u64, String>,
 }
@@ -392,10 +401,19 @@ impl Census {
             log,
         };
         let list: [&dyn Converter; 1] = [&watch];
+        lock(log).whole = (input.path.into(), 0);
+        let mut memory = Split::default();
         let result = convert_with(&list, input, &mut |o| {
+            if o.kind != FAILED && o.kind != LEFT_OUT {
+                memory.add(&o, true);
+            }
             self.output(log, o, scene);
             Ok(())
         });
+        if memory.cpu + memory.gpu > 0 {
+            let line = [lock(log).whole.1, memory.cpu, memory.gpu];
+            self.loaded.insert(input.path.into(), line);
+        }
         // The watch turns every failure into a record of its own.
         if let Err(e) = result {
             lock(log).error(input.path, "census", &e.to_string());
@@ -533,6 +551,16 @@ impl Census {
     /// The report, as Markdown.
     pub fn report(&self, checked: Checked) -> String {
         report::write(self, checked)
+    }
+
+    /// Every file of the disc that is loaded whole, a line each: what it takes on the Wii once unpacked, then here for the
+    /// CPU and for the GPU, all in bytes, and its path. Archives with everything in them.
+    pub fn loaded(&self) -> String {
+        let mut out = String::from("# From gxprep census. Bytes on the Wii, CPU, GPU, path\n");
+        for (path, [wii, cpu, gpu]) in &self.loaded {
+            out += &format!("{wii} {cpu} {gpu} {path}\n");
+        }
+        out
     }
 
     /// The TEV states of all materials: hex of `gxb::tev::State`, times seen, a fixed word.

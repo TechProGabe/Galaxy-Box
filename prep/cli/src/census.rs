@@ -24,8 +24,9 @@ pub struct Options {
 
 pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     let states_to = options.report.with_extension("tev-states.txt");
+    let loaded_to = options.report.with_extension("loaded.txt");
     // Before the long part, so that nothing is lost to a name that is taken.
-    for to in [&options.report, &states_to] {
+    for to in [&options.report, &states_to, &loaded_to] {
         if to.exists() {
             let to = to.display();
             return Err(format!("{to} exists already. Remove it or pick another name").into());
@@ -71,8 +72,10 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     let census = census?;
     write_new(&options.report, &census.report(checked))?;
     write_new(&states_to, &census.states())?;
+    write_new(&loaded_to, &census.loaded())?;
     writeln!(out, "wrote {}", options.report.display())?;
     writeln!(out, "wrote {}", states_to.display())?;
+    writeln!(out, "wrote {}", loaded_to.display())?;
     writeln!(
         out,
         "{} errors, {} files skipped on purpose and {} left out of archives; all are listed in the report",

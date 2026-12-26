@@ -151,6 +151,7 @@ fn no_content_in_the_report_and_no_stop_at_errors() {
         "- `Data/bad.bcsv`",
         "- `main.dol`",
         "| `HomeButton2/home.csv` | 10 |",
+        "| `.quote` | 2 | 23 | 12 |",
         "| `opening.bnr` | 12 |",
         "| table | 1 |",
         "| 3 | 1 |",
@@ -159,6 +160,11 @@ fn no_content_in_the_report_and_no_stop_at_errors() {
         assert!(report.contains(wanted), "{wanted} not in {report}");
     }
     assert_eq!(report, census.report(CHECKED));
+    // Only what converted, on the CPU's side rounded up to 32.
+    let size = good.len();
+    let line = format!("{size} {} 0 Data/good.bcsv", size.next_multiple_of(32));
+    let loaded = census.loaded();
+    assert_eq!(loaded.lines().skip(1).collect::<Vec<_>>(), [line]);
 }
 
 #[test]
