@@ -17,6 +17,7 @@ pub mod rarc;
 pub mod yaz0;
 
 // P04
+pub mod tex;
 
 // P05
 
@@ -31,7 +32,7 @@ pub static CONVERTERS: &[&dyn Converter] = &[
     &rarc::Archive,
     &yaz0::Compressed,
     // P04
-
+    &tex::file::TextureFile,
     // P05
 
     // P06
