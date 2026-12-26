@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "divisions.h"
+#include "gxb/chip_core.h"
 #include "gxb/crash_core.h"
 #include "gxb/divide_core.h"
 #include "gxb/log_core.h"
@@ -197,6 +198,25 @@ static void box() {
     CHECK(!box_good(sector));
     box_seal(sector, 5000);  // too much is cut, not written past the end
     CHECK(box_good(sector));
+    const auto before_reset = [&](const char* text) {
+        memcpy(sector + kBoxText, text, strlen(text));
+        box_seal(sector, static_cast<uint32_t>(strlen(text)));
+        return box_before_reset(sector);
+    };
+    CHECK(before_reset("running, L + R held, after 1.000 s"));
+    CHECK(!before_reset("running after 1.000 s") && !before_reset("hung after 1.000 s") && !before_reset("left after 1.000 s") && !before_reset(""));
+    CHECK(first_line("one\r\ntwo", 8) == 3 && first_line("one\ntwo", 7) == 3 && first_line("one", 3) == 3 && first_line("", 0) == 0);
+}
+
+// --- the graphics chip ---
+static void refusals() {
+    Refusals all;
+    CHECK(!all.kinds() && !all.total());
+    CHECK(all.note({2, 0x97, 0x1D94, 5, 0x1000}) && !all.note({2, 0x97, 0x1D94, 6, 0x2000}));
+    CHECK(all.kinds() == 1 && all.total() == 2 && all[0].data == 5 && all[0].get == 0x1000);  // the first stays
+    CHECK(all.note({4, 0x97, 0x1D94, 5, 0}) && all.note({2, 0x9F, 0x1D94, 5, 0}) && all.note({2, 0x97, 0x1D98, 5, 0}));
+    for (uint32_t i = 0; i < 100; ++i) CHECK(all.note({2, 0x62, i * 4, 0, 0}) == (i < 4));
+    CHECK(all.kinds() == Refusals::kKinds && all.total() == 105 && all[7].method == 12);
 }
 
 // --- watchdog ---
@@ -426,10 +446,11 @@ int main(int argc, char** argv) {
     }
     threads();
     box();
+    refusals();
     hangs();
     calls();
     divide();
     if (failures) return printf("%d failed\n", failures), 1;
-    printf("text, lines, buffer, file, threads, black box, hangs, calls, divisions: OK\n");
+    printf("text, lines, buffer, file, threads, black box, refusals, hangs, calls, divisions: OK\n");
     return 0;
 }

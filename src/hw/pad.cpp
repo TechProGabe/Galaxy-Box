@@ -16,6 +16,7 @@
 #include "gxb/log.h"
 #include "gxb/pad.h"
 #include "gxb/prof.h"
+#include "gxb/watchdog.h"
 #include "gxb/pad_core.h"
 
 namespace {
@@ -130,7 +131,10 @@ void gxb_pad_start() {
 #endif
 }
 
-void gxb_pad_poll() { pads.poll(); }
+void gxb_pad_poll() {
+    pads.poll();
+    gxb_watchdog_triggers(pads.triggers());
+}
 const GxbPad* gxb_pad_get(int port) { return &pads.pad(port); }
 int gxb_pad_quit() { return pads.quit(); }
 void gxb_pad_rumble(int port, int percent) { pads.rumble(port, percent); }

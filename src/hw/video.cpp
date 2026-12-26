@@ -17,12 +17,9 @@
 #include "gxb/video.h"
 #include "gxb/video_core.h"
 #include "gxb/watchdog.h"
+#include "hw/gpu_error.h"
 #include "nv2a/device.h"
 #include "sdk/gx/backend.h"
-
-#if GXB_GFX_TEST
-void gxb_gpu_error_blank();  // src/hw/gpu_error.cpp
-#endif
 
 namespace gxb::video {
 

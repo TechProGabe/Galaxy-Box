@@ -6,6 +6,7 @@
 #include "gxb/crash.h"
 #include "gxb/report.h"
 #include "gxb_build_id.h"
+#include "hw/gpu_error.h"
 
 // The map file has no build ID of its own, so this name puts it there. sym.py looks for it.
 extern "C" __attribute__((used)) const char gxb_build_name[] __asm__("gxb_build_id=" GXB_BUILD_ID) = GXB_BUILD_ID;
@@ -42,7 +43,9 @@ void add(const char* format, va_list args, bool fact) {
 void writer(void*) {
     for (;;) {
         sleep_ms(50);
-        if (log_behind() && !crashed) log_write(false);
+        if (!log_behind() || crashed) continue;
+        Undisturbed until_written;
+        log_write(false);
     }
 }
 
@@ -101,6 +104,9 @@ void log_write(bool urgent) {
 }
 
 void say(const char* format, ...) {
+#if GXB_GFX_TEST
+    gxb_gpu_error_alive();  // a long report can take seconds
+#endif
     va_list args;
     va_start(args, format);
     add(format, args, false);

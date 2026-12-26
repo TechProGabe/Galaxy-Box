@@ -357,6 +357,18 @@ inline bool box_good(const char (&sector)[kSector]) {
     return !__builtin_memcmp(sector, "GXBBOX1 ", 8) && sum == checksum(sector + kBoxText, kSector - kBoxText);
 }
 
+// The box starts with what the program was doing. With this, both triggers of a pad were down (gxb_watchdog_triggers()).
+constexpr char kBoxTriggers[] = "running, L + R held,";
+inline bool box_before_reset(const char (&sector)[kSector]) {
+    return !__builtin_memcmp(sector + kBoxText, kBoxTriggers, sizeof kBoxTriggers - 1);
+}
+
+inline uint32_t first_line(const char* text, uint32_t length) {
+    uint32_t end = 0;
+    while (end < length && text[end] != '\r' && text[end] != '\n') ++end;
+    return end;
+}
+
 }  // namespace gxb::core
 
 #if defined(__i386__)

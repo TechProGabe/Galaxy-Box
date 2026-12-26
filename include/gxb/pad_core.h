@@ -90,6 +90,15 @@ public:
 
     const GxbPad& pad(int i) const { return ports_[i & 3].pad; }
     bool quit() const { return quit_; }
+    // Half of the quit buttons, both triggers of one pad. A softmod that knows these buttons too resets the console inside of the read
+    // that finds them all, so this is the last that we ever see.
+    bool triggers() const {
+        constexpr uint32_t both = GXB_PAD_L | GXB_PAD_R;
+        for (const Port& port : ports_) {
+            if ((port.pad.held & both) == both) return true;
+        }
+        return false;
+    }
 
     void rumble(int i, int percent) {
         if (!stopped_ && ports_[i & 3].pad.connected) ports_[i & 3].wanted = clamp(percent);

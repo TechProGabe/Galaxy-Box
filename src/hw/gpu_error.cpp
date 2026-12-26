@@ -1,16 +1,14 @@
 // What the graphics chip refuses. SPDX-License-Identifier: GPL-3.0-or-later
 //
-// RXDK's Direct3D answers an error of the chip with DbgPrint and then `int3`, in CMiniport::ServiceGrInterrupt (a method or a value the
-// chip refuses) and ServiceFifoInterrupt (a word that is no command). Both run in Direct3D's DPC, where no thread's crash handler
-// reaches, so on a console the whole machine is expected to stop, with nothing in any log. These are the only two int3 in the library.
-//
-// In the graphics test (GXB_GFX_TEST=1; CMakeLists.txt links it with --wrap) this takes DbgPrint's place: the first error is drawn on the
-// screen by the CPU, and the machine stands. Needs no disk.
+// Only for the graphics test (GXB_GFX_TEST=1): the first error stands on the screen, drawn by the CPU. src/hw/chip_error.cpp notices it,
+// for every build, and gets it to the disk.
 //
 // The same DPC also never ends while an interrupt of the chip stays that it doesn't clear, such as PFIFO's bits other than 0, 12, 20
 // and 24. Threads stand still then, but it goes on calling our vertical blank callback. So when the watchdog's thread hasn't run for
 // 5 seconds of blanks, the chip's registers go on the screen.
 #if GXB_GFX_TEST
+#include "hw/gpu_error.h"
+
 #include <stdarg.h>
 #include <stdint.h>
 
@@ -60,7 +58,7 @@ void open() {
     row += 10;
 }
 
-[[noreturn]] void close() {
+void close() {
     __asm__ volatile("sfence");
     // What the chip has fetched last, only for whoever reads the memory. It is some words ahead of what it draws
     const uint32_t at = reg(0x3244) & 0x07FFFFFC;
@@ -68,7 +66,6 @@ void open() {
     char* const end = gxb_gpu_error + sizeof gxb_gpu_error;
     if (at >= 64 && at < 0x04000000)
         for (int i = -16; i < 0; ++i) text += print(text, static_cast<uint32_t>(end - text), "%08x ", words[i]);
-    for (;;) __asm__ volatile("pause");
 }
 
 volatile uint32_t blanks_alone;
@@ -81,7 +78,7 @@ void gxb_gpu_error_alive() { blanks_alone = 0; }
 // From the vertical blank, in Direct3D's DPC
 void gxb_gpu_error_blank() {
     blanks_alone = blanks_alone + 1;
-    if (blanks_alone < 300) return;
+    if (blanks_alone < 300 || gxb_gpu_error[0]) return;  // an error that is on the screen says more
     open();
     line(3, "NO THREAD RUNS");
     line(2, "METHOD %08x DATA %08x", reg(0x400704), reg(0x400708));
@@ -92,14 +89,12 @@ void gxb_gpu_error_blank() {
     line(2, "PUSH %x PULL %x DMA %08x", reg(0x3220), reg(0x3250), reg(0x3228));
     line(2, "GET %08x PUT %08x", reg(0x3244), reg(0x3240));
     close();
+    for (;;) __asm__ volatile("pause");
 }
 
-// stack: where DbgPrint returns to, then its arguments
-extern "C" __attribute__((used)) void gxb_direct3d_said(const uint32_t* stack) {
-    // add esp, n; int3
-    const uint8_t* const after = reinterpret_cast<const uint8_t*>(stack[0]);
-    if (after[0] != 0x83 || after[1] != 0xC4 || after[3] != 0xCC) return;
-    const bool drawing = after[2] == 0x1C;      // seven arguments: ServiceGrInterrupt. Else four: ServiceFifoInterrupt
+// stack: where DbgPrint returns to, then its arguments. Twice: at once, in case that no thread ever runs again, and when the report is on
+// the disk, over what the chip has drawn since.
+void gxb_gpu_error_show(const uint32_t* stack, bool drawing) {
     open();
     if (drawing) {
         line(5, "METHOD %04x", stack[5]);
@@ -113,13 +108,4 @@ extern "C" __attribute__((used)) void gxb_direct3d_said(const uint32_t* stack) {
     line(2, "GET %08x PUT %08x", reg(0x3244), reg(0x3240));
     close();
 }
-
-__asm__(
-    ".globl ___wrap_DbgPrint\n"
-    "___wrap_DbgPrint:\n"
-    "    pushl %esp\n"
-    "    call _gxb_direct3d_said\n"
-    "    addl $4, %esp\n"
-    "    xorl %eax, %eax\n"
-    "    ret\n");
 #endif
