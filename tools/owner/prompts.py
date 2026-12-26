@@ -189,8 +189,8 @@ def words_in(data, at, wanted):
         at += 2
 
 
-def tell_texts(pack, uses, wanted, words):
-    say = []
+def messages(pack):
+    """(file, name, its bytes, where its text begins) of every message in the pack"""
     for path in sorted(pack.files):
         if not path.endswith(".bmg"):
             continue
@@ -210,13 +210,19 @@ def tell_texts(pack, uses, wanted, words):
         count, size = struct.unpack_from("<HH", data, parts["INF1"] + 8)
         for i in range(count):
             start, = struct.unpack_from("<I", data, parts["INF1"] + 16 + i * size)
-            found, lines = pictures_in(data, parts["DAT1"] + 8 + start)
-            if found:
-                if any(n + 48 in wanted for n, _, _ in found):
-                    words.append(f"{path.split('/')[0]} {names.get(i, i)}: {words_in(data, parts['DAT1'] + 8 + start, wanted)}")
-                uses["texts"].update(n + 48 for n, _, _ in found)
-                say.append(f"{path.split('/')[0]} {names.get(i, i)}: " + ", ".join(f"{n + 48} in line {line} after {before}" for n, line, before in found)
-                           + f"; lines of {'/'.join(map(str, lines))}")
+            yield path, str(names.get(i, i)), data, parts["DAT1"] + 8 + start
+
+
+def tell_texts(pack, uses, wanted, words):
+    say = []
+    for path, name, data, at in messages(pack):
+        found, lines = pictures_in(data, at)
+        if found:
+            if any(n + 48 in wanted for n, _, _ in found):
+                words.append(f"{path.split('/')[0]} {name}: {words_in(data, at, wanted)}")
+            uses["texts"].update(n + 48 for n, _, _ in found)
+            say.append(f"{path.split('/')[0]} {name}: " + ", ".join(f"{n + 48} in line {line} after {before}" for n, line, before in found)
+                       + f"; lines of {'/'.join(map(str, lines))}")
     return say
 
 
@@ -317,15 +323,15 @@ def main():
     words = []
     pack, uses = Pack(options.pack), {"texts": collections.Counter(), "layouts": collections.Counter()}
     options.out.mkdir(parents=True, exist_ok=True)
-    messages = tell_texts(pack, uses, options.texts, words)
+    texts = tell_texts(pack, uses, options.texts, words)
     if words:
         (options.out / "texts.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
     in_layouts, pictures = tell_layouts(pack, uses, options.out)
     font = Font(pack.read(*pack.files[FONT][1:]), pack.read(*pack.files[FONT + "/pixels"][1:]))
-    lines = [*tell_font(font, uses, options.out), "", f"{len(messages)} texts with pictures", *messages, "",
+    lines = [*tell_font(font, uses, options.out), "", f"{len(texts)} texts with pictures", *texts, "",
              f"{len(in_layouts)} layouts' own texts with pictures", *in_layouts, "", f"{len(pictures) - 1} pictures of layouts", *pictures]
     (options.out / "prompts.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{len(font.glyphs)} characters, {len(messages)} texts, {len(in_layouts)} layouts' texts, {len(pictures) - 1} pictures: {options.out}")
+    print(f"{len(font.glyphs)} characters, {len(texts)} texts, {len(in_layouts)} layouts' texts, {len(pictures) - 1} pictures: {options.out}")
     return 0
 
 

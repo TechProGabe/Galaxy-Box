@@ -217,6 +217,9 @@ Not changed yet: the words around them, the strap screen, the battery and the Mi
 - `python3 tools/owner/prompts.py --pack FOLDER --out FOLDER` lists every picture of a control in a real pack: which text, line and layout. Its output has names
   and pictures from the disc: keep it out of the repository.
 
+- `python3 tools/owner/words.py --pack FOLDER --out FOLDER` lists every text that names the Wii, a part of it or a movement, in each language of the disc,
+  by name and shape and without its sentences (`--said` writes those too). For U08; the same goes for its output.
+
 **For the owner: what to look at.** The title ("Press"), the first signs in the garden, the bunnies' lesson about spinning, a talk (the A at the
 end of each page), then the ball's and the ray's first lesson. Is each control the one that does it? Is it readable from the sofa, and does it
 stand on the line? A picture that is still the Wii's: note where.
