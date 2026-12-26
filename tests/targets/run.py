@@ -58,6 +58,18 @@ def build(cxx, folder):
     return program
 
 
+def build_free(cxx, folder):
+    """test_free.cpp: no game in it, but threads."""
+    sources = [HERE / "test_free.cpp", ROOT / "src/hw/gpu_free.cpp", *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")),
+               *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
+    objects = [str(folder / f"free{i}.o") for i in range(len(sources))]
+    flags = ["-std=c++17", "-O1", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *layout2d.CHECKED]
+    layout2d.compile_all([[cxx, *flags, "-c", str(source), "-o", o] for source, o in zip(sources, objects)])
+    program = str(folder / "test_free")
+    subprocess.run([cxx, *layout2d.CHECKED, "-pthread", *objects, "-o", program], check=True)
+    return program
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="+", default=[], help="tests by name")
@@ -76,10 +88,16 @@ def main():
         model.replaced(folder)
         shots = folder / "pictures"
         shots.mkdir()
-        program = build(cxx, folder)
-        names = args.only or subprocess.run([program, "--list"], capture_output=True, encoding="utf-8", env=env, check=True).stdout.split()
+        free = build_free(cxx, folder) if not args.only or "free" in args.only else None
+        rest = [name for name in args.only if name != "free"]
+        program = build(cxx, folder) if rest or not args.only else None
+        names = args.only or ["free"] + subprocess.run([program, "--list"], capture_output=True, encoding="utf-8", env=env, check=True).stdout.split()
 
         def one(name):
+            if name == "free":
+                result = subprocess.run([free, str(args.seed)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                result.stdout = "free\n" + result.stdout
+                return result
             command = [program, "--seed", str(args.seed), "--count", str(args.count), *(["--pictures", str(shots)] if args.pictures else []), name]
             return subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
 

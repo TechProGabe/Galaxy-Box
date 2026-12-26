@@ -66,6 +66,7 @@ struct Driver {
     void (*copy_done)(const void* image);            /* may be NULL. The game won't read this copy again */
 
     /* --- may be NULL --- */
+    void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
 };
@@ -115,6 +116,16 @@ struct Mesh {
 /* Palette slots hold 3x4 matrices. Slots 0 to 9 are GX_PNMTX0 to 9; 10 to 15 exist only here. */
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]);
 void gx_draw_mesh(const Mesh& m);
+
+/* --- memory the game frees (M05) ---
+ * src/hw/gpu_free.cpp is the way in, with the waiting. From here on nothing in the layer knows of [start, start + bytes), and
+ * nothing drawn later may read it. Call with interrupts off, from a thread that main can't have been stopped by.
+ *   LET_GO_FREE  the GPU doesn't read it either
+ *   LET_GO_WAIT  it will be done once *fence has passed
+ *   LET_GO_BUSY  a call is waiting inside the layer: nothing happened, try again later */
+enum LetGo { LET_GO_FREE, LET_GO_WAIT, LET_GO_BUSY };
+LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence);
+bool gx_passed(uint32_t fence);
 
 /* --- counters and the census --- */
 struct Stats {

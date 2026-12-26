@@ -1,0 +1,16 @@
+diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayerSimple.cpp
+--- a/src/Game/Screen/MoviePlayerSimple.cpp
++++ b/src/Game/Screen/MoviePlayerSimple.cpp
+@@ -1,3 +1,4 @@
++#include <gxb/gpu.h>
+ #include "Game/Screen/MoviePlayerSimple.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/Screen/THPSimplePlayerWrapper.hpp"
+@@ -49,6 +50,7 @@ MoviePlayerSimple::~MoviePlayerSimple() {
+     SingletonHolder< GameSystem >::get()->mHomeButtonStateNotifier->unregisterMoviePlayerSimple(this);
+     mPlayerWrapper->quit();
+     delete mPlayerWrapper;
++    gxbHeapLetGo(mHeap);
+     JKRHeap::destroy(mHeap);
+ }
+ 

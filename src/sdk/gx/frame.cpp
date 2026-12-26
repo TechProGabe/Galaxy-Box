@@ -31,10 +31,13 @@ uint32_t done_fence;
 
 uint32_t fence_now() {
     draw_flush();
-    return hw.drv ? hw.drv->fence() : 0;
+    return hw.drv ? draw_fence() : 0;
 }
 void wait_for(uint32_t f) {
-    if (hw.drv && !hw.drv->passed(f)) hw.drv->wait(f);
+    if (!hw.drv || hw.drv->passed(f)) return;
+    hw.inside = true;
+    hw.drv->wait(f);
+    hw.inside = false;
 }
 void add_wait(uint32_t token) {
     const uint8_t next = (uint8_t)((wait_put + 1) % WAITS);
@@ -68,7 +71,9 @@ void ask_again() {
 void copy(const Copy& c, bool clear) {
     draw_flush();
     if (!hw.drv) return note(N_no_driver);
+    hw.inside = true;                     /* the one that shows the picture waits */
     if (hw.drv->copy) hw.drv->copy(c);
+    hw.inside = false;
     if (clear) draw_clear(c, frame.clear_color, frame.clear_z);
     /* The driver's textures move when a copy needs room, and asking for one is what keeps it: so once a frame at least */
     ask_again();
@@ -165,6 +170,7 @@ GXFifoObj* GXInit(void* base, u32 size) {
     draw_reset();
     vtx_forget();
     memset(&frame, 0, sizeof frame);
+    wait_put = wait_get = 0;              /* fences of a GPU that was started again would never pass */
     if (!hw.memory_set) hw.memory = (uintptr_t)base & ~(uintptr_t)0x1FFFFFFF;
     /* The game's FIFO memory: the chip that read it is gone, so the program caches live there. */
     if (!hw.drv) note(N_no_driver);

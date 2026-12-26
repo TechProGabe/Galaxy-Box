@@ -50,6 +50,7 @@ Ruthless by decision (D-20). A card that breaks one of these doesn't get merged.
 8. **Every thread states its stack size.** Stacks are committed whole. Helpers start at 16 KB; the fill pattern shows real use.
 9. **Running out is a crash with a name**, never a silent fallback: pool, size asked, size free, scene.
 10. **No exceptions, RTTI, iostreams, JSON or `std::function`** in the XBE.
+11. **The GPU is asked first.** Before memory with textures or meshes is given back, `gxb_gpu_let_go()` ([renderer.md](renderer.md#freeing-what-the-gpu-reads)).
 
 ## The ledger
 

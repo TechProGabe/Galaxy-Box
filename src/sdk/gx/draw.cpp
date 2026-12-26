@@ -118,6 +118,18 @@ struct Ring {
     bool moved;                   /* the GPU may have cached what was there before */
 } ring;
 
+/* ---- which memory the GPU may still read ---- */
+
+/* For each 64 KB of memory, when a draw last used something that begins there. Time counts fences, so a block that is freed
+ * waits for the draws that read it and for no others: what a scene leaves behind mostly needs no wait at all. */
+enum { REGION = 16, REGIONS = 1024, KEPT = 8 };
+struct {
+    uint32_t used[REGIONS];       /* 0: never */
+    uint32_t now;                 /* the number of the next fence */
+    uint32_t fence[KEPT];         /* the last ones, by number */
+} reads;
+void reading(uint32_t gpu) { reads.used[gpu >> REGION & (REGIONS - 1)] = reads.now; }
+
 /* ---- what was worked out ---- */
 
 enum { K_ALIAS, K_PROGRAM, K_VP };
@@ -1050,6 +1062,9 @@ void draw(const Source& s) {
     }
     gx_stats.draws++;
     gx_stats.vertices += s.count;
+    reading(s.gpu);
+    for (unsigned m = 0; m < 8; m++)
+        if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
     send_vertices(s, &first);
     const Prim& p = prim_of(s.prim);
@@ -1094,6 +1109,40 @@ void draw_flush() {
     done();
 }
 
+uint32_t draw_fence() {
+    const uint32_t f = hw.drv->fence();
+    reads.fence[reads.now++ % KEPT] = f;
+    return f;
+}
+
+bool gx_passed(uint32_t fence) { return !hw.drv || hw.drv->passed(fence); }
+
+LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence) {
+    if (!hw.drv || !reads.now || !bytes) return LET_GO_FREE;
+    if (hw.inside) return LET_GO_BUSY;
+    uint32_t last = 0;
+    for (uint32_t r = gpu >> REGION; r <= (gpu + bytes - 1) >> REGION && r < REGIONS; r++)
+        if (reads.used[r] > last) last = reads.used[r];
+    hw_let_go((uintptr_t)start, bytes);
+    if (hw.drv->let_go) hw.drv->let_go(start, bytes);
+    if (tev_cache.ready()) {
+        const auto names = [&](Entry* e) { if ((uintptr_t)e->name - (uintptr_t)start < bytes) e->name = nullptr; };
+        tev_cache.each(names);
+        vp_cache.each(names);
+    }
+    if (!last) return LET_GO_FREE;
+    if (last == reads.now) {              /* read by what no fence covers yet, or by the draw that still waits to be joined */
+        draw_flush();
+        draw_fence();
+    }
+    /* The GPU's own caches go by address, and something else will lie there */
+    gx_state_lost();
+    ring.moved = true;
+    const uint32_t oldest = reads.now > KEPT ? reads.now - KEPT : 1;
+    *fence = reads.fence[(last > oldest ? last : oldest) % KEPT];
+    return hw.drv->passed(*fence) ? LET_GO_FREE : LET_GO_WAIT;
+}
+
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
     /* GX clears what the update switches let it write */
     const uint32_t mode = hw.bp[0x41];
@@ -1131,6 +1180,8 @@ void draw_reset() {
     out = Push{};
     out.next = 1;
     memset(&ring, 0, sizeof ring);
+    memset(&reads, 0, sizeof reads);
+    reads.now = 1;
     memset(rows, 0, sizeof rows);
     memset(&made, 0, sizeof made);
     program = nullptr;
@@ -1179,7 +1230,7 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
     if (const unsigned left = wrapped ? ring.open : ring.open & ~mine) {
         /* everything that reads the segments left behind has been drawn */
         draw_flush();
-        const uint32_t f = d.fence();
+        const uint32_t f = draw_fence();
         for (unsigned i = 0; i < SEGMENTS; i++)
             if (left >> i & 1) ring.fence[i] = f;
         ring.waiting |= (uint8_t)left;
@@ -1189,7 +1240,9 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
         if (ring.open >> i & 1) continue;
         if (ring.waiting >> i & 1 && !d.passed(ring.fence[i])) {
             gx_stats.ring_waits++;
+            hw.inside = true;
             d.wait(ring.fence[i]);
+            hw.inside = false;
         }
         ring.waiting &= (uint8_t)~(1u << i);
         ring.open |= (uint8_t)(1u << i);

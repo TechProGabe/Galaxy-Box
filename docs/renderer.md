@@ -347,6 +347,29 @@ the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, 
 **Only a console can show** whether it draws into 8-bit and 8+8-bit surfaces next to a 24-bit depth buffer, how it rounds to 16 bits, and what the
 pixels cost. The test program's page SCREEN COPIES has a cell for each. If a format fails, its surface and texture are one line in `targets.cpp`.
 
+### Freeing what the GPU reads
+
+The GPU is a picture or two behind. `gxb_gpu_let_go(start, bytes)` (`src/hw/gpu_free.cpp`) comes before memory with textures or meshes is
+given back: before a heap is destroyed (`HeapMemoryWatcher`, `MoviePlayerSimple`) or emptied (`PlayerHeapHolder`), and before an archive or a file goes
+(`JKRMemArchive`, `FileHolderFileEntry`).
+
+- **It waits only for the draws that used that memory.** `draw.cpp` keeps, for each 64 KB, the number of the next fence at the last draw that used
+  something there (4 KB, one store for the vertices and one for each texture of a draw). A scene ends after `GXDrawDone`, so its archives and
+  heaps go without a wait, though main draws the loading picture meanwhile. A new fence is only made when none covers the last use.
+- **It runs on the thread that frees.** The scene worker (priority 17) runs only while main sleeps. If main sleeps inside the layer, waiting for
+  the GPU with a draw half done, the worker tries again 0.2 ms later. A more important thread takes priority 17 for the call, because it may
+  have stopped main in the middle of a draw. All waits sleep, and none of them needs main to go on.
+- **What goes by address is told:** the copies' pool, the textures and palettes that are set, names in the program caches and the
+  log, and the GPU's vertex cache. Programs themselves don't depend on addresses.
+- Nothing may be drawn from the memory once the call is made. A texture that is still set is reported as `tex_unknown`.
+- Single frees of other memory (`delete` of a `JUTTexture`'s own texels, say) aren't covered: the GPU reads only converted textures and
+  meshes, which lie in archives and files.
+
+A wait is one line in the log: `gpu: 812 us until it was done with 4096 KB`. `tests/targets` (`free`) runs main, the worker and a loader on slow
+GPUs that check each draw's vertices and texels when they get there: 500 scene changes without a wait or a leftover block, and 60 each at four
+speeds without the `GXDrawDone`. Without the call the same test counts hundreds of reads of freed memory. `tests/mem` changes 500 scenes
+with the game's own `HeapMemoryWatcher`: each heap is announced before it goes, and the next scene starts at the same address.
+
 ### When the GPU hangs
 
 The wait loop never gives up, so the watchdog sees that no frame comes. Its report and the crash report have `[gpu]` lines: what the driver waited for,

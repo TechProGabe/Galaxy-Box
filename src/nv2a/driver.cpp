@@ -160,6 +160,7 @@ void start(const Config& c) {
     driver.fence = fence, driver.passed = passed, driver.wait = wait;
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
     driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done;
+    driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};

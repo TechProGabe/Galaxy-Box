@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "gxb/gpu.h"
 #include "gxb/mem.h"
 
 // --- what stands in for the rest of the program ---
@@ -39,7 +40,16 @@ void log_line(const char* format, ...) {
 using gxb::host::log_line;
 using gxb::host::quit;
 
+// src/hw/gpu_free.cpp: here only what it was asked for last
+const void* asked[8];
+long asked_bytes[8];
+unsigned asked_count;
+
 extern "C" {
+void gxb_gpu_let_go(const void* start, long bytes) {
+    asked[asked_count % 8] = start, asked_bytes[asked_count % 8] = bytes;
+    ++asked_count;
+}
 void OSInitMutex(OSMutex*) {}
 void OSLockMutex(OSMutex*) {}
 void OSUnlockMutex(OSMutex*) {}
@@ -207,19 +217,34 @@ int main(int argc, char** argv) {
 
     // Scene after scene, alternating as the game does between keeping its archives and not.
     void* first = nullptr;
-    for (int scene = 0; scene < 40; ++scene) {
+    for (int scene = 0; scene < 500; ++scene) {
         void* block = watcher->mSceneHeapNapa->alloc(50000 + below(50000), 32);
         if (!first) first = block;
         CHECK(block == first);
         watcher->mSceneHeapGDDR->alloc(70000, -32);
+        // The GPU is asked before each heap goes, about all of it
+        const void* const starts[] = {watcher->mSceneHeapNapa->getStart(), watcher->mSceneHeapGDDR->getStart()};
+        const long sizes[] = {static_cast<long>(watcher->mSceneHeapNapa->mSize), static_cast<long>(watcher->mSceneHeapGDDR->mSize)};
+        asked_count = 0;
         if (scene % 2) {
             watcher->destroyGameHeap();
             watcher->createFileCacheHeapOnGameHeap(0x1040400);
         } else {
             watcher->destroySceneHeap();
         }
+        CHECK(asked_count >= 2);
+        for (int i = 0; i < 2; ++i) CHECK(asked[i] == starts[i] && asked_bytes[i] == sizes[i]);
         watcher->createSceneHeapOnGameHeap();
     }
+    // One block of a heap that frees single blocks, and one of a heap that doesn't
+    asked_count = 0;
+    void* const block = watcher->mStationedHeapNapa->alloc(5000, 32);
+    gxbBlockLetGo(block, nullptr);
+    CHECK(asked_count == 1 && asked[0] == block && asked_bytes[0] >= 5000 && asked_bytes[0] < 5100);
+    watcher->mStationedHeapNapa->free(block);
+    gxbBlockLetGo(watcher->mSceneHeapNapa->alloc(5000, 32), watcher->mSceneHeapNapa);
+    gxbBlockLetGo(nullptr, nullptr);
+    CHECK(asked_count == 1);
     log_line("game heaps: %s", failures ? "FAILED" : "ok");
     quit(failures ? 1 : 0);
 }

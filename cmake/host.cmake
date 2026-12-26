@@ -12,7 +12,8 @@ if(NOT GXB_HOST_SYSROOT)
 endif()
 
 # Files in src/hw/ and src/nv2a/ that need no Xbox and are used here as they are.
-set(GXB_HOST_SHARED)
+set(GXB_HOST_SHARED
+  src/hw/gpu_free.cpp)
 
 # Xbox-only files, each with what stands in for it here. "none" means nothing here needs it.
 set(GXB_HOST_REPLACED
@@ -39,6 +40,7 @@ set(xbox_only ${GXB_SOURCES})
 list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
+list(REMOVE_ITEM GXB_SOURCES src/sdk/mem/let_go.cpp)  # for the same heaps
 foreach(pair IN LISTS GXB_HOST_REPLACED)
   string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
   set(stand_in ${CMAKE_MATCH_2})
