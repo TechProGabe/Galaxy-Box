@@ -1,31 +1,6 @@
 # Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
 # Written by tools/stubs.py with src/sdk/stubs.cpp. docs/toolchain.md says how the check finds them in a build.
 
-# S06: disc and archives
-ARCChangeDir
-ARCClose
-ARCCloseDir
-ARCConvertPathToEntrynum
-ARCFastOpen
-ARCGetLength
-ARCGetStartAddrInMem
-ARCInitHandle
-ARCOpenDir
-ARCReadDir
-DVDCancel
-DVDClose
-DVDCloseDir
-DVDConvertPathToEntrynum
-DVDFastOpen
-DVDGetCommandBlockStatus
-DVDGetDriveStatus
-DVDInit
-DVDOpen
-DVDOpenDir
-DVDReadAsyncPrio
-DVDReadDir
-DVDReadPrio
-
 # S07: saves
 NANDCheck
 NANDClose
