@@ -15,6 +15,8 @@ Clone into `ref/` (ignored by git). Never edit there. Pinned to what the plan wa
 | [Majoras-X](https://github.com/Team-Resurgent/Majoras-X), [Banjo-Kazooie-X](https://github.com/Team-Resurgent/Banjo-Kazooie-X) | `05f60eb9`, `64a80fe2` | no license file: read, don't copy | RXDK build flags, ThinLTO, PGO |
 | [PrometheOS-Firmware](https://github.com/Team-Resurgent/PrometheOS-Firmware) | `6c46f93a` | GPL-3.0 | reading real CPU and bus speed: `cpu_gpu.cpp`, `xboxConfig.cpp` |
 | [Dethrace-X](https://github.com/Team-Resurgent/Dethrace-X) | `30eaa1ea` | GPL-3.0 | a decompiled C game on RXDK |
+| [Nebula](https://github.com/keepvaibin/nebula) | `e10421e3` | GPL-3.0-**only** plus a notice to keep; `native/petari/` is CC0 | a finished PC port built from Petari. See "Other Galaxy ports" |
+| [smg-ps2](https://github.com/danielnuld/smg-ps2) | `1ebd3462` | none: read, don't copy | Galaxy on a PlayStation 2, playable to the ending in 32 MB. See "Other Galaxy ports" |
 
 None of Team Resurgent's game ports builds an XBE in GitHub Actions, so our CI is new work.
 
@@ -40,3 +42,23 @@ The org has 193 repos. The rest were looked at by name and description and skipp
 | Everything else worth copying from Team Resurgent's ports | [lessons-from-rxdk-ports.md](lessons-from-rxdk-ports.md) |
 
 Lessons already paid for: read `docs/decisions.md` and `docs/history.md` in Prime-X before S, G or U cards.
+
+## Other Galaxy ports
+
+Found by Gabe on 2026-12-25. Both follow Petari and both run the whole game, so many of our open questions are already answered there.
+Neither was run by us; treat their claims as claims. A clone of Nebula at its pin is kept in the shared cache, `~/.cache/galaxy-box/ref/nebula`.
+
+**Nebula** runs Petari's C++ natively on little-endian machines: byte order, bit fields, empty math helpers, functions Petari lacks.
+
+- `native/petari/` is their edited copy of Petari, under CC0 like the original. Compare it with our tree when a file misbehaves. A fix taken from there
+  goes in a normal patch, as small as possible, with "from Nebula" in the commit message.
+- Everything else is GPL-3.0-only. Read it for facts and methods, then write our own. **Don't copy it**: that would tie this project to version 3
+  only (against D-18) and to their notice. Gabe can decide otherwise.
+- It targets 64-bit PCs with gigabytes of memory, so its renderer, loading and memory use are no model for ours.
+
+**smg-ps2** is a rewrite in C for a slower console with half our memory. No license, so take facts only, never code or tables; some of its files may
+hold data made from the game.
+
+- `docs/jaudio2-formats.md`: sound banks, sequences, envelopes and pitch (P10, A02, A04).
+- `docs/sources.md`: which archives, zones and sound banks a scene loads, and the game's heaps (M01 to M04).
+- `docs/sfx-cut.csv` and `tools/sfxcut.py`: which sounds they dropped to fit. Ideas for A04, not data for us.
