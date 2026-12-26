@@ -35,3 +35,12 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
      case 5:
          if (!isEnableSpinPunch()) {
              break;
+@@ -2212,7 +2214,7 @@ void MarioActor::calcAndSetBaseMtx() {
+         _938 = *getPosition() - vec;
+         PSMTXCopy(getBaseMtx(), receivedMtx);
+ 
+-        if (mMario->mMovementStates_HIGH_WORD >> 8 & 1) {
++        if (mMario->mMovementStates._37) {
+             mMario->_688 = *pPosition;
+         }
+ 

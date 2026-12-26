@@ -1,0 +1,36 @@
+diff --git a/libs/nw4r/include/nw4r/ut/Color.h b/libs/nw4r/include/nw4r/ut/Color.h
+--- a/libs/nw4r/include/nw4r/ut/Color.h
++++ b/libs/nw4r/include/nw4r/ut/Color.h
+@@ -23,19 +23,32 @@ namespace nw4r {
+             }
+ 
+             Color& operator=(u32 color) {
++#ifdef GXB_PORT  // the number is RRGGBBAA, the bytes stay r, g, b, a
++                ToU32ref() = __builtin_bswap32(color);
++#else
+                 ToU32ref() = color;
++#endif
+                 return *this;
+             }
+ 
+             Color& operator=(const GXColor& color) {
++#ifdef GXB_PORT  // bytes to bytes
++                ToU32ref() = *reinterpret_cast< const u32* >(&color);
++                return *this;
++#else
+                 return operator=(*reinterpret_cast< const u32* >(&color));
++#endif
+             }
+ 
+             ~Color() {
+             }
+ 
+             operator u32() const {
++#ifdef GXB_PORT  // see operator=
++                return __builtin_bswap32(ToU32ref());
++#else
+                 return ToU32ref();
++#endif
+             }
+ 
+             u32& ToU32ref() {

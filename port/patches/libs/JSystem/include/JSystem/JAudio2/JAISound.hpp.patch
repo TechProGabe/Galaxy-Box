@@ -1,0 +1,28 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp b/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAISound.hpp
+@@ -77,6 +77,16 @@ public:
+     /* 0x00 */ union {
+         u32 mComposite;
+         struct {
++#ifdef GXB_PORT  // the ID is a number, section in its top byte
++            u16 waveID;
++            union {
++                u16 value;
++                struct {
++                    u8 groupID;
++                    u8 sectionID;
++                } parts;
++            } type;
++#else
+             union {
+                 u16 value;
+                 struct {
+@@ -85,6 +95,7 @@ public:
+                 } parts;
+             } type;
+             u16 waveID;
++#endif
+         } info;
+     } mID;
+ };

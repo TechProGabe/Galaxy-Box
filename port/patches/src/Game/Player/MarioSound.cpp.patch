@@ -1,0 +1,30 @@
+diff --git a/src/Game/Player/MarioSound.cpp b/src/Game/Player/MarioSound.cpp
+--- a/src/Game/Player/MarioSound.cpp
++++ b/src/Game/Player/MarioSound.cpp
+@@ -1742,7 +1742,7 @@ void Mario::initSound() {
+ void Mario::playSoundJ(const char* pSoundName, s32 timing) {
+     u32 index;
+     if (_96C->search(pSoundName, &index)) {
+-        switch (soundlist[index]._8._4[0] & 0x3) {
++        switch (soundlist[index]._8._0 >> 24 & 0x3) {
+         case 0:
+             MR::startSound(mActor, soundlist[index]._14, timing);
+             break;
+@@ -1760,7 +1760,7 @@ void Mario::playSoundJ(const char* pSoundName, s32 timing) {
+             break;
+         }
+ 
+-        switch (soundlist[index]._8._4[0] & ~0x3) {
++        switch (soundlist[index]._8._0 >> 24 & ~0x3) {
+         case 0x4:
+         case 0x8:
+             if (mDrawStates.mIsUnderwater || mDrawStates._13) {
+@@ -1779,7 +1779,7 @@ void Mario::playSoundJ(const char* pSoundName, s32 timing) {
+ void Mario::stopSoundJ(const char* pSoundName, u32 delay) {
+     u32 index;
+     if (_96C->search(pSoundName, &index)) {
+-        switch (soundlist[index]._8._4[0] & 0x3) {
++        switch (soundlist[index]._8._0 >> 24 & 0x3) {
+         case 0:
+             MR::stopSound(mActor, soundlist[index]._14, delay);
+             break;

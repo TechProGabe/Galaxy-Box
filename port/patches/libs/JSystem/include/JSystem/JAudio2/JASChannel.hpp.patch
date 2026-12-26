@@ -1,0 +1,19 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp b/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASChannel.hpp
+@@ -74,9 +74,15 @@ public:
+     union MixConfig {
+         u16 whole;
+         struct {
++#ifdef GXB_PORT  // x86 fills from the low end; also read as a whole
++            u8 lower1 : 4;
++            u8 lower0 : 4;
++            u8 upper : 8;
++#else
+             u8 upper : 8;
+             u8 lower0 : 4;
+             u8 lower1 : 4;
++#endif
+         };
+     };
+ 

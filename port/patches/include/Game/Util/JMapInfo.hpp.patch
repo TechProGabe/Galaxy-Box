@@ -1,0 +1,27 @@
+diff --git a/include/Game/Util/JMapInfo.hpp b/include/Game/Util/JMapInfo.hpp
+--- a/include/Game/Util/JMapInfo.hpp
++++ b/include/Game/Util/JMapInfo.hpp
+@@ -82,7 +82,23 @@ public:
+     bool getValueFast(int entryIndex, int itemIndex, bool* pValueOut) const {
+         const JMapItem* pItem = &mData->mItems[itemIndex];
+         const char* pValue = getEntryAddress(mData, mData->mDataOffset, entryIndex) + pItem->mOffsData;
++#ifdef GXB_PORT  // the column's own width
++        u32 rawValue;
++        switch (pItem->mType) {
++        case JMAP_VALUE_TYPE_SHORT:
++            rawValue = *reinterpret_cast< const u16* >(pValue);
++            break;
++        case JMAP_VALUE_TYPE_BYTE:
++            rawValue = *reinterpret_cast< const u8* >(pValue);
++            break;
++        default:
++            rawValue = *reinterpret_cast< const u32* >(pValue);
++            break;
++        }
++        *pValueOut = (rawValue & pItem->mMask) != 0;
++#else
+         *pValueOut = (*reinterpret_cast< const u32* >(pValue) & pItem->mMask) != 0;
++#endif
+         return true;
+     }
+ 

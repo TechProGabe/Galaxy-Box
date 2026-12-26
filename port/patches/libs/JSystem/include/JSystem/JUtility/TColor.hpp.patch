@@ -1,0 +1,27 @@
+diff --git a/libs/JSystem/include/JSystem/JUtility/TColor.hpp b/libs/JSystem/include/JSystem/JUtility/TColor.hpp
+--- a/libs/JSystem/include/JSystem/JUtility/TColor.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/TColor.hpp
+@@ -29,7 +29,11 @@ namespace JUtility {
+         }
+ 
+         void set(u32 u32Color) {
++#ifdef GXB_PORT  // the number is RRGGBBAA, the bytes stay r, g, b, a
++            *reinterpret_cast< u32* >(&r) = __builtin_bswap32(u32Color);
++#else
+             *reinterpret_cast< u32* >(&r) = u32Color;
++#endif
+         }
+ 
+         operator u32() const {
+@@ -37,7 +41,11 @@ namespace JUtility {
+         }
+ 
+         u32 toUInt32() const {
++#ifdef GXB_PORT  // see set
++            return __builtin_bswap32(*reinterpret_cast< const u32* >(&r));
++#else
+             return *reinterpret_cast< const u32* >(&r);
++#endif
+         }
+ 
+         void set(GXColor gxColor) {

@@ -1,0 +1,12 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JAUAudibleParam.hpp b/libs/JSystem/include/JSystem/JAudio2/JAUAudibleParam.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JAUAudibleParam.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JAUAudibleParam.hpp
+@@ -4,7 +4,7 @@
+ 
+ struct JAUAudibleParam {
+     f32 getDopplerPower() const {
+-        return (u32)((*(u8*)&field_0x0.raw >> 4) & 0xf) * (1.0f / 15.0f);
++        return (u32)((field_0x0.half.f0 >> 12) & 0xf) * (1.0f / 15.0f);
+     }
+ 
+     union {

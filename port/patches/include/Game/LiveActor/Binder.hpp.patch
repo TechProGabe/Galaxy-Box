@@ -1,0 +1,25 @@
+diff --git a/include/Game/LiveActor/Binder.hpp b/include/Game/LiveActor/Binder.hpp
+--- a/include/Game/LiveActor/Binder.hpp
++++ b/include/Game/LiveActor/Binder.hpp
+@@ -65,11 +65,21 @@ public:
+     /* 0x15C */ HitInfo mRoofInfo;
+     /* 0x1E8 */ f32 _1E8;
+     /* 0x1EC */ struct {
++#ifdef GXB_PORT  // x86 fills from the low end; also read as a whole
++        u8 : 2;
++        u8 _5 : 1;
++        u8 _4 : 1;
++        u8 _3 : 1;
++        u8 _2 : 1;
++        u8 _1 : 1;
++        u8 _0 : 1;
++#else
+         u8 _0 : 1;
+         u8 _1 : 1;
+         u8 _2 : 1;
+         u8 _3 : 1;
+         u8 _4 : 1;
+         u8 _5 : 1;
++#endif
+     } _1EC;
+ };

@@ -1,0 +1,18 @@
+diff --git a/src/Game/MapObj/SpinDriverPathDrawer.cpp b/src/Game/MapObj/SpinDriverPathDrawer.cpp
+--- a/src/Game/MapObj/SpinDriverPathDrawer.cpp
++++ b/src/Game/MapObj/SpinDriverPathDrawer.cpp
+@@ -14,10 +14,10 @@
+ namespace {
+     inline u32 packPathColor(const TVec3f& rColor, const f32& rAlpha) {
+         u32 result = 0;
+-        reinterpret_cast< u8* >(&result)[0] = static_cast< s32 >(255.0f * MR::abs(rColor.x));
+-        reinterpret_cast< u8* >(&result)[1] = static_cast< s32 >(255.0f * MR::abs(rColor.y));
+-        reinterpret_cast< u8* >(&result)[2] = static_cast< s32 >(255.0f * MR::abs(rColor.z));
+-        reinterpret_cast< u8* >(&result)[3] = static_cast< s32 >(255.0f * MR::abs(rAlpha));
++        result |= static_cast< u8 >(static_cast< s32 >(255.0f * MR::abs(rColor.x))) << 24;
++        result |= static_cast< u8 >(static_cast< s32 >(255.0f * MR::abs(rColor.y))) << 16;
++        result |= static_cast< u8 >(static_cast< s32 >(255.0f * MR::abs(rColor.z))) << 8;
++        result |= static_cast< u8 >(static_cast< s32 >(255.0f * MR::abs(rAlpha))) << 0;
+         return result;
+     }
+ 
