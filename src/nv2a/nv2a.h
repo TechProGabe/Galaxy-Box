@@ -144,6 +144,8 @@ void copy_texture(const gx::Copy& c);
 bool copy_into(const gx::Copy* c);
 const GxbTexture* copy_find(const gx::TexQuery& q);
 void copy_done(const void* image);
+bool copy_bent_far(uint32_t gpu);
+void copy_bends(const void* image, bool yes);     // the same said beforehand, by the game's pointer
 void copy_forget(uintptr_t start, uint32_t bytes);
 
 } /* namespace nv2a */

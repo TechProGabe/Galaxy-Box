@@ -163,6 +163,12 @@ void Painter::method(u32 at, u32 v, bool library) {
     ++methods[at];
     const chip::Method* const known = chip::methods().by_offset[at / 4];
     char words[120];
+    // Direct3D's own fences too: the chip answers with an error, and the console stops
+    const bool vertices = (at >= 0x1500 && at < 0x1700) || (at >= 0x17FC && at < 0x1B00);
+    if (primitive_ && !vertices) {
+        snprintf(words, sizeof words, "method %04x between a primitive's begin and end", at);
+        note(words);
+    }
     if (!known && !(is_library(at) && library)) {
         snprintf(words, sizeof words, "method %04x isn't in the console's list", at);
         note(words);
@@ -206,6 +212,7 @@ void Painter::method(u32 at, u32 v, bool library) {
             } else {
                 ++draws;
                 if (drawing || (depths && (counting || reg(0x035C) || reg(0x032C)))) draw(primitive_);
+                primitive_ = 0;
             }
             break;
         case 0x1800: indices_.push_back(v & 0xFFFF), indices_.push_back(v >> 16); break;
@@ -560,6 +567,7 @@ struct Pipe {
     bool depth_clamp;
     u8 *color, *depth;
     u32 color_pitch, depth_pitch, format;
+    u32 across, down;        // of a swizzled surface, else 0
 };
 
 namespace {
@@ -726,7 +734,9 @@ bool factor(u32 f, f4 s, f4 d, f4 constant, f4& out) {
 bool Painter::ready(Pipe& p) {
     const u32 surface = reg(0x0208), across = reg(0x0200), down = reg(0x0204);
     p.format = surface & 15;
-    if ((surface & 0xFF0) != 0x120 || (p.format != 3 && (p.format < 8 || p.format > 10))) {
+    const bool by_sides = (surface & 0xF00) == 0x200;  // tests/nv2a/picture.h
+    p.across = by_sides ? 1u << (surface >> 16 & 15) : 0, p.down = by_sides ? 1u << (surface >> 24 & 15) : 0;
+    if ((surface & 0xFF0) != (by_sides ? 0x220u : 0x120u) || (p.format != 3 && (p.format < 8 || p.format > 10))) {
         char words[60];
         snprintf(words, sizeof words, "a surface format that the model doesn't know: %08x", surface);
         note(words);
@@ -739,7 +749,11 @@ bool Painter::ready(Pipe& p) {
     bottom_ = static_cast<int>(std::min((down & 0xFFFF) + (down >> 16), (reg(0x02E0) >> 16) + 1));
     if (left_ >= right_ || top_ >= bottom_) return false;
     p.color_pitch = reg(0x020C) & 0xFFFF, p.depth_pitch = reg(0x020C) >> 16;
-    p.color = memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
+    if (by_sides && ((across >> 16) > p.across || (down >> 16) > p.down || reg(0x030C) || reg(0x032C))) {
+        note("a swizzled surface drawn past its sides, or with depth");
+        return false;
+    }
+    p.color = by_sides ? memory(reg(0x0210), p.across * p.down * bytes_of(p.format)) : memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
     if (!p.color) return false;
     if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * 4 || p.color_pitch % 64) {
         note("a surface pitch that stops the console");  // tests/nv2a/picture.h
@@ -1117,7 +1131,7 @@ void Painter::draw(u32 primitive) {
                 }
                 if (l >= r) continue;
                 const float dy = static_cast<float>(y * kSub + kSub / 2 - t.y[0]) / kSub;
-                u8* const color = p.color + static_cast<u32>(y) * p.color_pitch;
+                u8* const color = p.across ? p.color : p.color + static_cast<u32>(y) * p.color_pitch;
                 u8* const depth = p.depth ? p.depth + static_cast<u32>(y) * p.depth_pitch : nullptr;
                 for (int x = l; x < r; ++x) {
                     const float dx = static_cast<float>(x * kSub + kSub / 2 - t.x[0]) / kSub;
@@ -1131,7 +1145,7 @@ void Painter::draw(u32 primitive) {
                     for (int i = 0; i < 7; ++i) {
                         if (p.used >> i & 1) at[i] = t.base[i] + t.right_by[i] * dx + t.down_by[i] * dy;
                     }
-                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + static_cast<u32>(x) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
+                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + (p.across ? swizzled(static_cast<u32>(x), static_cast<u32>(y), p.across, p.down) : static_cast<u32>(x)) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
                 }
             }
         }

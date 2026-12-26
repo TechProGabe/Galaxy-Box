@@ -20,7 +20,7 @@ using rec::fail;
 
 /* ---- the list of methods ---- */
 
-enum Kind { ANY, ZERO, BOOL, FLOAT, ENUM, MASK, BITS };
+enum Kind { ANY, ZERO, BOOL, FLOAT, EIGHT, ENUM, MASK, BITS };
 struct Method {
     struct Field { uint32_t mask; std::vector<uint32_t> values; };
     uint32_t at, words, stride;
@@ -58,6 +58,7 @@ struct Methods {
         case ZERO: return v ? "must be 0" : nullptr;
         case BOOL: return v > 1 ? "must be 0 or 1" : nullptr;
         case FLOAT: return std::isfinite(f) ? nullptr : "not a finite float";
+        case EIGHT: return f >= -8 && f < 8 ? nullptr : "not from -8 up to 8";
         case ENUM: return among(m.values, v) ? nullptr : "not one of its values";
         case MASK: return v & ~m.mask ? "bits outside its fields" : nullptr;
         case BITS:
@@ -76,7 +77,7 @@ inline const Methods& methods() {
 /* ---- the chip ---- */
 
 enum : uint32_t { PUSH_GPU = 0x01000000, COLOR_A = 0x03C00000 - 640 * 480 * 8, COLOR_B = COLOR_A + 640 * 480 * 4, DEPTH = 0x03C00000,
-                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000 };
+                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, SEGMENT = 32 * 1024 / 4 };
 
 struct Chip {
     rec::Machine m;                          /* the layer's registers, constants, programs and vertex fetch */
@@ -84,6 +85,8 @@ struct Chip {
     uint64_t put = 0, kicked = 0, get = 0;   /* words since the start; the place is the rest by the size */
     bool open = false;
     uint32_t opened_for = 0;
+    uint64_t segment = 0;                    /* where Direct3D's kick segment ends */
+    uint32_t segments = 0;
     uint32_t cpu_fence = 1, gpu_fence = 1;
     uint64_t ns = 1000000, stall_until = 0;
     bool counting = false;                   /* ZPASS_PIXEL_COUNT_ENABLE. picture.h adds what passes */
@@ -92,6 +95,7 @@ struct Chip {
     double speed = 200;                      /* words the GPU does in a microsecond */
     double credit = 0;
     bool stopped = false;                    /* hung */
+    bool eager = false;                      /* draws at once what it may, as when it has nothing else to do */
     uint32_t back = COLOR_A;
     uint32_t relaxed = 0;                    /* looks at a fence that wasn't passed yet */
     uint32_t swaps = 0, flips = 0, wraps = 0, fences = 0, syncs = 0;
@@ -256,6 +260,15 @@ struct Chip {
             pass(1000);
         }
         if (skip) push[at] = 0x20000000u, put += skip;
+        /* Direct3D's MakeRequestedSpace: a fence before what no longer fits into the segment, whatever was written before it */
+        if (put + words + 1 > segment) {
+            segment = put + std::max<uint32_t>(words + 1, SEGMENT) + 2;
+            segments++;
+            cpu_fence += 2;
+            put2(0x1D70, cpu_fence);
+            kicked = put;
+            return begin(words);
+        }
         open = true, opened_for = words;
         pass(100 + m.rng() % 400);
         return &push[put % size];
@@ -264,9 +277,10 @@ struct Chip {
         if (!open) fail("the push buffer isn't open");
         uint32_t* const at = &push[put % push.size()];
         if (p < at || p > at + opened_for) fail("more written than there was room for");
+        rec::whole_draws(at, p);
         put += (uint64_t)(p - at);
         open = false;
-        if (put - kicked > 4096) kicked = put;
+        if (put - kicked > 4096 && !eager) kicked = put;     /* the library's EndPush doesn't, but it wouldn't be wrong */
     }
     void put2(uint32_t to, uint32_t v) {
         uint32_t* const p = begin(2);
@@ -279,6 +293,7 @@ struct Chip {
         reports.erase(place * 16);
         put2(0x17CC, 0), put2(0x17D0, 1u << 24 | place * 16);
         kicked = put;
+        if (eager) finish();
     }
     uint32_t fence() {
         cpu_fence += 2, fences++;

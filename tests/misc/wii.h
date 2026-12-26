@@ -31,7 +31,7 @@ using rec::fail;
 typedef std::array<int, 4> Rgba;                      /* r g b a */
 typedef std::array<double, 3> Vec;
 
-struct Image { int w = 0, h = 0; std::vector<uint8_t> px; };
+struct Image { int w = 0, h = 0; std::vector<uint8_t> px; double across = 1; };      /* across: its columns for each of the game's */
 struct Vertex { double pos[4]; Vec nrm; double tex[8][2]; double col[2][4]; int slot; bool has_nrm; };
 struct Corner { double x, y, z, w; double st[8][3]; double col[2][4]; };
 
@@ -61,6 +61,23 @@ struct Wii {
     static double times(const float* row, const double v[4]) { return row[0] * v[0] + row[1] * v[1] + row[2] * v[2] + row[3] * v[3]; }
 
     /* ---- textures ---- */
+    Image taken;
+    /* Before the game copies the screen: ours may hold that copy in another size than GX does. In RGB565, rounded as ours is.
+     * soft: in 512 columns as ours, so that nothing else may differ */
+    void take(const picture::Screen& screen, uint32_t surface, bool soft = false) {
+        taken = Image{}, taken.w = soft ? 512 : 640, taken.h = 456, taken.across = taken.w / 640.0;
+        for (int y = 0; y < taken.h; y++)
+            for (int x = 0; x < taken.w; x++) {
+                const double from = (x + 0.5) / taken.across - 0.5, part = from - floor(from);
+                const picture::Rgba8 a = screen.look(surface, (int)floor(from), y + 12), b = screen.look(surface, std::min((int)floor(from) + 1, 639), y + 12);
+                const auto mix = [&](int p, int q) { return (int)(p + (q - p) * part + 0.5); };
+                const picture::Rgba8 c = {(uint8_t)mix(a.r, b.r), (uint8_t)mix(a.g, b.g), (uint8_t)mix(a.b, b.b), 255};
+                {
+                    const int r = (c.r * 31 + 127) / 255, g = (c.g * 63 + 127) / 255, b = (c.b * 31 + 127) / 255;
+                    for (const int v : {r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2, 255}) taken.px.push_back((uint8_t)v);
+                }
+            }
+    }
     const Image& image(unsigned m) {
         const GxbTexture* r = static_cast<const GxbTexture*>(hw.image[m]);
         const bool file = r && r->magic == GXB_TEX_MAGIC;
@@ -73,6 +90,7 @@ struct Wii {
             chip->finish();
             r = hw.drv->texture(q);
             if (!r) fail("a texture nobody knows", (long)m);
+            if (!(r->flags & GXB_TEX_LINEAR) && taken.w) return copied[m] = taken;
         }
         Image& i = file ? images[r->rt_gpu_address] : copied[m];
         if (file && i.w) return i;
@@ -93,6 +111,7 @@ struct Wii {
     }
     /* u, v in texels */
     static Rgba sample(const Image& i, unsigned mode, double u, double v) {
+        u *= i.across;
         const unsigned ws = mode & 3, wt = bits(mode, 2, 2);
         const auto at = [&](int x, int y) { return &i.px[(size_t)((wrapped(y, i.h, wt) * i.w + wrapped(x, i.w, ws)) * 4)]; };
         Rgba c;

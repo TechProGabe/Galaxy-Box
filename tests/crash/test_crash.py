@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of S01: the log, the crash report's stack search, the watchdog's decision, and tools/sym.py.
+"""Tests of S01 and S10: the log, the crash report's stack search, the watchdog's decision, tools/sym.py, and reports of the real program.
 
     python3 tests/crash/test_crash.py
 
@@ -224,6 +224,20 @@ class RealCode(unittest.TestCase):
     def table(text, exe):
         target = re.search(r"0x([0-9a-f]+)", text)
         return not re.search(r"\*", text) and target and not exe.start <= int(target[1], 16) < exe.start + len(exe.code)
+
+
+class Reports(unittest.TestCase):
+    def test_reports(self):
+        """The log writer, the watchdog and the answer to the graphics chip's errors in the last XBE build, on the made-up console."""
+        build, console = ROOT / "build-xbox", HERE.parent / "console" / "xbox"
+        if not (build / "default.xbe").exists():
+            self.skipTest("no build-xbox/default.xbe")
+        cxx = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
+        OUT.mkdir(parents=True, exist_ok=True)
+        run([cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_reports.cpp", console / "cpu.cpp",
+             console / "machine.cpp", "-o", OUT / "test_reports"])
+        result = subprocess.run([OUT / "test_reports", build], capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

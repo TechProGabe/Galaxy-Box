@@ -178,7 +178,7 @@ TESTS = (
          ("Did the ring on page 1 turn smoothly, without holes, flicker or tearing?", "Did its last line end in TILES OK?",
           "In which cells did the left and the right half look different? (page and cell)", "Did anything flicker on VISIBILITY COUNTS?",
           "What frame time did WATER show, and was anything torn or black there?"),
-         (Line(WANT, r"test: page 1, ", "The test pages started.", "The test pages never started.", "test: page 1, %s"),
+         (Line(WANT, r"test: page 1, ", "The test pages started.", "The test pages never started.", "test: page %u, %s"),
           Line(INFO, r"test: page (\d+), ", "It turned pages {n} times, the last one was page {1}.", source="test: page %u, %s"),
           Line(BAD, r"NOT TILED", "The picture memory isn't set up for speed (NOT TILED).", source="NOT TILED"), START[1]),
          env="GXB_GFX_TEST", photos=True),

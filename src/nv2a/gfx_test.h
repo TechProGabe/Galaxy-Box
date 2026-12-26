@@ -37,6 +37,7 @@ const TestCell* test_cells(unsigned* count);
 /* gfx_test_loop.cpp, only on the console. next: called once a frame; returns 0, or the pages to move by. Returns only if
  * it can't start */
 void test_run(int (*next)());
+extern char test_where[40];  /* "PAGE 6 TEXTURE FORMATS" */
 
 } /* namespace nv2a */
 } /* namespace gxb */

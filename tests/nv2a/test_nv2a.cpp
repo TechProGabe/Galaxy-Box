@@ -142,7 +142,7 @@ void frames() {
         t.c.speed = speed;
         Options o;
         Game g = t.game(o, seed);
-        uint32_t frames = 0, frame_waits = 0, fence_waits = 0, all = 0;
+        uint32_t frames = 0, frame_waits = 0, fence_waits = 0, all = 0, pace = 0;
         for (int f = 0; f < 60; f++) {
             for (int i = 0; i < 30; i++) g.call(), g.draw();
             GXFlush();
@@ -156,6 +156,7 @@ void frames() {
             for (uint32_t us : nv2a::last.wait_us) waited += us;
             CHECK(nv2a::last.frame_us >= waited && nv2a::last.cpu_us <= nv2a::last.frame_us);
             frame_waits += nv2a::last.wait_us[nv2a::WAIT_FRAME] > 0, fence_waits += nv2a::last.wait_us[nv2a::WAIT_FENCE] > 0, all += nv2a::last.waits;
+            for (const auto why : {nv2a::WAIT_FRAME, nv2a::WAIT_FLIP}) pace += nv2a::last.wait_us[why] > 0 && nv2a::last.wait_us[why] < 20000;
         }
         t.end();
         CHECK(t.c.syncs >= 60 && t.c.syncs <= 62);           /* the CPU's caches: once a frame */
@@ -166,8 +167,9 @@ void frames() {
         uint32_t listed = 0;
         for (const std::string& line : t.c.log)
             if (!line.compare(0, 6, "wait: ")) listed += (uint32_t)std::count(line.begin(), line.end(), ',') + 1, CHECK(line.size() < 160);
-        if (all <= 96) CHECK(listed == all);
-        else CHECK(t.c.log.back().find("and " + std::to_string(all - 96) + " more") != std::string::npos);
+        const uint32_t worth = all - pace;                   /* the usual waits for the picture have no line */
+        if (worth <= 96) CHECK(listed == worth);
+        else CHECK(t.c.log.back().find("and " + std::to_string(worth - 96) + " more") != std::string::npos);
         CHECK(nv2a::most.push_bytes > 0 && nv2a::most.push_behind > 0 && nv2a::most.wait_us > 0);
         printf("  %.1f words a us: %u waits, frame %u us, cpu %u us\n", speed, all, (unsigned)nv2a::last.frame_us, (unsigned)nv2a::last.cpu_us);
     }
@@ -375,6 +377,48 @@ void copies() {
                         if (fabs(got[i] - sum[i]) > off[i]) printf("format %x half %d at %d %d: wanted %g, got %g\n", f.format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
                 }
         }
+    /* one that a draw bends by more than 8 pixels: from the next copy on it is swizzled. Where the power of two costs no more memory, as it
+     * is with its edge repeated, else in half the columns */
+    for (int tight = 0; tight < 2; tight++) {
+        nv2a::start(chip::config(t.c, copy_memory, ROOM));
+        const int wide = tight ? 90 : 126, tall = tight ? 40 : 64;
+        gx::Copy c = {};
+        c.dest = names + 1, c.x = 101, c.y = 57, c.w = (uint16_t)wide, c.h = (uint16_t)tall, c.full_w = (uint16_t)(wide + 10), c.full_h = c.h, c.format = 4;
+        nv2a::copy_texture(c);
+        const GxbTexture* r = find(names + 1);
+        CHECK(r && r->flags & GXB_TEX_LINEAR && !nv2a::copy_bent_far(r->rt_gpu_address + 128) && nv2a::copy_bent_far(r->rt_gpu_address));
+        nv2a::copy_texture(c), t.c.finish();
+        r = find(names + 1);
+        const int across = tight ? 64 : 128;
+        CHECK(r && !(r->flags & GXB_TEX_LINEAR) && r->flags & GXB_TEX_PADDED && !nv2a::copy_bent_far(r->rt_gpu_address));
+        CHECK((r->nv_format >> 20 & 15) == (tight ? 6u : 7u) && (r->nv_format >> 24 & 15) == 6 && r->pixel_size == (uint32_t)across * 64 * 2);
+        /* what coordinates of 0..1 are multiplied by: the game believes in 10 pixels more than the screen had */
+        CHECK(fabsf((float)r->src_width / r->width - (tight ? 100.0f / 90 : 136.0f / 128)) < 1e-6f && r->src_height == tall && r->height == 64);
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < across; x++) {
+                const double from = tight ? (x + 0.5) * wide / 64 - 0.5 : std::min(x, wide - 1);
+                const int a = std::max((int)floor(from), 0), b = std::min(a + 1, wide - 1), row = 57 + std::min(y, tall - 1);
+                const picture::Rgba8 p = screen.look(t.c.back, 101 + a, row), q = screen.look(t.c.back, 101 + b, row);
+                const double part = std::max(from - a, 0.0), want[3] = {p.r + (q.r - p.r) * part, p.g + (q.g - p.g) * part, p.b + (q.b - p.b) * part};
+                double got[4];
+                at(r, (uint32_t)x, (uint32_t)y, got);
+                for (int i = 0; i < 3; i++)
+                    if (fabs(got[i] - want[i]) > 5.2) printf("tight %d at %d %d: wanted %g, got %g\n", tight, x, y, want[i], got[i]), rec::fail("a swizzled copy is wrong", i);
+            }
+    }
+    /* the game may say so before: then the first copy is right too, and what a draw finds out holds until the game says something else */
+    {
+        gx::Copy c = {};
+        c.dest = names + 2, c.w = 90, c.h = 40, c.format = 4;
+        const auto linear = [&](bool yes) {
+            nv2a::copy_bends(names + 2, yes), nv2a::copy_texture(c);
+            const GxbTexture* const r = find(names + 2);
+            return r && r->flags & GXB_TEX_LINEAR;
+        };
+        CHECK(!linear(true) && !linear(true) && linear(false) && linear(false));
+        CHECK(nv2a::copy_bent_far(find(names + 2)->rt_gpu_address) && !linear(false) && !linear(false) && !linear(true) && linear(false));
+    }
+    nv2a::start(chip::config(t.c, copy_memory, ROOM));
     CHECK(t.c.reg(0x0210) == t.c.back && t.c.reg(0x0214) == chip::DEPTH && t.c.reg(0x020C) == (2560 | 2560 << 16) && t.c.reg(0x0200) == 640u << 16);
     /* many: old ones make room, and no two overlap */
     for (int i = 0; i < 40; i++) {
@@ -526,10 +570,17 @@ void pages() {
     nv2a::test_draw(0, 0, "");                           /* its clear makes the first clean picture */
     t.c.finish();
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
-    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+    for (unsigned page = 0, way = 0; page < nv2a::test_pages(); page++) {
+        /* the GPU starts in the middle of a picture at each count. That is drawn four times, the second time as before G17 */
+        const bool counting = !strcmp(nv2a::test_name(page), "VISIBILITY COUNTS");
+        static const uint8_t guards[4] = {gx::RING_BREAK | gx::RING_GAP, 0, gx::RING_BREAK, gx::RING_GAP};
+        const float seconds = 1.3f;
+        gx::gx_ring_guard = guards[way];
+        t.c.eager = t.c.m.caches = true, t.c.m.stale = 0;
+        const int bad_before = bad;
         screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
-        if (!strcmp(nv2a::test_name(page), "VISIBILITY COUNTS")) nv2a::test_draw(page, 1.3f, "");     /* it shows the answers of the frame before */
-        nv2a::test_draw(page, 1.3f, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
+        if (counting) nv2a::test_draw(page, seconds, "");     /* it shows the answers of the frame before */
+        nv2a::test_draw(page, seconds, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
         /* the picture is complete, and the clear after it went into the other buffer */
         const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
         t.c.finish();
@@ -552,7 +603,24 @@ void pages() {
             bad++;
             printf("  %s, %s: %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, worst, c.tolerance);
         }
+        if (counting) {
+            printf("  way %u: %d cells wrong, %u vertices from old lines\n", way + 1, bad - bad_before, t.c.m.stale);
+            if (way == 1) CHECK(bad > bad_before && t.c.m.stale), bad = bad_before, t.c.m.stale = 0;      /* so the model has what the console did */
+            if (++way < 4) { CHECK(!t.c.m.stale); page--; continue; }
+            way = 0;
+        }
+        CHECK(!t.c.m.stale);
         printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
+    }
+    /* and while the vertices drift through the whole ring: 120 pictures are more than eight rounds of it */
+    t.c.m.on_draw = [&](const rec::Nv& nv, const rec::DrawCall& d) { for (const uint32_t i : d.index) picture::Screen::fetch(t.c, nv, i); };
+    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+        if (strcmp(nv2a::test_name(page), "VISIBILITY COUNTS")) continue;
+        t.c.eager = t.c.m.caches = true, t.c.m.stale = 0;
+        const uint32_t before = gx::gx_stats.ring_bytes;
+        for (int i = 0; i < 120; i++) nv2a::test_draw(page, 1.3f, ""), t.c.finish();
+        printf("  120 pictures with counts: %u bytes of the ring, %u vertices from old lines\n", (unsigned)(gx::gx_stats.ring_bytes - before), t.c.m.stale);
+        CHECK(!t.c.m.stale);
     }
     CHECK(gx::gx_note_count("tex_unknown") == unknown);
     if (fog) printf("  KNOWN FAULT, not in src/nv2a: %d fog cells are wrong, because src/sdk/gx/draw.cpp sends FOG_PARAMS (1, 1, 0).\n"

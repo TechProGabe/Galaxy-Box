@@ -34,4 +34,7 @@ void splash_draw(const SplashTarget& target, const SplashState& state);
 // matches splash_draw as long as only `progress` changed since it. Does nothing on the error screen.
 void splash_draw_progress(const SplashTarget& target, const SplashState& state);
 
+// One line in the middle of a row, over what is there. A character is 8 * scale pixels wide
+void splash_line(const SplashTarget& target, int32_t y, int32_t scale, const char* text);
+
 }  // namespace gxb

@@ -17,12 +17,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # name, words, stride if not 4, kind. Kinds:
 #   any    every value is right          bool   0 or 1               float  finite
+#   eight  a float from -8 up to 8, without 8
 #   zero   only 0                         enum   one of the header's NAME_V_*, or the values given
 #   bits   the fields given, masks from the header; a field with values in the header must have one of them
 #   mask   nothing outside the number given
 # Not in xemu's header. In envytools and in nxdk's nv_regs.h: the line's width in eighths of a pixel, 9 bits; and the
 # order to forget fetched vertices.
-MISSING = {"SET_LINE_WIDTH": 0x0380, "BREAK_VERTEX_BUFFER_CACHE": 0x1710}
+MISSING = {"SET_LINE_WIDTH": 0x0380, "BREAK_VERTEX_BUFFER_CACHE": 0x1710,
+           **{"SET_TEXTURE_SET_BUMP_ENV_MAT_%d" % i: 0x1B68 + i * 4 for i in range(4)}}     # of units 1 to 3
 GL_COMPARE = list(range(0x200, 0x208))
 # zero, keep, replace, up and down to the ends, invert, up and down around: the header has them once, under NV097_SET_STENCIL_OP
 STENCIL_OPS = [0, 0x1E00, 0x1E01, 0x1E02, 0x1E03, 0x150A, 0x8507, 0x8508]
@@ -30,7 +32,7 @@ METHODS = [
     ("NO_OPERATION", 1, "any"), ("WAIT_FOR_IDLE", 1, "zero"),
     ("SET_SURFACE_CLIP_HORIZONTAL", 1, "any"), ("SET_SURFACE_CLIP_VERTICAL", 1, "any"),
     ("SET_SURFACE_FORMAT", 1, "bits", "COLOR ZETA TYPE ANTI_ALIASING WIDTH HEIGHT"),
-    ("SET_SURFACE_PITCH", 1, "any"), ("SET_SURFACE_COLOR_OFFSET", 1, "mask", 0x07FFFFC0), ("SET_SURFACE_ZETA_OFFSET", 1, "mask", 0x07FFFFC0),
+    ("SET_SURFACE_PITCH", 1, "mask", 0xFFC0FFC0), ("SET_SURFACE_COLOR_OFFSET", 1, "mask", 0x07FFFFC0), ("SET_SURFACE_ZETA_OFFSET", 1, "mask", 0x07FFFFC0),
     ("SET_COMBINER_ALPHA_ICW", 8, "any"), ("SET_COMBINER_SPECULAR_FOG_CW0", 1, "any"), ("SET_COMBINER_SPECULAR_FOG_CW1", 1, "any"),
     # bit 20, perspective for textures, isn't in xemu's header: NV_097_SET_CONTROL0_TEXTUREPERSPECTIVE in RXDK's Direct3D
     ("SET_CONTROL0", 1, "mask", 0x00111001),
@@ -54,16 +56,21 @@ METHODS = [
     ("BREAK_VERTEX_BUFFER_CACHE", 1, "zero"),
     ("SET_VERTEX_DATA_ARRAY_OFFSET", 16, "mask", 0x07FFFFFF), ("SET_VERTEX_DATA_ARRAY_FORMAT", 16, "bits", "TYPE SIZE STRIDE"),
     ("SET_LOGIC_OP_ENABLE", 1, "bool"), ("SET_LOGIC_OP", 1, "enum", list(range(0x1500, 0x1510))),
-    ("CLEAR_REPORT_VALUE", 1, "mask", 1), ("SET_ZPASS_PIXEL_COUNT_ENABLE", 1, "bool"), ("GET_REPORT", 1, "any"),
+    ("CLEAR_REPORT_VALUE", 1, "mask", 1), ("SET_ZPASS_PIXEL_COUNT_ENABLE", 1, "bool"), ("GET_REPORT", 1, "mask", 0x01FFFFF0),
     ("SET_BEGIN_END", 1, "mask", 0xF), ("ARRAY_ELEMENT16", 1, "any"), ("ARRAY_ELEMENT32", 1, "any"), ("DRAW_ARRAYS", 1, "any"),
     ("SET_VERTEX_DATA4F_M", 64, "float"),
-    ("SET_TEXTURE_OFFSET", 4, "mask", 0x07FFFFFF, 64),
+    # RXDK d3d8.h: D3DTEXTURE_ALIGNMENT 128, D3DTEXTURE_PITCH_ALIGNMENT 64, D3D_RENDER_MEMORY_ALIGNMENT 64. The console refused a
+    # texture on a multiple of 64 with a data error (G17)
+    ("SET_TEXTURE_OFFSET", 4, "mask", 0x07FFFF80, 64),
     ("SET_TEXTURE_FORMAT", 4, "bits", "CONTEXT_DMA CUBEMAP_ENABLE BORDER_SOURCE DIMENSIONALITY COLOR MIPMAP_LEVELS BASE_SIZE_U BASE_SIZE_V BASE_SIZE_P", 64),
     ("SET_TEXTURE_ADDRESS", 4, "mask", 0x00070707, 64),
     ("SET_TEXTURE_CONTROL0", 4, "bits", "ENABLE MIN_LOD_CLAMP MAX_LOD_CLAMP", 64),
-    ("SET_TEXTURE_CONTROL1", 4, "bits", "IMAGE_PITCH", 64),
-    ("SET_TEXTURE_FILTER", 4, "mask", 0x0F07FFFF, 64),
+    ("SET_TEXTURE_CONTROL1", 4, "mask", 0xFFC00000, 64),
+    ("SET_TEXTURE_FILTER", 4, "mask", 0xFF07FFFF, 64),
     ("SET_TEXTURE_IMAGE_RECT", 4, "any", None, 64),
+    # -8 to 8 without 8: D3DTSS_BUMPENVMAT00 and so on in Microsoft's D3D9 reference. The console refused 12.65 with a data error (G17)
+    ("SET_TEXTURE_SET_BUMP_ENV_MAT_0", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_1", 3, "eight", None, 64),
+    ("SET_TEXTURE_SET_BUMP_ENV_MAT_2", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_3", 3, "eight", None, 64),
     ("BACK_END_WRITE_SEMAPHORE_RELEASE", 1, "any"), ("SET_ZMIN_MAX_CONTROL", 1, "bits", "ZCLAMP_EN"),
     ("SET_ZSTENCIL_CLEAR_VALUE", 1, "any"), ("SET_COLOR_CLEAR_VALUE", 1, "any"), ("CLEAR_SURFACE", 1, "mask", 0xF3),
     ("SET_CLEAR_RECT_HORIZONTAL", 1, "mask", 0x0FFF0FFF), ("SET_CLEAR_RECT_VERTICAL", 1, "mask", 0x0FFF0FFF),

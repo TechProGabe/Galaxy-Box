@@ -1,0 +1,25 @@
+diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
+--- a/src/Game/LiveActor/LiveActor.cpp
++++ b/src/Game/LiveActor/LiveActor.cpp
+@@ -23,6 +23,9 @@
+ #include "Game/Util/ModelUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ LiveActor::LiveActor(const char* pName)
+     : NameObj(pName), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f), mScale(1.0f, 1.0f, 1.0f), mVelocity(0.0f, 0.0f, 0.0f),
+@@ -180,6 +183,11 @@ void LiveActor::calcAnmMtx() {
+ }
+ 
+ void LiveActor::calcViewAndEntry() {
++#ifdef GXB_PORT
++    if (gxb_frame_undrawn()) {
++        return;  // only a picture shows it, and the step before the picture does it again
++    }
++#endif
+     if (mFlag.mIsNoCalcView) {
+         return;
+     }

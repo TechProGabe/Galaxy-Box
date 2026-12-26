@@ -354,6 +354,13 @@ void splash_draw(const SplashTarget& target, const SplashState& state) {
     if (lines > 0) draw_text(s, l, area_y + (area_h - lines * 10 * scale) / 2, scale, state.error, error, lines, kWhite);
 }
 
+void splash_line(const SplashTarget& target, int32_t y, int32_t scale, const char* text) {
+    Screen s;
+    if (!open_screen(target, s)) return;
+    const int32_t n = text_length(text);
+    draw_chars(s, (s.width - n * 8 * scale) / 2, y, scale, text, n, kWhite, true);
+}
+
 void splash_draw_progress(const SplashTarget& target, const SplashState& state) {
     Screen s;
     if (text_length(state.error) || !open_screen(target, s)) return;
