@@ -34,7 +34,7 @@
 
 #include "../audio/on_console.h"
 #include "console.h"
-#include "pad_script.h"
+#include "gxb/pad_script.h"
 #include "painter.h"
 #include "second.h"
 
@@ -60,6 +60,14 @@ const struct { const char *name, *symbol; } kPoints[] = {
     {"file-select", "NrvFileSelector::FileSelectorNrvFileSelect::execute(Spine*) const"},
 };
 
+bool has_symbol(const std::string& build, const std::string& name) {
+    std::ifstream map(build + "/default.map");
+    for (std::string line; std::getline(map, line);) {
+        if (line.size() > name.size() && !line.compare(line.size() - name.size(), name.size(), name)) return true;
+    }
+    return false;
+}
+
 std::string printable(std::string line) {
     std::replace(line.begin(), line.end(), '\n', '|');
     return line;
@@ -77,24 +85,35 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
-    std::map<std::string, double> points;
+    std::map<std::string, std::pair<double, int>> points;  // seconds, and the number of the read of the pad
     const auto reached = [&points](const char* name) {
         const auto found = points.find(name);
-        return found == points.end() ? -1.0 : found->second;
+        return found == points.end() ? -1.0 : found->second.first;
     };
-    const auto known = [](const char* name) {
-        return !*name || std::any_of(std::begin(kPoints), std::end(kPoints), [&](const auto& p) { return !strcmp(p.name, name); });
-    };
+    // A developer build plays the script itself (src/port/autopad.cpp), and says where it is.
+    const bool plays = has_symbol(argv[1], "_gxb_autopad_start");
     pad_script::When until;
     static pad_script::Script<1000> script;
-    if (!until.read(argv[3]) || !known(until.point)) return printf("failed --until %s: no such time or place\n", argv[3]), 2;
-    std::ifstream words(argv[5], std::ios::binary);
-    if (!script.read(std::string{std::istreambuf_iterator<char>(words), {}}.c_str())) return printf("failed line %d of the script can't be understood\n", script.bad), 2;
+    // A stage is a place too, by its name. Refused rather than waited for: a run to a place that never comes has no end
+    const auto known = [&](const char* name) {
+        if (!*name || std::any_of(std::begin(kPoints), std::end(kPoints), [&](const auto& p) { return !strcmp(p.name, name); })) return true;
+        for (int i = 0; i < script.count; ++i) {
+            if (script.lines[i].what == pad_script::Line::STAGE && (!strcmp(name, "stage") || !strcmp(name, script.lines[i].stage))) return plays;
+        }
+        return false;
+    };
+    std::ifstream file_of_script(argv[5], std::ios::binary);
+    const std::string words{std::istreambuf_iterator<char>(file_of_script), {}};
+    if (!script.read(words.c_str())) return printf("failed line %d of the script can't be understood\n", script.bad), 2;
     for (int i = 0; i < script.count; ++i) {
         if (!known(script.lines[i].when.point)) return printf("failed the script waits for %s, which nobody knows\n", script.lines[i].when.point), 2;
+        if (script.lines[i].what == pad_script::Line::STAGE && !plays) return printf("failed only a developer build can start a stage\n"), 2;
     }
 
-    Console k(argv[1], true);
+    if (!until.read(argv[3]) || !known(until.point)) return printf("failed --until %s: no such time or place\n", argv[3]), 2;
+
+    Console k(argv[1], true, plays);
+    if (plays) k.files["script.txt"].assign(words.begin(), words.end());
     // The first part, and those after it beside it: .001, .002 (docs/prep-tool.md, "Files and parts")
     const auto part = [&k](const std::string& path, const std::string& name) {
         std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -115,11 +134,19 @@ int main(int argc, char** argv) {
     k.plug_in_pad();
     plug_in_sound(k);
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
+    int reads = 0;
+    const auto point = [&](const std::string& name) {
+        if (points.emplace(name, std::pair(seconds(), reads)).second) printf("point %.3f %s\n", seconds(), name.c_str());
+    };
     for (const auto& p : kPoints) {
-        k.observe(p.symbol, [&, name = p.name](Thread&) {
-            if (points.emplace(name, seconds()).second) printf("point %.3f %s\n", seconds(), name);
-        });
+        // The program doesn't tell this one: it isn't on the way of somebody who plays
+        if (!plays || !strcmp(p.name, "file-select-loads")) k.observe(p.symbol, [&, name = p.name](Thread&) { point(name); });
     }
+    std::string no_stage;
+    k.logged = [&](const std::string& line) {
+        if (!line.compare(0, 15, "[script] place ")) point(line.substr(15));
+        if (!line.compare(0, 26, "[script] there is no stage")) no_stage = line.substr(9);
+    };
     // The game's own steps since the last picture
     u32 steps = 0;
     std::set<u32> callers;
@@ -128,7 +155,11 @@ int main(int argc, char** argv) {
         if (callers.insert(back).second) k.observe_at(back, [&steps](Thread& s) { steps += s.cpu.r[EAX]; });
     });
     k.pad_asked = [&] {
-        const pad_script::Pad pad = script.at(seconds(), reached);
+        if (plays) return;
+        const pad_script::Pad pad = script.at(reads++, [&](const char* name) {
+            const auto found = points.find(name);
+            return found == points.end() ? -1 : found->second.second;
+        }, [](const char*, int) { return false; });
         k.buttons = pad.buttons & 0xFFFF;
         for (int i = 0; i < 8; ++i) k.pressure[i] = pad.buttons >> (16 + i) & 1 ? 255 : 0;
         for (int i = 0; i < 4; ++i) k.sticks[i] = static_cast<int16_t>(pad.stick[i / 2][i % 2] * 32767);
@@ -203,6 +234,7 @@ int main(int argc, char** argv) {
     try {
         k.power_on();
         k.run([&] {
+            if (!no_stage.empty()) return true;
             const double from = until.point[0] ? reached(until.point) : 0;
             return from >= 0 && seconds() >= from + until.seconds;
         });
@@ -227,6 +259,7 @@ int main(int argc, char** argv) {
         printf("voices %u %u %u\n", stats.started, stats.refused, stats.stuck);
     }
     printf("methods %zu\n", painter.methods.size());
+    if (!code && !no_stage.empty()) code = 1, failed = no_stage;
     if (code) printf("failed %.3f s: %s\n", seconds(), printable(failed).c_str());
     else printf("end %.3f %u\n", seconds(), gpu.flips);
     fflush(stdout);

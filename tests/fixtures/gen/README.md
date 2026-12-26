@@ -15,7 +15,7 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 | Size | What for |
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
-| `stage` | What the game loads for the strap screen, its stationed files, and the title screen and file select. About 4 MB. No sound files: the game starts silent. |
+| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, and a galaxy with one planet. About 4 MB. No sound files: the game starts silent. |
 | `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
@@ -24,7 +24,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 ## The lists
 
-`lists/tiny.txt` and `lists/stage.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
+`lists/tiny.txt`, `lists/stage.txt` and `lists/planet.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
 - `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
@@ -41,10 +41,10 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `layout <name> [panes=] [bounds=] [buttons=outside:inside] [pictures=] [windows=] [texts=] [groups=name:a+b] [font=]` | A layout. `a/b` puts `b` into `a`, `a:x` gives `a` the user data `x`. |
 | `move <name>... [panes=] [frames=] [everything]` | Animations of the layout above |
 | `font <name>... [ways] [letters=few]` | A font; `ways` uses all ways to map characters |
-| `table <name> <column>:<type>...`, then rows `\| cell cell` | A table. Types are in `src/wii/table.rs`. `-` is empty, `..` repeats the last cell to the end. |
+| `table <name> <column>:<type>...`, then rows `\| cell cell` | A table. Types are in `src/wii/table.rs`. `-` is empty, `..` repeats the last cell to the end, `sjis:8367` are the bytes of a name that isn't ASCII. |
 | `camera`, `path` | Same as `table` |
 | `shot <name> [keys] [frames=]` | `.canm` |
-| `collision <name>... [size=]` | `.kcl` |
+| `collision <name>... [size=] [height=]` | `.kcl`: a square floor |
 | `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. |
 | `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv` |
 | `movie <name>... [sound] [frames=]` | `.thp` |
@@ -73,7 +73,6 @@ others play once, because the game waits for them.
 - Files no converter takes yet: `HomeButton2/SpeakerSe.arc`, `home.csv` and `config.txt`, the two files in
   `ModuleData/`, `MiiFaceDatabase.arc` (`RFL_Res.dat`).
 - Sound. `tiny` has some of every kind, not under the names the game asks for, but for `SMR.szs`.
-- The column of the story table that has a Japanese name.
 - `HomeButton.arc` is only a layout with that name. It is on the disc and left out of the pack, as on a real one
   (`prep/core/src/conv/skip.rs`). The home menu's own files aren't on it.
 - Scenes after file select, and Mario's movements as anything but a turning box.

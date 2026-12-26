@@ -5,7 +5,7 @@
 | Unit tests | CI | converters, combiners, vertex programs, clock logic, pack reader, ADPCM loops |
 | Prep tool in a browser | CI, Playwright | page opens from `file://`, makes a pack from a made-up disc, makes no network requests |
 | Host build | CI and any Linux machine | the game code itself, as a 32-bit Linux program with no graphics. Catches crashes, bad struct sizes, missing functions |
-| Made-up console | CI, Mac and Linux | the real `default.xbe` from its entry point to the file select, with its pictures. No console, no real pack |
+| Made-up console | CI, Mac and Linux | the real `default.xbe` from its entry point to the file select and into a stage, with its pictures. No console, no real pack |
 | State hash | host build and console | an optimization didn't change the game |
 | xemu | owner's computer | boot, screens, memory. Needs a BIOS we can't ship, so never in CI. Its speed means nothing |
 | Console | owner | speed, sound, clock, real drives. The only place gates M0, M2, M3 and M5 pass |
@@ -32,6 +32,8 @@ chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
 python3 tools/play.py --out ~/pictures                  # a made-up pack, to the file select, every 30th picture
 python3 tools/play.py --out ~/pictures --pack GALAXY.GXP --press pad.txt --until file-select+20 --every 60
+GXB_DEVELOPER=1 python3 tools/build.py                  # a developer build: it starts the game, in any stage
+python3 tools/play.py --out ~/pictures --stage EggStarGalaxy:2 --press pad.txt --until stage+30
 ```
 
 The folder gets the pictures as PNG, `boot.log`, and `pictures.txt` with a line for each picture: seconds, the game's steps, bytes pushed, draws,
@@ -50,23 +52,43 @@ It needs clang++, on a Mac or Linux (on Windows: WSL2), and draws between 1000 a
 The same input gives the same pictures to the byte: time is counted in instructions, 2 ns each, and the chip's speed is made up. So the pictures
 don't depend on `--every`, the computer's speed or its number of processors. Pictures that nobody saves are only drawn if they copy the screen.
 
-**Places in the game**, for `--until` and scripts: `logo`, `file-select-loads`, `title`, `title-end`, `file-select`. More go into `kPoints` in
+**Places in the game**, for `--until` and scripts: `logo`, `title`, `title-end`, `file-select`; after a script's `stage` line also `stage` and the
+stage's own name. `--until` knows `file-select-loads` too. More go into `src/port/autopad_game.cpp`, for normal builds also into `kPoints` in
 `tests/console/play.cpp`.
 
 ### Pad scripts
 
-A line for each thing that the player does: when, what, with what. `#` starts a comment. `tests/console/pad_script.h` reads it and needs nothing
-but the C library, so that the console can use the same scripts.
+A line for each thing that the player does: when, what, with what. `#` starts a comment. `include/gxb/pad_script.h` reads it, on the computer and on
+the console.
 
 ```
+title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds only
+stage+3       stick left 0 1
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
 file-select+1 stick left 0 1     # -1 to 1; up and right are positive. Stays there
 ```
 
-When: seconds since the start, a place, or seconds after a place. A line that waits for a place where the game never gets does nothing. Buttons:
+When: seconds since the start, a place, or seconds after a place; `title+30f` is 30 steps after it. A second is 60 reads of the controller, and the
+game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
+told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
+lines wait with it. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
+
+### Developer builds
+
+`GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
+200 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
+file, the program is like a normal one.
+
+- **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
+- **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
+- **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
+- **Memory**: 25 KB in the image, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+
+It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it is
+in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
 
@@ -78,6 +100,8 @@ When: seconds since the start, a place, or seconds after a place. A line that wa
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
+- in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ. With
+  another build it says `NOT RUN`;
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
@@ -94,7 +118,7 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 - **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
-- The stencil test, visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
+- Visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
 
 ## State hash
 

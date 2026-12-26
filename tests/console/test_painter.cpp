@@ -7,7 +7,7 @@
 #include <cstring>
 #include <vector>
 
-#include "pad_script.h"
+#include "gxb/pad_script.h"
 #include "painter.h"
 
 namespace {
@@ -108,6 +108,38 @@ void clipping() {
     }
 }
 
+// A wall at depth 1000 and a shadow's volume counted against it, as src/sdk/gx does it: only what is hidden changes the count.
+void stencil() {
+    Picture p(1);
+    const auto quad = [&](float left, float right, float z, float alpha) {
+        p.set(0x17FC, 8), p.color(1, 1, 1, alpha);
+        p.vertex(left, 0, z), p.vertex(right, 0, z), p.vertex(right, 8, z), p.vertex(left, 8, z), p.set(0x17FC, 0);
+    };
+    const auto count = [&](int x) { return p.memory[kDepth + static_cast<u32>(x) * 4]; };
+    const auto depth = [&](int x) {
+        u32 v;
+        memcpy(&v, &p.memory[kDepth + static_cast<u32>(x) * 4], 4);
+        return v >> 8;
+    };
+    p.set(0x030C, 1), p.set(0x035C, 1), p.set(0x0354, 0x207);
+    quad(0, 32, 1000, 1);
+    CHECK(depth(4) == 1000 && count(4) == 0);
+    p.set(0x0290, 1), p.set(0x032C, 1), p.set(0x0360, 0x0F), p.set(0x0364, 0x207), p.set(0x0368, 0), p.set(0x036C, 255);
+    p.set(0x0370, 0x1E00), p.set(0x0374, 0x8507), p.set(0x0378, 0x1E00), p.set(0x0354, 0x201), p.set(0x035C, 0), p.set(0x0358, 0);
+    quad(0, 16, 2000, 1), quad(8, 16, 2000, 1), quad(16, 24, 500, 1);
+    CHECK(count(4) == 1 && count(12) == 2 && count(20) == 0 && depth(4) == 1000, "%d %d %d", count(4), count(12), count(20));
+    p.set(0x0374, 0x8508), quad(0, 8, 2000, 1), quad(16, 24, 2000, 1);
+    CHECK(count(4) == 0 && count(20) == 15, "%d %d", count(4), count(20));  // below nothing, and only the mask's bits
+    p.set(0x0300, 1), p.set(0x033C, 0x204), p.set(0x0340, 128), quad(24, 32, 2000, 0.25f);
+    CHECK(count(28) == 0);  // the alpha test comes first
+    p.set(0x0300, 0), p.set(0x0354, 0x207), p.set(0x0364, 0x205), p.set(0x0374, 0x1E00), p.set(0x0378, 0), p.set(0x0358, 0x01010101);
+    const u32 before = p.at(4, 0);
+    p.set(0x17FC, 8), p.color(1, 0, 0, 1);
+    p.vertex(0, 0, 0), p.vertex(32, 0, 0), p.vertex(32, 8, 0), p.vertex(0, 8, 0), p.set(0x17FC, 0);
+    CHECK(p.at(4, 0) == before && p.at(12, 0) == 0xFFFF0000 && p.at(20, 0) == 0xFFFF0000 && p.at(28, 0) == before && count(12) == 0);
+    CHECK(p.p.notes.empty(), "%s", p.p.notes.begin()->first.c_str());
+}
+
 void threads() {
     std::vector<u8> first;
     for (const unsigned n : {1u, 2u, 7u}) {
@@ -132,12 +164,21 @@ void threads() {
 
 void scripts() {
     static pad_script::Script<8> s;
-    const auto at = [&](double now) { return s.at(now, [](const char* point) { return strcmp(point, "title") ? -1.0 : 5.0; }); };
+    std::string asked;
+    bool ready = false;
+    const auto at = [&](int now) {
+        return s.at(now, [](const char* place) { return strcmp(place, "title") ? -1 : 300; },
+                    [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; });
+    };
     CHECK(s.read("# what\n1.5 press A START\r\n\ntitle+0.5 release A # and so on\ntitle tap B\n2 stick left -1 0.5\nnever press X"));
-    CHECK(at(1).buttons == 0 && at(1.5).buttons == 0x10010 && at(5.05).buttons == 0x30010 && at(5.2).buttons == 0x10010 && at(6).buttons == 0x10);
-    CHECK(at(1.9).stick[0][0] == 0 && at(2).stick[0][0] == -1 && at(9).stick[0][1] == 0.5f);
-    for (const char* bad : {"1 press", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A"}) {
-        s = {};
+    CHECK(at(89).buttons == 0 && at(90).buttons == 0x10010 && at(119).stick[0][0] == 0 && at(120).stick[0][0] == -1);
+    CHECK(at(299).buttons == 0x10010 && at(300).buttons == 0x30010 && at(305).buttons == 0x30010 && at(306).buttons == 0x10010);
+    CHECK(at(330).buttons == 0x10 && at(9999).stick[0][1] == 0.5f);
+    CHECK(s.read("title+30f press A\n1 stage SomeGalaxy 3\n2 press B") && at(59).buttons == 0 && asked.empty());
+    CHECK(at(60).buttons == 0 && asked == "SomeGalaxy3" && at(400).buttons == 0);  // the later lines wait with it
+    CHECK((ready = true) && at(401).buttons == 0x30000);
+    for (const char* bad : {"1 press", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
+                            "1 stage X", "1 stage X 0", "1 stage X 12"}) {
         CHECK(!s.read(bad) && s.bad == 1, "%s", bad);
     }
 }
@@ -148,7 +189,8 @@ int main() {
     lines_and_points();
     blending();
     clipping();
+    stencil();
     threads();
     scripts();
-    printf("the painter: lines, points, blending, clipping, threads, pad scripts\n");
+    printf("the painter: lines, points, blending, clipping, stencil, threads, pad scripts\n");
 }
