@@ -1,0 +1,47 @@
+{
+  "mirror_tag": "pgo-1",
+  "tools": {
+    "profdata": {
+      "version": "llvm-profdata 22.1.8, from Rust 1.98.0's component llvm-tools",
+      "source": "https://github.com/rust-lang/rust tag 1.98.0, src/llvm-project",
+      "assets": {
+        "windows-x64": {
+          "file": "llvm-tools-1.98.0-x86_64-pc-windows-msvc.tar.xz",
+          "sha256": "4985d6c47ed8eaa0b18d633d3f4a2021b2c320a2e30bd9aab368e9aac16309dc",
+          "size": 45667252,
+          "upstream": "https://static.rust-lang.org/dist/2026-08-20/llvm-tools-1.98.0-x86_64-pc-windows-msvc.tar.xz",
+          "root": "llvm-tools-1.98.0-x86_64-pc-windows-msvc/llvm-tools-preview/lib/rustlib/x86_64-pc-windows-msvc"
+        },
+        "macos-arm64": {
+          "file": "llvm-tools-1.98.0-aarch64-apple-darwin.tar.xz",
+          "sha256": "e072fa083f15c77a3789ec454029a3b447603816213d714678c46d9e5011c769",
+          "size": 25705976,
+          "upstream": "https://static.rust-lang.org/dist/2026-08-20/llvm-tools-1.98.0-aarch64-apple-darwin.tar.xz",
+          "root": "llvm-tools-1.98.0-aarch64-apple-darwin/llvm-tools-preview/lib/rustlib/aarch64-apple-darwin"
+        },
+        "macos-x64": {
+          "file": "llvm-tools-1.98.0-x86_64-apple-darwin.tar.xz",
+          "sha256": "6b672c229793cb1c593a1b420c910db291728d5397e9f0579db3ededf5ca9cea",
+          "size": 28522192,
+          "upstream": "https://static.rust-lang.org/dist/2026-08-20/llvm-tools-1.98.0-x86_64-apple-darwin.tar.xz",
+          "root": "llvm-tools-1.98.0-x86_64-apple-darwin/llvm-tools-preview/lib/rustlib/x86_64-apple-darwin"
+        },
+        "linux-x64": {
+          "file": "llvm-tools-1.98.0-x86_64-unknown-linux-gnu.tar.xz",
+          "sha256": "100c9e4326c2526101c98e751893f5cc8448337a980395f89ebc8f99fc7ce392",
+          "size": 39205352,
+          "upstream": "https://static.rust-lang.org/dist/2026-08-20/llvm-tools-1.98.0-x86_64-unknown-linux-gnu.tar.xz",
+          "root": "llvm-tools-1.98.0-x86_64-unknown-linux-gnu/llvm-tools-preview/lib/rustlib/x86_64-unknown-linux-gnu"
+        }
+      }
+    }
+  },
+  "licenses": [
+    {
+      "file": "LICENSE-llvm-project.txt",
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+      "size": 15141,
+      "upstream": "https://raw.githubusercontent.com/Team-Resurgent/llvm-project/fc45f8a6c24639c119d0a8fe2c885268f4217338/LICENSE.TXT"
+    }
+  ]
+}
