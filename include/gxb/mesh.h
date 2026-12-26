@@ -72,7 +72,7 @@ enum { GXB_PRIM_TRIANGLES = 5, GXB_PRIM_TRIANGLE_STRIP = 6 };
 /* GxbMeshShape.mtx_type: J3DShapeInitData's */
 enum { GXB_MTX_SINGLE = 0, GXB_MTX_BILLBOARD = 1, GXB_MTX_Y_BILLBOARD = 2, GXB_MTX_MULTI = 3 };
 
-/* Bits of GxbMeshShape.gx_attrs are GXAttr numbers */
+/* Bits of GxbMeshShape.gx_attrs are GXAttr numbers, but for NBT: 21 here, 25 in GX */
 #define GXB_GX_PNMTXIDX (1u << 0)
 #define GXB_GX_POS (1u << 9)
 #define GXB_GX_NRM (1u << 10)

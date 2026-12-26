@@ -22,7 +22,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices, and every helper in "Math helpers with no body" in [nonmatching.md](nonmatching.md) | `port/patches/**/{MathUtil,JMath,J3D*}*`, `port/patches/**/JGeometry/`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
 | ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)). Compile `layout_asserts.cpp` with `-DGXB_GAME_BUILD` at `-O2`; add `-fno-strict-bool` to the game flags | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
-| ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
+| ☐ | **D06** | Load the three `main.dol` tables from the pack: `programdata/storyprogresstable.bcsv`, `powerstarnumtable.bcsv`, `errormessagearchive.arc` | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☑ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)), and `JMapInfo`'s `bool*` getter, which must read the column's own width | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
 | ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
@@ -79,14 +79,14 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G03** | Push-buffer back end on RXDK: state and constant cache, draws, fences, buffers, tiling check, wait-time log | `src/nv2a/` | F02 | Spinning textured model at 480 on a console |
 | ☑ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
 | ☐ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
-| ☐ | **G06** | J3D packets on converted meshes; **title screen** | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
+| ☐ | **G06** | J3D packets on converted meshes; **title screen**. Its part of [model-format.md](model-format.md): `calcCurrentMtx()` once per new material, `vertices` and `commands` loaded apart | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
 | ☐ | **G07** | 2D: J2D, nw4r layouts, text. `TexMap::ReplaceImage` must test `descriptorArray == 12`, not `< 0x80000000` ([prep-tool.md](prep-tool.md)) | `port/patches/src/{nw4r,JSystem/J2D*}` | G05, P06 | All menus readable in 4:3 and 16:9 |
 | ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works |
 | ☐ | **G09** | Particles (`JParticle`) in batches. `JPABaseShape::makeColorTable` reads one key past the end: test the index first ([prep-tool.md](prep-tool.md)) | `port/patches/src/JSystem/JParticle/` | G05, P06 | 1,000 particles under 2 ms on a console |
 | ☐ | **G10** | Bloom, blur, depth of field | `src/fx/post/` | G08 | Under 4 ms of GPU time |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
 | ☐ | **G12** | Shadows with stencil | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
-| ☐ | **G13** | Fur, glass, haze, mirrors | `src/fx/misc/` | G08 | As in the renderer doc |
+| ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have | `src/fx/misc/` | G08 | As in the renderer doc |
 | ☐ | **G14** | Depth and color reads through visibility tests | `src/fx/query.cpp` | G03 | No GPU stall |
 | ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
 | ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |

@@ -12,7 +12,7 @@ Several agents build this in parallel. The plan is settled; unless you are the l
 | cards | doc |
 |---|---|
 | F, D, H | [toolchain.md](docs/toolchain.md), [testing.md](docs/testing.md) |
-| P | [prep-tool.md](docs/prep-tool.md); for models also [mesh-format.md](docs/mesh-format.md) |
+| P | [prep-tool.md](docs/prep-tool.md); for models also [mesh-format.md](docs/mesh-format.md) and [model-format.md](docs/model-format.md) |
 | S | [boot-safety.md](docs/boot-safety.md) |
 | M | [memory.md](docs/memory.md) |
 | G | [renderer.md](docs/renderer.md), [mesh-format.md](docs/mesh-format.md) |
