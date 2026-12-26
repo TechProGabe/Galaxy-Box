@@ -11,7 +11,7 @@ and is rewritten on RXDK's `BeginPush`/`EndPush`.
 | Texture stages | 16 TEV stages, 8 textures | 8 combiner stages, 4 textures | merge stages; split into passes when it doesn't fit |
 | Lights | 8 per channel, fixed function | vertex program, 136 instructions | generate a program per light and texture setup |
 | Matrices | 10 per packet | 192 constants | index the matrix per vertex, larger batches |
-| Indirect textures | 4 stages, general | dependent reads, bump offset only | a hand-made version per effect |
+| Indirect textures | 4 stages, general | bump offsets, dot products | one way for all: "Bending" |
 | Vertex data | separate index per attribute | one index per vertex | rebuilt on the PC |
 | Screen copies | EFB to texture | render to texture, or draw from the back buffer | shared pool of targets |
 | Reading depth or color back | `GXPeekZ`, `GXPeekARGB` | stalls the GPU | visibility tests, one frame late |
@@ -64,7 +64,7 @@ alpha. Copies cost nothing. A product feeding a sum joins it, and two lone produ
 | compare on computed | one step of rounding can flip it. Compares on textures, colors and constants are exact |
 | alpha test pair | the NV2A has one alpha test. Pairs that amount to one test are exact |
 | clamp, fog across passes | the frame buffer clamps later than GX would; fog can't follow a multiplying pass exactly |
-| indirect | ignored here; those materials need their own version (below) |
+| indirect | offsets times a matrix are drawn ("Bending"). Any other kind leaves the picture in place |
 
 The rounding reason is a worst-case bound, not a visible fault: don't paint those pink.
 
@@ -113,7 +113,9 @@ Fixed for every program, so changing programs resends nothing. `VpProgram.reads`
 | 50-52 | fog |
 | 60-71, 72-83 | 4 units x texgen rows, 4 units x post rows |
 | 84-131, 132-179 | 16 position matrices, 16 normal matrices, `c[A0 + row]` |
-| 5, 46-49, 53-57, 180-191 | free |
+| 5 | fur: how far along its stream a shell is, `vp_put_shell` |
+| 46 | the size of the picture that is bent, for what is behind the eye |
+| 47-49, 53-57, 180-191 | free |
 | 58-59 | D3D8's: it writes the viewport there unless given `D3DSCM_NORESERVEDCONSTANTS` |
 
 Texture-coordinate scales have no row: `vp_put_unit` folds them, and the post matrix where it can, into the unit's own rows. D3D8 also writes rows 0
@@ -237,7 +239,7 @@ measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
 ### Not as on GX
 
-Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect textures, Z textures other than
+Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma, turning clipping
 off, repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
@@ -441,8 +443,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with eleven pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth with stencil and alpha, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with twelve pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth with stencil and alpha, bent pictures and fur, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -457,7 +459,7 @@ by themselves until one is turned by hand.
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All eleven pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All twelve pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
@@ -491,7 +493,7 @@ What `lyt::Material` makes when a file has no stages of its own, and some made-u
 | 3 or 4 textures | close: off by 3 to 6 |
 | mask, highlight, doubled detail, alpha test, added to the screen, compare | exact; three textures and a mask, close (3) |
 | **5 to 8 textures** | **falls back**: the NV2A has 4, and a sum that is then blended can't be cut in passes |
-| indirect stages | drawn without the bending: G13 |
+| indirect stages | bent as on GX ("Bending") |
 
 Whether the game's files hold any of the last two rows shows in the census, once S06 can open them.
 
@@ -564,7 +566,7 @@ and calls a display list. Here `gxb_draw_particles` (`src/sdk/particle/draw.cpp`
   an address here and there in its words. Otherwise every change of texture is a draw. See the costs.
 - **Ropes** are strips. Lines and points are quads as wide as GX makes them.
 - **Alpha compare**: the chip has one test. An emitter whose alpha 0 can't be seen gets `GREATER 0`, which saves pixels and changes none.
-- **Heat haze** (an indirect stage) is drawn without the shift until G13. The rest of its picture is right.
+- **Heat haze** (an indirect stage) bends the copy of the screen as models do: "Bending".
 - **Two steps in one picture** (S08): steps compute, a picture draws once. Particles that point somewhere follow their last axis, which the source updates when it *draws*.
   Drawn every second step, they differ in 0.02 to 5.7 % of the pixels of the tests; all others in none.
 - Colors and textures that the source leaves over from the emitter before (ropes whose first particle is hidden) are left over here too.
@@ -615,19 +617,123 @@ of it should overlap with the work. Without any help from that, lines and pointi
 **Over the limit**: the row with 753 draws, at some 4,000 instructions a draw. It needs pictures of different formats or sizes, chosen by chance, blended in order.
 Whether the game has such an effect can only be seen in the real files.
 
+## Fur, glass, haze, mirrors
+
+Card G13. Code: `src/fx/misc/`, `include/gxb/misc.h`, the bending in `src/sdk/gx/draw.cpp`, `src/gx/tev/` and `src/gx/vp/`. Tests: `tests/misc`.
+Numbers of pictures are of 255, from the chip model against GX's rules. No console has drawn any of this yet.
+
+### Who needs it
+
+From the game's code. Which levels hold these objects is in the files, so the kinds of level are what the code's names say.
+
+| what | who | where |
+|---|---|---|
+| The screen, bent (`IndDummy`) | Power Star, capsule cages, shock waves, assembly blocks, breakable objects, rails, ice, Boos, beams, Tamakoro, some characters; particles; 2D | nearly every level: the first to get right |
+| Haze over the whole picture | `HeatHazeEffect`, in haze areas | lava, desert |
+| Water filter | `WaterCameraFilter` | the camera under water |
+| Water | its own classes | card G11, by the same bending |
+| Fur | `HoneyBee`, `HoneyQueen`, `Dodoryu`, `Unizo`, `JumpSpider`, the bee suit; planets and map objects with a material named `Fur` | bee levels, grass planets, some bosses |
+| Mirrors | `MirrorActor`, `SimpleMirrorObj`, `MirrorReflectionModel`, `MapObjActor` | only in a mirror area |
+| Normal maps | `SimpleNormalMapObj`, `NormalMapTestObj` | few objects |
+| Textures the CPU writes, no other need | `SnowFloor`, `SnowFloorTile` (12 layers with a random texture) | snow |
+
+### Bending
+
+GX reads offsets from one texture, multiplies them by a 2x3 matrix and adds them to the coordinate of another. There is one way for models, 2D, particles
+and the screen's haze: the state layer sees the stage and does the same on the chip. Nobody has to call anything.
+
+- **Two offsets** (every use but one): the chip's bump environment. The offsets' texture is in one unit, the picture in the next.
+- **Three offsets** (normal maps): two dot products, three units. They count from the picture's corner, so the coordinate isn't added.
+- **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green. So a texture can't be a picture
+  and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
+- **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
+  into the place of w, so it is right between vertices too.
+- **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
+
+Where it isn't GX:
+
+| what | by how much |
+|---|---|
+| Offsets have 8 bits and a filter's fractions, GX's matrix 11 | the picture is at most 25 off, next to edges, and 0.16 on average |
+| Whether the chip divides a signed byte by 127 or 128 isn't known | 0.8 % of the shift; the test program's cell BEND FAR shows it |
+| A triangle that passes under and behind the camera | wrong where it is seen, 37 on average for one quad of 2,000 units, 0.16 when it is cut in 10 strips |
+| Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
+| A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
+| Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
+| Compressed offsets | not bent, `ind_format`. The converter keeps such textures exact |
+
+### Fur
+
+The game draws a furry shape many times, each a little larger, from a copy of all positions for each shell. Those copies came from display lists that
+converted models don't have, and took 6 or 12 bytes for each position and shell.
+
+Now there is **one stream a shape, 8 bytes a vertex**, made when the model is: the way to the tip of the hair, from the normal and the `*Length.bti` map. The vertex
+program goes along it by a length, in constant row 5. The converted mesh already has all it needs (`src_pos`), so the format didn't change. Clones share the stream.
+
+**How many shells** (`gxb_fur_layers`): as many as the game wants, at most 16, but
+
+- no more than a hair has pixels, plus one, since closer shells can't be told apart, and
+- all fur of a picture together gets 1,000,000 pixels, and at least two shells each. Such a pixel moves about 16 bytes, so that is 5 ms at 3.2 GB/s, of the 28 ms for a picture.
+
+With fewer shells each stands for several of the game's, with their colors and holes combined. All shells: at most 3 off with float positions; with 16-bit ones, a quarter of a unit in the
+test, 542 of 48,942 pixels are more than 6 off, 0.06 on average. 3 of 6 at 1,600 units: 6.3 on average, 2.7 brighter.
+2 of 6 at 3,000: 9.6 and 1.7. The two shells a far animal keeps can go over the budget only if very many fill the picture.
+
+### Normal maps
+
+`NormalMapBase` writes a ramp of light into a texture and reads it by the normal: three offsets, above. The CPU-written textures (`gxb_texels_tiled`) are put in the chip's order in place and
+need 192 bytes more. The game's own tiling function writes only the first 2 KB of the ramp, so it has bands on a Wii too; they are kept.
+Compared with GX, 77 to 91 pixels of 8,738 are more than 8 off, 0.05 on average.
+
+### Mirrors
+
+In a mirror area `GameScene::drawMirror` draws the scene from behind the mirror into the back buffer, copies the screen, clears depth and color, and the real picture follows. That works
+as it is. The mirror reads the same copy that haze uses, which is taken again later in the picture, so there is **no second texture**. It costs the scene drawn once more; half
+the size would save pixels, but needs another copy of 145,920 bytes and isn't what the Wii shows. A flat mirror is at most 3 off.
+
+### Screen copies and the pool
+
+All of this reads one copy: 640x456 in 16 bits, 583,680 bytes, which the 1,497,472 bytes at the pool's peak already have in them. So fur, normal maps, haze and mirrors need nothing more
+together with bloom or blur. Only `NormalMapBase` has a small one of its own, 128x128, 32,768 bytes. If the pool is ever full, the oldest copy that has been read goes first, as before.
+
+### Cost
+
+`python3 tests/misc/run.py --only cost`: passes, pixels and bytes from the chip model, times by the rule in `tests/fx/scene.h`: 4 pixels a clock, or 3.2 GB/s if that takes longer. **An estimate, not a measurement.**
+
+| what | passes | pixels | time |
+|---|---|---|---|
+| Fur's manager, no fur in the level | 0 | 0 | 0 |
+| Fur of a ball, 1,600 units away | 3 | 2,337 | 0.01 ms |
+| at 700 | 6 | 23,759 | 0.12 ms |
+| at 300 | 12 | 267,452 | 1.2 ms |
+| at 150, most of the picture | 5 | 611,875 | 3.2 ms |
+| Copy of the screen | 1 | 291,840 | 0.57 ms |
+| The whole screen bent | 1 | 291,840 | 1.5 ms |
+| A mirror, besides the scene itself | 2 | 583,680 | 0.73 ms |
+| A normal map on a ball of 26,631 pixels, more than the plain ball | 0 | 0 | 0.05 ms |
+
+Two steps in one picture draw nothing twice: steps only compute.
+
+### Only a console or the real files can show
+
+- The page BENT PICTURES, FUR of the test program: how the chip divides offsets, whether q in the place of w is exact, dot products, the shell stream.
+- Times.
+- Whether a material has a kind of indirect stage that isn't drawn: the log's `ind_` lines.
+- Whether `*Density.bti` and `*Length.bti` are what the code expects, and how fur looks from far away next to a Wii.
+
 ## Effects that need their own version
 
 | effect | files | approach |
 |---|---|---|
 | Bloom | `BloomEffect`, `BloomEffectSimple` | done: "Effects over the whole picture" |
 | Water surfaces | `OceanBowl`, `OceanSphere`, `OceanRing*`, `WaterRoad`, `WhirlPool*` | bump-offset stage over a copy of the screen, or scrolling layers if too slow |
-| Heat haze, underwater filter | `HeatHazeEffect`, `WaterCameraFilter` | full-screen grid with moved texture coordinates |
-| Glass and normal-mapped objects | `NormalMapBase` and users | combiner dot product |
-| Fur | `FurDrawer` | fewer shells, chosen by distance |
+| Heat haze, underwater filter | `HeatHazeEffect`, `WaterCameraFilter` | done: "Bending" |
+| Glass and normal-mapped objects | `NormalMapBase` and users | done: "Normal maps" |
+| Fur | `FurDrawer` | done: "Fur" |
 | Depth of field, screen blur | `DepthOfFieldBlur`, `ScreenBlurEffect` | done: "Effects over the whole picture" |
 | Shadows | `ShadowVolume*`, `ShadowSurface*` | done: "Shadows and constant alpha" |
 | Pointer depth, sun flare, bright objects | `StarPointerDirector`, `LensFlare`, `BrightObj` | visibility test or a CPU ray, one frame late |
-| Mirror surfaces | `MirrorCamera` | half-size target |
+| Mirror surfaces | `MirrorCamera` | done as on the Wii: "Mirrors" |
 
 ## Never guess silently
 
@@ -652,5 +758,7 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - Effects and shadows: `python3 tests/fx/run.py` draws made-up scenes with the game's own effect classes on the chip model, in 4:3 and 16:9, one and two steps
   a picture, and compares with GX's rules in plain loops. For shadow volumes it works out for each pixel whether the point seen is in one: on a planet, on hills, with the camera
   inside, over the near plane, 160 at once. It prints passes, pixels, texture reads and bytes for each effect. `--pictures`, `--only`.
+- Fur, glass, haze, mirrors: `python3 tests/misc/run.py` runs the game's own classes on made-up models and compares with a small GX renderer of the test's own, in 4:3 and
+  16:9. `--only cost` prints what each effect takes. `--pictures`, `--only`.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.

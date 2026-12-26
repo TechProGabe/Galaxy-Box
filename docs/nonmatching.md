@@ -116,8 +116,8 @@ Read and left for the card that owns the file:
 
 | where | what | who |
 |---|---|---|
-| `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G13 |
-| `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |
+| `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | not called any more: `FurCtrl` makes a stream instead (G13) |
+| `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | done: `gxb_texels_tiled`, `gxb_texels_swap_gb` (G13) |
 | `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
@@ -420,8 +420,8 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 ### Models
 
 Patched by G06, in J3D: `J3DModelLoader`, `J3DShapeFactory`, `J3DShape`, `J3DShapeMtx` and `J3DShapeDraw` work from the converted mesh (renderer.md, "3D: J3D models"). `J3DGD`'s matrix
-calls go straight to GX, not through the FIFO. The loaders check a file first. Code outside J3D that takes vertices or lists from a model has to change with its card: `FurShader`,
-`FurCtrl` (G13), `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10. `KirairaChain`, `PlantLeaf`, `SimpleJ3DModelDrawer` and
+calls go straight to GX, not through the FIFO. The loaders check a file first. Code outside J3D that takes vertices or lists from a model has to change with its card. `FurCtrl`
+and `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10, are done (G13). `KirairaChain`, `PlantLeaf`, `SimpleJ3DModelDrawer` and
 `ShadowVolumeFlatModel` load matrices by hand and draw a shape's first batch: they stop with the model's name if it has more.
 
 ### Particles

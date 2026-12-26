@@ -607,7 +607,8 @@ void setups() {
         tev::Program program;
         tev::compile(s, &program);
         static const char* const results[] = {"exact", "close", "FALLBACK"};
-        printf("  %-40s %-9s %6d %9d%s\n", k.name, results[program.status], program.npasses, program.max_error, program.why & tev::kWhyIndirect ? "  not bent: G13" : "");
+        printf("  %-40s %-9s %6d %9d%s\n", k.name, results[program.status], program.npasses, program.max_error, program.why & tev::kWhyIndirect ? "  not bent" : "");
+        CHECK(!(program.why & tev::kWhyIndirect));
         CHECK(m.c.m.draws - draws == program.npasses);
         /* more textures than the NV2A has, in a sum that can't be cut in two because the result is blended */
         if (k.material.layers.size() > 4) CHECK(program.status == tev::kFallback && program.error == tev::kErrTextures);

@@ -535,8 +535,120 @@ void fewer() {
     }
 }
 
+/* ---- what it costs ---- */
+/* A guess, as tests/fx/scene.h makes it: four pixels a clock with up to two textures, half that with more, at 233 MHz; or the
+ * bytes moved at 3.2 GB/s, if that is longer; and 20 us around each change of target. Only a console can say what is true. */
+struct Meter {
+    Machine& m;
+    uint64_t passes = 0, pixels = 0, written = 0, targets = 0, bytes = 0;
+    double ms = 0;
+    uint32_t target = 0;
+    explicit Meter(Machine& machine) : m(machine) {
+        const auto draw = m.c.m.on_draw;
+        const auto quad = m.c.on_immediate;
+        m.c.m.on_draw = [this, draw](const rec::Nv& nv, const rec::DrawCall& d) { count(nv, [&] { draw(nv, d); }); };
+        m.c.on_immediate = [this, quad](chip::Chip& k) { count(k.m.nv, [&] { quad(k); }); };
+    }
+    template <class F> void count(const rec::Nv& nv, F draw) {
+        const uint64_t before = m.screen.pixels, wrote = m.screen.written, read = m.screen.reads;
+        draw();
+        const auto opt = [&](uint32_t at) { return nv.set[at / 4] ? nv.reg[at / 4] : 0; };
+        const uint32_t kind = m.c.reg(0x0208) & 15, size = kind == 8 ? 4 : kind == 9 ? 1 : 2;
+        const uint64_t p = m.screen.pixels - before, w = m.screen.written - wrote, r = m.screen.reads - read;
+        uint64_t moved = w * size * (opt(0x0304) ? 2 : 1) + (opt(0x030C) ? p * 4 : 0) + (opt(0x030C) && opt(0x035C) ? w * 4 : 0);
+        for (uint32_t u = 0; u < 4 && p; u++) {
+            const uint32_t mode = nv.at(0x1E70) >> u * 5 & 31, f = opt(0x1B04 + u * 64) >> 8 & 0xFF;
+            if (!mode || mode == 0x11 || !(opt(0x1B0C + u * 64) >> 30 & 1)) continue;      /* a dot product alone reads nothing */
+            moved += f == 0x0C ? p / 2 : p * (f == 0x1B || f == 1 || f == 0x0F ? 1 : f == 0x12 || f == 6 ? 4 : 2);
+        }
+        passes++, pixels += p, written += w, bytes += moved;
+        double took = std::max((double)p / (r > p * 2 ? 2 : 4) / 233e3, (double)moved / 3.2e6);
+        const uint32_t to = m.c.reg(0x0210);
+        if (target && to != target) targets++, took += 0.02;
+        target = to, ms += took;
+    }
+    double of(const char* what, const std::function<void()>& f) {
+        m.done();
+        const Meter was = *this;
+        const uint32_t words = m.c.put;
+        f(), m.done();
+        const double t = ms - was.ms;
+        printf("  %-44s %3llu passes %7llu pixels, %7llu written, %8llu bytes, %llu changes of target: %5.2f ms; %5u bytes of commands\n", what, (unsigned long long)(passes - was.passes),
+               (unsigned long long)(pixels - was.pixels), (unsigned long long)(written - was.written), (unsigned long long)(bytes - was.bytes), (unsigned long long)(targets - was.targets), t,
+               (m.c.put - words) * (m.c.put >= words ? 1u : 0u));
+        return t;
+    }
+};
+
+void cost() {
+    {   /* fur: the same ball from far to near, with the layers it asks for and with those it gets */
+        const GameFur body = {12, 12, 0.778809f, 60, 0, 255, 0, 80, 0};
+        for (const float z : {-1200.0f, -300.0f, 100.0f, 250.0f}) {
+            Machine m;
+            g_start();
+            Fur f(m, true, 12);
+            Actor a(m, f.model);
+            const float at[3] = {0, 20, z}, scale[3] = {1, 1, 1};
+            void* const actor = g_actor(a.made, at, scale);
+            void* const skin = g_texture(&m.art.waves->record, 64, 64, GX_TF_RGBA8, nullptr, sizeof(GxbTexture));
+            g_fovy((float)(2 * atan(reference3d::Screen{}.tall) * 180 / 3.14159265358979));
+            a.place({{{1, 1, 1}}, {{2000, 3000, 1000}}, {{0, 20, z}}}), a.step(), a.look();
+            Meter meter(m);
+            m.clear();
+            const double plain = meter.of(("a ball, " + std::to_string((int)(400 - z)) + " away").c_str(), [&] { a.draw(); });
+            if (z == -1200) CHECK(meter.of("  fur's manager with no fur in the level", [] { g_fur_draw(); }) == 0);
+            g_fur(actor, 0, &body, skin, f.map);
+            const double fur = meter.of("  its fur, 12 layers wanted", [] { g_fur_draw(); });
+            CHECK(fur < 5 && plain < 3);
+            g_fur_forget();
+        }
+    }
+    {   /* the screen taken and bent all over, and the mirror's extra picture */
+        Machine m;
+        Model behind = scenery(m), front;
+        front.joints = {{"root", -1, {}, {0}}};
+        front.textures = {fresh(m, "IndDummy", 8, 8, files::A8R8G8B8, GX_TF_RGBA8, [](int, int) { return 0xFFFF00FFu; }),
+                          fresh(m, "haze", 32, 32, files::A8Y8, GX_TF_IA8, [](int x, int y) { return offsets(x, y, 32); })};
+        front.materials = {material("Haze", 0, 4)};
+        Material& x = front.materials[0];
+        x.vertex_color = false, x.source = 0, x.mapping = 0x80 | 9, x.projected = true, x.second = 1, x.bend = {{0.1f, 0.03f, 0, -0.03f, 0.1f, 0}}, x.bend_power = 1;
+        front.shapes = {card(600, 450, 0)};
+        Actor b(m, behind), f(m, front, kChanges);
+        g_screen(f.data, "IndDummy");
+        void* const setter = g_setter(f.made, 0);
+        m.camera({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, -400}}}), projection(false);
+        b.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), b.step(), b.look();
+        f.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 150}}}), f.step(), g_update(setter), f.look();
+        Meter meter(m);
+        m.clear();
+        meter.of("things behind it", [&] { b.draw(); });
+        const double copy = meter.of("a copy of the screen", [] { g_capture(); });
+        const double bent = meter.of("the whole screen bent", [&] { f.draw(); });
+        CHECK(copy < 1.5 && bent < 2.5);
+        meter.of("a mirror: the screen as good as new", [] { g_mirror_end(); });
+        printf("  the pool: %u bytes at most\n", (unsigned)nv2a::most.copies_bytes);
+    }
+    {   /* a normal map next to the same surface without one */
+        Machine m;
+        Model model;
+        model.joints = {{"root", -1, {}, {0}}};
+        model.materials = {material("NormalBall", 0)};
+        model.materials[0].registers = true, model.materials[0].second = 1;
+        model.shapes = {ball(150, 32, 24, 0)};
+        model.textures = {m.art.waves, fresh(m, "bodyNormal", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int, int) { return argb(128, 0, 255, 128); })};
+        Actor a(m, model);
+        const float at[3] = {0, 0, 0}, one[3] = {1, 1, 1}, none[3] = {0, 0, 0}, light_a[3] = {500, 400, 700}, light_b[3] = {-600, 200, 300};
+        a.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), a.step(), a.look();
+        void* const object = g_normal(a.made, at, none, one, light_a, light_b, 1);
+        Meter meter(m);
+        m.clear();
+        meter.of("a ball", [&] { a.draw(); });
+        meter.of("the same with a normal map", [&] { g_normal_draw(object); });
+    }
+}
+
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

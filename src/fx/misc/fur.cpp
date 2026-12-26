@@ -92,9 +92,9 @@ struct {
     float bright, hides, skin;         // of the shells mixed so far: the first times what they hide, and what is seen through them
 } now;
 
-// Shell pixels in a picture, all fur together. Blended ones move 12 bytes each, so this many take 4.5 ms at half the speed the memory
-// has; those without a hair on them only read depth, and most have none.
-constexpr float kPixels = 1200000;
+// Shell pixels in a picture, all fur together. Each moves about 16 bytes (tests/misc, cost), so this many take 5 ms at half the speed the
+// memory could have, out of the 28 there are for a picture.
+constexpr float kPixels = 1000000;
 constexpr float kPicture = 640 * 456;
 enum { kFew = 2, kMost = 16 };
 

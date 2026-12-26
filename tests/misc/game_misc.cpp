@@ -136,7 +136,10 @@ void* g_fur(void* a, int shape, const GameFur* f, void* body, void* length) {
     multi->addToManager();
     return multi->mFurCtrls[0];
 }
-void g_fur_draw() { fur->draw(); }
+void g_fur_draw() {
+    if (!fur) fur = new FurDrawManager(64);
+    fur->draw();
+}
 void g_fur_near(void* f) { static_cast<FurCtrl*>(f)->mRadius = 0, fovy = 1; }
 void g_fur_forget() { fur = nullptr; }
 
