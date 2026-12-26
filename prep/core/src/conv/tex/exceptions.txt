@@ -12,3 +12,9 @@
 *length.bti = gx
 # Offsets for fur, not a picture
 *indirect.bti = exact
+# Offsets that the water bends pictures with: the camera's under water, and a pipe that bends itself
+*watercamerafilter.bti = exact
+*waterpipeinside.bti = exact
+# Two pictures of these are added and compared with one exact number, which draws a line around the water
+*/water.bti = exact
+*oceansphere.bti = exact
