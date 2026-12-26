@@ -28,16 +28,18 @@ model = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model)
 layout2d, png = model.layout2d, model.png
 
-GAME = []
+GAME = ["Game/Util/FurCtrl.cpp", "Game/Util/FurDrawer.cpp", "Game/Util/FurMulti.cpp", "Game/Util/FurShader.cpp", "Game/Util/MathUtil.cpp",
+        "Game/Util/MtxUtil.cpp", "Game/Util/DirectDraw.cpp", "JSystem/JUtility/JUTTexture.cpp",
+        "JSystem/JUtility/JUTPalette.cpp"]
 
 
 def build(cxx, folder, checked, name):
     game = [path for part in ("J3DGraphBase", "J3DGraphLoader", "J3DGraphAnimator") for path in sorted((PETARI / "src/JSystem" / part).glob("*.cpp"))]
     game += [PETARI / "src" / path for path in ("JSystem/JUtility/JUTNameTab.cpp", "JSystem/JMath/JMath.cpp", "JSystem/JMath/JMATrigonometric.cpp",
                                                 "Game/System/DrawBuffer.cpp", "Game/System/ShapePacketUserData.cpp", "Game/Util/ModelUtil.cpp", *GAME)]
-    game += [ROOT / "tests/model/game_side.cpp", *HERE.glob("game_*.cpp"), *sorted((ROOT / "src/fx/misc").glob("*.cpp"))]
+    game += [ROOT / "tests/model/game_side.cpp", *HERE.glob("game_*.cpp")]
     layer = [*map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
-    host = [HERE / "test_misc.cpp", *sorted((ROOT / "src/sdk/model").glob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp",
+    host = [HERE / "test_misc.cpp", *sorted((ROOT / "src/fx/misc").glob("*.cpp")), *sorted((ROOT / "src/sdk/model").glob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp",
             ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/targets.cpp", ROOT / "src/nv2a/tiles.cpp", *layer]
     extra = [*(layout2d.CHECKED if checked else []), "-ffunction-sections", "-fdata-sections"]
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", f"-I{ROOT / 'src/gx/tev'}",

@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Between the two halves of this test, next to tests/model/bridge.h: game_misc.cpp is compiled like the game. Only plain types
+ * cross. */
+#ifndef GXB_TESTS_MISC_BRIDGE_H
+#define GXB_TESTS_MISC_BRIDGE_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void g_start(void);                       /* once, before the others */
+/* A LiveActor with that model and nothing else, standing there. Its own axes are the world's unless `turn` says otherwise */
+void* g_actor(void* model, const float at[3], const float scale[3]);
+void g_fovy(float degrees);
+
+/* ---- textures of the CPU ---- */
+void g_tiled8(unsigned char* texels, unsigned width, unsigned height);       /* TDDraw::tileConversion8, after the texels are written in rows */
+
+/* ---- fur ---- */
+/* A header as the game's textures have it, with a converted texture's record or with texels of GX behind it */
+void* g_texture(const void* record, unsigned width, unsigned height, unsigned format, const void* texels, unsigned bytes);
+typedef struct {
+    int layers;
+    float length, length_curve, bright_tip, bright_root, alpha_tip, alpha_root, skin_tip, skin_root;
+} GameFur;
+/* As initMultiFur does for one material: a FurMulti, given to the scene's FurDrawManager */
+void* g_fur(void* actor, int shape, const GameFur* f, void* body, void* length);
+void g_fur_draw(void);                    /* FurDrawManager::draw */
+void g_fur_near(void* fur);              /* as if it were so small and near that every shell is worth drawing */
+void g_fur_forget(void);                  /* the scene ends */
+/* CShader::calc itself: where a shell's positions are. normal, coordinate: indices for each position, 0xFFFF for one that stays.
+ * places, units: binary places of positions and coordinates, 0 for floats */
+void g_shell(int count, const float* position, int places, const float* normals, const float* coordinates, int units, const unsigned short* normal,
+             const unsigned short* coordinate, void* length_map, float length, float* out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

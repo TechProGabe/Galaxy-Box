@@ -26,7 +26,7 @@ namespace gxb {
 enum {
     VPC_PROJ = 0,    /* 4: projection with the viewport folded in (vp_put_proj) */
     VPC_K = 4,       /* 0, 1, point size, 2^-pos_frac (vp_put_k) */
-    /* 5 free */
+    VPC_SHELL = 5,   /* fur: length and 1 - length of this shell, over 32767 (vp_put_shell) */
     VPC_CHAN = 6,    /* 4: material 0, ambient 0, material 1, ambient 1; 0..1 */
     VPC_LIGHT = 10,  /* 8 lights x 3: position, direction, color 0..1 */
     VPC_ATTN = 34,   /* lights 0-3 then 4-7, x 6: a0, a1, a2, k0, k1, k2; light n in lane n & 3 */
@@ -94,6 +94,7 @@ struct VpState {
     uint8_t point;           /* VPP_* */
     uint8_t ang_one;         /* bit n: light n's a is (1, 0, 0) */
     uint8_t dist_one;        /* bit n: light n's k is (1, 0, 0), or (0, 0, 0) */
+    uint8_t shell;           /* fur: slot 1 has a way for each vertex, s16 x4. By VPC_SHELL's length, or by 1 where w is 1 */
 };
 
 enum { VPQ_KEEP = 0, VPQ_ANY = 1, VPQ_ONE = 2 };          /* VpGenState.post_q */
@@ -134,7 +135,8 @@ struct VpKey {
     uint8_t atten;               /* bit g: light group g needs its angle terms, bit 2 + g: distance terms */
     uint8_t has_nrm;
     uint8_t col_slot[2];         /* vertex input of each channel's color, VP_NO_SLOT: white */
-    uint8_t zero[2];
+    uint8_t shell;
+    uint8_t zero;
     VpHalf half[4];              /* color 0, alpha 0, color 1, alpha 1 */
     VpUnit unit[4];
 };
@@ -204,6 +206,7 @@ typedef float VpRow[4];
  * target pixels; zn, zf: its depth range 0..1; zmax: 2^24 - 1 for Z24. */
 void vp_put_proj(VpRow* c, const float proj[4][4], float x, float y, float w, float h, float zn, float zf,
                  float zmax);
+void vp_put_shell(VpRow* c, float length);
 void vp_put_k(VpRow* c, int pos_frac, float point_size);
 void vp_put_color(VpRow* c, int row, const uint8_t rgba[4]); /* row: VPC_CHAN + 0..3 */
 

@@ -1,0 +1,91 @@
+diff --git a/src/Game/MapObj/NormalMapBase.cpp b/src/Game/MapObj/NormalMapBase.cpp
+--- a/src/Game/MapObj/NormalMapBase.cpp
++++ b/src/Game/MapObj/NormalMapBase.cpp
+@@ -23,6 +23,10 @@
+ #include <cstring>
+ #include <revolution/gx/GXEnum.h>
+ #include <revolution/gx/GXGeometry.h>
++#ifdef GXB_PORT
++#include "gxb/misc.h"
++#include "gxb/model.h"
++#endif
+ 
+ s16 sgrad_tex_thresh;
+ 
+@@ -127,7 +131,11 @@ void NormalMapBase::setupTexture() {
+         }
+     }
+ 
++#ifdef GXB_PORT
++    mImagePtr = new (MR::getSceneHeapGDDR3(), 0x20) u16[width * height + GXB_TEXELS_ROOM / 2];
++#else
+     mImagePtr = new (MR::getSceneHeapGDDR3(), 0x20) u16[width * height];
++#endif
+     createGradTexture();
+ }
+ 
+@@ -369,8 +377,15 @@ void NormalMapBase::drawShape(J3DModel* pModel, J3DShape* pShape) const {
+                 u16 index = pShapeMtx->getUseMtxIndex(j);
+                 if (index != 0xFFFF) {
+                     MtxPtr pMtx = pModel->getDrawMtx(index);
++#ifdef GXB_PORT
++                    // A batch uses up to 16, the GX calls reach 10. The matrix for normals is the upper left of the same one
++                    const f32 normal[3][3] = {
++                        {pMtx[0][0], pMtx[0][1], pMtx[0][2]}, {pMtx[1][0], pMtx[1][1], pMtx[1][2]}, {pMtx[2][0], pMtx[2][1], pMtx[2][2]}};
++                    gxb::model::load_slot(j, pMtx, normal);
++#else
+                     GXLoadPosMtxImm(pMtx, static_cast< u16 >(j * 3));
+                     GXLoadNrmMtxImm(pMtx, static_cast< u16 >(j * 3));
++#endif
+                 }
+             }
+ 
+@@ -381,7 +396,11 @@ void NormalMapBase::drawShape(J3DModel* pModel, J3DShape* pShape) const {
+ 
+ void NormalMapBase::loadDiffuseGradTex(GXTexMapID mapID) const {
+     GXTexObj obj;
++#ifdef GXB_PORT
++    GXInitTexObj(&obj, mImagePtr, width, height, GX_TF_IA8, GX_REPEAT, GX_REPEAT, GX_FALSE);
++#else
+     GXInitTexObj(&obj, mImagePtr, width, height, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
++#endif
+ 
+     if (_13A & 1) {
+         GXInitTexObjLOD(&obj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+@@ -484,7 +503,9 @@ void NormalMapBase::drawSetting(MtxPtr pMtx) const {
+     updateLightMtx(pMtx);
+     Mtx scale_mtx;
+     PSMTXScale(scale_mtx, 0.0f, 0.0f, 0.0f);
++#ifndef GXB_PORT  // the ramp is moved by half instead: gxb_texels_tiled()
+     MR::setMtxTrans(scale_mtx, 0.5f, 0.5f, 0.0f);
++#endif
+     GXLoadTexMtxImm(scale_mtx, 0x21, GX_MTX2x4);
+     GXSetCullMode(GX_CULL_BACK);
+     GXSetClipMode(GX_CLIP_ENABLE);
+@@ -789,9 +810,18 @@ void NormalMapBase::createGradTexture() {
+     }
+ 
+     TDDraw::tileConversion16(static_cast< u16* >(mImagePtr), width, height);
++#ifdef GXB_PORT
++    gxb_texels_tiled(mImagePtr, width, height, GX_TF_IA8, 1);
++#else
+     DCStoreRange(mImagePtr, width * height * 2);
++#endif
+ }
+ 
++#ifdef GXB_PORT
++void NormalMapBase::swapColorGB(JUTTexture* pTexture) {
++    gxb_texels_swap_gb(pTexture->mImage);
++}
++#else
+ void NormalMapBase::swapColorGB(JUTTexture* pTexture) {
+     for (u32 y = 0; y < pTexture->getHeight(); y++) {
+         for (u32 x = 0; x < pTexture->getWidth(); x++) {
+@@ -808,6 +838,7 @@ void NormalMapBase::swapColorGB(JUTTexture* pTexture) {
+ 
+     DCStoreRange(pTexture->mImage, pTexture->getWidth() * pTexture->getHeight() * 4);
+ }
++#endif
+ 
+ namespace {
+     u16 getFbWidth() {

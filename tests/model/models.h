@@ -69,7 +69,8 @@ struct Shape {
     std::vector<Vertex> v;
     std::vector<Batch> batches;
     bool skinned = false, floats = false, colors = true, uv = true;
-    int type = GXB_MTX_SINGLE, frac = 2;
+    int type = GXB_MTX_SINGLE, frac = 2, uv_frac = 12;
+    std::vector<uint16_t> source;                   /* which position of the source each vertex had, for fur. All shapes or none */
     int attributes() const { return (skinned ? GXB_GX_PNMTXIDX : 0) | GXB_GX_POS | GXB_GX_NRM | (colors ? GXB_GX_CLR(0) : 0) | (uv ? GXB_GX_TEX(0) : 0); }
 };
 struct Move { float sx = 1, sy = 1, tx = 0, ty = 0; int turn = 0; };       /* of a texture, around its middle */
@@ -172,7 +173,7 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
         l.pos_frac = (uint8_t)(s.floats ? 0 : s.frac);
         slot(GXB_SLOT_NRM, GXB_NV_CMP, 4);
         if (s.colors) slot(GXB_SLOT_COL0, GXB_NV_RGBA8, 4);
-        if (s.uv) slot(GXB_SLOT_TEX(0), GXB_NV_S16X2, 4), l.tex_frac[0] = 12;
+        if (s.uv) slot(GXB_SLOT_TEX(0), GXB_NV_S16X2, 4), l.tex_frac[0] = (uint8_t)s.uv_frac;
         GxbMeshShape r = {};
         gpu.align(32);
         r.vtx_off = (uint32_t)gpu.size(), r.first_vertex = head.vertex_count, r.vertex_count = (uint16_t)s.v.size();
@@ -190,7 +191,7 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
             }
             gpu.u32(packed(v.n));
             if (s.colors) gpu.raw(v.c.data(), 4);
-            if (s.uv) gpu.u16((int)lround(v.u * 4096)), gpu.u16((int)lround(v.v * 4096));
+            if (s.uv) gpu.u16((int)lround(v.u * (1 << s.uv_frac))), gpu.u16((int)lround(v.v * (1 << s.uv_frac)));
         }
         for (const Batch& b : s.batches) {
             GxbMeshBatch w = {};
@@ -221,10 +222,17 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
     head.batches_off = head.layouts_off + (uint32_t)(layouts.size() * sizeof layouts[0]), head.batch_count = (uint16_t)batches.size();
     head.palette_off = head.batches_off + (uint32_t)(batches.size() * sizeof batches[0]), head.palette_count = (uint32_t)palette.size();
     head.draw_mtx_count = (uint16_t)(m.joints.size() + m.envelopes.size()), head.src_pos_count = head.vertex_count;
+    std::vector<uint16_t> source;
+    for (const Shape& s : m.shapes) source.insert(source.end(), s.source.begin(), s.source.end());
+    if (!source.empty()) {
+        head.flags = GXB_MESH_HAS_SRC_POS, head.src_pos_off = head.palette_off + (uint32_t)palette.size() * 2;
+        head.src_pos_count = *std::max_element(source.begin(), source.end()) + 1u;
+    }
     memcpy(head.first_pos, m.shapes[0].v[0].p.data(), 12), memcpy(head.first_nrm, m.shapes[0].v[0].n.data(), 12);
     out.put(head);
     out.raw(shapes.data(), shapes.size() * sizeof shapes[0]), out.raw(layouts.data(), layouts.size() * sizeof layouts[0]);
     out.raw(batches.data(), batches.size() * sizeof batches[0]), out.raw(palette.data(), palette.size() * 2);
+    out.raw(source.data(), source.size() * 2);
     out.align(32);
     head.cpu_size = (uint32_t)(out.size() - start), out.set(start, head);
     vertices = gpu.b, commands = cmd.b;

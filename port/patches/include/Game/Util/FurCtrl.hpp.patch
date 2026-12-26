@@ -1,0 +1,14 @@
+diff --git a/include/Game/Util/FurCtrl.hpp b/include/Game/Util/FurCtrl.hpp
+--- a/include/Game/Util/FurCtrl.hpp
++++ b/include/Game/Util/FurCtrl.hpp
+@@ -70,6 +70,10 @@ public:
+     /* 0x34 */ ResTIMG* mLengthMap;
+     /* 0x38 */ ResTIMG* mBodyMap;
+     /* 0x3C */ ResTIMG* mIndirectMap;
++#ifdef GXB_PORT
++    void* mShells;  // what all layers are drawn with: gxb_fur_make()
++    f32 mRadius;    // of the whole model, below 0 until it is first drawn: its joints are in place then
++#endif
+ };
+ 
+ class FurDrawManager : public NameObj {

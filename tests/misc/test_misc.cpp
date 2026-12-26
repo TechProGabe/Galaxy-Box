@@ -2,7 +2,23 @@
  *
  * G13: what bends, shines, mirrors or has fur, against wii.h. run.py builds and runs this; tests can be named on the command line. */
 #include "../model/machine.h"
+#include <stdarg.h>
+
+#include "bridge.h"
+#include "gxb/frame.h"
+#include "gxb/misc.h"
 #include "wii.h"
+
+extern "C" {
+int gxb_frame_last_steps(void) { return 1; }
+void gxb_mem_cpu_wrote(const void*, uint32_t) {}
+void gxb_log(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    vprintf(format, args), printf("\n");
+    va_end(args);
+}
+}
 
 namespace {
 /* what gx_sdk.h leaves out, because the layer takes numbers */
@@ -154,8 +170,196 @@ void random() {
         if (gx::gx_note_count(name.c_str()) != count) rec::fail(("the layer left something out: " + name).c_str());
 }
 
+/* ---- textures that the CPU writes ---- */
+void texels() {
+    Machine m;
+    std::mt19937 rng(seed);
+    for (int turn = 0; turn < 60; turn++) {
+        const unsigned w = 8u << rng() % 6, h = 4u << rng() % 7, bytes = 1 + rng() % 2, half = bytes == 2 && rng() % 2;
+        uint8_t* const p = (uint8_t*)take(w * h * bytes + GXB_TEXELS_ROOM, 32);
+        std::vector<uint16_t> rows;                   /* what the picture should be */
+        for (unsigned i = 0; i < w * h; i++) rows.push_back((uint16_t)(rng() & (bytes == 1 ? 0xFF : 0xFFFF)));
+        const unsigned tile = 8 / bytes;
+        if (bytes == 1) {                             /* as the snow does it */
+            for (unsigned i = 0; i < w * h; i++) p[i] = (uint8_t)rows[i];
+            g_tiled8(p, w, h);
+        } else {
+            unsigned at = 0;
+            for (unsigned ty = 0; ty < h; ty += 4) for (unsigned tx = 0; tx < w; tx += tile)
+                for (unsigned y = 0; y < 4; y++) for (unsigned x = 0; x < tile; x++) ((uint16_t*)p)[at++] = rows[(ty + y) * w + tx + x];
+            gxb_texels_tiled(p, w, h, GX_TF_IA8, (int)half);
+        }
+        const GxbTexture* const t = (const GxbTexture*)p;
+        CHECK(t->magic == GXB_TEX_MAGIC && t->rt_gpu_address % 128 == 0 && t->width == w && t->height == h);
+        CHECK(t->rt_gpu_address + t->pixel_size <= gxb_gpu_address(p) + w * h * bytes + GXB_TEXELS_ROOM);
+        const picture::Screen::Unit u = {&m.c, t->rt_gpu_address, t->nv_format, 0x0303, 0, 0, 0, 0};
+        for (unsigned y = 0; y < h; y++)
+            for (unsigned x = 0; x < w; x++) {
+                const picture::Texel got = u.texel(0, (int)x, (int)y);
+                const unsigned v = rows[((y + (half ? h / 2 : 0)) % h) * w + (x + (half ? w / 2 : 0)) % w], alpha = bytes == 1 ? v : v >> 8;
+                if (lround(got.c[2] * 255) != (long)(v & 255) || lround(got.c[3] * 255) != (long)alpha) rec::fail("a texel is somewhere else", (long)(y * w + x));
+            }
+    }
+}
+
+/* ---- fur ---- */
+struct Fur {                                          /* a ball with fur, a bald cap below, and the numbers that CShader works on */
+    Model model;
+    std::vector<float> position, normals, coordinates;     /* by source position; by vertex, twice */
+    std::vector<uint16_t> normal, coordinate;
+    std::vector<uint8_t> tiles;
+    int places = 0, units = 0;
+    void* map = nullptr;
+
+    Fur(Machine& m, bool floats, int uv_frac, int around = 40, int bands = 28) {
+        const float r = 100;
+        Shape hair = ball(r, around, bands, 0, true), cap;
+        for (Vertex& v : hair.v) v.u *= 0.95f;        /* the seam has two coordinates for one position */
+        hair.floats = floats, hair.frac = 2, hair.uv_frac = uv_frac;
+        places = floats ? 0 : 2, units = uv_frac < 12 ? uv_frac : 0;
+        const int row = around + 1;
+        const auto place = [&](int x, int y) { return (uint16_t)(y == 0 ? 0 : y == bands ? (bands - 1) * around + 1 : (y - 1) * around + 1 + x % around); };
+        for (int y = 0; y <= bands; y++) for (int x = 0; x <= around; x++) hair.source.push_back(place(x, y));
+        cap.floats = floats, cap.frac = 2, cap.batches.resize(1), cap.batches[0].palette = {0};
+        for (int y = bands - 6; y <= bands; y++)
+            for (int x = 0; x <= around; x++) {
+                cap.v.push_back(hair.v[(size_t)(y * row + x)]), cap.source.push_back(place(x, y));
+                if (y == bands || x == around) continue;
+                const int i = (y - bands + 6) * row + x;
+                for (int k : {0, 1, row, 1, row + 1, row}) cap.batches[0].index.push_back((uint16_t)(i + k));
+            }
+        std::vector<uint16_t> all;                    /* the fur has none of the cap's own triangles, but touches its first row */
+        for (int y = 0; y < bands - 6; y++) {
+            if (y) all.push_back(all.back()), all.push_back((uint16_t)(y * row));
+            for (int x = 0; x <= around; x++) all.push_back((uint16_t)(y * row + x)), all.push_back((uint16_t)((y + 1) * row + x));
+        }
+        hair.batches[0].index = all;
+        const size_t kept = (size_t)((bands - 5) * row);
+        hair.v.resize(kept), hair.source.resize(kept);
+
+        model.joints = {{"root", -1, {}, {0, 1}}};
+        model.materials = {material("AFur", 0), material("Skin", 1)};
+        model.shapes = {hair, cap};
+        model.textures = {m.art.waves, m.art.bars};
+
+        const size_t count = (size_t)((bands - 1) * around + 2);
+        position.assign(count * 3, 0), normal.assign(count, 0xFFFF), coordinate.assign(count, 0xFFFF);
+        for (size_t i = 0; i < hair.v.size(); i++) {
+            const Vertex& v = hair.v[i];
+            /* as the file has them */
+            const uint32_t n = packed(v.n);
+            for (float x : {(float)((int32_t)(n << 21) >> 21) / 1023, (float)((int32_t)(n << 10) >> 21) / 1023, (float)((int32_t)n >> 22) / 511}) normals.push_back(x);
+            for (float x : {v.u, v.v}) coordinates.push_back((float)lround(x * (float)(1 << uv_frac)) / (float)(1 << uv_frac));
+            const uint16_t at = hair.source[i];
+            memcpy(&position[at * 3u], v.p.data(), 12), normal[at] = coordinate[at] = (uint16_t)i;
+        }
+        for (size_t i = 0; i < cap.v.size(); i++) {
+            memcpy(&position[cap.source[i] * 3u], cap.v[i].p.data(), 12);
+            normal[cap.source[i]] = coordinate[cap.source[i]] = 0xFFFF;
+        }
+        /* long and short, and none at all: that goes under the skin */
+        for (int ty = 0; ty < 8; ty++) for (int tx = 0; tx < 4; tx++) for (int y = 0; y < 4; y++) for (int x = 0; x < 8; x++) {
+            const int a = tx * 8 + x, b = ty * 4 + y;
+            tiles.push_back((uint8_t)(a < 6 && b < 14 ? 0 : 150 + 100 * sin(a * 0.39) * cos(b * 0.2)));
+        }
+        map = g_texture(nullptr, 32, 32, GX_TF_I8, tiles.data(), 1024);
+    }
+    std::vector<float> shell(float length) const {
+        std::vector<float> out(position.size());
+        g_shell((int)normal.size(), position.data(), places, normals.data(), coordinates.data(), units, normal.data(), coordinate.data(), map, length, out.data());
+        return out;
+    }
+};
+void fur() {
+    const GameFur full = {6, 12, 0.778809f, 60, 0, 255, 0, 80, 0};
+    for (const auto& [name, floats, units] : {std::tuple<const char*, bool, int>{"fur", true, 12}, {"fur_s16", false, 8}}) {
+        Machine m;
+        Fur f(m, floats, units);
+        Actor a(m, f.model);
+        const Pose pose = {{{1, 1, 1}}, {{2000, 3000, 1000}}, {{0, 20, 0}}};
+        const float at[3] = {0, 20, 0}, scale[3] = {1, 1, 1};
+        void* const actor = g_actor(a.made, at, scale);
+        void* const body = g_texture(&m.art.waves->record, 64, 64, GX_TF_RGBA8, nullptr, sizeof(GxbTexture));
+        g_fovy((float)(2 * atan(reference3d::Screen{}.tall) * 180 / 3.14159265358979));
+        a.place(pose), a.step(), a.look();
+        const uint32_t vp_errors = gx::gx_note_count("vp_error");
+        g_fur(actor, 0, &full, body, f.map);
+        Drawing d(m);
+        /* what one shell is: the picture's positions against CShader's, vertex by vertex */
+        double worst = 0;
+        std::map<float, std::vector<float>> shells;
+        real.shape = [&](const gx::Source& s, std::vector<wii::Vertex>& v) {
+            if (!s.shell) return;
+            if (!shells.count(s.shell_length)) shells[s.shell_length] = f.shell(s.shell_length);
+            const std::vector<float>& want = shells[s.shell_length];
+            for (size_t i = 0; i < v.size(); i++) {
+                int16_t way[4];
+                memcpy(way, m.c.m.fetch(s.shell + (uint32_t)i * 8, 8), 8);
+                for (size_t k = 0; k < 3; k++) {
+                    const float x = want[f.model.shapes[0].source[i] * 3u + k];
+                    worst = std::max(worst, fabs(v[i].pos[k] + way[k] / 32767.0 * (way[3] ? 1.0 : (double)s.shell_length) - (double)x));
+                    v[i].pos[k] = (double)x;
+                }
+            }
+        };
+        a.draw(), g_fur_draw();
+        CHECK(shells.size() == 6);
+        printf("  %s: %zu shells, positions off by %.4f units at most\n", name, shells.size(), worst);
+        CHECK(worst < (floats ? 0.004 : 0.255));      /* CShader cuts whole numbers down to quarters of a unit */
+        d.compare(name, 6, floats ? 40 : 100000, 12);
+        CHECK(gx::gx_note_count("vp_error") == vp_errors);
+        g_fur_forget();
+    }
+}
+
+/* Fewer shells further away, against all of them: a machine for each, and the same hairs on it */
+void fewer() {
+    const GameFur full = {6, 12, 0.778809f, 60, 0, 255, 0, 80, 0};
+    for (const float z : {-300.0f, -1200.0f, -2600.0f}) {
+        std::vector<uint8_t> seen[2];
+        unsigned draws[2] = {};
+        for (int all = 0; all < 2; all++) {
+            Machine m;
+            g_start();
+            Fur f(m, true, 12);
+            Actor a(m, f.model);
+            const float at[3] = {0, 20, z}, scale[3] = {1, 1, 1};
+            void* const actor = g_actor(a.made, at, scale);
+            void* const body = g_texture(&m.art.waves->record, 64, 64, GX_TF_RGBA8, nullptr, sizeof(GxbTexture));
+            g_fovy((float)(2 * atan(reference3d::Screen{}.tall) * 180 / 3.14159265358979));
+            a.place({{{1, 1, 1}}, {{2000, 3000, 1000}}, {{0, 20, z}}}), a.step(), a.look();
+            void* const ctrl = g_fur(actor, 0, &full, body, f.map);
+            if (all) g_fur_near(ctrl);
+            m.clear(), a.draw(), m.done();
+            const unsigned before = Machine::draws();
+            g_fur_draw(), m.done();
+            draws[all] = Machine::draws() - before;
+            for (int i = 0; i < 640 * 480; i++) {
+                const picture::Rgba8 p = m.screen.look(m.c.back, i % 640, i / 640);
+                for (uint8_t v : {p.r, p.g, p.b}) seen[all].push_back(v);
+            }
+            if (!pictures.empty()) m.screen.save(m.c.back, pictures + "/fewer" + std::to_string((int)-z) + (all ? "_all.ppm" : ".ppm"));
+            g_fur_forget();
+        }
+        double sum = 0, bright = 0;
+        int count = 0, worst = 0;
+        for (size_t i = 0; i < seen[0].size(); i += 3) {
+            if (seen[1][i] == 0x20 && seen[1][i + 1] == 0x30 && seen[1][i + 2] == 0x48) continue;
+            count++;
+            for (size_t k = 0; k < 3; k++) {
+                const int off = seen[0][i + k] - seen[1][i + k];
+                sum += abs(off) / 3.0, bright += off / 3.0, worst = std::max(worst, abs(off));
+            }
+        }
+        printf("  %.0f units away: %u shells of %u on %d pixels; %.1f of 255 off on average, %.1f brighter, %d at most\n", 400.0 - (double)z, draws[0], draws[1], count,
+               sum / count, bright / count, worst);
+        CHECK(draws[1] == 6 && draws[0] >= 2 && draws[0] <= 6);
+        CHECK(sum / count < 12 && fabs(bright / count) < 6);
+    }
+}
+
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"texels", texels}, {"fur", fur}, {"fewer", fewer}};
 }  /* namespace */
 
 int main(int argc, char** argv) {
@@ -163,6 +367,7 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     b_stop = stop;
     start_memory();
+    g_start();
     for (int i = 1; i < argc; i++) {
         const std::string a = argv[i];
         if (a == "--seed" && i + 1 < argc) seed = (uint32_t)atoi(argv[++i]);

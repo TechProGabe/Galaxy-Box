@@ -155,6 +155,7 @@ VpError vp_resolve(const VpState& s, VpKey* k, VpUnits* units) {
                                                       : VPM_ONE;
     k->xform = xform;
     k->pos_scaled = s.pos_scaled && xform != VPM_SCREEN;
+    k->shell = s.shell && xform != VPM_SCREEN;
     k->nunits = err ? 0 : s.ncoords;
     for (int u = 0; u < k->nunits && !err; u++) err = resolve_unit(s, u, k, units);
     if (err) {
@@ -297,6 +298,12 @@ void Gen::position() {
     P = V(GXB_SLOT_POS);
     if (k.pos_scaled) {
         mul(T(tS, MXYZ), P, C(VPC_K).s(WWWW));
+        P = R(tS);
+    }
+    if (k.shell) {                       /* along the vertex's way, by the length or by 1 */
+        if (!k.pos_scaled) mov(T(tS, MXYZ), P);
+        mad(T(tLEN, MX), V(GXB_SLOT_SHELL).s(WWWW), C(VPC_SHELL).s(YYYY), C(VPC_SHELL).s(XXXX));
+        mad(T(tS, MXYZ), V(GXB_SLOT_SHELL), R(tLEN).s(XXXX), R(tS));
         P = R(tS);
     }
     if (k.xform != VPM_DIRECT) {

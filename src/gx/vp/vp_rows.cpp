@@ -28,6 +28,8 @@ void vp_put_proj(VpRow* c, const float p[4][4], float x, float y, float w, float
 
 void vp_put_k(VpRow* c, int pos_frac, float point_size) { row(c[VPC_K], 0, 1, point_size, pow2i(-pos_frac)); }
 
+void vp_put_shell(VpRow* c, float length) { row(c[VPC_SHELL], length / 32767, (1 - length) / 32767, 0, 0); }
+
 void vp_put_color(VpRow* c, int r, const uint8_t rgba[4]) {
     for (int i = 0; i < 4; i++) c[r][i] = rgba[i] * (1.0f / 255.0f);
 }

@@ -129,6 +129,7 @@ struct Machine {
         if (look) screen.attach(c);
         c.m.regions.push_back({kTexels, art.pixels.memory.data(), (uint32_t)art.pixels.memory.size()});
         c.m.regions.push_back({kShapes, (uint8_t*)gxb_test_memory + kShapes, kShapeBytes});
+        c.m.regions.push_back({kHeap, (uint8_t*)gxb_test_memory + kHeap, kEnd - kHeap});
         gx::gx_stats = gx::Stats{};
         nv2a::start(chip::config(c));
         GXInit(take(gx::kFifoUsed + 64, 32), gx::kFifoUsed + 64);

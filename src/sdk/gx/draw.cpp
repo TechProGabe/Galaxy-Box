@@ -1236,10 +1236,12 @@ void send_vertices(const Source& s, uint32_t* first) {
     made.vb_base = base;
     made.vb_stride = s.stride;
     made.vb_valid = true;
+    const auto shell = [&](unsigned i) { return s.shell && i == GXB_SLOT_SHELL; };
     for (unsigned i = 0; i < 16; i++)
-        set_n<0x1760>(i, s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
+        set_n<0x1760>(i, shell(i) ? GXB_NV_S16X4 | 8u << 8 : s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
     for (unsigned i = 0; i < 16; i++)
-        if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
+        if (shell(i)) set_n<0x1720>(i, s.shell);
+        else if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
 }
 
 /* ---- everything a draw needs, worked out ---- */
@@ -1282,6 +1284,8 @@ bool resolve(const Source& s) {
         hw.dirty |= D_TEXGEN;
         made.k_dirty = passes = true;
     }
+    if ((s.shell != 0) != made.vs.shell) made.vs.shell = s.shell != 0, passes = true;
+    if (s.shell) put_rows(VPC_SHELL, 1, [&] { vp_put_shell(rows, s.shell_length); });
     made.slots = s.slots;
     if (hw.dirty & (D_TEV | D_REG | D_RASTER | D_FOG | D_ZTEX)) made.words_dirty = true;
 
@@ -1373,6 +1377,7 @@ void draw_part(const Source& s, Part part, bool last) {
     gx_stats.draws++;
     gx_stats.vertices += s.count;
     reading(s.gpu);
+    if (s.shell) reading(s.shell);
     for (unsigned m = 0; m < 8; m++)
         if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
