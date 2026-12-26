@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Tests of the prep page (card P07).
+
+    python3 tests/web/run.py                 build the page, gxprep and made-up discs, then test the page in Chromium
+    python3 tests/web/run.py --big 410       instead: time and peak memory on one made-up disc with that many MB of files
+    python3 tests/web/run.py --shots DIR     keep a picture of every stage
+
+Needs Rust 1.96.0 with wasm32-unknown-unknown, Node 22, and once: npm ci --prefix tests/web, then
+npx --prefix tests/web playwright-core install chromium
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+PREP = ROOT / "prep"
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def run(*command, **more):
+    subprocess.run([str(c) for c in command], check=True, **more)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--big", type=int, metavar="MB")
+    parser.add_argument("--shots", type=Path)
+    args = parser.parse_args()
+    if not (HERE / "node_modules" / "playwright-core").is_dir():
+        sys.exit(f"run.py: first run: npm ci --prefix {HERE}")
+
+    with tempfile.TemporaryDirectory(prefix="gxb-web-") as temp:
+        temp = Path(temp)
+        page, again, discs = temp / "Galaxy-Box Prep.html", temp / "again.html", temp / "discs"
+        build = [sys.executable, ROOT / "prep" / "web" / "build.py", "--out"]
+        run(*build, page)
+        env = {**os.environ, "GXB_WEB_DISCS": str(discs)}
+        if args.big:
+            env["GXB_WEB_BIG"] = str(args.big)
+        # Release: encrypting and hashing a disc is slow without it.
+        run("cargo", "build", "--quiet", "--locked", "--release", "-p", "gxprep", cwd=PREP)
+        run("cargo", "test", "--quiet", "--locked", "--release", "-p", "gxprep-web", "--test", "discs", cwd=PREP, env=env,
+            stdout=subprocess.DEVNULL)
+        env = {**os.environ, "GXB_PAGE": str(page), "GXB_DISCS": str(discs),
+               "GXB_PREP": str(PREP / "target" / "release" / f"gxprep{EXE}")}
+        if args.shots:
+            args.shots.mkdir(parents=True, exist_ok=True)
+            env["GXB_SHOTS"] = str(args.shots.resolve())
+        if args.big:
+            run("node", HERE / "measure.mjs", env=env)
+            return
+
+        # A copy of the sources somewhere else has to give the same page: no path and no leftover gets in.
+        copy = temp / "a copy"
+        for name in ["prep", "assets"]:
+            shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("target"))
+        run(sys.executable, copy / "prep" / "web" / "build.py", "--out", again)
+        if page.read_bytes() != again.read_bytes():
+            sys.exit("run.py: two builds of the page differ")
+        print("Two builds in different folders gave the same page.", flush=True)
+        run("node", "--test", HERE / "test_page.mjs", env=env)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as e:
+        sys.exit(e.returncode or 1)

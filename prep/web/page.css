@@ -1,0 +1,114 @@
+:root {
+  --back: #f5f7f4;
+  --card: #ffffff;
+  --text: #16211a;
+  --soft: #4b5a50;
+  --line: #c9d3cb;
+  --main: #0b6b37;
+  --on-main: #ffffff;
+  --tint: #e4f3e8;
+  --bad: #9c1c1c;
+  --bad-tint: #fbeaea;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #0a0f0c;
+    --card: #131b16;
+    --text: #e8efe9;
+    --soft: #a9b8ad;
+    --line: #35443a;
+    --main: #5cf07e;
+    --on-main: #06210e;
+    --tint: #14301d;
+    --bad: #ff9d9d;
+    --bad-tint: #351919;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  padding: 1.5rem 1rem 3rem;
+  background: var(--back);
+  color: var(--text);
+  font: 1.125rem/1.55 system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+header img { display: block; width: 20rem; max-width: 100%; height: auto; margin-left: -0.5rem; }
+h1 { margin: 0.75rem 0 0.5rem; font-size: 1.75rem; line-height: 1.2; }
+h2 { margin: 0 0 0.75rem; font-size: 1.4rem; line-height: 1.25; }
+h2:focus { outline: none; }
+p { margin: 0 0 1rem; }
+p:empty, ul:empty { display: none; }
+ul { margin: 0 0 1rem; padding-left: 1.4rem; }
+li { margin-bottom: 0.4rem; }
+code { font-size: 0.95em; overflow-wrap: anywhere; }
+footer { margin-top: 2rem; color: var(--soft); font-size: 0.9rem; }
+
+section { padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem; }
+#too-old, #test-page { padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--bad-tint); color: var(--bad); }
+
+#steps { display: flex; gap: 0.5rem; margin: 1.5rem 0 1rem; padding: 0; list-style: none; counter-reset: step; }
+#steps li {
+  flex: 1;
+  margin: 0;
+  padding-top: 0.4rem;
+  border-top: 4px solid var(--line);
+  color: var(--soft);
+  font-size: 1rem;
+  counter-increment: step;
+}
+#steps li::before { content: counter(step) ". "; }
+@media (max-width: 26rem) { #steps li::before { content: none; } }
+#steps li.past { border-color: var(--main); }
+#steps li[aria-current] { border-color: var(--main); color: var(--text); font-weight: 700; }
+
+#drop {
+  margin-bottom: 1.25rem;
+  padding: 2rem 1rem 1rem;
+  border: 3px dashed var(--line);
+  border-radius: 0.75rem;
+  text-align: center;
+}
+#drop p { margin-bottom: 0.5rem; }
+#drop .buttons { justify-content: center; margin: 1rem 0; }
+#drop.over { border-color: var(--main); background: var(--tint); }
+.big { font-size: 1.4rem; font-weight: 700; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.25rem 0 0; }
+button, .button {
+  display: inline-block;
+  min-height: 3rem;
+  padding: 0.6rem 1.25rem;
+  border: 2px solid var(--main);
+  border-radius: 0.5rem;
+  background: var(--main);
+  color: var(--on-main);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+button.quiet, .button.quiet { background: transparent; color: var(--main); }
+button:hover, .button:hover { text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 3px; }
+
+progress { display: block; width: 100%; height: 1.5rem; margin-bottom: 0.5rem; accent-color: var(--main); }
+#amount { font-variant-numeric: tabular-nums; }
+.only-read { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+.alert { padding: 0.75rem 1rem; border-left: 5px solid var(--bad); border-radius: 0.25rem; background: var(--bad-tint); }
+#notes { padding: 0; list-style: none; }
+#notes li { padding: 0.5rem 1rem; border-left: 5px solid var(--line); color: var(--soft); }
+#notes li.good { border-color: var(--main); color: var(--text); }
+
+fieldset { margin: 0 0 1rem; padding: 0; border: 0; }
+legend { margin-bottom: 0.5rem; padding: 0; font-weight: 700; }
+label { display: flex; gap: 0.75rem; margin-bottom: 0.5rem; padding: 0.75rem 1rem; border: 2px solid var(--line); border-radius: 0.5rem; }
+label:has(:checked) { border-color: var(--main); }
+label.off { color: var(--soft); }
+input[type="radio"] { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.2rem 0 0; accent-color: var(--main); }
+.plain { padding: 0; list-style: none; }
+details { margin-bottom: 1rem; }
+summary { cursor: pointer; }

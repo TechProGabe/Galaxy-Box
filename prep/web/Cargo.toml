@@ -1,0 +1,25 @@
+[package]
+name = "gxprep-web"
+description = "The prep page's half in Rust, built to wasm32 and embedded by build.py."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gxprep-core = { path = "../core" }
+
+# Makes up the discs for the tests of the page. Uses P02's disc writer, which needs the same crates as core's tests.
+[[test]]
+name = "discs"
+path = "../../tests/web/discs.rs"
+
+[dev-dependencies]
+aes = { version = "0.8.4", default-features = false }
+bzip2 = "0.6.1"
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "encoder"] }
+ruzstd = { version = "=0.8.2", default-features = false, features = ["std"] }
