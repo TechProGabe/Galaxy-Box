@@ -1319,8 +1319,9 @@ void push_long(const uint32_t* w, const uint32_t* end) {
     }
 }
 
-/* Ready-made words. All of a primitive goes into one chunk: for a new one Direct3D may first write a fence, and the GPU
- * takes no state between a primitive's begin and end. It stops with an error, and the whole console with it. */
+/* Ready-made words. Copied, because the chip can call them where they lie only once in a run (docs/renderer.md). All of a primitive goes
+ * into one chunk: for a new one Direct3D may first write a fence, and the GPU takes no state between a primitive's begin and end. It
+ * stops with an error, and the whole console with it. */
 void push_words(const uint32_t* w, uint32_t n) {
     close_run();
     for (const uint32_t* const end = w + n; w < end;) {
@@ -1339,17 +1340,6 @@ void push_words(const uint32_t* w, uint32_t n) {
         }
         w = to;
     }
-}
-
-/* Words that lie in the GPU's memory and end in a return: the GPU reads them there. Only for more than a few, because a jump is
- * slow to start (docs/mesh-format.md). The method before it does nothing: Direct3D sends one before its own jumps too. */
-enum { COPIED = 32 };
-void call_words(uint32_t gpu) {
-    close_run();
-    chunk(3);
-    raw(1u << 18 | 0x0100), raw(0);
-    raw(gpu | 2);
-    gx_stats.calls++;
 }
 
 /* Lines and points can add a fraction to the coordinates of their far corners, for textured sprites. */
@@ -1585,7 +1575,6 @@ void draw_part(const Source& s, Part part, bool last) {
     gx_stats.vertices += s.count;
     reading(s.gpu);
     if (s.shell) reading(s.shell);
-    if (s.words_gpu) reading(s.words_gpu);
     for (unsigned m = 0; m < 8; m++)
         if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
@@ -1596,8 +1585,7 @@ void draw_part(const Source& s, Part part, bool last) {
         for (unsigned i = 0; i < passes; i++) {
             send_pass(i);
             if (pending.count) push_pending();
-            if (s.words_gpu && s.nwords > COPIED) call_words(s.words_gpu);
-            else push_words(s.words, s.nwords);
+            push_words(s.words, s.nwords);
         }
         if (program->overlap) note(N_tev_overlap, s.nwords, made.state_hash);
     } else {

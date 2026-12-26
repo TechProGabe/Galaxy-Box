@@ -184,10 +184,9 @@ with the model's name if it has more: the matrices are loaded once, by the game,
 2. For each present slot, `NV097_SET_VERTEX_DATA_ARRAY_OFFSET` = `rt_gpu_base + vtx_off + offset[slot]`.
 3. For each batch: send the palette matrices that changed, then run the segment.
 
-**Running a segment**: either call it (`rt_cmd_base + cmd_off`, bit 1 set; it returns by itself), or copy its words, without the
-return, into the push buffer. RXDK's own header says to copy small ones, because a GPU jump is slow to start, and to keep those in cached
-memory. That is why CMD is its own section. The layer copies up to 32 words and calls above (O09, `COPIED` in `src/sdk/gx/draw.cpp`): reading and copying more likely costs the CPU more than the jump
-costs the GPU. Only a console can tell. Calls don't nest, so a recorded push buffer that is itself called must hold copies.
+**Running a segment**: copy its words, without the return, into the push buffer. The CPU reads them through its cache, so CMD is its own section in cached
+memory. The return at the end is a leftover: the first plan was to let the GPU call segments where they lie, and the Xbox's chip can't
+([renderer.md](renderer.md), "The GPU can't call"). Checks still want it there, so packs stay as they are.
 
 ### Contract with the vertex programs (G04)
 
@@ -264,7 +263,7 @@ run-time objects shrink too: 192 bytes of register list per shape, and fewer gro
 | Copy small segments, call large ones | RXDK `d3d8.h`, comment on `D3DPUSHBUFFER_RUN_USING_CPU_COPY` |
 | J3D behavior | Petari at the pinned commit |
 
-**Unverified**, to be settled on a console: that `ARRAY_ELEMENT16`/`32` segments run by a call under RXDK's push buffer (G03); that D3D8 leaves
+**Unverified**, to be settled on a console: that D3D8 leaves
 subchannel 0 on the 3D class, as Prime-X's code assumes (G03); that a cached contiguous block written back once is safe for the GPU to read (S03); the
 32-byte vertex fetch line and the size of the cache for already-transformed vertices (from memory; they affect speed only); how many constants
 D3D8 keeps for itself (G03, G04).

@@ -139,7 +139,6 @@ struct Mesh {
     uint16_t slots;          /* bit n: palette slot n is used. 1 without PNMTXIDX, then GXSetCurrentMtx's matrix */
     const uint32_t* words;   /* push-buffer words that begin, index and end; copied once per pass */
     uint32_t nwords;
-    uint32_t words_gpu = 0;  /* their address, if a return follows them. 0: copy them always */
     const float* center = nullptr;   /* of a sphere around everything slot 0's matrix (or the current one) places. Null: always draw */
     float radius = 0;
 };
@@ -168,7 +167,6 @@ struct Stats {
     uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
     uint32_t made_early;                            /* programs of both kinds, by gx_list_make(). Not in the misses */
     uint32_t ring_waits, ring_bytes;
-    uint32_t calls;                                 /* of commands where they lie, in place of copying them */
     uint32_t culled;                                /* meshes outside the picture */
     uint32_t alpha_draws;                           /* made on top, for GXSetDstAlpha */
 };
