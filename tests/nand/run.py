@@ -124,7 +124,9 @@ def game(cxx, folder, quick):
     compile_all(jobs)
     for kind, extra in KINDS.items():
         program = folder / f"game_{kind}"
-        run([cxx, *extra, *objects[kind], "-pthread", "-o", program])
+        # The game brings its own operator new. On Linux the thread checker has one too, in a library of its own that can be left out.
+        ours = ["-fno-sanitize-link-c++-runtime"] if kind == "thread" and sys.platform == "linux" else []
+        run([cxx, *extra, *ours, *objects[kind], "-pthread", "-o", program])
         # 1 and 2: how a thread loses the CPU on this computer, see kernel_posix.cpp. The thread sanitizer can't stand the signals
         # of 1. In 2 two of the game's threads run at the same time for a moment, which its own flag for "done"
         # (NANDRequestInfo::_40) isn't made for, and the console's one processor never does.

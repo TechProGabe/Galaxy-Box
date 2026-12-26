@@ -790,7 +790,11 @@ std::vector<Converted> converted_files() {
         Converted c;
         c.name = e->d_name;
         for (size_t i = 0; i < 4; i++) c.part[i].resize(head[1 + i]), CHECK(fread(c.part[i].data(), 1, head[1 + i], f) == head[1 + i]);
-        fclose(f), all.push_back(c);
+        fclose(f);
+        /* by its first bytes, as the converter does: the sound data has .bmt files of its own */
+        uint32_t kind = 0;
+        if (c.part[0].size() >= 4) memcpy(&kind, c.part[0].data(), 4);
+        if (kind >> 8 == ('J' << 16 | '3' << 8 | 'D')) all.push_back(c);
     }
     closedir(d);
     std::sort(all.begin(), all.end(), [](const Converted& a, const Converted& b) { return a.name < b.name; });
