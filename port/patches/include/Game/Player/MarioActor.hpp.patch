@@ -1,7 +1,25 @@
 diff --git a/include/Game/Player/MarioActor.hpp b/include/Game/Player/MarioActor.hpp
 --- a/include/Game/Player/MarioActor.hpp
 +++ b/include/Game/Player/MarioActor.hpp
-@@ -402,6 +402,9 @@ public:
+@@ -97,7 +97,17 @@ public:
+     void changeAnimationNonStop(const char*);
+     void changeAnimationUpper(const char*);
+     void stopAnimation(const char*);
++#ifdef GXB_PORT
++    template < u32 N >
++    [[gnu::always_inline]] bool isAnimationRun(const char (&rName)[N]) const {  // see MarioModule
++        return mMario->isAnimationRun(rName);
++    }
++    bool isAnimationRun(gxb::names::Pointer name) const {
++        return mMario->isAnimationRun(name);
++    }
++#else
+     bool isAnimationRun(const char*) const;
++#endif
+     void changeNullAnimation(const char*, s8);
+     void clearNullAnimation(s8);
+     bool isStopNullAnimation() const;
+@@ -402,6 +412,9 @@ public:
      void drawWallShade(const TVec3f&, const TVec3f&, f32) const;
      void drawSpinInhibit() const;
      void drawColdWaterDamage() const;
@@ -11,3 +29,16 @@ diff --git a/include/Game/Player/MarioActor.hpp b/include/Game/Player/MarioActor
      void setRasterScroll(s32, s32, s32);
      void updateRasterScroll();
      void drawRasterScroll(f32, s16, f32) const;
+@@ -536,7 +549,12 @@ public:
+     }
+ 
+     // Only used in isSleeping() to make it match
++#ifdef GXB_PORT
++    template < u32 N >
++    [[gnu::always_inline]] bool IsMarioAnimationRun(const char (&pAnimName)[N]) const {
++#else
+     inline bool IsMarioAnimationRun(const char* pAnimName) const {
++#endif
+         return mMario->isAnimationRun(pAnimName);
+     }
+ 

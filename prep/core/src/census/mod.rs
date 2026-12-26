@@ -4,11 +4,13 @@
 //! text, pixels, table contents, hashes of content or other game data, so that the owner can commit it. Everything
 //! that reaches [`Census::report`] is either a number, a word of this tool, a file path, or an error message that went
 //! through [`scrub`]. [`Census::states`] is a second file: the TEV setups of the materials, in the form
-//! `tests/tev/run.py --states` reads. It has no constants, colors or names.
+//! `tests/tev/run.py --states` reads. It has no constants, colors or names. [`Census::bends`] is another, with names of
+//! materials and textures: look at it before it goes anywhere.
 //!
 //! It does not stop at the first file that fails: every error is collected with its path, also inside archives. One
 //! file is held at a time (an archive with everything in it), never the disc.
 
+mod bend;
 mod report;
 mod sound;
 mod tev;
@@ -102,6 +104,10 @@ struct Log {
     errors: BTreeMap<(String, String, String), Vec<String>>,
     /// Files left out of their archives: the rule and why, to the paths and their bytes.
     unused: BTreeMap<(&'static str, &'static str), (Vec<String>, u64)>,
+    /// Materials that bend the screen's copy, files among them that could not be read, and archives that animate such matrices.
+    bends: Vec<bend::Bend>,
+    unread_bends: u64,
+    bend_animations: BTreeSet<String>,
     /// The disc's file that is being converted, and its size once unpacked.
     whole: (String, u64),
 }
@@ -110,6 +116,23 @@ impl Log {
     fn error(&mut self, path: &str, converter: &str, message: &str) {
         let key = (file_type(path), converter.into(), scrub(message));
         self.errors.entry(key).or_default().push(path.into());
+    }
+
+    fn bends(&mut self, input: &Input, converter: &str) {
+        let found = match converter {
+            "model" => bend::model(input.path, input.data),
+            "jpc" => bend::particles(input.path, input.data),
+            "brlyt" => bend::layout(input.path, input.data),
+            "brlan" if input.data.windows(4).any(|w| w == b"RLIM") => {
+                self.bend_animations.insert(folder(input.path).into());
+                return;
+            }
+            _ => return,
+        };
+        match found {
+            Some(found) => self.bends.extend(found),
+            None => self.unread_bends += 1,
+        }
     }
 
     fn unused(&mut self, path: &str, bytes: u64) {
@@ -145,6 +168,10 @@ fn file_type(path: &str) -> String {
         Some((_, e)) if !e.is_empty() => format!(".{}", e.to_ascii_lowercase()),
         _ => "(none)".into(),
     }
+}
+
+fn folder(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
 fn top_folder(path: &str) -> String {
@@ -247,6 +274,9 @@ impl Converter for Watch<'_> {
             && converter != "yaz0"
         {
             lock(self.log).unused(input.path, input.data.len() as u64);
+        }
+        if failed.is_none() {
+            lock(self.log).bends(input, converter);
         }
         if let Some(message) = failed {
             lock(self.log).error(input.path, converter, &message);
@@ -386,6 +416,10 @@ impl Census {
         }
         census.log = log.into_inner().unwrap_or_else(|e| e.into_inner());
         census.skipped.sort();
+        let log = &mut census.log;
+        for b in &mut log.bends {
+            b.look_for(&log.bend_animations);
+        }
         for paths in census.log.errors.values_mut() {
             paths.sort();
         }
@@ -561,6 +595,11 @@ impl Census {
             out += &format!("{wii} {cpu} {gpu} {path}\n");
         }
         out
+    }
+
+    /// The materials that bend the screen's copy, and by how much. Unlike everything else this has names out of the files.
+    pub fn bends(&self) -> String {
+        bend::write(&self.log.bends, self.log.unread_bends)
     }
 
     /// The TEV states of all materials: hex of `gxb::tev::State`, times seen, a fixed word.
