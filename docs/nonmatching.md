@@ -297,6 +297,16 @@ arena as it is.
 | 147-152 | Proven. `restoreGalaxyCometStatus` never writes `pPastSecond`, and `GalaxyCometScheduler.cpp:339-342` uses it | Comet timer starts from whatever is on the stack | Start the struct at 0 |
 | 490 | Suspicion. `i <` where the loop at 510 has `i <=` | Debug "complete save" only | None |
 
+**System/NANDErrorSequence.cpp**, **System/SaveDataHandleSequence.cpp**: both match the disc. Changed by S07 on purpose:
+
+| what | on the Wii | now |
+|---|---|---|
+| `NANDErrorSequence::exeErrorToFreeze` | Proven: `for (;;)` with the message on the screen, and the menu can't be reached | "Try again?". No leads to "go on without saving?" |
+| Errors that lead to the Wii menu | A key, then out of the game | The same question. Only a full drive offers to quit |
+| `SaveDataHandleSequence::exePreLoad`, `exePreLoadDone` | After an error the game goes on without having loaded | "Try again" and "delete" load again |
+| A save that fails | Out of the game, or no saving until the next start | Try again, or skip this one. The next is tried as usual |
+| Texts | `NAND_*`, `System_Save01`, `04`, `05` from the disc, about the Wii | `src/sdk/nand/text.cpp`, in the disc's three languages |
+
 **System/GameDataGalaxyStorage.cpp** (2,624 bytes)
 
 | line | what | why it matters | fix or test |

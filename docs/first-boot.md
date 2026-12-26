@@ -191,3 +191,16 @@ Only after the first boot and the made-up pack (S05) worked. The screen stays bl
 4. Send back the whole folder `E:\UDATA\47580001\` and `default.map`. Good signs in `boot.log`: a `[dvd]` line with the number of files,
    many `[load]` lines, and `frame: the game's first picture`.
 5. Build again without the option before the next test.
+
+## Later: saves (S07)
+
+This needs the game running far enough to save, so not yet. It is written down here so it isn't forgotten. Use a console whose E: drive
+has nothing on it that you'd miss.
+
+1. Save, quit and start again: the progress is there. Send `boot.log`: its `[save]` lines have the times.
+2. Pull the power while "Saving" is on the screen, about ten times at different moments. Each time the last save or the new one must load.
+3. In the dashboard, Galaxy-Box shows up with its picture. Delete its save there: the game then starts fresh.
+4. Fill E: until less than 384 KB is free and start without a save. A message says the drive is full, and both answers work.
+5. With the game off, change one byte past 4096 in the newest `GameData.bin` over FTP. On the next start a message says, once, that the
+   newest save was damaged.
+6. Read every message about saves: the text fits its window, and none mentions the Wii.

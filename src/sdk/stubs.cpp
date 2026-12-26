@@ -44,18 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- S07: saves (9) ---
-
-GXB_STUB(NANDCheck) s32 NANDCheck(u32, u32, u32*) { said_NANDCheck(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDClose) s32 NANDClose(NANDFileInfo*) { said_NANDClose(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDCreate) s32 NANDCreate(const char*, u8, u8) { said_NANDCreate(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDDelete) s32 NANDDelete(const char*) { said_NANDDelete(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDGetLength) s32 NANDGetLength(NANDFileInfo*, u32* arg1) { said_NANDGetLength(); *arg1 = 0; return NAND_RESULT_NOEXISTS; }
-GXB_STUB(NANDMove) s32 NANDMove(const char*, const char*) { said_NANDMove(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDOpen) s32 NANDOpen(const char*, NANDFileInfo*, u8) { said_NANDOpen(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDRead) s32 NANDRead(NANDFileInfo*, void*, u32) { said_NANDRead(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDWrite) s32 NANDWrite(NANDFileInfo*, const void*, u32) { said_NANDWrite(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-
 // --- G15: movies (3) ---
 
 GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecode(); return 0; }
