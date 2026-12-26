@@ -512,7 +512,7 @@ Patched by G15 ([audio.md](audio.md#movies-g15)).
 | file | what | why |
 |---|---|---|
 | `THPSimplePlayerWrapper` | Not compiled. `src/sdk/thp/game.cpp` has the class, written anew | Its decoder is the Wii's hardware and SDK, and it trusts the sizes in the file |
-| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end | The Wii panicked or waited forever, and stopping waited for the drive |
+| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end. Its heap is in the scene's part of MEM2 | The Wii panicked or waited forever, and stopping waited for the drive. 1.7 MB don't fit beside the scene's objects in MEM1 |
 | `MoviePlayingSequence` | Subtitles and rumble go through every picture number since the last step, once each. A movie that can't be played goes on to the wipe and the end | They were compared with the number that is shown, and a number that is left out was missed |
 
 ## What clang says

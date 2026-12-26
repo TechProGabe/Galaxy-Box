@@ -318,13 +318,11 @@ budget_kib = 820
 basis = "estimate"
 what = "File reads and decompression"
 
-# TITLE AND FILE SELECT ONLY: the two lines `stationed` and `scene` and what is in them are divided for these two places, with the real
-# files. No galaxy fits. 3b divides them again.
 [[line]]
 id = "stationed"
 owner = "M03"
 kind = "pool"
-budget_kib = 19328
+budget_kib = 17408
 basis = "estimate"
 what = "Always-loaded data"
 
@@ -340,7 +338,7 @@ what = "Its part in MEM1. The Wii has 9216"
 id = "stationed.gddr"
 owner = "M03"
 kind = "pool"
-budget_kib = 12160
+budget_kib = 10240
 basis = "estimate"
 what = "Its part in MEM2. The Wii has 20480"
 
@@ -348,7 +346,7 @@ what = "Its part in MEM2. The Wii has 20480"
 id = "scene"
 owner = "M07"
 kind = "pool"
-budget_kib = 18320
+budget_kib = 20240
 basis = "estimate"
 what = "Current scene"
 
@@ -356,7 +354,7 @@ what = "Current scene"
 id = "scene.napa"
 owner = "M02"
 kind = "pool"
-budget_kib = 3456
+budget_kib = 4096
 basis = "estimate"
 what = "The scene's heap in MEM1"
 
@@ -372,7 +370,7 @@ what = "Archives of the scene, in MEM2. The Wii has 16641"
 id = "scene.gddr"
 owner = "M02"
 kind = "pool"
-budget_kib = 528
+budget_kib = 1808
 basis = "estimate"
 what = "The scene's heap in MEM2"
 

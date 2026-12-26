@@ -38,6 +38,11 @@ archives StageData AstroGalaxy
     | AstroStarPlate 23 4 -1 -1 -1 -1 -1 -1 -1 5500 3000 -6000 0 0 0 1 1 1 -1 ..
     | AstroStarPlate 24 5 -1 -1 -1 -1 -1 -1 -1 6000 3000 -6000 0 0 0 1 1 1 -1 ..
     | AstroStarPlate 25 6 -1 -1 -1 -1 -1 -1 -1 6500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | WoodBox 26 -1 -1 -1 -1 -1 -1 -1 -1 -3000 3000 -7000 0 0 0 1 1 1 -1 ..
+    | Butterfly 27 -1 -1 -1 -1 -1 -1 -1 -1 -2500 3000 -7000 0 0 0 1 1 1 -1 ..
+    | Koura 28 -1 -1 -1 -1 -1 -1 -1 -1 -2000 3000 -7000 0 0 0 1 1 1 -1 ..
+    | GrandStar 29 0 -1 -1 -1 -1 -1 -1 -1 -1500 3000 -7000 0 0 0 1 1 1 -1 ..
+    | VROrbit 30 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -7000 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object

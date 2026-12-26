@@ -476,7 +476,7 @@ u32 test_rooms(Script& s) {
     // Two wait, and there is room for one in each. Then the same stage again, ten times over: what is in the first heap stays, the other comes
     // again, and nothing gets less.
     run([&](Scene& scene) {
-        scene.open(Scene::kFiles, large + large / 10 + 4096);
+        scene.open(Scene::kFiles, large + large / 5 + 4096);
         scene.start(large + 1024);
         scene.request(one);
         scene.request(two);
@@ -521,7 +521,7 @@ u32 test_rooms(Script& s) {
     for (int round = 0; round < 40; ++round) {
         run([&](Scene& scene) {
             const bool same = round % 2;
-            scene.open(Scene::kFiles, large + large / 10 + 4096);
+            scene.open(Scene::kFiles, large + large / 5 + 4096);
             scene.start(2 * large + 4096);
             scene.request(one);
             scene.request(two);
