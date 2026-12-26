@@ -245,6 +245,10 @@ game, and lists what they refuse: a real pack takes under a minute. The game its
 but `measure.py` it keeps up to 64 small blocks a heap from being given out again at once. So an address like `dddddddd` in a crash is something that was used after it was freed. A
 console doesn't do that: there it would go wrong now and then.
 
+**The stack.** A console's interrupts write under the stack of whatever thread runs; the made-up console has none. `python3 tools/owner/check_stack.py --pack <folder>/GALAXY.GXP
+--stage HeavensDoorGalaxy:1 --seconds 40 --taps 20,22,24` runs a stage three times, twice with a word of its own there all the time, and compares the state hashes. A
+difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
+
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
 ## Logs on the console
