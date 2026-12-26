@@ -524,7 +524,7 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
         const uint32_t at = shared || r->flags & (GXB_TEX_RT_DRAWN | GXB_TEX_BOTH) ? second_place(r->pixel_size) : 0;
         c = &changed.list[changed.n++];
         if (shared && !at) {
-            *c = Changed{t.offset};
+            *c = Changed{t.offset, OFFSETS_NO, 0, SECOND_NO, 0, 0, 0};
             return note(N_ind_not_marked, t.offset, r->width, r->height);
         }
         *c = Changed{t.offset, offsets, kept, (uint8_t)(at ? SECOND_BENDS : SECOND_NO), (uint8_t)kind, at, at ? r->pixel_size : 0};
