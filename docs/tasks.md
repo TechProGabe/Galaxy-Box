@@ -70,6 +70,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
 | ☐ | **M10** | The files that are always loaded need 17.4 MB with us and have 9.7 MB: smaller pictures, or loaded when they are needed | `prep/core/src/conv/`, `src/sdk/mem/` | P12 | Fits by `loaded.txt` of the real disc; the look is kept |
+| ☐ | **M11** | Lossless savings, by the methods of other ports and by numbers from the disc: effects packed and made when wanted, equal pictures stored once per stage, animations packed or stored tighter. Anything a player could see or feel is the owner's decision | `prep/`, `src/sdk/`, `tools/stage_parts.py` | M10 | Every scenario fits a console; pictures and state hash as before |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
 | ☑ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
@@ -139,6 +140,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
 | ☐ | **H06** | Owner scripts: `tools/owner/test.py` builds, lays out, reads the logs and packs them for each test of [first-boot.md](first-boot.md) | `tools/owner/`, `tools/deploy.py` | H02 | One command each on Mac and Windows. *Built; waiting for the owner's first use* |
 | ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
+| ☐ | **H08** | A list of all stages for the owner's tests, in developer builds: choose stage and scenario with the pad, play it, come back to the list. Never writes a save. One line in the log for each stage: time, peaks of the heaps, frame times | `src/port/stage_list.*`, `src/port/autopad*` | H03, U03 | From the list into a stage and back on the made-up console, saves unchanged; the owner has used it |
 
 ## O. Optimization
 
