@@ -520,17 +520,17 @@ impl<'a> Shapes<'a> {
                 .and_then(|end| list.get(p + 3..end))
                 .ok_or("a primitive is cut short")?;
             self.work(1 + count)?;
-            shape.runs.push(Run {
-                primitive,
-                first: shape.corners.len(),
-                count,
-            });
+            let first = shape.corners.len();
             let base = self.block.at + start + p + 3;
             for (i, c) in corners.chunks_exact(reader.stride).enumerate() {
-                shape
-                    .corners
-                    .push(reader.corner(c, base + i * reader.stride)?);
+                let corner = reader.corner(c, base + i * reader.stride)?;
+                shape.corners.extend(corner);
             }
+            shape.runs.push(Run {
+                primitive,
+                first,
+                count: shape.corners.len() - first,
+            });
             p += 3 + bytes;
         }
         self.work((list.len() - p) / 32)?;
@@ -651,8 +651,10 @@ impl Reader {
         })
     }
 
-    /// `at` is where `bytes` lies in the file.
-    fn corner(&self, bytes: &[u8], at: usize) -> Result<Corner, String> {
+    /// `at` is where `bytes` lies in the file. None for a vertex whose position index is the highest there is, 0xFF or
+    /// 0xFFFF: GX leaves it out, and the primitive goes on with the next one as if it weren't there. In the other
+    /// attributes these are indices like any other.
+    fn corner(&self, bytes: &[u8], at: usize) -> Result<Option<Corner>, String> {
         let mut corner = Corner {
             position: 0xFFFF,
             ..Corner::default()
@@ -679,9 +681,8 @@ impl Reader {
                     1 => bytes[f.offset].into(),
                     _ => usize::from(bytes[f.offset]) << 8 | usize::from(bytes[f.offset + 1]),
                 };
-                // GX leaves out vertices with this position index, which J3D never writes.
-                if i == (1 << (f.index * 8)) - 1 {
-                    return Err("a vertex has the index that means none".into());
+                if f.target == AT_POS && i == (1 << (f.index * 8)) - 1 {
+                    return Ok(None);
                 }
                 let place = f.array.start + i * f.stride + f.part;
                 if place + f.size > f.array.end {
@@ -694,6 +695,6 @@ impl Reader {
             };
             corner.at[f.target] = place as u32;
         }
-        Ok(corner)
+        Ok(Some(corner))
     }
 }

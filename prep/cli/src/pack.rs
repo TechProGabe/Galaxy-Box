@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use gxprep_core::conv::{self, skip, Companions, ConvertError, Input};
+use gxprep_core::conv::{self, skip, Companions, ConvertError, Input, LEFT_OUT};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::{FileMeta, PackWriter, SceneList, Summary, WriterOptions};
 
@@ -29,7 +29,7 @@ struct Source {
 /// What was written, and what was left out on purpose.
 pub struct Packed {
     pub summary: Summary,
-    /// Path and why, in pack order. Always empty with `--raw`, which stores a folder as it is.
+    /// Path and why, in pack order, files inside archives included. Always empty with `--raw`, which stores a folder as it is.
     pub skipped: Vec<(String, &'static str)>,
 }
 
@@ -86,6 +86,11 @@ pub fn run(options: &Options) -> Result<Packed, Error> {
         })?;
         let input = Input::new(&source.path, &data).with(companion.as_deref());
         conv::convert(&input, &mut |o| {
+            if o.kind == LEFT_OUT {
+                let why = skip::find_unused(&o.path).map_or("", |s| s.reason);
+                skipped.push((o.path, why));
+                return Ok(());
+            }
             let meta = FileMeta {
                 path: &o.path,
                 scene,

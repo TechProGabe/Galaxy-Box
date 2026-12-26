@@ -682,6 +682,7 @@ pub fn decode_source(file: &[u8]) -> Vec<Vec<Triangle>> {
                         matrix: slots[0] as u16,
                         ..Seen::default()
                     };
+                    let mut left_out = false;
                     for (attr, access) in attributes.values() {
                         if *attr < 9 {
                             if *attr == 0 {
@@ -689,6 +690,14 @@ pub fn decode_source(file: &[u8]) -> Vec<Vec<Triangle>> {
                             }
                             p += 1;
                             continue;
+                        }
+                        if *attr == 9 && *access > 1 {
+                            let size = access - 1;
+                            left_out = shp[p..p + size].iter().all(|b| *b == 0xFF);
+                            if left_out {
+                                p += size;
+                                continue;
+                            }
                         }
                         let listed = if *attr == 25 { 10 } else { *attr };
                         let (parts, kind, frac) = formats[&listed];
@@ -759,7 +768,9 @@ pub fn decode_source(file: &[u8]) -> Vec<Vec<Triangle>> {
                             }
                         }
                     }
-                    corners.push(seen);
+                    if !left_out {
+                        corners.push(seen);
+                    }
                 }
                 for i in 2..corners.len() {
                     let t = match command {

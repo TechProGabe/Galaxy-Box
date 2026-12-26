@@ -1,7 +1,19 @@
 diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
 --- a/src/Game/Player/MarioActor.cpp
 +++ b/src/Game/Player/MarioActor.cpp
-@@ -1336,7 +1336,7 @@ void MarioActor::updateSwingAction() {
+@@ -526,9 +526,11 @@ void MarioActor::stopAnimation(const char* pName) {
+     mMario->stopAnimation(pName);
+ }
+ 
++#ifndef GXB_PORT
+ bool MarioActor::isAnimationRun(const char* pName) const {
+     return mMario->isAnimationRun(pName);
+ }
++#endif
+ 
+ void MarioActor::changeNullAnimation(const char* pName, s8 num) {
+     mNullAnimation->appear();
+@@ -1336,7 +1338,7 @@ void MarioActor::updateSwingAction() {
  
      u8 action = selectAction("スピンアタック");
      switch (action) {
@@ -10,7 +22,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
          bool didSpinPunch = true;
          if (!mMario->mMovementStates._F && isJumping() && !mMario->isDamaging() && !mMario->mMovementStates._2B) {
              bool tmp = false;
-@@ -1386,6 +1386,7 @@ void MarioActor::updateSwingAction() {
+@@ -1386,6 +1388,7 @@ void MarioActor::updateSwingAction() {
          }
  
          break;
@@ -18,7 +30,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
      case 2:
          if (isEnableSpinPunch() && !mMario->isSwimming()) {
              shootFireBall();
-@@ -1399,7 +1400,7 @@ void MarioActor::updateSwingAction() {
+@@ -1399,7 +1402,7 @@ void MarioActor::updateSwingAction() {
          }
  
          break;
@@ -27,7 +39,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
          if (mMario->_418 != 0) {
              break;
          }
-@@ -1408,6 +1409,7 @@ void MarioActor::updateSwingAction() {
+@@ -1408,6 +1411,7 @@ void MarioActor::updateSwingAction() {
          const MarioConstTable* pConstants = mConst->getTable();
          _946 = pConstants->mTeresaWallThroughTime + pConstants->mSpinIntervalTime;
          break;
@@ -35,7 +47,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
      case 5:
          if (!isEnableSpinPunch()) {
              break;
-@@ -2212,7 +2214,7 @@ void MarioActor::calcAndSetBaseMtx() {
+@@ -2212,7 +2216,7 @@ void MarioActor::calcAndSetBaseMtx() {
          _938 = *getPosition() - vec;
          PSMTXCopy(getBaseMtx(), receivedMtx);
  

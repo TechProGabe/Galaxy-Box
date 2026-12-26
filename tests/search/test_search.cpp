@@ -11,6 +11,7 @@
 
 #include "ask.h"
 #include "gxb/names.h"
+#include "motion.h"
 
 namespace {
 
@@ -42,6 +43,54 @@ void made_up(const char* const (&names)[kCount], const std::vector<std::string>&
             if (begins.find(table, count, name.c_str()) != first) fail("the beginning in a made-up table, " + name);
         }
     }
+}
+
+// The game's hash, worked out by the compiler. The letters above 0x7F are below 0
+static_assert(gxb::names::game_hash("") == 0 && gxb::names::game_hash("Aa") == 2112 && gxb::names::game_hash("BB") == 2112);
+static_assert(gxb::names::game_hash("\x8A\xEE") == static_cast<uint32_t>(static_cast<signed char>(0x8A) * 31 + static_cast<signed char>(0xEE)) ||
+              static_cast<char>(0x8A) > 0);
+static_assert(gxb::names::game_hash("a\0b") == 'a');
+
+// "Is this animation running?" with everything that can run, and all names that there are
+void motions(const std::set<std::string>& strings, std::mt19937& dice) {
+    size_t asked = 0, yes = 0;
+    for (int table = 0; table < Motion::TABLES; ++table) {
+        std::vector<std::string> names = {"", "Aa", "BB", "Bb", "Same", "same", "FileA", "filea", "NoFile", "non-group", "dup-non-group"};
+        for (int i = 0; const char* name = old_motion.name(table, i); ++i) {
+            if (!same(name, new_motion.name(table, i))) fail("another table of animations");
+            names.push_back(name);
+        }
+        const size_t own = names.size();
+        names.insert(names.end(), strings.begin(), strings.end());  // it stays as it is from here on: a name is known by its place
+        const int groups = old_motion.groups(table), files = static_cast<int>(own) - 11 - groups;
+        if (groups != new_motion.groups(table)) fail("another number of animations");
+        for (int current = -3 - files; current < groups; ++current) {
+            // Files first, in the group of the table or of the player
+            const int what = current < -3 ? (current & 1 ? -2 : -3) : current, file = current < -3 ? -4 - current : -1;
+            const bool upper = dice() % 4 == 0;
+            const int its = groups ? static_cast<int>(dice() % static_cast<unsigned>(groups + 2)) - 2 : -2;
+            old_motion.set(table, what, file, upper, its), new_motion.set(table, what, file, upper, its);
+            const size_t step = groups > 100 || files > 100 ? 1 + dice() % 40 : 1;
+            for (size_t i = 0; i < names.size(); i += i < own ? 1 : step) {
+                const char* const name = names[i].c_str();
+                const bool runs = old_motion.mario(name);
+                if (runs != new_motion.mario(name) || old_motion.player(name) != new_motion.player(name)) fail("whether an animation runs, " + names[i]);
+                ++asked, yes += runs;
+            }
+            if (old_motion.mario(nullptr) != new_motion.mario(nullptr)) fail("whether an animation runs, without a name");
+            for (int i = 0; ; ++i) {
+                bool before, after;
+                unsigned hash, constant;
+                const char* const name = old_motion.literal(i, &before, &hash);
+                if (!same(name, new_motion.literal(i, &after, &constant))) fail("other names in the source");
+                if (!name) break;
+                if (before != after || hash != constant || hash != new_motion.hash(name)) fail(std::string("whether an animation runs, by its name in the source: ") + name);
+                ++asked, yes += before;
+            }
+        }
+    }
+    printf("%zu questions whether an animation runs: the same answers, %zu times yes\n", asked, yes);
+    if (yes < 1000) fail("too few animations ran");
 }
 
 }  // namespace
@@ -151,6 +200,12 @@ int main(int, char** words) {
         }
     }
     printf("%zu questions for sounds: the same answers, %zu of them a sound\n", questions, heard);
+
+    std::set<std::string> strings;
+    for (const std::string& name : names) {
+        if (strings.size() < 6000 && dice() % 8 == 0) strings.insert(name);
+    }
+    motions(strings, dice);
 
     // Acceleration: at rest, shaken, steps without a sample or with several, and long enough to go around the ring of 128
     std::uniform_real_distribution<float> shake(-3.0f, 3.0f);
