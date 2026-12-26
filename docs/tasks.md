@@ -68,7 +68,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
-| ☐ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
+| ☑ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
 
 ## G. Renderer
 
