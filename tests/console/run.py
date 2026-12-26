@@ -268,6 +268,11 @@ def main():
                 problems.append(f"{words} ({times} times)")
             return result, images, time.monotonic() - started
 
+        # Every run also looks whether the chip reads what is still in the processor's cache. Without any write-back it must find some
+        blind = play.play(exe, options.build, loud, "title+0.5", 1, SCRIPT, None, ("wbinvd=0",))
+        for what in ("a texture", "vertices"):
+            if not any(f"reads {what} still in the processor's cache" in words for words in blind.notes):
+                problems.append(f"nobody notices {what} that the processor never wrote back: {blind.failed or blind.notes}")
         result, images, took = run(1)
         count = len(result.pictures)
         print(f"the file select after {result.points['file-select']:.1f} s of the made-up console's time; {count} pictures in {took:.1f} s, "

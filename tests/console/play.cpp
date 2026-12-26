@@ -2,14 +2,14 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [wbinvd=0]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
-// less: one heap gets this size, for tests.
+// less: one heap gets this size, for tests. wbinvd=0: the processor never writes its cache back, for the test of written.h.
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
 // may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
 // the heaps are exactly as full as on a console.
@@ -61,6 +61,7 @@
 #include "gxb/pad_script.h"
 #include "painter.h"
 #include "second.h"
+#include "written.h"
 
 static Console* the_console;
 
@@ -107,6 +108,7 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
+    bool forgets = false;
     int heaps = 0;
     double patience = 0, wall = 0;
     std::string less;
@@ -126,6 +128,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "held=", 5)) held_most = static_cast<size_t>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
+        if (!strcmp(argv[i], "wbinvd=0")) forgets = true;
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
@@ -262,6 +265,8 @@ int main(int argc, char** argv) {
     };
 
     painter::Painter painter(k.memory + 0x80000000u, Machine::ram, threads);
+    look_for_unwritten(k, painter);
+    k.cache.forgets = forgets;
     std::unique_ptr<Second> second;
     if (compare) second = std::make_unique<Second>(k.memory + 0x80000000u);
     Gpu& gpu = *k.gpu;

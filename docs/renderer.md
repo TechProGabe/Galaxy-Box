@@ -342,7 +342,8 @@ All write-combined, taken once at the start. Nothing is allocated per draw.
 - `gxb_mem_gpu_sync()` runs once a frame, before the first word. Textures and meshes that are written in the middle of a frame need `gx_data_written()` before the draw that shows them. Movies
   didn't have it: on the owner's console they had flashing dark dashes, more where something moved, and more in the lower part of the picture. That is what lines of 32 bytes look like that are still in
   the processor's cache: the chip shows the picture before in those places, and what was decoded last is what the cache still holds. So the chip doesn't seem to see that cache.
-  nxdk's `pbkit.c` fits: a word for the chip that it writes through the cache only works with a `wbinvd` after it. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
+  Two programs fit: nxdk's `pbkit.c` says of a word for the chip, written through the cache, that it only works with a `wbinvd` after it, and Direct3D does the same once when it starts.
+  The made-up console looks at each texture and vertex that the chip reads (`tests/console/written.h`), and every tool that plays on it says who wrote what is still in the cache. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
 - Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
   wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.
 
