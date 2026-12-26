@@ -178,7 +178,7 @@ saved as several smaller downloads is accepted too.
   pass at boot, then keep only the files and scenes (242 KB); the chunk hashes sit at the end so they can be dropped, and read again
   for a full check. The full check needs one read buffer, not a whole chunk: SHA-1 can be fed in pieces.
 - **Writer**: 64 KiB of buffer, plus 20 bytes per MiB of data and one entry and path per file. At the end it builds the table and names, 8 MiB at
-  most. It never holds file data; the caller holds one converted file at a time.
+  most. It never holds file data; the caller holds one converted file at a time, or one archive's (128 MiB at most, see below).
 
 ### Later
 
@@ -196,7 +196,7 @@ the files in it. `pack --raw` stores files unconverted, for test packs: without 
 
 | Wii data | becomes |
 |---|---|
-| Archives (RARC, Yaz0) | flat file lists; the archive API reads the table of contents |
+| Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it |
 | Models (BMD, BDL) | little-endian J3D header data; shapes as NV2A vertex and index buffers |
 | Animation (BCK, BTK, BRK, BTP, BVA, BPK, others) | little-endian, same layout |
 | CMPR textures | DXT1, no quality loss |
@@ -212,6 +212,106 @@ the files in it. `pack --raw` stores files unconverted, for test packs: without 
 Every file on the disc must match a converter or a named "copy as is" rule. An unknown type is an error, never
 a silent copy, because an unswapped file shows up later as a mystery crash. Converters are written from
 Petari's struct definitions.
+
+To add a converter: one `mod` line and one line in `CONVERTERS`, both under your card's marker in `prep/core/src/conv/mod.rs`. A type that
+needs no change gets a `CopyAsIs` line there, with the reason. Two converters claiming one file is an error too. The exception: a signature
+(`RARC`, `Yaz0`, `Yay0`) wins over a name, so a compressed `x.bcsv` is unpacked first. Errors give the whole path, archives included:
+`stagedata/s.arc/arc/in.arc/x.unk`.
+
+### Archives
+
+`a.arc` becomes the file `a.arc`, which is the list (type `archive`), and right after it `a.arc/<folders>/<name>` for each file, in the
+archive's own order. An archive is one sequential read, list first. Because the list holds sizes after conversion, the tool holds one
+archive's output until all of it is converted; over 128 MiB is an error.
+
+A converter may turn one file into several: the main one keeps the path, others are **parts** at `<path>/<part name>`, such as textures for
+the GPU block. An archive in an archive is a list and its files in the place of that entry.
+
+Paths leave out the root folder's name, as the game's do. In names, `%`, `/`, `\` and anything but printable ASCII become `%` and two hex
+digits; the second byte of a Shift-JIS character always does. Only pack paths are escaped, never the names and hashes in the list.
+
+**The list**, little-endian, every field on its own alignment. Header, 32 bytes:
+
+| at | type | field | |
+|---|---|---|---|
+| 0x00 | u8[4] | `magic` | `GXAR` |
+| 0x04 | u16 | `version` | 1 |
+| 0x06 | u16 | `folder_count` | at least 1 |
+| 0x08 | u16 | `entry_count` | files and folders |
+| 0x0A | u16 | `part_count` | |
+| 0x0C | u32 | `names_size` | bytes, at the end of the list |
+| 0x10 | u32 | `sectors` | of everything after the list, inner archives included |
+| 0x14 | u32 | `root_name` | offset in the names. The game uses it as the archive's name |
+| 0x18 | u32 | `cpu_size` | memory for all files that the GPU doesn't read, each rounded up to 32 bytes; inner lists and their files included |
+| 0x1C | u32 | `gpu_size` | the same for GPU files, each rounded up to 128 |
+
+Then the folders, 12 bytes each; number 0 is the root:
+
+| at | type | field | |
+|---|---|---|---|
+| 0x00 | u32 | `tag` | resource type: compares equal to the game's `'ABCD'` constant |
+| 0x04 | u16 | `first_entry` | |
+| 0x06 | u16 | `entry_count` | |
+| 0x08 | u16 | `wii_count` | what `countFile` returned: the same plus `.` and `..`, which are not stored |
+| 0x0A | u16 | `reserved` | 0 |
+
+Then the entries and then the parts, 20 bytes each:
+
+| at | type | field | |
+|---|---|---|---|
+| 0x00 | u32 | `name_hash` | 32-bit FNV-1a (`0x811c9dc5`, `0x01000193`) of the name's original bytes, A to Z in lowercase. For a part, of its part name |
+| 0x04 | u32 | `name` | offset in the names |
+| 0x08 | u32 | `size` | bytes after conversion. For a folder, its number |
+| 0x0C | u32 | `data` | first sector, counted from the end of the list's last sector. **Once loaded, S06 puts the address here** |
+| 0x10 | u16 | `id` | file ID; 0xFFFF for folders. For a part, the number of the entry it belongs to |
+| 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits |
+| 0x13 | u8 | `flags` | 1: GPU block. 2: folder. 4: the data is another list |
+
+Last the names, each once, ending in a zero byte. Within one archive no two different names share a hash; the tool fails if they would.
+
+**What S06 does with it**
+
+1. Hash `a.arc`'s path, find it in the table of contents, and read from its `first_sector`. The list comes with the first read.
+2. Allocate list + `cpu_size` from the archive's heap and `gpu_size` from the contiguous block. Nothing else is allocated. An empty file counts as
+   one byte, so that every file has its own address.
+3. Read on through `sectors`, putting each file on the next free 32- or 128-byte boundary and its address in `data`. At an entry with flag 4 the data is
+   a list: do the same with it, then go on. Sector padding never reaches memory.
+4. The list's address is the archive. `mountFixed` takes it as it took the RARC, also for archives inside an archive, whose `getResource` gives
+   their list. They live and die with the outer heap, as before.
+
+| the game asks | answer |
+|---|---|
+| `getResource("/a/b")`, `findDirectory` | from folder 0, look the hash up among each folder's entries |
+| `getResource('????', name)`, or type 0 | first entry in the whole list with that hash. Skip folders |
+| `getResource(tag, name)` | the folder with that tag, then the hash |
+| `getResource(id)` | the entry with that ID. Try entry number `id` first, as the game does |
+| `getIdxResource`, finder's `mDirIndex` | entry number. Numbers differ from the disc's (no dots), but the game only gets them from the finder |
+| `countFile` | `wii_count`. The game subtracts 2 |
+| `getFirstFile`, `findNextFile` | the folder's entries, then stop. The game never needs the dots: it skips them or stops 2 before the end |
+| `countResource` | entries that aren't folders |
+| `getResSize`, `getExpandedResSize`, `findPtrResource` | the entry whose `data` is that address. Both sizes are `size` |
+| `decompressFileFromArchive` | a plain copy: nothing in the pack is Yaz0 |
+
+Names are only asked for by the code that lists folders: `ResourceHolder`, `LayoutHolder`, `StageDataHolder` and `StageFileLoader`. They are at the end
+so that any other archive (messages, particles, fonts, scenarios, sound) can be loaded without them: allocate `names_size` less.
+
+**Memory**: 32 + 12 per folder + 20 per entry or part + names. That is all: RARC used 64 + 16 per folder + 20 per entry, dots
+included, + names. The files' own entries in the table of contents (24 bytes each) aren't needed on the console, because the list has their
+sectors and sizes. Dropping them at boot needs a mark in the table, which format version 1 doesn't have yet.
+
+### Tables
+
+Same layout, all numbers swapped, so `JMapInfo` works on them in place. Masks and shifts stay: the accessor loads the whole word first, and
+a word shared by several columns is swapped once. Text in rows and the strings at the end stay as they are. Two things change: padding after the last
+used string is dropped, and a short or byte column lying *inside* a bigger column's word gets the mirrored offset. Columns may sit on any byte;
+x86 reads them, only slower.
+
+An unknown column type, a column or string outside the file, a shift of 32 or more, or a partial overlap is an error. One difference is left: the `bool*` getter reads 32
+bits whatever the column's type, so on a short or byte column the Wii tested neighboring bytes. The console must not copy that; test the
+column's own width.
+
+Tables have no signature. Converted as such: `.bcsv`, `.banmt`, `.tbl`, `.pa`, and files without an extension under a `jmp` folder. `.bcam` is
+one too but belongs to the camera converter, which can call `bcsv::to_little_endian`.
 
 ## Code
 
