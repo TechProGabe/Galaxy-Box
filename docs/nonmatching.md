@@ -435,7 +435,7 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 
 ### Vectors without a value
 
-Read in the code (M01), none seen in a run. Each of these hands a local vector without a value to a function that leaves it alone when it
+Read in the code (M01), none seen in a run for certain. Each of these hands a local vector without a value to a function that leaves it alone when it
 finds nothing, and doesn't look at the result. What lies on the stack is then used. The Wii has the same gap with other leftovers: its
 addresses, `80xxxxxx`, are close to 0 as a float; those of our stacks, `d0xxxxxx`, are about -10^10. `getFirstPoly*`, `findNamePos` and
 `checkHitSemilinePlane` are such functions. `calcGravityVector*`, `calcScreenPosition` and `getJMapInfoArg*WithInit` always write.
@@ -449,6 +449,18 @@ addresses, `80xxxxxx`, are close to 0 as a float; those of our stacks, `d0xxxxxx
 | `Util/StarPointerUtil.cpp:576` | `forceIntersectPos` | the plane is behind the camera: a place for the pointer | Open |
 | `Boss/KoopaSequencerVs1.cpp:139`, `Vs2.cpp:117`, `Demo/GrandStarReturnDemoStarter.cpp:116`, `Enemy/StinkBugParent.cpp:327,468`, `Util/ObjUtil.cpp:946` | a named place | the stage doesn't have it | Open, not expected |
 | `MapObj/MeteorStrike.cpp:126` | `movedPos` | it starts later than its path is long | Open, not expected |
+
+**The hang behind this search.** Once, on the owner's console (program 9c91fe6), the game stopped on the first planet after the castle: an actor's
+velocity was so high that `Binder`, which looks for collisions every 35 units, would have been busy for minutes. The program after it (b1e61fe) went
+through the same place without the hang and without a high velocity in its log. What changed there in between is mainly the rabbit's `normal`. That
+is a strong hint and no proof: the hang never came on the made-up console. Three things guard against the rest of its kind:
+
+- **Local variables of up to 16 bytes start as 0** in the game's own code (`-ftrivial-auto-var-init=zero`, `cmake/petari.cmake`): 60 KB more program, 0.4% more
+  work. For all sizes it is 108 KB and 0.2%.
+- **An actor with a velocity over 350,000 in one step stays where it is, and its velocity becomes 0** (`LiveActor::updateBinder`); `Binder` doesn't take
+  such a movement from anybody else either. The log says so: `[bind]`. That is 10,000 steps of `Binder`. The most seen in play is 38. Over 7.5e10 the
+  number of steps doesn't fit into a word on the Wii either, and nothing moves.
+- **[check_stack.py and check_heap.py](testing.md)** play a stage with other things left on the stack and in the heaps, and compare.
 
 A script found the calls of functions that return `bool` and are declared in a header. Functions that return nothing, those local to one
 file and members without a value weren't looked at.

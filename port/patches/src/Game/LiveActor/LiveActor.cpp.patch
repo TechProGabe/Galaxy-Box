@@ -1,13 +1,15 @@
 diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 --- a/src/Game/LiveActor/LiveActor.cpp
 +++ b/src/Game/LiveActor/LiveActor.cpp
-@@ -20,9 +20,16 @@
+@@ -20,9 +20,18 @@
  #include "Game/Util/ActorSensorUtil.hpp"
  #include "Game/Util/LiveActorUtil.hpp"
  #include "Game/Util/MemoryUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/log.h"
++#endif
 +#if GXB_DEVELOPER
 +#include "gxb/autopad.h"
-+#include "gxb/log.h"
 +#endif
  #include "Game/Util/ModelUtil.hpp"
  #include "Game/Util/SoundUtil.hpp"
@@ -18,17 +20,21 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
  
  LiveActor::LiveActor(const char* pName)
      : NameObj(pName), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f), mScale(1.0f, 1.0f, 1.0f), mVelocity(0.0f, 0.0f, 0.0f),
-@@ -101,7 +108,71 @@ void LiveActor::makeActorDead() {
+@@ -101,7 +110,69 @@ void LiveActor::makeActorDead() {
      MR::disconnectToDrawTemporarily(this);
  }
  
-+#if GXB_DEVELOPER
++#ifdef GXB_PORT
 +// Binder goes along a movement in steps of 35, so one of millions stops the game: on the owner's console it did. Such an actor stays where
 +// it is and loses its velocity here. That is what Binder makes of a velocity over 7.5e10 on the Wii too: its number of steps no longer
-+// fits, and it takes none. The line has what it takes to find out why. The first number of the actor and of its nerve are the addresses
-+// of their tables of functions: default.map has the names. The velocities in hex tell what they were: an address, dddddddd, a real number.
-+static const f32 cVelocityTold = 35000.0f;    // 1,000 steps
++// fits, and it takes none.
 +static const f32 cVelocityMost = 350000.0f;  // 10,000 steps: from one end of a galaxy to the other in a sixtieth of a second
++#endif
++
++#if GXB_DEVELOPER
++// The lines have what it takes to find out why. The first number of the actor and of its nerve are the addresses of their tables of
++// functions: default.map has the names. The velocities in hex tell what they were: an address, dddddddd, a real number.
++static const f32 cVelocityTold = 35000.0f;  // 1,000 steps
 +
 +static void tellVelocity(const LiveActor* pActor, const Spine* pSpine, const TVec3f& rStart, const TVec3f& rNerve) {
 +    static const LiveActor* told[20];
@@ -70,15 +76,9 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 +    gxb_log("[bind] in %s", where);
 +}
 +
-+static inline void checkVelocity(LiveActor* pActor, const Spine* pSpine, const TVec3f& rStart, const TVec3f& rNerve, bool isBound) {
-+    const f32 size = pActor->mVelocity.squared();
-+    if (size < cVelocityTold * cVelocityTold) {  // not a number: isn't smaller
-+        return;
-+    }
-+
-+    tellVelocity(pActor, pSpine, rStart, rNerve);
-+    if (isBound && !(size < cVelocityMost * cVelocityMost)) {
-+        pActor->mVelocity.zero();
++static inline void checkVelocity(const LiveActor* pActor, const Spine* pSpine, const TVec3f& rStart, const TVec3f& rNerve) {
++    if (!(pActor->mVelocity.squared() < cVelocityTold * cVelocityTold)) {  // or not a number
++        tellVelocity(pActor, pSpine, rStart, rNerve);
 +    }
 +}
 +#endif
@@ -104,7 +104,7 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
      }
  
 +#if GXB_DEVELOPER
-+    checkVelocity(this, mSpine, start, byNerve, mBinder != nullptr && !mFlag.mIsNoBind);
++    checkVelocity(this, mSpine, start, byNerve);
 +#endif
      updateBinder();
  
@@ -121,3 +121,21 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
      if (mFlag.mIsNoCalcView) {
          return;
      }
+@@ -444,6 +526,17 @@ void LiveActor::updateBinder() {
+         mPosition += mVelocity;
+         mBinder->clear();
+     } else {
++#ifdef GXB_PORT
++        if (!(mVelocity.squared() < cVelocityMost * cVelocityMost)) {
++            static bool isTold = false;
++            if (!isTold) {
++                isTold = true;
++                gxb_log("[bind] %s stopped, table %08x: velocity %.1f %.1f %.1f, position %.1f %.1f %.1f", mName, *reinterpret_cast< const u32* >(this),
++                        mVelocity.x, mVelocity.y, mVelocity.z, mPosition.x, mPosition.y, mPosition.z);
++            }
++            mVelocity.zero();
++        }
++#endif
+         mPosition += getBinder()->bind(mVelocity);
+     }
+ }
