@@ -6,7 +6,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, a shared cache folder, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
+| ☑ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, a shared cache folder, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
 | ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. **OWNER** runs it | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
 | ☐ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
@@ -31,7 +31,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **P01** | Rust workspace, pack writer and reader, format spec as code, CLI | `prep/core/src/pack/`, `prep/cli/` | - | Same input gives the same bytes on Linux, Mac and Windows runners |
+| ☑ | **P01** | Rust workspace, pack writer and reader, format spec as code, CLI | `prep/core/src/pack/`, `prep/cli/` | - | Same input gives the same bytes on Linux, Mac and Windows runners |
 | ☐ | **P02** | Disc readers: RVZ, extracted folder, ISO and WBFS with the user's key; validation and messages. **OWNER** makes the manifest | `prep/core/src/disc/`, `prep/manifest/` | - | Made-up discs in every format; each failure has its message |
 | ☐ | **P03** | Archive, Yaz0 and table converters, and the rule that unknown types are errors | `prep/core/src/conv/{rarc,yaz0,bcsv,mod}.rs` | P01 | Round-trip tests |
 | ☐ | **P04** | Textures: all GX formats to NV2A formats, swizzle, mips, resize, exceptions, quality score | `prep/core/src/conv/tex/` | P01 | Decoded output compared with a reference decoder |
