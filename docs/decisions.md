@@ -5,7 +5,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | ID | decision | by | why |
 |---|---|---|---|
 | D-01 | Native port of the Petari decompilation, not an emulator | plan | A Wii emulator on a 733 MHz CPU is hopeless; native ports already work on this console |
-| D-02 | Build with Team Resurgent's RXDK | Gabe | One C++ ABI, clang, libc++, D3D8 with push-buffer access, DirectSound, USB pad support. Note below |
+| D-02 | Build with Team Resurgent's RXDK | Gabe | **Final.** Gabe chose it knowing its licensing questions; don't reopen it. One C++ ABI, clang, libc++, D3D8 with push-buffer access, DirectSound, USB pad support |
 | D-03 | Petari is fetched at a pinned commit and patched; its code is not in this repo | plan | Keeps game code out, keeps our changes reviewable |
 | D-04 | USA disc only, `RMGE01` | Gabe | PAL is out of scope. Keep Petari's version switches intact so it could come later |
 | D-05 | A PC prep tool converts the dump. The Xbox never reads the raw ISO | Gabe | The ISO is 4.7 GB and Xbox drives cap files at 4 GB; the disc is encrypted; conversion saves RAM and CPU |
@@ -23,16 +23,15 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-17 | No encryption keys in the repo or the tool | plan | RVZ files hold decrypted data and need none; ISO input takes the user's own key file |
 | D-18 | Our code is GPL-3.0-or-later | plan | Melee-X and Prime-X's Xbox layer and RXDK already are |
 | D-19 | Development works on Mac and Windows; scripts are Python, not shell | Gabe | [toolchain.md](toolchain.md) |
+| D-20 | Memory is managed ruthlessly: every byte has an owner, a budget line and a measured peak | Gabe | Rules in [memory.md](memory.md) |
+| D-21 | No exceptions, RTTI or heap use in steady play | plan | Unwind tables reached 18.5 MB in a sister port; see [lessons](lessons-from-rxdk-ports.md) |
+| D-22 | ThinLTO import limit 10; PGO merged in Actions with `llvm-profdata` 22.1.8 | plan | Both tested, numbers in [performance.md](performance.md) |
 
-## Note on D-02: RXDK's origins
+## Note on D-02: using RXDK
 
-RXDK-Libs' own `LICENSE.md` says it is "derived in substantial part from Microsoft's Original Xbox XDK"
-and that the GPL "does not, and cannot, relicense" that code. Other files in its repos mention leaked
-source. The toolchain (LLVM) is clean. This is Gabe's call to make before a public release, so:
-
-- nothing from RXDK is copied into this repo; it is downloaded when building
-- all RXDK use stays behind `src/hw/` and `src/nv2a/`, so moving to nxdk later means rewriting those
-  two folders, not the port. Melee-X and Prime-X, both on nxdk, are the proof it can be done
+RXDK is downloaded at its pinned version when building; its files are not copied into this repo. Use it directly
+wherever it helps. There is no nxdk fallback to design for. Hardware code still lives in `src/hw/` and `src/nv2a/`, because the host
+build swaps those folders out.
 
 ## Note on D-03: Petari
 

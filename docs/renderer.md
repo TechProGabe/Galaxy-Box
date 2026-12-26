@@ -21,7 +21,8 @@ and is rewritten on RXDK's `BeginPush`/`EndPush`.
 **Static models** are converted on the PC. J3D's material packets set GX state as usual; shape draws become "bind buffer,
 set matrices, draw indices".
 
-**State** goes through one cache. Only changed registers reach the push buffer. Opaque packets are already sorted by material in
+**State** goes through one cache. Only changed registers reach the push buffer, shader constants above all: they were the largest
+part of drawing in Majoras-X. Color and depth must be tiled; log it at boot. Opaque packets are already sorted by material in
 J3D; keep that order.
 
 **Shaders** are generated once per distinct state and cached. The list of states seen during play is saved

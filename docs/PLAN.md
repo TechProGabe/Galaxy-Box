@@ -6,7 +6,7 @@ finish on a normal gamepad, built by GitHub Actions.
 ## Can it be done?
 
 Probably, and it will be the hardest port of this family. The case for it, with what was checked on
-2026-12-26:
+2026-12-26 (see also [what Team Resurgent's ports teach](lessons-from-rxdk-ports.md)):
 
 | question | finding | status |
 |---|---|---|
@@ -14,6 +14,7 @@ Probably, and it will be the hardest port of this family. The case for it, with 
 | Does it compile for the Pentium III? | With a handful of header shims, 1,142 of 1,806 C++ files built. The rest fail in about ten shared headers | tested with clang 18 |
 | Does the code fit? | The 1,139 files compared came to 2.17 MB as x86 `-Os`, against 2.42 MB as PowerPC. The whole game is 5.4 MB of code on the Wii | measured |
 | Can Actions build it? | RXDK's Linux clang linked a C++ and D3D8 program with ThinLTO, and `imagebld` made an XBE, all on Linux with no Visual Studio | tested; not yet run on a console |
+| Do ThinLTO and PGO work on game code? | Yes, with RXDK's clang on those 1,142 files. PGO used made-up counts; real ones need a console | tested |
 | Is the CPU close? | Wii: 729 MHz PowerPC. Xbox: 733 MHz Pentium III. Drawing half the frames gives back the margin | estimate |
 | Does memory fit? | The budget closes on paper at exactly 64 MB, if always-loaded data shrinks from a 29 MB reserve to 14 MB and sound from 14 MB to 5 MB | **estimate, the biggest risk** |
 
@@ -99,7 +100,8 @@ These lanes barely touch each other, so they can run at once:
 | Memory | M | after P03 and S03 |
 | Optimization | O | flags now, the rest after M3 |
 
-Good first eight: **F01, D01, P01, P02, G01, G02, H05, U01**.
+Good first eight: **F01, D01, P01, P02, G01, G02, H05, U01**. Then M09 and O13 as soon as F01 lands: the memory ledger should exist before
+anyone allocates anything.
 
 Critical path: `F01 -> D01 -> D02 -> D05 -> S06 -> G06 -> Q02`, with the pack
 (`P01 -> P03 -> P04 -> P05`) joining at S06.
@@ -115,7 +117,6 @@ Critical path: `F01 -> D01 -> D02 -> D05 -> S06 -> G06 -> Q02`, with the pack
 | Non-matching decomp code has bugs | medium | List of 587 objects kept; suspects first when behavior is off (D08) |
 | Agents can't test with real data | certain | Synthetic packs in CI, one-command runs for the owner (H05, H06) |
 | RXDK's moving `latest` release breaks CI | medium | Pinned hashes and our own mirror (F01) |
-| RXDK is partly derived from Microsoft's XDK | known | See [decisions.md](decisions.md), D-02. The platform layer is kept thin so it could move to nxdk |
 | Petari changes or disappears | low | Pinned commit; the owner keeps a private mirror |
 
 ## What only Gabe can do

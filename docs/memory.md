@@ -21,9 +21,9 @@ software takes about 12 MB of MEM2.
 | item | MB | note |
 |---|---|---|
 | Kernel, drivers, XAPI | 3.0 | estimate |
-| XBE image | 7.5 | CI fails above this |
+| XBE image | 7.5 | CI fails above this. Aim for 6.5 and give the rest to scenes |
 | Thread stacks, small system heap, HOME replacement | 1.5 | |
-| Front, back and depth buffers, 640x480x32 | 3.5 | two color buffers, not three |
+| Front, back and depth buffers, 640x480x32 | 3.5 | two color buffers. Team Resurgent's ports use three so a late frame doesn't cost a whole refresh; buy the third (1.2 MB) only if S08 shows the GPU waiting on flips. 16-bit buffers would save 1.7 MB but have no stencil, which shadows need |
 | Screen-copy targets | 1.7 | one full, one half, several small, shared |
 | Push buffer | 1.0 | |
 | Per-frame vertices and matrices | 1.0 | double buffered |
@@ -33,6 +33,23 @@ software takes about 12 MB of MEM2.
 | Current scene | 23.0 | same as the Wii |
 | Kept free | 2.0 | gate: never below 1.5 |
 | **Total** | **64.0** | |
+
+## The rules
+
+Ruthless by decision (D-20). A PR that breaks one of these doesn't merge.
+
+1. **Every byte has an owner.** `port/ledger.toml` lists every pool, stack and static array over 16 KB: owner card, budget, measured peak.
+   CI adds it up and fails above 64.0 MB (M09).
+2. **To add memory, take it from somewhere.** A new or bigger pool names the line that shrinks. The kept-free line can't pay.
+3. **Sizes come from measured peaks**, plus 10%. The Wii's sizes are only a starting point: a sister port found an audio pool 14 times too big.
+4. **No heap calls in steady play.** Everything is allocated while a scene loads. Test builds count calls per step and show them in red.
+5. **One copy.** Load in place, in final form. Data that exists twice, even briefly while loading, needs a reason in the ledger.
+6. **Nothing stays "just in case".** Not needed in every scene means loaded per scene. Not needed every frame (menus, logs, fonts, loading
+   screen) means freed when closed.
+7. **A scene change returns to the baseline.** KB freed and KB kept are logged each time. If "kept" grows over 500 changes, it's a leak and it blocks release.
+8. **Every thread states its stack size.** Stacks are committed whole. Helpers start at 16 KB; the fill pattern shows real use.
+9. **Running out is a crash with a name**, never a silent fallback: pool, size asked, size free, scene.
+10. **No exceptions, RTTI, iostreams, JSON or `std::function`** in the XBE.
 
 ## How it is held
 

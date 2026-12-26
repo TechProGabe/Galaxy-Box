@@ -20,6 +20,7 @@ You are one of several agents building this in parallel. The plan is settled; yo
 | I, U | [controls-and-ui.md](docs/controls-and-ui.md) |
 | O | [performance.md](docs/performance.md) |
 | all | [sources.md](docs/sources.md): pinned references and which file to start from |
+| D, S, M, G, O | [lessons-from-rxdk-ports.md](docs/lessons-from-rxdk-ports.md): problems already solved on this toolchain |
 
 ## Taking a card
 
@@ -47,7 +48,7 @@ in the PR and in `docs/decisions.md`, and stop.
   AI-generated contributions. Respect it.
 - **Never read the CPU timestamp counter for time.** No `rdtsc`, no `QueryPerformanceCounter`, no
   `733` constants. Use `gxb_time_ns()`. CI fails the build otherwise ([why](docs/boot-safety.md)).
-- **No allocation outside the budget** in [memory.md](docs/memory.md). A new pool needs a budget line.
+- **Be ruthless with memory.** The ten rules in [memory.md](docs/memory.md) decide merges. New memory is paid for by shrinking something else.
 - **Optimizations must not change the simulation.** Prove it with the state-hash test (H04).
 - **Say what you measured, and where.** xemu speeds are not console speeds. Only numbers from a real
   console count toward a performance gate.

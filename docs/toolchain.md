@@ -44,9 +44,9 @@ Things that cost time:
 - `/LIMITMEM` sets the XBE's 64 MB flag. Always pass it.
 - The zips lose their execute bits. `chmod +x` the `bin/` and `tools/` folders.
 - The entry point is `start`. The linker's two "Resolving xbox_start_main" warnings are harmless.
-- `-fprofile-generate` needs a runtime this toolchain doesn't ship. See PGO in
+- `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
   [performance.md](performance.md).
-- The toolchain has no `llvm-profdata`.
+- More traps, found by Team Resurgent's ports: [lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain).
 
 ## Developing on Mac and Windows
 
@@ -91,7 +91,7 @@ Tested in a scratch copy with stock clang 18. In order of how many files each on
 6. Metrowerks-only names: `__fabs`, `__builtin_va_info`, `FLT_MAX` and `NAN` in `<limits>`.
 7. `JAISeMgr.hpp`, `JASGadget.hpp`: conversions and injected class names Metrowerks let through.
 
-After 1 to 3, 1,142 of 1,806 files built.
+After 1 to 3, 1,142 of 1,806 files built, with stock clang 18 and again with RXDK's clang 24.
 
 Defines: `VERSION=1` with `RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4`. Source files are UTF-8 but the
 game expects Shift-JIS strings at run time (`-enc SJIS` in Petari). Clang has no such option, so D03 converts
@@ -128,4 +128,4 @@ repo is public, the page ships in the release zip, which works the same.
 
 Checks that fail the build: game data or keys in the tree, patches that don't round-trip, banned timing
 calls, SSE2 or newer instructions in the XBE, undefined or stubbed functions not on the allow list, XBE
-image over its memory budget, missing 64 MB flag, a `latest` URL anywhere in the workflows.
+image over its memory budget, an `.eh_frame` section, a ledger over 64.0 MB, missing 64 MB flag, a `latest` URL anywhere in the workflows.

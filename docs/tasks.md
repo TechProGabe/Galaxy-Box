@@ -9,7 +9,7 @@ Tick the box in the PR that finishes the card.
 |---|---|---|---|---|---|
 | ☐ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
 | ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. **OWNER** runs it | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
-| ☐ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
+| ☐ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
 | ☐ | **F05** | Pages workflow for the prep tool | `.github/workflows/pages.yml` | P07 | Page is live, or skipped with a clear message while private |
 | ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py`, fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
@@ -48,7 +48,7 @@ Tick the box in the PR that finishes the card.
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **S01** | Log, crash and hang handler, watchdog | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack |
+| ☐ | **S01** | Log, crash and hang handler, watchdog, one-sector black box, LED on a hang | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack |
 | ☐ | **S02** | Clock, display check, code repair, our own `QueryPerformanceCounter`, real CPU and bus speed ([how others do it](boot-safety.md)) | `src/hw/{clock,code_repair}.cpp` | F02 | 20% skew test passes; correct speed on an overclocked console (**OWNER**) |
 | ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
 | ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`) | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
@@ -64,11 +64,12 @@ Tick the box in the PR that finishes the card.
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
 | ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
 | ☐ | **M03** | Split always-loaded data: per character, per scene | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
-| ☐ | **M04** | Pool sizes from peaks: particles, draw buffers, actors | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
+| ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☐ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
+| ☐ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
 
 ## G. Renderer
 
@@ -76,7 +77,7 @@ Tick the box in the PR that finishes the card.
 |---|---|---|---|---|---|
 | ☐ | **G01** | TEV to combiner compiler with pass splitting, and both software models | `src/gx/tev/`, `tests/tev/` | - | Random and census states match within 2/255, or are counted as approximate |
 | ☐ | **G02** | Vertex layouts, NV2A vertex and index format spec shared with P05 | `include/gxb/mesh.h`, `docs/mesh-format.md` | - | Reviewed by the P05 agent |
-| ☐ | **G03** | Push-buffer back end on RXDK: state cache, draws, fences, buffers | `src/nv2a/` | F02 | Spinning textured model at 480 on a console |
+| ☐ | **G03** | Push-buffer back end on RXDK: state and constant cache, draws, fences, buffers, tiling check, wait-time log | `src/nv2a/` | F02 | Spinning textured model at 480 on a console |
 | ☐ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
 | ☐ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
 | ☐ | **G06** | J3D packets on converted meshes; **title screen** | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
@@ -139,9 +140,9 @@ Tick the box in the PR that finishes the card.
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☐ | **O01** | Benchmark scenes and results table | `docs/results.md`, `tests/bench/` | H03 | Repeatable within 2% |
-| ☐ | **O02** | Flag set from [performance.md](performance.md), ThinLTO with import limit, code folding | `cmake/opt.cmake` | D05 | Table of size and speed per flag |
-| ☐ | **O03** | PGO: counters, merge, route. **OWNER** trains | `src/hw/pgo.cpp`, `tools/pgo.py`, `port/pgo/` | O02, S01, H03 | Release uses it; gain recorded |
-| ☐ | **O04** | Devirtualization, vtable layout, function order | `cmake/opt.cmake` | O02 | Kept only if it helps |
+| ☐ | **O02** | Flag set from [performance.md](performance.md), ThinLTO at import limit 10 | `cmake/opt.cmake` | D05 | Table of size and speed per flag |
+| ☐ | **O03** | PGO on the console: counters saved every 30 seconds, route. **OWNER** trains | `src/hw/pgo.cpp`, `port/pgo/`, `docs/pgo-route.md` | O02, O13, S01, H03 | Release uses it; gain recorded |
+| ☐ | **O04** | Devirtualization (links; watch code size), vtable layout, function order | `cmake/opt.cmake` | O02 | Kept only if it helps |
 | ☐ | **O05** | Sampling profiler | `src/hw/prof.cpp`, `tools/prof.py` | S01 | Names the top 50 functions |
 | ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
 | ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
@@ -149,6 +150,8 @@ Tick the box in the PR that finishes the card.
 | ☐ | **O09** | Draw cost: merged shapes, recorded push buffers | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
 | ☐ | **O11** | 60 fps mode | `src/port/frame.cpp` | Q04 | Stretch |
+| ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |
+| ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
 
 ## Q. Whole game
 
@@ -167,8 +170,8 @@ The earliest wave each card can start in, if everything before it is done.
 | wave | cards |
 |---|---|
 | 1 | D01, F01, G01, G02, H05, P01, P02, U01, U06 |
-| 2 | D02, D08, F02, F03, G04, P03, P04, P07, P11 |
-| 3 | A01, D03, D04, D07, F05, F06, G03, G05, H01, H07, I01, P05, P06, P08, P09, S01, S02, S03, U02 |
+| 2 | D02, D08, F02, F03, G04, M09, O13, P03, P04, P07, P11 |
+| 3 | A01, D03, D04, D07, F05, F06, G03, G05, H01, H07, I01, O12, P05, P06, P08, P09, S01, S02, S03, U02 |
 | 4 | D05, F04, G07, G08, G09, G12, G14, M05, O05, P10, S05, U03, U05 |
 | 5 | A03, D06, D09, G10, G11, G13, I02, M06, O02, O06, S04, S08, U04 |
 | 6 | A02, G15, H03, I03, I04, O04, O10, S06 |

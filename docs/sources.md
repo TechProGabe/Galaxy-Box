@@ -8,7 +8,7 @@ Clone into `ref/` (ignored by git). Never edit there. Pinned to what the plan wa
 | [TechProGabe/Prime-X](https://github.com/TechProGabe/Prime-X) | `429ece07` | GPL-3.0-or-later for `xbox/`, `tools/xbox/` | boot safety, GX layer, clock, options, CI. Newest of the family; start here |
 | [TechProGabe/Melee-X](https://github.com/TechProGabe/Melee-X) | `e5e35d8e` | same | PGO, console tools, docs style |
 | [TechProGabe/OpenCrossing-Xbox](https://github.com/TechProGabe/OpenCrossing-Xbox) | `f56d9c12` | MIT for the PC layer; Xbox layer's terms unclear, ask Gabe | the backup 64 MB lock |
-| [RXDK-SDK](https://github.com/Team-Resurgent/RXDK-SDK) | `0a46d407` | GPL-3.0 with a caveat (D-02) | headers and libraries |
+| [RXDK-SDK](https://github.com/Team-Resurgent/RXDK-SDK) | `0a46d407` | GPL-3.0 (D-02) | headers and libraries |
 | [RXDK-Libs](https://github.com/Team-Resurgent/RXDK-Libs) | `1c4b97e1` | same | read to understand D3D8 and DirectSound behavior |
 | [RXDK-Tools](https://github.com/Team-Resurgent/RXDK-Tools) | `66ffcc9c` | GPL-3.0 | `imagebld`, deploy and debug tools |
 | [RXDK-Samples](https://github.com/Team-Resurgent/RXDK-Samples) | `141959b6` | Microsoft notices in files | read only, copy nothing |
@@ -37,5 +37,6 @@ The org has 193 repos. The rest were looked at by name and description and skipp
 | Release workflow and packaging | Prime-X `.github/workflows/build.yml`, `tools/xbox/package_release.py` |
 | Profiler, symbolizer, console tools | Prime-X and Melee-X `tools/xbox/` |
 | Profile written without LLVM's runtime | Majoras-X `tools/build.py`, for the method only |
+| Everything else worth copying from Team Resurgent's ports | [lessons-from-rxdk-ports.md](lessons-from-rxdk-ports.md) |
 
 Lessons already paid for: read `docs/decisions.md` and `docs/history.md` in Prime-X before S, G or U cards.
