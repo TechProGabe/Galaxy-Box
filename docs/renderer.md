@@ -397,7 +397,8 @@ Patches in `port/patches/src/JSystem/J3D*` and its headers, our code in `src/sdk
 | `addTexMtxIndexInDL` | notes which texture coordinates get a matrix number; no list is rewritten |
 | Vertex arrays | gone. `J3DVertexData` has the first position and normal as floats, for the mirror's camera |
 
-Material lists are still GX lists that the layer reads on the CPU: a few hundred bytes a material, once for all models in a row that share it.
+Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. They are made on the heap, 2,368 bytes for each
+material of the tests, because J3D counts the most a material can need. The source's lists were in the file. If models take too much memory, copying a list to its real size is the first thing to do.
 
 **Two steps in one picture** (S08) draw nothing twice: `DrawBuffer` holds a model's packets from `add` to `remove`, and a step only computes matrices.
 `J3DModel::entry`, which does add packets on every call, is for code that draws by itself; it has to be called once for each picture.

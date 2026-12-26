@@ -741,8 +741,8 @@ void cost() {
         }
         if (k.moving) k.move = b_animation(m.load(joints_keyed(20, tracks)));
         actors += k.count, joints += k.count * (int)k.model.joints.size(), triangles += k.count * (int)indices / 3;
-        printf("  %-7s x %2d: %zu shapes, %zu joints, %zu triangles; file %zu, vertices %zu, commands %zu bytes; J3D's objects %zu, each one more %zu (8-byte pointers)\n",
-               k.name, k.count, k.model.shapes.size(), k.model.joints.size(), indices / 3, w.file.size(), w.vertices.size(), w.commands.size(), shared - w.file.size(),
+        printf("  %-7s x %2d: %zu shapes, %zu joints, %zu triangles; file %zu, vertices %zu, commands %zu bytes; material lists %u; J3D's objects %zu, each one more %zu (8-byte pointers)\n",
+               k.name, k.count, k.model.shapes.size(), k.model.joints.size(), indices / 3, w.file.size(), w.vertices.size(), w.commands.size(), b_list_bytes(k.data), shared - w.file.size(),
                (taken - before - shared) / (size_t)k.count);
     }
     const auto step = [&] {

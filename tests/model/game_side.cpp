@@ -228,16 +228,7 @@ void b_hide(void* model, void* animation) {
 int b_joint_count(void* data) { return data_of(data)->getJointNum(); }
 int b_shape_count(void* data) { return data_of(data)->getShapeNum(); }
 int b_material_count(void* data) { return data_of(data)->getMaterialNum(); }
-int b_unique_count(void* data) { return data_of(data)->mMaterialTable.mUniqueMatNum; }
 int b_joint_type(void* data, int joint) { return data_of(data)->getJointNodePointer(static_cast<u16>(joint))->getMtxType(); }
-const float* b_first_position(void* data) { return static_cast<const float*>(data_of(data)->getVertexData().getVtxPosArray()); }
-unsigned b_first_group(void* data, int shape, unsigned short* matrices) {
-    J3DShape* const s = data_of(data)->getShapeNodePointer(static_cast<u16>(shape));
-    if (!s->getMtxGroupNum()) return 0;
-    const u16 count = s->getShapeMtx(0)->getUseMtxNum();
-    for (u16 i = 0; i < count; ++i) matrices[i] = s->getShapeMtx(0)->getUseMtxIndex(i);
-    return count;
-}
 unsigned b_list_bytes(void* data) {
     unsigned bytes = 0;
     for (u16 i = 0; i < data_of(data)->getMaterialNum(); ++i)

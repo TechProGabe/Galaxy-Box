@@ -45,10 +45,7 @@ void b_hide(void* model, void* animation);              /* BvaPlayer::calc */
 int b_joint_count(void* data);
 int b_shape_count(void* data);
 int b_material_count(void* data);
-int b_unique_count(void* data);
 int b_joint_type(void* data, int joint);                /* 1, 2: turned to the camera */
-const float* b_first_position(void* data);
-unsigned b_first_group(void* data, int shape, unsigned short* matrices); /* how many matrices, or 0 */
 unsigned b_list_bytes(void* data);                      /* of the materials' shared lists */
 
 struct BridgeSize { const char* name; unsigned size; };
