@@ -19,6 +19,7 @@ Entry* Cache::find(uint32_t hash, const void* key, uint32_t key_size, unsigned k
         if (e->hash != hash || e->kind != kind || e->key_size != key_size || memcmp(e->key(), key, key_size)) continue;
         e->used = clock_;
         e->count++;
+        e->stage = stage_;
         return e;
     }
     return nullptr;
@@ -69,7 +70,8 @@ Entry* Cache::add(uint32_t hash, const void* key, uint32_t key_size, unsigned ki
     e->count = 1;
     e->name = name;
     e->key_size = (uint16_t)key_size;
-    e->kind = (uint16_t)kind;
+    e->kind = (uint8_t)kind;
+    e->stage = stage_;
     memcpy(e->key(), key, key_size);
     e->next = bucket_[hash % BUCKETS];
     bucket_[hash % BUCKETS] = used_ + 1;

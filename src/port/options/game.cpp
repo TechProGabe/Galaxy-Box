@@ -13,6 +13,7 @@
 #include "gxb/mem.h"
 #include "gxb/options.h"
 #include "gxb/pack.h"
+#include "gxb/shaders.h"
 #include "gxb/watchdog.h"
 #include "hw/video.h"
 #include "sdk/wpad/remote.h"
@@ -33,11 +34,13 @@ void writer(void*) {
     gxb_float_mode_set();
     for (;;) {
         WaitForSingleObject(work, INFINITE);
+        const bool asked = busy;  // else it is only about the list of programs
         if (check_wanted) gxb_pack_mark_checked(0);
         check_wanted = false;
         if (save_wanted) gxb_settings_save();
         save_wanted = false;
-        busy = false;
+        if (asked) busy = false;
+        gxb_shaders_work();
     }
 }
 
@@ -88,6 +91,7 @@ const GxbOptionsHost kGame = {poll,
 bool wanted;
 
 void between() {
+    gxb_shaders_picture();
     wanted = gxb_options_wanted() || wanted;
     if (!wanted || gxb_save_busy()) return;  // during a save it opens when the save has ended
     wanted = false;
@@ -102,6 +106,7 @@ extern "C" void gxb_options_install_game() {
     const HANDLE thread = work ? CreateThread(nullptr, GXB_POOL("system.stack_settings", 16 * 1024), writer_start, nullptr, 0, nullptr) : nullptr;
     if (!thread) return gxb_log("[options] no thread: the screen stays closed in the game");
     CloseHandle(thread);
+    gxb_shaders_writer([] { SetEvent(work); });
     gxb::remote_hooks.buttons = gxb_options_watch;
     gxb_frame_between(between);
 }

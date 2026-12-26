@@ -34,7 +34,7 @@ struct Setup {
     uint8_t* fifo;
     explicit Setup(uint32_t push_bytes = 256 * 1024, uint32_t ring = 256 * 1024, uint32_t s = seed) : c(push_bytes / 4, ring) {
         c.m.rng.seed(s);
-        fifo = (uint8_t*)mem.take(0x20000);
+        fifo = (uint8_t*)mem.take(0x80000);      /* the game's */
         c.m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& d) { check.on_draw(nv, d); };
         gx::gx_stats = gx::Stats{};
         nv2a::start(chip::config(c));
@@ -311,7 +311,7 @@ void copies() {
     memset(copy_memory, 0xEE, sizeof copy_memory);
     enum { ROOM = 256 * 1024 };
     nv2a::start(chip::config(t.c, copy_memory, ROOM));
-    GXInit(t.fifo, 0x20000);
+    GXInit(t.fifo, 0x80000);
     t.c.check_twice = false;
     for (uint32_t y = 0; y < 480; y++)
         for (uint32_t x = 0; x < 640; x++) {
