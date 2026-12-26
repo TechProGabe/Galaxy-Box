@@ -544,7 +544,7 @@ void read_bend(unsigned stage, uint32_t ind) {
     const unsigned at = bits(hw.bp[0x27], (ind & 3) * 6, 6), map = at & 7;
     if (need == 7) {
         made.three = true;
-        if (constant_coordinate(t.tex >> 4 & 7)) need |= NEED_CONSTANT;
+        if (replace || constant_coordinate(t.tex >> 4 & 7)) need |= NEED_CONSTANT;
     }
     made.need[map] = made.ind_maps >> map & 1 ? (uint8_t)((made.need[map] | (need & 7)) & (need | 7)) : need;
     made.ind_maps |= (uint8_t)(1u << map);
