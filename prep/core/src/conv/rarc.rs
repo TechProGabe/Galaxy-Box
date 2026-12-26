@@ -3,6 +3,7 @@
 //! The list answers everything the game asks a `JKRArchive`; `docs/prep-tool.md` has the layout and how the console
 //! uses it. It comes first and holds sizes after conversion, so one archive's outputs are held until all are known.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::j3d::pattern::{self, Pattern};
@@ -71,14 +72,23 @@ impl Converter for Archive {
         // Which entries stay on the list.
         let mut stays = Vec::new();
         let mut left_out = Vec::new();
+        // Files that say something about others, as they are: one can be compressed by itself.
+        fn plain(data: &[u8]) -> Cow<'_, [u8]> {
+            if yaz0::is_compressed(data) {
+                // What is wrong with it, its own conversion says.
+                yaz0::decompress(data).unwrap_or_default().into()
+            } else {
+                data.into()
+            }
+        }
         // Only a layout or a model knows what these textures are for, and they are files of their own.
         let entries = source.entries.iter();
         let offsets: Vec<String> = entries
             .flat_map(|e| {
                 if ends_in(e.name, b".brlyt") {
-                    super::lyt::offset_textures(e.data)
+                    super::lyt::offset_textures(&plain(e.data))
                 } else if ends_in(e.name, b".bdl") {
-                    super::j3d::model::normal_maps(e.data)
+                    super::j3d::model::normal_maps(&plain(e.data))
                 } else {
                     Vec::new()
                 }
@@ -86,7 +96,7 @@ impl Converter for Archive {
             .collect();
         let animations = source.entries.iter().filter(|e| ends_in(e.name, b".btp"));
         let patterns: Vec<Pattern> = animations
-            .filter_map(|e| pattern::patterns(e.data))
+            .filter_map(|e| pattern::patterns(&plain(e.data)))
             .flatten()
             .collect();
         for (entry, path) in source.entries.iter().zip(&paths) {

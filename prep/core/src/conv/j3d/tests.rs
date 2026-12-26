@@ -546,14 +546,15 @@ fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
 #[test]
 fn animated_offsets_are_marked() {
     use crate::conv::rarc::tests::{rarc, Node::File};
+    use crate::conv::yaz0::tests::compress_yaz0;
     let model = build(&mixed(attribute_sets()[1].1.clone(), 5));
     let materials = pattern::materials(&model).unwrap();
     let [(material, maps)] = &materials[..] else {
         panic!("{materials:?}");
     };
     let (material, map) = (std::str::from_utf8(material).unwrap(), maps[0]);
-    let marked = |animation: Vec<u8>| {
-        let source = rarc(&[File(b"a.bdl", model.clone()), File(b"a.btp", animation)]);
+    let marked_in = |model: Vec<u8>, animation: Vec<u8>| {
+        let source = rarc(&[File(b"a.bdl", model), File(b"a.btp", animation)]);
         let mut out = Vec::new();
         convert(&Input::new("a.arc", &source), &mut |o| {
             out.push(o);
@@ -569,6 +570,7 @@ fn animated_offsets_are_marked() {
         };
         [0, 1, 2, 3].map(is_marked)
     };
+    let marked = |animation: Vec<u8>| marked_in(model.clone(), animation);
     // The second one by the material itself, the fourth by its name. The third is the first under another name.
     let still = [false, true, false, true];
     assert_eq!(marked(texture_animation(material, map + 1, &[0])), still);
@@ -576,6 +578,12 @@ fn animated_offsets_are_marked() {
     assert_eq!(marked(texture_animation(material, map, &[1])), still);
     assert_eq!(
         marked(texture_animation(material, map, &[1, 0])),
+        [true, true, false, true]
+    );
+    // Each compressed by itself, which an archive allows
+    let packed = compress_yaz0(&texture_animation(material, map, &[1, 0]));
+    assert_eq!(
+        marked_in(compress_yaz0(&model), packed),
         [true, true, false, true]
     );
 
