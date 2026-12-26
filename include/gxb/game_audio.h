@@ -16,8 +16,8 @@ namespace JASDsp { struct TChannel; }
 // --- sample memory: the Wii's ARAM -------------------------------------------------------------------------------------------
 // The first GXB_MEM_ARAM_BYTES of MEM2. An address in it is an offset, as on the Wii: below 0x04000000, or the game takes it for
 // a pointer. The first bytes are ours, so 0 is never the address of a sample: 4,096 of silence, then the oscillators' waves.
-// At the end are the rings of two streams, 20 blocks each. All between is for samples: 2,857,216 bytes.
-#define GXB_ARAM_RESERVED 0x4000u
+// At the end are the rings of two streams, 20 blocks each. All between is for samples: 2,853,120 bytes.
+#define GXB_ARAM_RESERVED 0x5000u
 #define GXB_STREAM_RING (20u * 0x2760u)
 #define GXB_ARAM_STREAMS (GXB_MEM_ARAM_BYTES - 2u * GXB_STREAM_RING)
 // The memory that the game believes to have: room for all samples of the disc. src/sdk/ax/waves.cpp
@@ -53,6 +53,7 @@ void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 t
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
 void gxbDspRest();                 // after gxb_audio_work(): voices that are off let go of their waves
 void gxbDspMixerLevel(float level);
+extern float gxbMasterLevel;       // the last one: what the sum of all voices is multiplied by
 void gxbDspStream(JASDsp::TChannel* channel);  // it belongs to a stream. Said anew before each step
 // Corrects the place of a stream's channels, all by the same number of samples, to where the chip really is. False: it didn't tell.
 // `next` is when the next step is due. `lost`: steps were left out, so the chip may be far ahead.

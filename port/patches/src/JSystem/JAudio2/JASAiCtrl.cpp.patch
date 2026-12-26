@@ -13,21 +13,17 @@ diff --git a/src/JSystem/JAudio2/JASAiCtrl.cpp b/src/JSystem/JAudio2/JASAiCtrl.c
      u32 dacSize = getDacSize();
      const u32 size = dacSize * 2;
      for (int i = 0; i < 3; i++) {
-@@ -106,6 +111,13 @@ const JASDriver::MixFunc JASDriver::sMixFuncs[4] = {
+@@ -106,6 +111,9 @@ const JASDriver::MixFunc JASDriver::sMixFuncs[4] = {
  volatile u32 JASDriver::sSubFrameCounter;
  
  void JASDriver::updateDac() {
 +#ifdef GXB_PORT
-+    // The mixer's buffer isn't there to mix into. A movie's samples are taken so that the movie goes on, and dropped (G15).
-+    if (extMixCallback) {
-+        extMixCallback(getFrameSamples());
-+    }
-+    return;
++    return;  // the mixer's buffer isn't there to mix into. A movie has voices of its own: src/sdk/thp/sound.cpp
 +#endif
      static u32 dacp = 0;
      s16* r30 = lastRspMadep;
      lastRspMadep = nullptr;
-@@ -140,6 +152,7 @@ void JASDriver::updateDSP() {
+@@ -140,6 +148,7 @@ void JASDriver::updateDSP() {
  
      JASPortCmd::execAllCommand();
      DSPSyncCallback();
@@ -35,7 +31,7 @@ diff --git a/src/JSystem/JAudio2/JASAiCtrl.cpp b/src/JSystem/JAudio2/JASAiCtrl.c
      static u32 old_time = 0;
      static u32 history[10] = {0x000F4240};
      u32 r28 = OSGetTick();
-@@ -152,6 +165,7 @@ void JASDriver::updateDSP() {
+@@ -152,6 +161,7 @@ void JASDriver::updateDSP() {
          JASReport("kill DSP channel");
          JASDSPChannel::killActiveChannel();
      }

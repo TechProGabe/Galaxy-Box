@@ -1,10 +1,5 @@
 # Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
 # Written by tools/stubs.py with src/sdk/stubs.cpp. docs/toolchain.md says how the check finds them in a build.
 
-# G15: movies
-THPAudioDecode
-THPInit
-THPVideoDecode
-
 # nobody: game code Petari has no body for, and the meaning isn't established
 _ZN4nw4r3lyt4PaneC2Ev
