@@ -17,6 +17,23 @@ function(gxb_link_xbe target)
     list(APPEND libs ${GXB_SDK}/lib/lib${name}.lib)
   endforeach()
 
+  # DirectSound makes its objects with the program's `new`, and ours is the game's. src/hw/audio_memory.nolto.cpp says what these names are.
+  set(dsound ${GXB_SDK}/lib/libdsound.lib)
+  set(own_dsound ${out}/libdsound_gxb.lib)
+  add_custom_command(OUTPUT ${own_dsound}
+    COMMAND ${GXB_LLVM}/bin/llvm-objcopy${GXB_EXE}
+            --redefine-sym __Znwj=_gxb_dsound_new --redefine-sym __Znaj=_gxb_dsound_new
+            --redefine-sym __ZdlPv=_gxb_dsound_delete --redefine-sym __ZdaPv=_gxb_dsound_delete
+            --redefine-sym __imp__ExAllocatePool@4=_gxb_dsound_pool
+            --redefine-sym __imp__MmAllocateContiguousMemoryEx@20=_gxb_dsound_contiguous
+            --redefine-sym __imp__KeConnectInterrupt@4=_gxb_dsound_connect
+            ${dsound} ${own_dsound}
+    DEPENDS ${dsound} ${CMAKE_SOURCE_DIR}/cmake/xbe.cmake
+    COMMENT "Giving DirectSound its own memory" VERBATIM)
+  add_custom_target(own_dsound DEPENDS ${own_dsound})
+  add_dependencies(${target} own_dsound)
+  list(TRANSFORM libs REPLACE "^.*/libdsound\\.lib$" "${own_dsound}")
+
   set_target_properties(${target} PROPERTIES OUTPUT_NAME default SUFFIX .exe RUNTIME_OUTPUT_DIRECTORY ${out}
     LINK_DEPENDS "${libs}")
   target_link_options(${target} PRIVATE

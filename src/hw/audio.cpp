@@ -26,6 +26,7 @@
 #include "gxb/clock.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
+#include "hw/audio_memory.h"
 
 namespace {
 
@@ -40,6 +41,7 @@ struct DirectSoundChip {
 
     void wave(int voice, const GxbWave& w) {
         IDirectSoundBuffer* buffer = buffers[voice];
+        GXB_AUDIO_STEP("region", voice);
         const bool inside = w.loop_length && w.skip > w.loop_start;
         const uint32_t cut = inside ? 0 : w.skip;
         begin[voice] = inside ? w.skip : 0;
@@ -47,10 +49,14 @@ struct DirectSoundChip {
         IDirectSoundBuffer_SetPlayRegion(buffer, w.start + cut, w.length - cut);
         IDirectSoundBuffer_SetLoopRegion(buffer, w.loop_length ? w.loop_start - cut : 0, w.loop_length);
     }
-    void pitch(int voice, int units) { IDirectSoundBuffer_SetPitch(buffers[voice], units); }
+    void pitch(int voice, int units) {
+        GXB_AUDIO_STEP("pitch", voice);
+        IDirectSoundBuffer_SetPitch(buffers[voice], units);
+    }
     void volume(int voice, int left, int right) {
         const DSMIXBINVOLUMEPAIR pairs[2] = {{DSMIXBIN_FRONT_LEFT, left}, {DSMIXBIN_FRONT_RIGHT, right}};
         const DSMIXBINS bins = {2, pairs};
+        GXB_AUDIO_STEP("volume", voice);
         IDirectSoundBuffer_SetMixBinVolumes(buffers[voice], &bins);
     }
     void filter(int voice, int units) {
@@ -58,10 +64,12 @@ struct DirectSoundChip {
         filter.dwMode = units == gxb::core::kNoFilter ? DSFILTER_MODE_BYPASS : DSFILTER_MODE_DLS2;
         filter.adwCoefficients[0] = static_cast<uint16_t>(units == gxb::core::kNoFilter ? 0 : units);
         filter.adwCoefficients[1] = 0x8000;  // no resonance
+        GXB_AUDIO_STEP("filter", voice);
         IDirectSoundBuffer_SetFilter(buffers[voice], &filter);
     }
     void play(int voice, bool loop, bool together) {
         const DWORD flags = loop ? DSBPLAY_LOOPING : 0;
+        GXB_AUDIO_STEP("play", voice);
         if (begin[voice]) {
             // DirectSound lets the first 32 samples go by before it can jump here, and would wait for ever for a voice that waits itself.
             IDirectSoundBuffer_SetCurrentPosition(buffers[voice], begin[voice]);
@@ -83,7 +91,10 @@ struct DirectSoundChip {
         for (int i = 0; i < count; ++i) IDirectSoundBuffer_Pause(buffers[list[i]], DSBPAUSE_RESUME);
         KfLowerIrql(before);
     }
-    void stop(int voice) { IDirectSoundBuffer_Stop(buffers[voice]); }
+    void stop(int voice) {
+        GXB_AUDIO_STEP("stop", voice);
+        IDirectSoundBuffer_Stop(buffers[voice]);
+    }
     bool playing(int voice) {
         DWORD status = 0;
         IDirectSoundBuffer_GetStatus(buffers[voice], &status);
@@ -183,18 +194,24 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     }
     const uint32_t before = free_kb();
     const uint64_t start = gxb_time_ns();
+    gxb::audio::say_units("as found");
     const HRESULT hr = DirectSoundCreate(nullptr, &sound, nullptr);
     if (FAILED(hr)) {
         sound = nullptr;
-        gxb_log("audio: DirectSound didn't start: %08lx. No sound", hr);
+        gxb::audio::say_units("after the failure");
+        gxb_log("audio: DirectSound didn't start: %08lx after %lu ms, %lu requests for memory failed. No sound", hr,
+                static_cast<ULONG>((gxb_time_ns() - start) / 1000000u), static_cast<ULONG>(gxb::audio::taken.failed));
         return 0;
     }
     // None: voices add up to what they did on the Wii, and are cut off at the same height.
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_LEFT, 0);
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_RIGHT, 0);
     voices.open(bytes);
+    if (gxb::audio::say_all) gxb_log("audio: DirectSound is there, now its voices");
+    gxb::audio::say_all = false;  // the voices ask for the same four things 80 times
     bool good = make_buffers(samples, bytes);
     if (good && !chip_moves()) {
+        gxb::audio::say_units("not moving");
         gxb_log("audio: the sound chip doesn't move. It can stay stuck after a crash: switch the console off and on");
         good = false;
     }
@@ -212,6 +229,9 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
             caps.dwFree2DBuffers);
     gxb_log("audio: free memory %u KB before, %u KB after: DirectSound took %u KB, says %lu KB, the ledger has %u KB%s", before,
             before - took, took, caps.dwMemoryAllocated / 1024, line / 1024, took * 1024 > line ? ". TOO SMALL" : "");
+    const gxb::audio::Taken& taken = gxb::audio::taken;
+    gxb_log("audio: %lu objects of %lu bytes, %lu contiguous pieces of %lu bytes", static_cast<ULONG>(taken.objects), static_cast<ULONG>(taken.object_bytes),
+            static_cast<ULONG>(taken.contiguous), static_cast<ULONG>(taken.contiguous_bytes));
     if (!gxb_float_mode_ok()) gxb_float_mode_set();
     is_open = true;
     failed = false;
@@ -249,6 +269,7 @@ GXB_WHOLE void gxb_audio_master(unsigned short volume) { voices.master(volume); 
 
 GXB_WHOLE void gxb_audio_work(void) {
     if (!is_open) return;
+    GXB_AUDIO_STEP("work", 0);
     DirectSoundDoWork();
     voices.work();
 }

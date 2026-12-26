@@ -321,9 +321,7 @@ static void run(void*) {
         gxb::nv2a::test_run(test_input);
         quit_to_dashboard("the graphics test could not start");
     }
-    if (GXB_SOUND_TEST) {
-        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
-        gxb_log_start_writer();
+    if (GXB_SOUND_TEST) {  // without the log's writer: lines are few here, and the last one before a freeze must be on the disk
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
         gxb::audio::test_run({test_show, test_input});
         quit_to_dashboard("the sound test could not start");
