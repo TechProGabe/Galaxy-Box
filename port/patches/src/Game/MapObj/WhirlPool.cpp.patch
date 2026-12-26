@@ -1,0 +1,41 @@
+diff --git a/src/Game/MapObj/WhirlPool.cpp b/src/Game/MapObj/WhirlPool.cpp
+--- a/src/Game/MapObj/WhirlPool.cpp
++++ b/src/Game/MapObj/WhirlPool.cpp
+@@ -5,6 +5,9 @@
+ #include "Game/Util.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ GXColor sWhirlPoolTevReg1 = {0x28, 0x28, 0x28, 0x14};
+ GXColor sWhirlPoolTevReg2 = {0x55, 0x96, 0xBE, 0xFF};
+@@ -68,10 +71,19 @@ void WhirlPool::initPoints() {
+         rotation.mult(normal, normal);
+         angle = MR::repeat(10.0f + angle, 0.0f, 360.0f);
+     }
++#ifdef GXB_PORT
++    mStrips = WhirlPoolPoint::strips(mPointCount, &mStripsNum);
++#endif
+ }
+ 
+ void WhirlPool::draw() const {
+     loadMaterial();
++#ifdef GXB_PORT
++    gxb_water_coord(0, 1, 1.0f, 0.01f, mTexOffsetU0, mTexOffsetV0);
++    gxb_water_coord(1, 2, 1.0f, 0.01f, mTexOffsetU1, mTexOffsetV1);
++    gxb_water_coord(2, 3, 1.0f, 0.01f, mTexOffsetU0, mTexOffsetV2);
++    WhirlPoolPoint::draw(mPoints, mPointCount, mRotation, 50.0f, mStrips, mStripsNum);
++#else
+     f32 u0 = mTexOffsetU0;
+     f32 nextU0 = 1.0f / 6.0f + u0;
+     f32 u1 = mTexOffsetU1;
+@@ -108,6 +120,7 @@ void WhirlPool::draw() const {
+     nextU1 += 1.0f / 6.0f;
+ 
+     drawPlane(1.0f, 0.0f, 0.5f, 0.70710677f, u0, nextU0, u1, nextU1);
++#endif
+ }
+ 
+ void WhirlPool::drawPlane(f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 u1, f32 u2, f32 u3) const {

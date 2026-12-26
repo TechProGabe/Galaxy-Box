@@ -1,0 +1,96 @@
+diff --git a/src/Game/Map/OceanBowl.cpp b/src/Game/Map/OceanBowl.cpp
+--- a/src/Game/Map/OceanBowl.cpp
++++ b/src/Game/Map/OceanBowl.cpp
+@@ -13,6 +13,9 @@
+ #include "Game/Util/PlayerUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ // These are from the debug symbol map
+ namespace {
+@@ -167,7 +170,9 @@ void OceanBowl::movement() {
+     mWaveX += ::sWaveSpeed0;
+     mWaveZ += ::sWaveSpeed1;
+ 
++#ifndef GXB_PORT  // once a picture, in loadPoints
+     updatePoints();
++#endif
+ 
+     mTexU0 = MR::repeat(mTexU0 + ::sTexSpeedU0, 0.0f, 1.0f);
+     mTexV0 = MR::repeat(mTexV0 + ::sTexSpeedV0, 0.0f, 1.0f);
+@@ -192,6 +197,9 @@ void OceanBowl::initPoints() {
+         }
+     }
+ 
++#ifdef GXB_PORT
++    sStripsNum = gxb_water_grid(sStrips, ARRAY_SIZE(sStrips), 25, 25, 1);
++#else
+     mVtxTex0Array = new (0x20) f32[24 * 25 * 4];
+     mVtxTex1Array = new (0x20) f32[24 * 25 * 4];
+     mVtxTex2Array = new (0x20) f32[24 * 25 * 4];
+@@ -253,8 +261,37 @@ void OceanBowl::initPoints() {
+         f9 += ::sTexRate2;
+         f12 += _A98;
+     }
++#endif
+ }
+ 
++#ifdef GXB_PORT
++unsigned int OceanBowl::sStrips[660];
++unsigned int OceanBowl::sStripsNum;
++
++bool OceanBowl::loadPoints() const {
++    GxbWaterPoint* pTo = gxb_water_points(25 * 25);
++    if (pTo == nullptr) {
++        return false;
++    }
++
++    for (s32 x = 0; x < 25; x++) {
++        for (s32 y = 0; y < 25; y++) {
++            OceanBowlPoint* pPoint = getPoint(x, y);
++            pPoint->updatePos(mWaveX, mWaveZ);
++            pTo->x = pPoint->mVertexPosition.x;
++            pTo->y = pPoint->mVertexPosition.y;
++            pTo->z = pPoint->mVertexPosition.z;
++            pTo->more = gxb_water_white(pPoint->mAlpha);
++            pTo->s = x;
++            pTo->t = y;
++            pTo++;
++        }
++    }
++
++    return true;
++}
++#endif
++
+ void OceanBowl::updatePoints() {
+     for (s32 x = 0; x < 25; x++) {
+         for (s32 y = 0; y < 25; y++) {
+@@ -362,6 +399,16 @@ void OceanBowl::draw() const {
+ 
+     loadMaterial();
+ 
++#ifdef GXB_PORT
++    gxb_water_coord(0, 0, ::sTexRate0, ::sTexRate0, mTexU0, mTexV0);
++    gxb_water_coord(1, 1, ::sTexRate1, ::sTexRate1, mTexU1, mTexV1);
++    gxb_water_coord(2, 2, ::sTexRate2, ::sTexRate2, mTexU2, mTexV2);
++    gxb_water_coord(4, 4, _A98, _A98, (getPoint(0, 0)->mPosition.z - MR::getPlayerPos()->z + 2400.0f) / 4800.0f,
++                    (getPoint(0, 0)->mPosition.x - MR::getPlayerPos()->x + 2400.0f) / 4800.0f);
++    if (loadPoints()) {
++        gxb_water_draw(GXB_WATER_COLOR, sStrips, sStripsNum);
++    }
++#else
+     u16 even = 0;
+     u16 odd = 1;
+     for (s32 x = 0; x < 24; x++) {
+@@ -387,6 +434,7 @@ void OceanBowl::draw() const {
+ 
+         GXEnd();
+     }
++#endif
+ }
+ 
+ void OceanBowl::loadMaterial() const {

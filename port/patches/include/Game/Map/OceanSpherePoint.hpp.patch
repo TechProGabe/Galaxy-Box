@@ -1,0 +1,11 @@
+diff --git a/include/Game/Map/OceanSpherePoint.hpp b/include/Game/Map/OceanSpherePoint.hpp
+--- a/include/Game/Map/OceanSpherePoint.hpp
++++ b/include/Game/Map/OceanSpherePoint.hpp
+@@ -16,4 +16,7 @@ public:
+     /* 0x1C */ f32 mWave1Pos;
+     /* 0x20 */ f32 mWave2Pos;
+     /* 0x24 */ TVec2f mTexCoord;
++#ifdef GXB_PORT
++    s32 mIndex;  // among the points that go to the GPU, -1 before it has one
++#endif
+ };
