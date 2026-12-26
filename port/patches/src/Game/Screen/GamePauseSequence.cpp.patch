@@ -1,0 +1,14 @@
+diff --git a/src/Game/Screen/GamePauseSequence.cpp b/src/Game/Screen/GamePauseSequence.cpp
+--- a/src/Game/Screen/GamePauseSequence.cpp
++++ b/src/Game/Screen/GamePauseSequence.cpp
+@@ -34,7 +34,9 @@ void GamePauseSequence::initWindowMenu(const MR::FunctorBase& rFunc) {
+ }
+ 
+ void GamePauseSequence::startPause(MenuType type) {
+-    AudWrap::getSystem()->enterPauseMenu();
++    if (AudWrap::getSystem() != nullptr) {
++        AudWrap::getSystem()->enterPauseMenu();
++    }
+     mMenuType = type;
+     appear();
+     MR::startStarPointerModePauseMenu(this);

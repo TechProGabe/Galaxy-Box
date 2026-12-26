@@ -280,7 +280,7 @@ arena as it is.
 | `FileLoader.cpp`, `addRequest` | No limit on the list of 320 requests | Stops with a message |
 | `FileLoader.cpp`, `removeHolderIfIsEqualHeap` | A scene's heap could go while a file was still being read into it | Gives the loads up and waits for them first |
 | `JKRArchivePri.cpp`, `findIdResource` | Uses the ID as an index without looking at the number of entries | Checks it |
-| `LayoutHolder.cpp:160,183`, `ResourceHolder.cpp:133,155` | `sprintf` and `snprintf` with a null pointer for `%s`. Metrowerks prints nothing, RXDK `(null)`, so no file is found | **Open.** Stops the start on the console |
+| `LayoutHolder.cpp:160,183`, `ResourceHolder.cpp:133,155` | `sprintf` and `snprintf` with a null pointer for `%s`. Metrowerks prints nothing, RXDK `(null)`, so no file is found | The game gets `gxb_snprintf` and its relatives (`src/sdk/clib.cpp`), which make null strings empty first |
 
 **System/GameSystemSceneController.cpp** (5,372 bytes)
 

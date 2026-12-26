@@ -1,0 +1,66 @@
+diff --git a/src/Game/AudioLib/AudSoundObject.cpp b/src/Game/AudioLib/AudSoundObject.cpp
+--- a/src/Game/AudioLib/AudSoundObject.cpp
++++ b/src/Game/AudioLib/AudSoundObject.cpp
+@@ -25,10 +25,18 @@ AudSoundObject::AudSoundObject(TVec3f* pPos, u8 numHandles, JKRHeap* pHeap)
+ }
+ 
+ AudSoundObject::~AudSoundObject() {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     AudWrap::getSoundObjHolder()->remove(this);
+ }
+ 
+ void AudSoundObject::addToSoundObjHolder() {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     AudWrap::getSoundObjHolder()->add(this);
+ }
+ 
+@@ -58,6 +66,10 @@ bool AudSoundObject::writePort(JAISoundHandle* pHandle, u32 port, u16 value) {
+ }
+ 
+ bool AudSoundObject::isLimitedSound(JAISoundID soundID) {
++    if (AudWrap::getSystem() == nullptr) {
++        return true;
++    }
++
+     if (soundID == -1) {
+         return true;
+     }
+@@ -87,6 +99,10 @@ bool AudSoundObject::isLimitedSound(JAISoundID soundID) {
+ }
+ 
+ JAISoundHandle* AudSoundObject::startSound(JAISoundID soundID) {
++    if (AudWrap::getSystem() == nullptr) {
++        return nullptr;
++    }
++
+     if (!isEnableStartSound(soundID)) {
+         return nullptr;
+     }
+@@ -111,6 +127,10 @@ JAISoundHandle* AudSoundObject::startSound(JAISoundID soundID) {
+ }
+ 
+ JAISoundHandle* AudSoundObject::startLevelSound(JAISoundID soundID) {
++    if (AudWrap::getSystem() == nullptr) {
++        return nullptr;
++    }
++
+     if (!isEnableStartSound(soundID)) {
+         return nullptr;
+     }
+@@ -222,6 +242,10 @@ void AudSoundObject::clearMapCode() {
+ }
+ 
+ JAISoundID AudSoundObject::convertNameToLevelSEID(const char* pName) {
++    if (AudWrap::getSystem() == nullptr) {
++        return -1;
++    }
++
+     u32 hash = 0;
+     bool found = false;
+ 

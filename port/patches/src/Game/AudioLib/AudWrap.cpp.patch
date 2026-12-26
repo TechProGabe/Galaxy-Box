@@ -1,0 +1,90 @@
+diff --git a/src/Game/AudioLib/AudWrap.cpp b/src/Game/AudioLib/AudWrap.cpp
+--- a/src/Game/AudioLib/AudWrap.cpp
++++ b/src/Game/AudioLib/AudWrap.cpp
+@@ -16,67 +16,71 @@ namespace AudWrap {
+     }
+ 
+     AudSceneMgr* getSceneMgr() {
+-        return getSystem()->mSceneMgr;
++        return getSystem() != nullptr ? getSystem()->mSceneMgr : nullptr;
+     }
+ 
+     AudBgmMgr* getBgmMgr() {
+-        return &getSystem()->mBgmMgr;
++        return getSystem() != nullptr ? &getSystem()->mBgmMgr : nullptr;
+     }
+ 
+     AudBgm* getStageBgm() {
+-        return getBgmMgr()->mBgm[AudBgmMgr::BgmType_Stage];
++        return getBgmMgr() != nullptr ? getBgmMgr()->mBgm[AudBgmMgr::BgmType_Stage] : nullptr;
+     }
+ 
+     AudBgm* getSubBgm() {
+-        return getBgmMgr()->mBgm[AudBgmMgr::BgmType_Sub];
++        return getBgmMgr() != nullptr ? getBgmMgr()->mBgm[AudBgmMgr::BgmType_Sub] : nullptr;
+     }
+ 
+     JAISoundHandle* startStageBgm(u32 soundID, bool lock) {
+-        return getBgmMgr()->start(AudBgmMgr::BgmType_Stage, soundID, lock);
++        return getBgmMgr() != nullptr ? getBgmMgr()->start(AudBgmMgr::BgmType_Stage, soundID, lock) : nullptr;
+     }
+ 
+     JAISoundHandle* startSubBgm(u32 soundID, bool lock) {
+-        return getBgmMgr()->start(AudBgmMgr::BgmType_Sub, soundID, lock);
++        return getBgmMgr() != nullptr ? getBgmMgr()->start(AudBgmMgr::BgmType_Sub, soundID, lock) : nullptr;
+     }
+ 
+     void setNextIdStageBgm(u32 soundID) {
++        if (getBgmMgr() == nullptr) {
++            return;
++        }
++
+         getBgmMgr()->setNextBGM(AudBgmMgr::BgmType_Stage, soundID);
+     }
+ 
+     JAISoundHandle* startLastStageBgm() {
+-        return getBgmMgr()->startLastBGM(AudBgmMgr::BgmType_Stage);
++        return getBgmMgr() != nullptr ? getBgmMgr()->startLastBGM(AudBgmMgr::BgmType_Stage) : nullptr;
+     }
+ 
+     AudSoundObject* getSystemSeObject() {
+-        return getSystem()->mSystemSeObject;
++        return getSystem() != nullptr ? getSystem()->mSystemSeObject : nullptr;
+     }
+ 
+     AudSoundObject* getAtmosphereSeObject() {
+-        return getSystem()->mAtmosphereSeObject;
++        return getSystem() != nullptr ? getSystem()->mAtmosphereSeObject : nullptr;
+     }
+ 
+     AudSoundObjHolder* getSoundObjHolder() {
+-        return getSystem()->mSoundObjHolder;
++        return getSystem() != nullptr ? getSystem()->mSoundObjHolder : nullptr;
+     }
+ 
+     AudRhythmMeSystem* getRhythmMeSystem() {
+-        return getSystem()->mRhythmMeSystem;
++        return getSystem() != nullptr ? getSystem()->mRhythmMeSystem : nullptr;
+     }
+ 
+     AudMeObject* getSystemMeObject() {
+-        return getSystem()->mSystemMeObject;
++        return getSystem() != nullptr ? getSystem()->mSystemMeObject : nullptr;
+     }
+ 
+     AudRemixMgr* getRemixMgr() {
+-        return getSystem()->mRemixMgr;
++        return getSystem() != nullptr ? getSystem()->mRemixMgr : nullptr;
+     }
+ 
+     AudRemixSequencer* getRemixSequencer() {
+-        return getRemixMgr()->mRemixSeq;
++        return getRemixMgr() != nullptr ? getRemixMgr()->mRemixSeq : nullptr;
+     }
+ 
+     AudSoundObject* getRemixSeqObject() {
+-        return getRemixMgr()->mSoundObj;
++        return getRemixMgr() != nullptr ? getRemixMgr()->mSoundObj : nullptr;
+     }
+ 
+     AudSoundNameConverter* getSoundNameConverter() {

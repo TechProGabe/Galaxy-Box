@@ -1,0 +1,25 @@
+diff --git a/src/Game/MapObj/EarthenPipe.cpp b/src/Game/MapObj/EarthenPipe.cpp
+--- a/src/Game/MapObj/EarthenPipe.cpp
++++ b/src/Game/MapObj/EarthenPipe.cpp
+@@ -462,6 +462,10 @@ void EarthenPipe::calcTrans(f32 a1) {
+ }
+ 
+ void EarthenPipe::processBgmPlayerIn() {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     s32 idx = _B0->mMusicChangeIdx;
+     if (idx >= 0) {
+         u32 bgmId = AudStageBgmTable::getBgmId(MR::getCurrentStageName(), idx);
+@@ -487,6 +491,10 @@ void EarthenPipe::processBgmPlayerIn() {
+ }
+ 
+ void EarthenPipe::processBgmPlayerOut() {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     s32 idx = _B0->mMusicChangeIdx;
+     if (idx >= 0) {
+         u32 bgmId = AudStageBgmTable::getBgmId(MR::getCurrentStageName(), idx);

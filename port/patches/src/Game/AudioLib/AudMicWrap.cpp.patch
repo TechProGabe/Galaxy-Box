@@ -1,0 +1,26 @@
+diff --git a/src/Game/AudioLib/AudMicWrap.cpp b/src/Game/AudioLib/AudMicWrap.cpp
+--- a/src/Game/AudioLib/AudMicWrap.cpp
++++ b/src/Game/AudioLib/AudMicWrap.cpp
+@@ -6,6 +6,10 @@
+ 
+ namespace AudMicWrap {
+     void setMicMtx(MtxPtr pMtx, s32 param2) {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getSystem()->setMicMtx(pMtx, param2);
+     }
+ 
+@@ -29,6 +33,11 @@ namespace AudMicWrap {
+     }
+ 
+     const TVec3f& getMicPos() {
++        if (AudWrap::getSystem() == nullptr) {
++            static const TVec3f sNowhere(0.0f, 0.0f, 0.0f);
++            return sNowhere;
++        }
++
+         return AudWrap::getSystem()->getMicPos(0);
+     }
+ };  // namespace AudMicWrap

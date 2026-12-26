@@ -184,7 +184,24 @@ struct Game {
     }
 };
 
+// Null strings print nothing, as on the Wii, and the arguments after them stay where they are.
+void test_text(Script& s) {
+    const u32 out = s.room(256);
+    const auto print = [&](const char* format, std::vector<u32> args) {
+        std::vector<u32> all = {out, 256, s.string(format)};
+        all.insert(all.end(), args.begin(), args.end());
+        s.call("gxb_snprintf", all);
+        return s.m.string(out);
+    };
+    const u32 half[2] = {0, 0x3FE00000};  // 0.5
+    std::string is = print("%s%s%s", {0, s.string("/"), s.string("anim")});
+    need(is == "/anim", "null text: " + is);
+    is = print("%d%%%5.1f|%-3s|%*d|%lld|%s|%c%s", {7, half[0], half[1], 0, 4, 12, 5, 0, s.string("x"), 'y', 0});
+    need(is == "7%  0.5|   |  12|5|x|y", "mixed text: " + is);
+}
+
 u32 test_all(Script& s) {
+    test_text(s);
     // A body for each group of archives, so what it puts on the stack goes away with it.
     Game game(s);
     game.open_heap(8 * 1024 * 1024);

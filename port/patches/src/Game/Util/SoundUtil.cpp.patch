@@ -1,0 +1,322 @@
+diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
+--- a/src/Game/Util/SoundUtil.cpp
++++ b/src/Game/Util/SoundUtil.cpp
+@@ -38,43 +38,74 @@ namespace {
+     AudBgmConductor* getAudBgmConductor() {
+         return MR::getSceneObj< AudBgmConductor >(SceneObj_AudBgmConductor);
+     }
++
++    // The names come with the sound system. Without it, every one is no sound.
++    JAISoundID getSoundIDFromName(const char* pName) {
++        AudSoundNameConverter* pConverter = AudSingletonHolder< AudSoundNameConverter >::get();
++
++        return pConverter != nullptr ? pConverter->getSoundID(pName) : JAISoundID(-1);
++    }
+ };  // namespace
+ 
+ namespace MR {
+     JAISoundHandle* startSystemSE(JAISoundID id, s32 param2, s32 param3) {
++        if (AudWrap::getSystem() == nullptr) {
++            return nullptr;
++        }
++
+         return AudWrap::getSystemSeObject()->startSoundParam(id, param2, param3);
+     }
+ 
+     JAISoundHandle* startSystemLevelSE(const char* pName, s32 param2, s32 param3) {
++        if (AudWrap::getSystem() == nullptr) {
++            return nullptr;
++        }
++
+         return AudWrap::getSystemSeObject()->startLevelSoundParam(pName, param2, param3);
+     }
+ 
+     JAISoundHandle* startSystemLevelSE(JAISoundID id, s32 param2, s32 param3) {
++        if (AudWrap::getSystem() == nullptr) {
++            return nullptr;
++        }
++
+         return AudWrap::getSystemSeObject()->startLevelSoundParam(id, param2, param3);
+     }
+ 
+     void stopSystemSE(const char* pName, u32 param2) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         stopSystemSE(id, param2);
+     }
+ 
+     void stopSystemSE(JAISoundID id, u32 param2) {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getSystemSeObject()->stopSound(id, param2);
+     }
+ 
+     JAISoundHandle* startAtmosphereSE(const char* pName, s32 param2, s32 param3) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        if (AudWrap::getSystem() == nullptr) {
++            return nullptr;
++        }
++
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return AudWrap::getAtmosphereSeObject()->startSoundParam(id, param2, param3);
+     }
+ 
+     JAISoundHandle* startAtmosphereLevelSE(const char* pName, s32 param2, s32 param3) {
++        if (AudWrap::getSystem() == nullptr) {
++            return nullptr;
++        }
++
+         return AudWrap::getAtmosphereSeObject()->startLevelSoundParam(pName, param2, param3);
+     }
+ 
+     JAISoundHandle* startSoundObject(AudSoundObject* pSoundObject, const char* pName) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return pSoundObject->startSound(id);
+     }
+@@ -125,11 +156,11 @@ namespace MR {
+         if (param3 != -1) {
+             AudAnmSoundObject* pSound = pActor->mSoundObject;
+ 
+-            return pSound->startSoundParam(static_cast< u32 >(AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName)), param3, param4);
++            return pSound->startSoundParam(static_cast< u32 >(::getSoundIDFromName(pName)), param3, param4);
+         } else {
+             AudAnmSoundObject* pSound = pActor->mSoundObject;
+ 
+-            return pSound->startSound(static_cast< u32 >(AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName)));
++            return pSound->startSound(static_cast< u32 >(::getSoundIDFromName(pName)));
+         }
+     }
+ 
+@@ -146,7 +177,7 @@ namespace MR {
+     JAISoundHandle* startSoundSeVer(const LiveActor* pActor, const char* pName, s32 param3, s32 param4) {
+         return startSound(pActor,
+                           pActor->mSoundObject->convertSoundIdFromSeVersion(
+-                              static_cast< u32 >(AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName))),
++                              static_cast< u32 >(::getSoundIDFromName(pName))),
+                           param3, param4);
+     }
+ 
+@@ -173,14 +204,14 @@ namespace MR {
+     JAISoundHandle* startLevelSoundSeVer(const LiveActor* pActor, const char* pName, s32 param3, s32 param4, s32 param5) {
+         return startLevelSound(pActor,
+                                pActor->mSoundObject->convertSoundIdFromSeVersion(
+-                                   static_cast< u32 >(AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName))),
++                                   static_cast< u32 >(::getSoundIDFromName(pName))),
+                                param3, param4, param5);
+     }
+ 
+     void stopSound(const LiveActor* pActor, const char* pName, u32 param3) {
+         AudAnmSoundObject* pSound = pActor->mSoundObject;
+ 
+-        pSound->stopSound(static_cast< u32 >(AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName)), param3);
++        pSound->stopSound(static_cast< u32 >(::getSoundIDFromName(pName)), param3);
+     }
+ 
+     void stopSound(const LiveActor* pActor, JAISoundID id, u32 param3) {
+@@ -192,7 +223,7 @@ namespace MR {
+     }
+ 
+     void releaseSoundHandle(const LiveActor* pActor, const char* pName) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         pActor->mSoundObject->releaseHandle(id);
+     }
+@@ -244,6 +275,10 @@ namespace MR {
+     }
+ 
+     bool hasME() {
++        if (AudWrap::getSystem() == nullptr) {
++            return false;
++        }
++
+         AudChordInfo* pChordInfo = AudWrap::getSystem()->getChordInfo();
+ 
+         return pChordInfo->mTable.mLoaded && pChordInfo->mCurChord != nullptr && pChordInfo->mCurScale != nullptr;
+@@ -312,6 +347,10 @@ namespace MR {
+     }
+ 
+     void startRemixSound(s32 melodyNo, s32 param2, f32 param3) {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getRemixMgr()->getRemixNoteGroupDataFromMelodyNo(melodyNo);
+ 
+         AudRemixSequencer* pRemixSequencer = AudWrap::getRemixSequencer();
+@@ -337,13 +376,17 @@ namespace MR {
+     }
+ 
+     void limitedSound(const char* pName, s32 param2) NO_INLINE {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         AudWrap::getSystem()->registerLimitedSound(id, param2);
+     }
+ 
+     JAISoundHandle* startStageBGM(const char* pName, bool param2) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return AudWrap::startStageBgm(id, param2);
+     }
+@@ -382,7 +425,7 @@ namespace MR {
+     }
+ 
+     void setNextStageBGM(const char* pName) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         AudWrap::setNextIdStageBgm(id);
+     }
+@@ -428,7 +471,7 @@ namespace MR {
+     }
+ 
+     bool isPlayingStageBgmName(const char* pName) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return isPlayingStageBgmID(id);
+     }
+@@ -460,12 +503,16 @@ namespace MR {
+     }
+ 
+     bool isStopOrFadeoutBgmName(const char* pName) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return isStopOrFadeoutStageBgmID(id);
+     }
+ 
+     bool isPreparedStageBgm() {
++        if (AudWrap::getSystem() == nullptr) {
++            return true;  // the title and the staff roll wait for it
++        }
++
+         AudBgm* pStageBgm = AudWrap::getStageBgm();
+ 
+         if (pStageBgm != nullptr) {
+@@ -492,7 +539,7 @@ namespace MR {
+     }
+ 
+     JAISoundHandle* startSubBGM(const char* pName, bool param2) {
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return AudWrap::startSubBgm(id, param2);
+     }
+@@ -544,24 +591,40 @@ namespace MR {
+     }
+ 
+     void submitTrigSE() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudSystem* pSystem = AudWrap::getSystem();
+ 
+         pSystem->_82B = 1;
+     }
+ 
+     void permitTrigSE() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudSystem* pSystem = AudWrap::getSystem();
+ 
+         pSystem->_82B = 0;
+     }
+ 
+     void submitLevelSE() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudSystem* pSystem = AudWrap::getSystem();
+ 
+         pSystem->_82C = 1;
+     }
+ 
+     void permitLevelSE() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudSystem* pSystem = AudWrap::getSystem();
+ 
+         pSystem->_82C = 0;
+@@ -578,19 +641,35 @@ namespace MR {
+     }
+ 
+     bool isPermitSE() {
++        if (AudWrap::getSystem() == nullptr) {
++            return true;
++        }
++
+         return !AudWrap::getSystem()->_82B && !AudWrap::getSystem()->_82C;
+     }
+ 
+     void setCubeBgmChangeInvalid() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudSceneMgr* pSceneMgr = AudWrap::getSceneMgr();
+         pSceneMgr->mIsCubeBgmChangeInvalid = true;
+     }
+ 
+     bool isCubeBgmChangeInvalid() {
++        if (AudWrap::getSystem() == nullptr) {
++            return false;
++        }
++
+         return AudWrap::getSceneMgr()->mIsCubeBgmChangeInvalid;
+     }
+ 
+     void clearBgmQueue() {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getBgmMgr()->clearLastBGM(0);
+         AudWrap::getBgmMgr()->clearLastBGM(1);
+         AudWrap::getBgmMgr()->clearNextBGM(0);
+@@ -602,10 +681,18 @@ namespace MR {
+     }
+ 
+     void setSoundVolumeSetting(s32 param1, u32 param2) {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getSystem()->setSeVolumeSet(param1, param2);
+     }
+ 
+     void recoverSoundVolumeSetting(u32 param1) {
++        if (AudWrap::getSystem() == nullptr) {
++            return;
++        }
++
+         AudWrap::getSystem()->recoverSeVolumeSet(param1);
+     }
+ 
+@@ -636,7 +723,7 @@ namespace MR {
+             return nullptr;
+         }
+ 
+-        JAISoundID id = AudSingletonHolder< AudSoundNameConverter >::get()->getSoundID(pName);
++        JAISoundID id = ::getSoundIDFromName(pName);
+ 
+         return startSystemSE(id, param2, param3);
+     }

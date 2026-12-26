@@ -1,0 +1,14 @@
+diff --git a/src/Game/Scene/GameScenePauseControl.cpp b/src/Game/Scene/GameScenePauseControl.cpp
+--- a/src/Game/Scene/GameScenePauseControl.cpp
++++ b/src/Game/Scene/GameScenePauseControl.cpp
+@@ -31,7 +31,9 @@ void GameScenePauseControl::exeNormal() {
+     tryStartPauseMenu();
+ 
+     if (mPauseMenuOff) {
+-        AudWrap::getSystem()->exitPauseMenu();
++        if (AudWrap::getSystem() != nullptr) {
++            AudWrap::getSystem()->exitPauseMenu();
++        }
+         mScene->setNerveAfterPauseMenu();
+         mPauseMenuOff = false;
+         mScene->mPauseSeq->deactivate();

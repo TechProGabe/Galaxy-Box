@@ -1,0 +1,26 @@
+diff --git a/src/Game/System/ScenarioDataParser.cpp b/src/Game/System/ScenarioDataParser.cpp
+--- a/src/Game/System/ScenarioDataParser.cpp
++++ b/src/Game/System/ScenarioDataParser.cpp
+@@ -53,6 +53,22 @@ ScenarioData::ScenarioData(const char* pFilePath) : mScenarioData(), mGalaxyName
+ 
+     mZoneList = new JMapInfo();
+     mZoneList->attach(pArchive->getResource("/ZoneList.bcsv"));
++
++    // The pack's paths are lowercase. The save file's hashes, the event flags and the star table need the disc's spelling, and the
++    // galaxy is one of its own zones, the first. Nothing has seen the name yet.
++    bool isFound = false;
++    for (s32 i = 0; i < getZoneNum() && !isFound; i++) {
++        const char* pZoneName = getZoneName(i);
++
++        if (pZoneName != nullptr && MR::isEqualStringCase(pZoneName, mGalaxyName)) {
++            MR::copyString(mGalaxyName, pZoneName, galaxyNameSize);
++            isFound = true;
++        }
++    }
++
++    if (!isFound) {
++        OSReport("%s: no zone has the galaxy's name, so its capitals are unknown\n", mGalaxyName);
++    }
+ }
+ 
+ s32 ScenarioData::getScenarioNum() const {

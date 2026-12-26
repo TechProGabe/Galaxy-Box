@@ -54,6 +54,9 @@ target_compile_options(gxb_game_flags INTERFACE
 # One library, in link order: a file's place decides when its constructors run.
 add_library(gxb_game OBJECT cmake/ctors_first.cpp ${GXB_GAME_SOURCES} cmake/ctors_last.cpp)
 target_compile_options(gxb_game PRIVATE ${GXB_LTO})
+# Ours print nothing for a null string (src/sdk/clib.cpp). Not a flag in tools/parse_petari.py: tests that build game files for this
+# computer use its own printf.
+target_compile_definitions(gxb_game PRIVATE snprintf=gxb_snprintf sprintf=gxb_sprintf vsnprintf=gxb_vsnprintf)
 
 # src/sdk/ and the layout checks use the game's headers and flags. The stubs are weak, which only works without LTO.
 set(GXB_SDK_SOURCES ${GXB_GAME_SIDE})
