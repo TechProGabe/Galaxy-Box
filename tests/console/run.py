@@ -885,6 +885,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     parser.add_argument("--only", metavar="STEP", nargs="+", choices=STEPS, help="only these: " + " ".join(STEPS))
+    parser.add_argument("--part", metavar="K/N", default="1/1", help="only every Nth step from the Kth on. The parts 1/N to N/N together run each step once")
     parser.add_argument("--jobs", metavar="N", type=int, default=2, help="so many steps at once, 2 without it. Each of them already uses several threads")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--update", action="store_true")
@@ -892,6 +893,10 @@ def main():
     options = parser.parse_args()
     developer = play.check_build(options.build)
     names = [name for name in STEPS if not options.only or name in options.only]
+    part, parts = map(int, options.part.split("/"))
+    if not 1 <= part <= parts:
+        parser.error("--part takes 1/3, 2/3 or 3/3, for example")
+    names = names[part - 1::parts]
     without = [] if developer else [name for name in names if STEPS[name][1]]
     if without and options.only:
         sys.exit(f"only a developer build has {' '.join(without)}: GXB_DEVELOPER=1 python3 tools/build.py")

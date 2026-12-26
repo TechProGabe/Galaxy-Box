@@ -193,6 +193,10 @@ jobs:
 
   # The program itself, on a made-up console. It needs a build of its own, so it runs beside the others.
   console:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]  # of the steps of tests/console/run.py, which take over 20 minutes in one
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -225,14 +229,16 @@ jobs:
         run: GXB_DEVELOPER=1 python3 tools/build.py
 
       - name: The program that starts the game starts from its entry point
+        if: matrix.part == 1
         run: python3 tests/boot/run.py
 
       - name: The game's start and file loading
+        if: matrix.part == 1
         run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
 
       - name: A level, the menus and the movies
         if: ${{ !cancelled() }}  # one run shows every failure
-        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py --jobs 3
+        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py --jobs 3 --part ${{ matrix.part }}/3
 
   # The port's parts and the game's own code on models of the chips. Beside `linux`, because both together take over half an hour.
   # New tests that don't need the XBE go here as steps.
