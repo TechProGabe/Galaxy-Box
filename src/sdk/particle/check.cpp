@@ -50,7 +50,8 @@ private:
 };
 
 struct Header {
-    u32 magic, version;
+    char magic[4];
+    u32 version;
     u16 resources, textures;
     u32 texture_offset;
 };
@@ -184,7 +185,8 @@ u32 check_resource(File& f, u32 at, u32 textures) {
 const char* gxb_particles_fault(const void* jpc, unsigned size, unsigned* where) {
     File f(jpc, size);
     const Header h = *f.at<Header>(0);
-    f.need(h.magic == 'JPAC' && h.version == '2-10', "not a particle file", 0);
+    // Only the version is a number to the game's loader, so only that is stored as one: the file begins with "JPAC01-2"
+    f.need(!__builtin_memcmp(h.magic, "JPAC", 4) && h.version == '2-10', "not a particle file", 0);
     u32 at = sizeof(Header);
     for (u32 i = 0; f.good() && i < h.resources; ++i) at = check_resource(f, at, h.textures);
     at = h.texture_offset;

@@ -171,7 +171,8 @@ inline void write_effect(Bytes& f, const Effect& e, int number) {
 
 inline std::vector<uint8_t> write(const std::vector<Effect>& effects, const std::vector<const files::Texture*>& textures, int wrap = 1) {
     Bytes f;
-    f.u32(kind("JPAC")), f.u32(kind("2-10")), f.u16((int)effects.size()), f.u16((int)textures.size()), f.u32(0);
+    // As the tool writes it: letters, then the version as a number
+    f.raw("JPAC", 4), f.u32(kind("2-10")), f.u16((int)effects.size()), f.u16((int)textures.size()), f.u32(0);
     for (size_t i = 0; i < effects.size(); i++) write_effect(f, effects[i], (int)i);
     f.align(32);
     f.set(12, (uint32_t)f.size());
