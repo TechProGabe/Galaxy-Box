@@ -1,0 +1,19 @@
+diff --git a/libs/JSystem/include/JSystem/JParticle/JPAMath.hpp b/libs/JSystem/include/JSystem/JParticle/JPAMath.hpp
+--- a/libs/JSystem/include/JSystem/JParticle/JPAMath.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAMath.hpp
+@@ -2,6 +2,15 @@
+ 
+ #include "JSystem/JGeometry.hpp"
+ 
++// Effects may divide by zero: a sphere's first point does, and so does an animation of no or one frame. A PowerPC goes on with a
++// quotient of 0 (-1 below zero), an x86 stops. The remainder is 0 here, so that an index made of it stays in its table.
++inline s32 gxb_divide(s32 a, s32 b) {
++    return b != 0 ? a / b : a >> 31;
++}
++inline s32 gxb_modulo(s32 a, s32 b) {
++    return b != 0 ? a % b : 0;
++}
++
+ void JPAGetDirMtx(JGeometry::TVec3< f32 > const& param_0, f32 (*param_1)[4]);
+ void JPAGetYZRotateMtx(s16 angleY, s16 angleZ, f32 (*param_2)[4]);
+ void JPAGetXYZRotateMtx(s16 x, s16 y, s16 z, Mtx dst);

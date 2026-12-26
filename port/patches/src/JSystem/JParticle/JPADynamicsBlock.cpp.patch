@@ -1,0 +1,23 @@
+diff --git a/src/JSystem/JParticle/JPADynamicsBlock.cpp b/src/JSystem/JParticle/JPADynamicsBlock.cpp
+--- a/src/JSystem/JParticle/JPADynamicsBlock.cpp
++++ b/src/JSystem/JParticle/JPADynamicsBlock.cpp
+@@ -38,7 +38,7 @@ void JPAVolumeCircle(JPAEmitterWorkData* work) {
+     f32 distance;
+ 
+     if (work->mpEmtr->checkFlag(JPADynFlag_FixedInterval)) {
+-        theta = (s16)((work->mVolumeEmitIdx << 16) / work->mEmitCount);
++        theta = (s16)gxb_divide(work->mVolumeEmitIdx << 16, work->mEmitCount);
+         theta *= work->mVolumeSweep;
+         work->mVolumeEmitIdx++;
+     } else {
+@@ -68,8 +68,8 @@ void JPAVolumeCube(JPAEmitterWorkData* work) {
+ static void JPAVolumeSphere(JPAEmitterWorkData* work) {
+     s16 phi, theta;
+     if (work->mpEmtr->checkFlag(JPADynFlag_FixedInterval)) {
+-        phi = (u16)(work->mVolumeX * 0x8000 / (work->mDivNumber - 1) + 0x4000);
+-        u16 angle = (u16)(work->mVolumeAngleNum * 0x10000 / (work->mVolumeAngleMax - 1));
++        phi = (u16)(gxb_divide(work->mVolumeX * 0x8000, work->mDivNumber - 1) + 0x4000);
++        u16 angle = (u16)gxb_divide(work->mVolumeAngleNum * 0x10000, work->mVolumeAngleMax - 1);
+         theta = (f32)angle * work->mVolumeSweep + 0x8000;
+         work->mVolumeAngleNum++;
+         if (work->mVolumeAngleNum == work->mVolumeAngleMax) {

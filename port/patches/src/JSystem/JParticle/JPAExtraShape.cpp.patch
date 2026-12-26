@@ -1,0 +1,48 @@
+diff --git a/src/JSystem/JParticle/JPAExtraShape.cpp b/src/JSystem/JParticle/JPAExtraShape.cpp
+--- a/src/JSystem/JParticle/JPAExtraShape.cpp
++++ b/src/JSystem/JParticle/JPAExtraShape.cpp
+@@ -39,17 +39,31 @@ void JPACalcScaleAnmNormal(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+ void JPACalcScaleAnmRepeatX(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+     JPAExtraShape* esp = work->mpRes->getEsp();
+     s16 cycle = esp->getScaleAnmCycleX();
++#ifdef GXB_PORT
++    work->mScaleAnm = cycle != 0 ? (ptcl->mAge % cycle) / static_cast< f32 >(cycle) : 0.0f;
++#else
+     work->mScaleAnm = (ptcl->mAge % cycle) / static_cast< f32 >(cycle);
++#endif
+ }
+ 
+ void JPACalcScaleAnmRepeatY(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+     JPAExtraShape* esp = work->mpRes->getEsp();
+     s16 cycle = esp->getScaleAnmCycleY();
++#ifdef GXB_PORT
++    work->mScaleAnm = cycle != 0 ? (ptcl->mAge % cycle) / static_cast< f32 >(cycle) : 0.0f;
++#else
+     work->mScaleAnm = (ptcl->mAge % cycle) / static_cast< f32 >(cycle);
++#endif
+ }
+ 
+ void JPACalcScaleAnmReverseX(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+     JPAExtraShape* esp = work->mpRes->getEsp();
++#ifdef GXB_PORT
++    if (esp->getScaleAnmCycleX() == 0) {
++        work->mScaleAnm = 0.0f;
++        return;
++    }
++#endif
+     f32 cycle = (ptcl->mAge / esp->getScaleAnmCycleX()) & 1;
+     f32 base = (ptcl->mAge % esp->getScaleAnmCycleX()) / (f32)esp->getScaleAnmCycleX();
+     work->mScaleAnm = base + (cycle * (1.0f - base * 2.0f));
+@@ -57,6 +71,12 @@ void JPACalcScaleAnmReverseX(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+ 
+ void JPACalcScaleAnmReverseY(JPAEmitterWorkData* work, JPABaseParticle* ptcl) {
+     JPAExtraShape* esp = work->mpRes->getEsp();
++#ifdef GXB_PORT
++    if (esp->getScaleAnmCycleY() == 0) {
++        work->mScaleAnm = 0.0f;
++        return;
++    }
++#endif
+     f32 cycle = (ptcl->mAge / esp->getScaleAnmCycleY()) & 1;
+     f32 base = (ptcl->mAge % esp->getScaleAnmCycleY()) / (f32)esp->getScaleAnmCycleY();
+     work->mScaleAnm = base + (cycle * (1.0f - base * 2.0f));

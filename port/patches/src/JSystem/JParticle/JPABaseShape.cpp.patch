@@ -1,0 +1,81 @@
+diff --git a/src/JSystem/JParticle/JPABaseShape.cpp b/src/JSystem/JParticle/JPABaseShape.cpp
+--- a/src/JSystem/JParticle/JPABaseShape.cpp
++++ b/src/JSystem/JParticle/JPABaseShape.cpp
+@@ -160,8 +160,8 @@ void JPACalcClrIdxReverse(JPAEmitterWorkData* work) {
+     JPABaseShape* const shape = work->mpRes->getBsp();
+     int maxFrm = shape->getClrAnmMaxFrm();
+     u32 tick = work->mpEmtr->mTick;
+-    u32 uVar1 = tick / maxFrm;
+-    tick = tick % maxFrm;
++    u32 uVar1 = gxb_divide(tick, maxFrm);
++    tick = gxb_modulo(tick, maxFrm);
+     uVar1 &= 1;
+     work->mClrKeyFrame = tick + (uVar1) * (maxFrm - tick * 2);
+ }
+@@ -170,8 +170,8 @@ void JPACalcClrIdxReverse(JPAEmitterWorkData* work, JPABaseParticle* param_1) {
+     JPABaseShape* const shape = work->mpRes->getBsp();
+     s32 tick = param_1->mAge + shape->getClrLoopOfst(param_1->mAnmRandom);
+     s32 maxFrm = shape->getClrAnmMaxFrm();
+-    s32 rem = tick % maxFrm;
+-    work->mClrKeyFrame = rem + ((tick / maxFrm) & 1) * (maxFrm - rem * 2);
++    s32 rem = gxb_modulo(tick, maxFrm);
++    work->mClrKeyFrame = rem + (gxb_divide(tick, maxFrm) & 1) * (maxFrm - rem * 2);
+ }
+ 
+ void JPACalcClrIdxMerge(JPAEmitterWorkData* work) {
+@@ -332,8 +332,8 @@ void JPACalcTexIdxReverse(JPAEmitterWorkData* work) {
+     JPABaseShape* const shape = work->mpRes->getBsp();
+     int tick = work->mpEmtr->mTick;
+     int keyNum = (int)shape->getTexAnmKeyNum() - 1;
+-    int div = tick / keyNum;
+-    int rem = tick % keyNum;
++    int div = gxb_divide(tick, keyNum);
++    int rem = gxb_modulo(tick, keyNum);
+     work->mpEmtr->mTexAnmIdx = shape->getTexIdx(rem + (div & 1) * (keyNum - rem * 2));
+ }
+ 
+@@ -341,8 +341,8 @@ void JPACalcTexIdxReverse(JPAEmitterWorkData* work, JPABaseParticle* param_1) {
+     JPABaseShape* const shape = work->mpRes->getBsp();
+     s32 tick = shape->getTexLoopOfst(param_1->mAnmRandom) + param_1->mAge;
+     int keyNum = (int)shape->getTexAnmKeyNum() - 1;
+-    int div = tick / keyNum;
+-    int rem = tick % keyNum;
++    int div = gxb_divide(tick, keyNum);
++    int rem = gxb_modulo(tick, keyNum);
+     u8 texIdx = rem + (div & 1) * (keyNum - rem * 2);
+     param_1->mTexAnmIdx = work->mpRes->getBsp()->getTexIdx(texIdx);
+ }
+@@ -950,7 +950,11 @@ static void makeColorTable(GXColor** o_color_table, JPAClrAnmKeyData const* i_da
+ 
+     int j = 0;
+     for (s16 i = 0; i < i_size + 1; i++) {
++#ifdef GXB_PORT
++        if (j < param_2 && i == i_data[j].index) {  // the Wii looked at the bytes behind the last key
++#else
+         if (i == i_data[j].index) {
++#endif
+             color_table[i] = i_data[j].color;
+             r = i_data[j].color.r;
+             g = i_data[j].color.g;
+@@ -1105,9 +1109,21 @@ void JPABaseShape::setGX(JPAEmitterWorkData* work) const {
+     const GXTevAlphaArg* alphaArg = getTevAlphaArg();
+     GXSetBlendMode(getBlendMode(), getBlendSrc(), getBlendDst(), getLogicOp());
+     GXSetZMode(getZEnable(), getZCmp(), getZUpd());
++#ifdef GXB_PORT
++    // The colors are up to gxb_draw_particles(). A clear pixel that changes nothing is dropped before blending, which is what costs
++    const GXBlendFactor dst = getBlendDst();
++    const bool unseen = getBlendMode() == GX_BM_BLEND && getBlendSrc() == GX_BL_SRCALPHA && (dst == GX_BL_INVSRCALPHA || dst == GX_BL_ONE) &&
++                        !(getZEnable() && getZUpd());
++    if (unseen && getAlphaCmp0() == GX_ALWAYS && getAlphaCmp1() == GX_ALWAYS && (getAlphaOp() == GX_AOP_AND || getAlphaOp() == GX_AOP_OR)) {
++        GXSetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_ALWAYS, 0);
++    } else {
++        GXSetAlphaCompare(getAlphaCmp0(), getAlphaRef0(), getAlphaOp(), getAlphaCmp1(), getAlphaRef1());
++    }
++#else
+     GXSetAlphaCompare(getAlphaCmp0(), getAlphaRef0(), getAlphaOp(), getAlphaCmp1(), getAlphaRef1());
+     GXSetTevColorIn(GX_TEVSTAGE0, colorArg[0], colorArg[1], colorArg[2], colorArg[3]);
+     GXSetTevAlphaIn(GX_TEVSTAGE0, alphaArg[0], alphaArg[1], alphaArg[2], alphaArg[3]);
++#endif
+     GXSetTevDirect(GX_TEVSTAGE0);
+     GXSetTevDirect(GX_TEVSTAGE1);
+     GXSetZCompLoc(getZCompLoc());
