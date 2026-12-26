@@ -387,13 +387,14 @@ void forget_interrupt() {
     open_lock();
 }
 
+// A game thread is found by its own kernel thread, never by `current`: the CPU can be taken away between a look at `running`
+// and one at `current`, and an interrupted thread may run on while another is current (docs/threads.md). It would get that one.
 OSThread* current_thread() {
     KernelThread me = self();
-    if (get(&running) == me) return get(&current);
     if (!get(&started)) Masked adopt;
     Slot* slot = slot_of(me);
-    if (!slot) return get(&current);
-    Masked wait_for_turn;  // it was interrupted and shouldn't be running
+    if (!slot) return get(&current);  // an interrupt: whoever it interrupted
+    if (get(&running) != me) Masked wait_for_turn;  // it was interrupted and shouldn't be running
     return slot->thread;
 }
 

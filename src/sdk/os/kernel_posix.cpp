@@ -20,6 +20,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <time.h>
+#include <unistd.h>
 #else
 extern "C" {
 typedef unsigned long pthread_t;
@@ -76,6 +77,15 @@ struct Start {
 };
 
 }  // namespace
+
+#ifdef GXB_OS_SHAKE
+void seam() {
+    static __thread unsigned random;
+    if (!random) random = static_cast<unsigned>(reinterpret_cast<__UINTPTR_TYPE__>(&random) >> 4) | 1;
+    random ^= random << 13, random ^= random >> 17, random ^= random << 5;
+    if (random % 16 == 0) usleep(random >> 8 & 63);
+}
+#endif
 
 KernelThread self() { return reinterpret_cast<KernelThread>(pthread_self()); }
 

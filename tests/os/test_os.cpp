@@ -78,6 +78,7 @@ struct Worker {
 struct Fired {
     int id;
     s64 at;
+    s64 next;  // when a periodic alarm fires again
 };
 std::vector<Fired> fired;
 OSThread* main_thread;
@@ -90,7 +91,7 @@ struct Alarm : OSAlarm {
 void on_alarm(OSAlarm* alarm, OSContext* context) {
     CHECK(!OSDisableInterrupts());  // already off
     CHECK(context != nullptr);
-    fired.push_back({static_cast<Alarm*>(alarm)->id, system_now()});
+    fired.push_back({static_cast<Alarm*>(alarm)->id, system_now(), alarm->fire});
 }
 
 void one_shots() {
@@ -134,11 +135,14 @@ void periodic() {
     OSCancelAlarm(&alarm);
     size_t count = fired.size();
     CHECK(count >= 5 && count <= 42);  // 41, fewer on a busy computer: late ones are skipped
-    s64 last_beat = -1;
+    // Not by the time a handler runs: it can be late by more than a beat. The alarm says which beat it waits for.
+    s64 due = start;
+    CHECK(alarm.start >= start);
     for (const Fired& one : fired) {
-        s64 beat = (one.at - start + kMs / 10) / (5 * kMs);
-        CHECK(beat > last_beat);  // each beat once
-        last_beat = beat;
+        CHECK(one.at >= due);                               // not early
+        CHECK(one.next > due);                              // each beat once
+        CHECK((one.next - alarm.start) % (5 * kMs) == 0);   // and on the beat
+        due = one.next;
     }
     OSSleepTicks(20 * kMs);
     CHECK(fired.size() == count);
@@ -282,7 +286,11 @@ void send_one(void*) {
     if (OSSendMessage(&inbox, reinterpret_cast<OSMessage>(1), OS_MESSAGE_NOBLOCK)) ++sent;
 }
 void* count_messages(void* arg) {
-    for (long left = reinterpret_cast<long>(arg); left; --left) OSReceiveMessage(&inbox, nullptr, OS_MESSAGE_BLOCK);
+    OSThread* me = OSGetCurrentThread();
+    for (long left = reinterpret_cast<long>(arg); left; --left) {
+        OSReceiveMessage(&inbox, nullptr, OS_MESSAGE_BLOCK);
+        CHECK(OSGetCurrentThread() == me);
+    }
     return nullptr;
 }
 
@@ -320,8 +328,10 @@ void foreign_threads() {
     };
     while (!ended(&reader.thread)) {
         OSLockMutex(&mutex);
+        // Interrupted between any two instructions, even while it runs on next to the reader, a thread is always itself.
         CHECK(OSGetCurrentThread() == main_thread);
         OSUnlockMutex(&mutex);
+        for (int i = 0; i < 20; ++i) CHECK(OSGetCurrentThread() == main_thread);
     }
     for (std::thread& other : others) other.join();
     reader.join();

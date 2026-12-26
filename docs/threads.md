@@ -16,6 +16,9 @@ XAPI has 7 levels where the Wii has 32. So the kernel doesn't choose. `sched.cpp
 - `OSDisableInterrupts` and `OSRestoreInterrupts` don't call the kernel when nobody else wants the lock.
 - An interrupted thread goes to the end of its queue, as on the Wii.
 
+Outside the lock, a thread may read only what belongs to itself. `current` and `running` can change between two instructions,
+so `OSGetCurrentThread` finds a game thread by its kernel thread.
+
 An interrupt can wake a more important thread while another is in the middle of its work. The interrupted one isn't
 suspended, because it may hold a lock inside the kernel or Direct3D that the new one needs. Its kernel priority drops by one
 instead. **It can go on only while the new thread waits inside the kernel, and only up to its next OS call.** That gives one rule:
@@ -99,7 +102,8 @@ For the vertical blank that means:
 `tests/os/test_os.py` runs random scripts of ten threads twice, on Petari's real `OSThread.c`, `OSMutex.c` and `OSMessage.c` and on
 ours, and compares every thread's state after every step. It does so in three ways, because a computer can't stand in for the
 Xbox's kernel: normal, forced (a signal stops the interrupted thread) and loose (it runs on until its next OS call, the
-worst the Xbox can do). `test_os.cpp` covers alarms, sleeping, inheritance, interrupts from other threads and the calendar.
+worst the Xbox can do). A shaken build pauses at random before the scheduler reads or writes a shared word, so gaps of two
+instructions show on any computer. `test_os.cpp` covers alarms, sleeping, inheritance, interrupts from other threads and the calendar.
 
 Only a console can show: that kernel priorities 7, 8 and 14 without boosts behave as described, how much of each stack is used,
 how late alarms are, and what the date is.

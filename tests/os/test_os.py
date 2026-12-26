@@ -13,6 +13,8 @@
    normal, forced (a signal stops the interrupted thread) and loose (it runs on until its next OS call).
 2. test_os.cpp: alarms and sleeping while the low half of the clock wraps, inheritance, interrupts from other threads, and the calendar
    against the Wii's.
+A shaken build pauses at random before the scheduler reads or writes a shared word (kernel.h, seam), so that a gap of two
+instructions is found on any computer, busy or not.
 Thread sanitizer checks normal and loose, address and undefined-behavior sanitizers the first.
 """
 import argparse
@@ -33,6 +35,7 @@ OURS = [ROOT / "src" / "sdk" / "os" / f"{name}.cpp" for name in ("sched", "sync"
 CXX = os.environ.get("CXX", "clang++")
 CC = os.environ.get("CC", "clang")
 SANITIZERS = {"": [], "threads": ["-fsanitize=thread"],
+              "shaken": ["-DGXB_OS_SHAKE"],
               "memory": ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]}
 
 
@@ -121,6 +124,7 @@ def main():
         plan = [(mode, "", seeds, args.steps) for mode in ("normal", "forced", "loose")]
         plan += [("normal", "threads", few, args.steps // 2), ("loose", "threads", few, args.steps // 2),
                  ("normal", "memory", few, args.steps)]
+        plan += [(mode, "shaken", few, args.steps // 2) for mode in ("normal", "forced", "loose")]
         for mode, kind, chosen, length in plan:
             for seed in chosen:
                 problem, changed = compare(folder, seed, length, mode, kind, args.keep)
@@ -128,7 +132,8 @@ def main():
                 if problem:
                     failures.append(problem)
         print(f"{total} runs, {steps} steps, {switches} thread switches: {total - len(failures)} the same as on the Wii's scheduler")
-        for mode, kind in (("normal", ""), ("forced", ""), ("loose", ""), ("normal", "threads"), ("normal", "memory")):
+        for mode, kind in (("normal", ""), ("forced", ""), ("loose", ""), ("normal", "threads"), ("normal", "memory"),
+                           ("normal", "shaken"), ("forced", "shaken"), ("loose", "shaken")):
             try:
                 result = run([folder / f"test{kind}", mode], timeout=60)
             except subprocess.TimeoutExpired as error:
