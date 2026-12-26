@@ -316,7 +316,6 @@ multiply-add, same compiler. Known differences, for whoever compares state hashe
 | `rsqrtss` and `rcpss` give each CPU maker's own estimate | the exact versions are fine; O06 must not feed these to the simulation |
 | x87 registers have a wider exponent, and the two builds keep different values in them (LTO, calling convention) | only `double` results near overflow or below 1e-307 |
 | Text from `printf("%f")` | another library's rounding and spelling of infinity |
-| `src/hw/main.cpp` doesn't set the x87 and SSE modes yet | D04 or S02 must, to the same values |
 
 ## Patches
 
@@ -369,7 +368,7 @@ Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 
 | `stubs` | map, EXE | a stub not in `tools/checks/stubs.txt`; a call to a missing function |
 
 - **Exceptions** go in `tools/checks/allow.txt`, one per line with a reason. `until=<path>` ends one by itself when that file appears.
-  RXDK's clock is allowed that way until S02 adds `src/hw/clock.cpp`. Game data can't be allowed.
+  Game data can't be allowed.
 - **Not run is not passed.** A check with nothing to look at says `NOT RUN`, and fails in CI or when asked for by name.
 - **Ours or theirs** comes from the map: an object that isn't in the pinned SDK or compiler libraries counts as ours. The build must
   keep the EXE and `default.map` next to `default.xbe`.

@@ -17,6 +17,8 @@ set(GXB_HOST_SHARED)
 # Xbox-only files, each with what stands in for it here. "none" means nothing here needs it.
 set(GXB_HOST_REPLACED
   src/hw/main.cpp=src/host/main.cpp  # with files.cpp, log.cpp, pools.cpp for its log, clock and memory
+  src/hw/clock.cpp=src/host/log.cpp
+  src/hw/code_repair.cpp=none  # Linux loads the program itself
 )
 
 set(xbox_only ${GXB_SOURCES})

@@ -131,6 +131,9 @@ jobs:
       - name: Binary checks
         run: python3 tools/checks/run.py binary
 
+      - name: Clock tests
+        run: python3 tests/clock/test_clock.py --need-build
+
       - name: Memory ledger
         run: python3 tools/ledger.py check
 

@@ -11,17 +11,9 @@
 #include <xtl.h>
 #include <xboxkrnl/xboxkrnl.h>
 
+#include "gxb/clock.h"
 #include "gxb_build_id.h"
 #include "port/splash_simple.h"
-
-// --- SEAM S02: clock -----------------------------------------------------------------------------
-// The kernel's counter is the ACPI timer, which doesn't follow the CPU's speed. Not the Win32 function with the
-// similar name: RXDK's returns CPU cycles (docs/boot-safety.md). S02 adds the display check and the correction.
-uint64_t gxb_time_ns() {
-    static const uint64_t rate = KeQueryPerformanceFrequency();
-    uint64_t ticks = KeQueryPerformanceCounter();
-    return ticks / rate * 1000000000u + ticks % rate * 1000000000u / rate;
-}
 
 namespace {
 
@@ -106,6 +98,10 @@ uint32_t log_memory(const char* when) {
 // --- SEAM S08: video -----------------------------------------------------------------------------
 IDirect3DDevice8* device;
 char video_text[32] = "NO VIDEO";
+UINT refresh_hz;
+
+// Runs in the vertical blank interrupt: no floating point, no file access.
+void __cdecl on_vertical_blank(D3DVBLANKDATA* data) { gxb_clock_vblank(data->VBlank); }
 
 // The best 640x480 mode this cable and these dashboard settings allow: progressive over interlaced, then 60 Hz.
 // Never a bigger size. Widescreen output is S08's.
@@ -153,6 +149,8 @@ bool open_video() {
     }
     snprintf(video_text, sizeof video_text, "480%c %u Hz", mode.Flags & D3DPRESENTFLAG_PROGRESSIVE ? 'p' : 'i',
              mode.RefreshRate);
+    refresh_hz = mode.RefreshRate;
+    device->SetVerticalBlankCallback(on_vertical_blank);
     log_line("video: 640x%s, 32-bit, mode flags %03lx", video_text, mode.Flags);
     return true;
 }
@@ -173,6 +171,7 @@ uint32_t show_screen() {
     device->Present(nullptr, nullptr, nullptr, nullptr);
     // The CPU draws the next picture, so wait until this buffer swap has really happened.
     device->BlockUntilVerticalBlank();
+    gxb_clock_check_display(refresh_hz, log_line);
     return took;
 }
 
@@ -287,10 +286,24 @@ void gxbGameMain();
 extern "C" void gxb_run_game_ctors();
 
 int main() {
+    gxb_float_mode_set();
     open_log();
+#if GXB_DEBUG
+    const bool clock_test = GetFileAttributesA("D:\\clocktest.txt") != INVALID_FILE_ATTRIBUTES;
+    if (clock_test) gxb_code_test_patch(log_line);
+#endif
+    gxb_code_repair(log_line);
+    GxbSpeed speed;
+    gxb_clock_start(log_line, &speed);
+    screen.cpu_mhz = (speed.cpu_khz + 500) / 1000;
+#if GXB_DEBUG
+    if (clock_test) {
+        gxb_clock_test_skew(120);
+        log_line("clock: TEST, made to run 20%% fast");
+    }
+#endif
     log_line("kernel %u.%u.%u.%u, hardware flags %08lx, GPU revision %02x", XboxKrnlVersion.Major, XboxKrnlVersion.Minor,
              XboxKrnlVersion.Build, XboxKrnlVersion.Qfe & 0x7FFFu, XboxHardwareInfo.Flags, XboxHardwareInfo.GpuRevision);
-    log_line("clock: kernel timer runs at %lu Hz", static_cast<ULONG>(KeQueryPerformanceFrequency()));
     screen.memory_mb = log_memory("at start");
 
     XDEVICE_PREALLOC_TYPE pads = {XDEVICE_TYPE_GAMEPAD, 4};
@@ -301,6 +314,10 @@ int main() {
         quit_to_dashboard("no video mode");
     }
     log_memory("with video");
+    if (!gxb_float_mode_ok()) {
+        log_line("fpu: Direct3D changed the rounding mode, set back");
+        gxb_float_mode_set();
+    }
 
     char text[64];
     show_step(log_file != INVALID_HANDLE_VALUE ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);

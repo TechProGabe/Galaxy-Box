@@ -5,10 +5,11 @@ No game files are needed. The program writes only to its own folders and doesn't
 
 ## 1. Get the program
 
-**Download it:** on GitHub open this repo, **Actions**, **CI**, the newest green run on `dev`. Under **Artifacts** click
-`galaxy-box-xbe`. Unzip it. You need `default.xbe`; keep `default.map` beside it on your computer.
+**Download it** from [this run](https://github.com/TechProGabe/galaxy-box/actions/runs/51887044666), signed in to GitHub: under **Artifacts** click
+`galaxy-box-xbe`. Use this one, not a newer run: it is the small first version, so a problem has few possible causes. GitHub keeps it until
+January 9, 2027. Unzip it. You need `default.xbe`; keep `default.map` beside it on your computer.
 
-**Or build it** in a terminal, in the repo folder:
+**Or build it** in a terminal, in the repo folder. This gives the newest version, which does more at start:
 
 | Mac | Windows |
 |---|---|
@@ -59,3 +60,15 @@ Send the log with these answers:
 2. How long did ten fills take?
 3. Did every button show the right name, and did quitting work?
 4. Which console (version if you know it), modchip or softmod, RAM or CPU upgrades, and which video cable?
+
+## Later: the clock (S02)
+
+Only after the first boot worked. Use the newest green run on `dev` for tests 1 and 3. For each: start it, wait 15 seconds at the last screen, quit
+with **L + R + Back + Black**, and send back `boot.log`.
+
+1. **Normal console, normal build.** The log should say that the clock "agrees with the display" and end the code check with "no changes". The bar
+   fills once every 10 seconds by a watch.
+2. **Same console, test mode.** Build with `python3 tools/build.py --debug` and put an empty file `clocktest.txt` beside `default.xbe`. The log
+   should show two "TEST, changed" lines, both undone, then a clock at about 120%, "follows the display" and "right after the correction".
+3. **A console with a faster CPU, normal build.** As in 1, or "right after the correction". If its BIOS can patch games for the CPU (Cerbios:
+   `AdvCPUSupport`), run once with that on and once with it off.

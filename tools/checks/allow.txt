@@ -12,5 +12,3 @@ rdtsc libd3d8.lib:D3D::CMiniport::VBlank() # only fills swap callback times
 rdtsc libd3d8.lib:D3D::CMiniport::SoftwareMethod(unsignedlong) # only fills swap callback times
 
 # S02 replaces these. The entries end when its file is there, and then linking RXDK's versions fails.
-rdtsc libxapi.lib:_QueryPerformanceCounter@4 until=src/hw/clock.cpp # until S02 links our own
-rxdkclock libxapi.lib:_QueryPerformance*@4 until=src/hw/clock.cpp # until S02 links our own
