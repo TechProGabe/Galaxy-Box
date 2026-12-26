@@ -114,6 +114,12 @@ tools/petari.py export    # write changed files back as patches
 tools/petari.py check     # CI: patches apply cleanly and round-trip
 ```
 
+- On Windows, `py tools/petari.py ...`. The bare clone is shared in `GXB_CACHE`; only the first `sync` downloads.
+- `third_party/petari` is compared with the pin, so committed and uncommitted edits both export. New files that Petari's `.gitignore` matches are skipped with a warning.
+- `sync` refuses to throw away unexported edits, and `export` refuses to overwrite patches that changed since the last `sync` (after a merge, `sync` first). `--force` overrides either.
+- Patches are `git diff` output without `index` lines (binary ones keep them), the same bytes on any computer. Don't write them by hand: `check` requires exactly what `export` writes.
+- Tests: `python3 tests/tools/test_petari.py`.
+
 ## Workflows
 
 | file | runs on | does |
