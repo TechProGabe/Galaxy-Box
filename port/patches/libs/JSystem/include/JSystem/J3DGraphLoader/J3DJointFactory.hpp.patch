@@ -1,0 +1,12 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphLoader/J3DJointFactory.hpp b/libs/JSystem/include/JSystem/J3DGraphLoader/J3DJointFactory.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphLoader/J3DJointFactory.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphLoader/J3DJointFactory.hpp
+@@ -7,7 +7,7 @@ struct J3DJointBlock;
+ 
+ struct J3DJointInitData {
+     /* 0x00 */ u16 mKind;
+-    /* 0x02 */ bool mScaleCompensate;
++    /* 0x02 */ u8 mScaleCompensate;  // can be 0xFF in files
+     /* 0x04 */ J3DTransformInfo mTransformInfo;
+     /* 0x24 */ f32 mRadius;
+     /* 0x28 */ Vec mMin;

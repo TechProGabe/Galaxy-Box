@@ -105,7 +105,7 @@ Same family, bytes instead of bits, also fixed:
 - **Sequences stay big-endian**, as on the disc: \* `JASSeqReader` and `AudMeSeqReader` put numbers together byte by byte. `AudMeSeqReader` already did
   for half of them, operands have no alignment, and swapping them on the PC would mean following every jump. P10 must copy them unchanged.
 - `JMapInfo`'s `bool*` getter reads the column's own width \*.
-- `J3DJointInitData::mScaleCompensate` and `J3DJoint`'s copy are `u8` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
+- `J3DJointInitData::mScaleCompensate` is `u8`, not `bool` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
 
 Read and left for the card that owns the file:
 

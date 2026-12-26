@@ -1,0 +1,12 @@
+diff --git a/src/Game/Player/J3DModelX.cpp b/src/Game/Player/J3DModelX.cpp
+--- a/src/Game/Player/J3DModelX.cpp
++++ b/src/Game/Player/J3DModelX.cpp
+@@ -205,7 +205,7 @@ void J3DModelX::drawIn(J3DMaterial* material, bool fog, MtxPtr base, J3DModel* m
+     }
+ 
+     for (u32 i = 0; i <= 15; i++) {
+-        if (*reinterpret_cast< u32* >(&mFlags) & (1 << i)) {
++        if (*reinterpret_cast< u32* >(&mFlags) & (0x80000000 >> i)) {  // 1 << i on the Wii, where _1F is the lowest bit
+             GXCallDisplayList(mDisplayLists[i], mDisplayListSizes[i]);
+         }
+     }
