@@ -43,18 +43,20 @@ Then:
 - Unplug the controller and plug it in again. The text changes to **PLUG IN A CONTROLLER** and back.
 - Hold **L + R + Back + Black** together. The console returns to its dashboard.
 
-If the screen stays black, freezes or shows an error, wait 30 seconds, then turn the console off and on. The log is still useful.
+If the screen stays black, freezes or shows an error, wait 70 seconds: the program notices by itself and writes a report. The light on the
+front then blinks orange, or red after a crash. Hold **L + R + Back + Black** to get back to the dashboard, or turn the console off and on. Then
+start the program once more, so the log also says how the last run ended.
 
 ## 4. Send back
 
-With the FTP program, fetch this file:
+With the FTP program, fetch everything in this folder:
 
-`E:\UDATA\47580001\boot.log`
+`E:\UDATA\47580001\`
 
-If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program twice, also send `boot_prev.log` from the same
-folder: that's the run before. The log has no personal data: build, kernel version, memory, video mode and button presses.
+That is `boot.log`, `boot_prev.log` (the run before), `blackbox.txt`, and after a problem `crash.log` or `hang.log`. If the folder isn't there,
+look for `boot.log` beside `default.xbe`. The log has no personal data: build, kernel version, memory, video mode and button presses.
 
-Send the log with these answers:
+Send the files with these answers:
 
 1. Did you see **IT WORKS**? If not, what was the last thing on screen? A photo is fine.
 2. How long did ten fills take?
