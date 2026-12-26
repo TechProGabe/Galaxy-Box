@@ -148,7 +148,7 @@ Only after the first boot worked. The pack is made by a script and has no game d
 
 ## Later: the graphics test (G03)
 
-Only after the first boot worked. It draws thirteen test pages made by code and needs no game files.
+Only after the first boot worked. It draws fourteen test pages made by code and needs no game files.
 
 1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
    `Remove-Item Env:GXB_GFX_TEST`.
@@ -158,6 +158,7 @@ Only after the first boot worked. It draws thirteen test pages made by code and 
    of each page. In every cell the left and right half should look the same. On the page DEPTH, STENCIL, ALPHA, **DEPTH READ** may differ: either answer helps.
    **PASS COUNTS** and **FAIL COUNTS** tell which way the chip counts shadows.
    On the page BENT PICTURES, FUR, **BEND FAR** may be shifted a little: take a close photo of it.
+   On the page VISIBILITY COUNTS, left and right must be alike and nothing may flicker: sun glare and the star pointer hang on it. Take a photo.
    On the page WATER, CONTOUR has one bright stripe, the squares behind the water sway, and nothing is torn or black. Write down the frame
    time in its last line.
 4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
