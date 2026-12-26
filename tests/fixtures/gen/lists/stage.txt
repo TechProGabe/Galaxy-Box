@@ -438,6 +438,7 @@ archives ParticleData Effect
     | TitleLogo TitleLogoLightF - - TitleLogo TitleLogoLightF - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet} {Open,Vanish,Copy,Complete} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -557,9 +558,9 @@ archives UsEnglish/MessageData Message
     > Left
     > Right
     > GetStar_{PowerStar,GrandStar}
-    > GalaxyName_EggStarGalaxy Test Galaxy
-    > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
-    > ScenarioName_EggStarGalaxy{1,2,3} A Test
+    > GalaxyName_{EggStarGalaxy,PeachCastleGardenGalaxy} Test Galaxy
+    > GalaxyNameShort_{EggStarGalaxy,PeachCastleGardenGalaxy,Unknown,New}
+    > ScenarioName_{EggStarGalaxy1,EggStarGalaxy2,EggStarGalaxy3,PeachCastleGardenGalaxy1} A Test
     > CometName_{Red,Purple} Comet
 
 # The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
@@ -625,13 +626,18 @@ archives StageData DarkRoomGalaxy/DarkRoomGalaxyScenario FishTunnelGalaxy/FishTu
     | KoopaBattleVs1Galaxy
     | KoopaBattleVs2Galaxy
     | KoopaBattleVs3Galaxy
-archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
+# Where a new game begins. `planet.txt` puts there what it has in EggStarGalaxy.
+archives StageData PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | PeachCastleGardenGalaxy
+archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
   table ZoneList.bcsv ZoneName:s
     | KoopaJrShipLv1Galaxy
     | PeachCastleFinalGalaxy
-    | PeachCastleGardenGalaxy
     | SkullSharkGalaxy
     | SnowCapsuleGalaxy
 archives StageData SurfingLv1Galaxy/SurfingLv1GalaxyScenario SurfingLv2Galaxy/SurfingLv2GalaxyScenario TamakoroExLv1Galaxy/TamakoroExLv1GalaxyScenario TamakoroExLv2Galaxy/TamakoroExLv2GalaxyScenario TearDropGalaxy/TearDropGalaxyScenario
@@ -710,7 +716,7 @@ archives LayoutData MiiSelect
   move Appear Wait PreviousMii NextMii End
   move @button panes=Left,Right
 archives LayoutData MiiIcon
-  layout $ pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
+  layout $ middle pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
   move Character Hide @button
 archives LayoutData MiiConfirmIcon
   layout $ pictures=ShaMiiDummy,PicMiiDummy texts=MiiName

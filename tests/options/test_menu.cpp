@@ -132,8 +132,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -268,25 +268,39 @@ static void loop() {
     gxb_setting_set(GXB_SET_BLOOM, 0), gxb_settings_apply();
     CHECK(gxb_bloom == 0 && gxb_settings_save());
 
-    // Down to rumble, one step left, close: applied at once, saved once.
+    // Down to a row, a step to the left there as often as asked, close.
+    auto left = [](int setting, int times = 1) {
+        Options o;
+        o.open(true, 0);
+        std::vector<unsigned> held{0};
+        for (int i = 0; i < o.rows() && o.row(i) != setting; ++i) held.insert(held.end(), {GXB_PAD_DOWN, 0});
+        for (int i = 0; i < times; ++i) held.insert(held.end(), {GXB_PAD_LEFT, 0});
+        held.insert(held.end(), {GXB_PAD_BACK, GXB_PAD_BACK, 0});
+        run(held);
+    };
+
+    // Applied at once, saved once.
     const int writes = gxb::settings_io::writes;
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_BACK, GXB_PAD_BACK, 0});
+    left(GXB_SET_RUMBLE);
     CHECK(gxb_setting(GXB_SET_RUMBLE) == 90 && rumble_set == 90 && script.saves == 1 && gxb::settings_io::writes > writes);
     gxb_settings_load();
     CHECK(gxb_setting(GXB_SET_RUMBLE) == 90);
 
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});  // the pointer is the second
+    left(GXB_SET_POINTER_SPEED);
     CHECK(gxb_setting(GXB_SET_POINTER_SPEED) == 90 && gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f);
     gxb_settings_apply();
     CHECK(gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f && dead_set == 24);
+    CHECK(gxb::pointer_feel.magnet == 1);
+    left(GXB_SET_POINTER_MAGNET);
+    CHECK(gxb_setting(GXB_SET_POINTER_MAGNET) == 0 && gxb::pointer_feel.magnet == 0 && script.saves == 1);
 
     // Music and effects: applied while the screen is open, and only their own.
     CHECK(music_set == 100 && effects_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    left(GXB_SET_MUSIC, 2);
     CHECK(gxb_setting(GXB_SET_MUSIC) == 80 && music_set == 80 && effects_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    left(GXB_SET_EFFECTS);
     CHECK(gxb_setting(GXB_SET_EFFECTS) == 90 && music_set == 80 && effects_set == 90 && remote_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    left(GXB_SET_REMOTE_SOUNDS);
     CHECK(gxb_setting(GXB_SET_REMOTE_SOUNDS) == 90 && effects_set == 90 && remote_set == 90);
 
     // Check files, then quit: up twice from the top is the check.

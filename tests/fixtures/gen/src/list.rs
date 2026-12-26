@@ -387,6 +387,7 @@ impl Folder {
     }
 
     fn layout(&mut self, i: &mut Item) -> Result<(), String> {
+        let middle = i.flag("middle");
         let mut panes: Vec<Pane> = Vec::new();
         for (option, kind) in [
             ("panes", Kind::Plain),
@@ -473,6 +474,7 @@ impl Folder {
             texture: format!("{name}.tpl"),
             fonts,
             groups,
+            middle,
         };
         self.add(format!("blyt/{name}.brlyt"), layout.write(), about);
         if pictures {
@@ -530,7 +532,7 @@ impl Folder {
         let name = names.next().ok_or("no name")?;
         let columns: Vec<String> = names.cloned().collect();
         let mut rows = Vec::new();
-        for row in &i.rows {
+        for row in i.rows.iter().flat_map(|r| expand(r)) {
             let mut cells: Vec<String> = row.split_whitespace().map(String::from).collect();
             if cells.last().is_some_and(|c| c == "..") {
                 cells.pop();
