@@ -23,7 +23,7 @@ void b_draw(void* layout, int height);
 int b_text(void* layout, const char* pane, const unsigned short* text, int length);
 /* Gives the pane the game's own tag reader and a buffer it may write numbers into. */
 void b_tags(void* layout, const char* pane, int index, int number);
-void b_picture_font(void* brfnt);
+void b_picture_font(void* brfnt);         /* null: takes it away, before its memory goes */
 int b_find(void* layout, const char* pane);
 void b_alternate(const char* font, int code);
 unsigned b_blocks(void);                  /* allocated through the layouts' allocator and not given back */

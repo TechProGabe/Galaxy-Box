@@ -1,0 +1,22 @@
+diff --git a/src/Game/System/LayoutHolder.cpp b/src/Game/System/LayoutHolder.cpp
+--- a/src/Game/System/LayoutHolder.cpp
++++ b/src/Game/System/LayoutHolder.cpp
+@@ -4,6 +4,9 @@
+ #include <JSystem/JKernel/JKRFileFinder.hpp>
+ #include <cstdio>
+ #include <cstring>
++#ifdef GXB_PORT
++#include "gxb/prompts_game.h"
++#endif
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+ #include "Game/Util/StringUtil.hpp"
+@@ -206,5 +209,8 @@ ResFileInfo* LayoutHolder::createAndRegisterObject(const char* pName, void* pRes
+         return mAnimRes.add(pName, pResource, false);
+     }
+ 
++#ifdef GXB_PORT  // U07
++    gxbPromptsPicture(pName, pResource);
++#endif
+     return mResOther.add(pName, pResource, false);
+ }

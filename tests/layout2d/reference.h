@@ -171,7 +171,7 @@ struct Drawer {
                         [&](const std::vector<std::array<double, 2>>& uv) {
                             const Color t = sample(sheet, files::Layer{0}, uv[0][0], uv[0][1]);
                             const bool plain = m.black == std::array<int, 4>{0, 0, 0, 0} && m.white == std::array<int, 4>{255, 255, 255, 255};
-                            return plain ? Color{1, 1, 1, t.a} : mapped(m, t);
+                            return !plain ? mapped(m, t) : f.format ? t : Color{1, 1, 1, t.a};
                         });
                 pen += a.advance * sx + p.space;
             }

@@ -1,0 +1,23 @@
+diff --git a/src/Game/System/GameSystemFontHolder.cpp b/src/Game/System/GameSystemFontHolder.cpp
+--- a/src/Game/System/GameSystemFontHolder.cpp
++++ b/src/Game/System/GameSystemFontHolder.cpp
+@@ -6,6 +6,9 @@
+ #include <JSystem/JKernel/JKRMemArchive.hpp>
+ #include <cstdio>
+ #include <nw4r/ut/ResFont.h>
++#ifdef GXB_PORT
++#include "gxb/prompts_game.h"
++#endif
+ 
+ GameSystemFontHolder::GameSystemFontHolder() : _0(), _4(), mEmbeddedMessageFont(), mMessageFont(), mPictureFont(), mMenuFont(), mNumberFont() {
+ }
+@@ -53,6 +56,9 @@ void GameSystemFontHolder::createFontFromFile() {
+     mMessageFont = createFont(pArchive, "/MessageFont26.brfnt");
+ 
+     mPictureFont = createFont(pArchive, "/PictureFont.brfnt");
++#ifdef GXB_PORT  // U07: Xbox controls in the game's prompts
++    gxbPromptsFont(mPictureFont);
++#endif
+ 
+     mMenuFont = createFont(pArchive, "/MenuFont64.brfnt");
+ 

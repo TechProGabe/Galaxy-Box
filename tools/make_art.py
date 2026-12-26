@@ -9,6 +9,8 @@
     save_image.png   64x64, no alpha, the picture the dashboard shows for a save
     prompts.png      256x64, clear background, every button prompt; at most 256 colours, so it can be stored as P8
     prompts.h        where each prompt is in prompts.png
+    game_prompts.png the controls that the game's own texts and layouts show, for looking at (card U07)
+    game_prompts.h   the same for src/port/prompts.cpp, packed
 
 Nothing here is traced or copied: every shape is a few numbers in this file.
 
@@ -647,6 +649,226 @@ enum GxbPrompt {
 """
 
 
+# ---------------------------------------------------------------- the game's own prompts (U07)
+
+FACE = {"A": 0x2C9A35, "B": 0xCB332C, "X": 0x2B63D0}  # as in make_prompts()
+GREY = rgb(0xDDDDDD)
+
+
+def lit(c, y0, y1):
+    """From light above to the full color below, in 6 steps, so that it packs well."""
+    steps = [mix(mix(c, (1.0, 1.0, 1.0), 0.45), c, i / 5.0) for i in range(6)]
+    return lambda x, y: steps[min(5, max(0, int((y - y0) * 6 / (y1 - y0))))]
+
+
+def key(cv, shape, colour, y0, y1, line=2.0):
+    cv.fill(shape, INK)
+    cv.fill(shape, lit(colour, y0, y1), grow=-line)
+
+
+def round_button(n, letter, down=False):
+    """A face button from the front. Pressed, it is darker and lies in a green ring."""
+    cv, m, r = Canvas(n, n), n / 2.0, n / 2.0 - 1.0
+    face = rgb(FACE[letter])
+    if down:
+        cv.fill(circle(m, m, r), INK)
+        cv.fill(circle(m, m, r), LIT, grow=-1.4)
+        r -= 4.5
+        face = mix(face, INK, 0.25)
+    key(cv, circle(m, m, r), face, m - r, m + r, 2.0 if n < 40 else 2.6)
+    h = r * 1.0
+    cv.fill(glyph(letter, m - h * 0.45, m - h / 2, h * 0.9, h, h * 0.23), PALE)
+    return cv
+
+
+def start_button():
+    cv, word = Canvas(30, 30), "START"
+    key(cv, Round(0.0, 6.0, 30.0, 24.0, 6.0), GREY, 6, 24, 1.6)
+    for i, ch in enumerate(word):
+        cv.fill(glyph(ch, 3.2 + i * 4.9, 11, 4.0, 8, 1.4), INK)
+    return cv
+
+
+def trigger(letter):
+    cv = Canvas(30, 30)
+    pts = [(1, 28), (1, 11), (4, 5), (10, 2), (27, 2), (27, 28)]
+    if letter == "R":
+        pts = [(30 - x, y) for x, y in pts]
+    key(cv, Poly([(float(x), float(y)) for x, y in pts]), GREY, 2, 28)
+    x = 10.5 if letter == "L" else 9.0
+    cv.fill(glyph(letter, x, 8.5, 11, 14, 2.4), INK)
+    return cv
+
+
+def small_stick(letter):
+    """From slightly above: the cap on its foot."""
+    cv = Canvas(30, 30)
+    key(cv, Round(4.0, 19.0, 26.0, 29.0, 5.0), STEEL, 19, 29, 1.6)
+    cv.fill(Round(11.0, 14.0, 19.0, 25.0, 2.0), INK)
+    key(cv, circle(15.0, 11.0, 10.8), GREY, 0, 22)
+    cv.fill(glyph(letter, 10.8, 5.8, 8.4, 10.4, 1.9), INK)
+    return cv
+
+
+def pad_shape(k, x, y):
+    """The outline of a pad with two grips, 100 wide before it is made k times as big. It is no particular one."""
+    half = [(50, 8), (66, 8), (72, 4), (84, 5), (92, 12), (97, 28), (100, 48), (98, 62), (91, 67), (83, 64), (75, 54), (67, 47), (50, 46)]
+    pts = half + [(100 - a, b) for a, b in reversed(half[1:-1])]
+    # Two rounds of cutting corners
+    for _ in range(2):
+        pts = [q for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1])
+               for q in ((ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25), (ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75))]
+    return Poly([(x + a * k, y + b * k) for a, b in pts])
+
+
+def draw_pad(cv, k, x, y, line, small):
+    def spot(cx, cy, r, c, edge=1.0):
+        cv.fill(circle(x + cx * k, y + cy * k, r * k), INK)
+        cv.fill(circle(x + cx * k, y + cy * k, r * k), c, grow=-edge)
+    body = pad_shape(k, x, y)
+    key(cv, body, GREY, body.box[1], body.box[3], line)
+    if small:
+        spot(24, 24, 11, STEEL)
+        spot(76, 24, 11, rgb(FACE["A"]))
+        return
+    spot(22, 23, 10, STEEL, 1.2)
+    spot(22, 23, 6.5, PALE)
+    spot(64, 38, 8, STEEL, 1.2)
+    spot(64, 38, 5, PALE)
+    cross = [(33, 34), (37, 34), (37, 38), (41, 38), (41, 42), (37, 42), (37, 46), (33, 46), (33, 42), (29, 42), (29, 38), (33, 38)]
+    cv.fill(Poly([(x + a * k, y + (b - 3) * k) for a, b in cross]), INK)
+    for cx, cy, c in ((78, 31, FACE["A"]), (87, 23, FACE["B"]), (69, 23, FACE["X"]), (78, 15, 0xF0BE22)):
+        spot(cx, cy, 4.6, rgb(c))
+    for cx in (43, 57):
+        cv.fill(Round(x + (cx - 3) * k, y + 22 * k, x + (cx + 3) * k, y + 25 * k, 1.5 * k), INK)
+
+
+def make_game_prompts():
+    """[(name, canvas)], in the order of src/port/prompts.cpp's enum. The first ones are 30x30, where the font's own have their ink."""
+    pad = Canvas(30, 30)
+    draw_pad(pad, 0.3, 0.0, 4.0, 1.6, True)
+    out = [("A", round_button(30, "A")), ("B", round_button(30, "B")), ("X", round_button(30, "X")), ("RTRIGGER", trigger("R")), ("LTRIGGER", trigger("L")),
+           ("LSTICK", small_stick("L")), ("RSTICK", small_stick("R")), ("START", start_button()),
+           ("PAD", pad)]
+    big = Canvas(100, 67)
+    draw_pad(big, 1.0, 0.0, -2.0, 2.0, False)
+    out += [("BIG_PAD", big), ("BIG_A", round_button(48, "A")), ("BIG_A_DOWN", round_button(40, "A", True)),
+            ("BIG_X", round_button(48, "X")), ("BIG_X_DOWN", round_button(40, "X", True))]
+    well = Canvas(48, 48)
+    key(well, circle(24.0, 24.0, 23.0), STEEL, 1, 47, 2.6)
+    well.fill(circle(24.0, 24.0, 13.0), INK)
+    cap = Canvas(32, 32)
+    key(cap, circle(16.0, 16.0, 15.0), GREY, 1, 31, 2.6)
+    cap.fill(glyph("L", 11.5, 9.0, 10, 14, 3.4), INK)
+    arrow = Canvas(16, 16)
+    s = Poly([(1.0, 8.0), (13.0, 1.0), (13.0, 15.0)])
+    arrow.fill(s, INK, grow=0.8)
+    arrow.fill(s, LIT, grow=-1.4)
+    out += [("WELL", well), ("CAP", cap), ("ARROW", arrow)]
+    for name, n in (("RING", 26), ("RING_SMALL", 16)):  # around what is used on the pad
+        ring = Canvas(n, n)
+        outer, inner = circle(n / 2, n / 2, n / 2 - 1.0), circle(n / 2, n / 2, n / 2 - 3.6)
+        for y in range(n):
+            for x in range(n):
+                cov = min(clamp(0.5 - outer(x + 0.5, y + 0.5)), clamp(0.5 + inner(x + 0.5, y + 0.5)))
+                if cov > 0:
+                    ring.over(x, y, LIT, cov)
+        out.append((name, ring))
+    return out
+
+
+def yaz0(data):
+    """The longest match at each place, the nearest if there are several. src/sdk/dvd/archive.h unpacks it."""
+    out, at = bytearray(b"Yaz0" + struct.pack(">I", len(data)) + bytes(8)), 0
+    while at < len(data):
+        place, flags = len(out), 0
+        out.append(0)
+        for bit in range(7, -1, -1):
+            if at >= len(data):
+                break
+            best, back = 0, 0
+            for d in range(1, min(at, 4096) + 1):
+                n = 0
+                while n < 273 and at + n < len(data) and data[at + n] == data[at + n - d]:
+                    n += 1
+                if n > best:
+                    best, back = n, d
+            if best < 3:
+                flags |= 1 << bit
+                out.append(data[at])
+                at += 1
+                continue
+            word = back - 1
+            if best < 18:
+                out += bytes(((best - 2) << 4 | word >> 8, word & 255))
+            else:
+                out += bytes((word >> 8, word & 255, best - 18))
+            at += best
+        out[place] = flags
+    return bytes(out)
+
+
+GAME_HEADER = """\
+/* Written by tools/make_art.py. Do not edit.
+ *
+ * The controls that the game's own texts and layouts show, see src/port/prompts.cpp; assets/game_prompts.png has them for looking at.
+ * P(name, width, height, bytes when packed). The pictures follow each other in that order, in rows, a byte a texel: a number in the table
+ * of colors, which are A4R4G4B4. Each piece of at most GXB_GAME_PROMPT_PIECE texels is a Yaz0 file of its own, on whole rows, with its size
+ * in two bytes before it. */
+#ifndef GXB_ASSETS_GAME_PROMPTS_H
+#define GXB_ASSETS_GAME_PROMPTS_H
+
+#define GXB_GAME_PROMPT_PIECE %d
+
+#define GXB_GAME_PROMPT_LIST(P) \\
+%s
+
+#define GXB_GAME_PROMPT_COLORS \\
+%s
+
+#define GXB_GAME_PROMPT_BYTES \\
+%s
+
+#endif
+"""
+PIECE = 2048
+
+
+def pack_game_prompts(pictures):
+    """The header's text, and one canvas with all of them."""
+    colours, rows, packed = {(0, 0, 0, 0): 0}, [], bytearray()
+    x, y, high, places = 0, 0, 0, []
+    for name, cv in pictures:
+        indices, px = bytearray(), cv.rgba()
+        for i in range(0, len(px), 4):
+            a = (px[i + 3] * 5 + 127) // 255 * 3    # few steps, for few colors
+            n = 15 if a == 15 else 5
+            c = (*((v * n + 127) // 255 * 15 // n for v in px[i:i + 3]), a) if a else (0, 0, 0, 0)
+            n = colours.setdefault(c, len(colours))
+            if n > 255:
+                raise ValueError("more than 256 colors")
+            indices.append(n)
+        start, step = len(packed), PIECE // cv.w * cv.w
+        for i in range(0, len(indices), step):
+            piece = yaz0(bytes(indices[i:i + step]))
+            packed += struct.pack("<H", len(piece)) + piece
+        rows.append("    P(%s, %d, %d, %d)" % (name, cv.w, cv.h, len(packed) - start))
+        if x + cv.w > 256:
+            x, y, high = 0, y + high, 0
+        places.append((cv, x, y))
+        x, high = x + cv.w, max(high, cv.h)
+    sheet = Canvas(256, y + high)
+    for cv, x, y in places:
+        for j in range(cv.h):
+            sheet.px[(y + j) * 256 + x:(y + j) * 256 + x + cv.w] = cv.px[j * cv.w:(j + 1) * cv.w]
+
+    def lines(numbers, form, across):
+        return " \\\n".join("    " + ", ".join(form % n for n in numbers[i:i + across]) + ("," if i + across < len(numbers) else "")
+                            for i in range(0, len(numbers), across))
+    argb = [a << 12 | r << 8 | g << 4 | b for r, g, b, a in colours]
+    return GAME_HEADER % (PIECE, " \\\n".join(rows), lines(argb, "0x%04X", 14), lines(packed, "%d", 28)), sheet
+
+
 def make_all():
     """{file name: (w, h, rgba) or text}"""
     out = {}
@@ -656,6 +878,8 @@ def make_all():
     out["prompts.png"] = cv.w, cv.h, cv.rgba(palette=True)
     rows = " \\\n".join("    P(%s, %d, %d, %d, %d)" % ((n,) + r) for n, r in rects.items())
     out["prompts.h"] = HEADER % (cv.w, cv.h, rows)
+    out["game_prompts.h"], cv = pack_game_prompts(make_game_prompts())
+    out["game_prompts.png"] = cv.w, cv.h, cv.rgba()
     return out
 
 

@@ -146,7 +146,10 @@ void b_tags(void* layout, const char* pane, int index, int number) {
     tags->setArgNumber(number, index);
     box->SetTagProcessor(tags);
 }
-void b_picture_font(void* brfnt) { picture_font.SetResource(brfnt); }
+void b_picture_font(void* brfnt) {
+    if (brfnt) picture_font.SetResource(brfnt);
+    else picture_font.RemoveResource();
+}
 void b_alternate(const char* name, int code) {
     for (int i = 0; i < file_count; ++i) {
         if (files[i].kind != 'font' || strcmp(files[i].name, name)) continue;
