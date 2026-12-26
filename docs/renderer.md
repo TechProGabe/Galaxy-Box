@@ -215,7 +215,8 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 
 - Call `GXFlush()` before anything else uses the GPU, `gx_state_lost()` after it. `gx_constants_lost(0, 2)` if only
   D3D8's viewport rows were overwritten.
-- Call `gx_poll()` once a frame or from the vertical blank: it runs the draw-done and draw-sync callbacks.
+- Call `gx_poll()` once a frame or from the vertical blank: it runs the draw-done and draw-sync callbacks. In the game
+  `gxb_frame_steps()` does, through `GXWaitDrawDone()`, when the picture before the current one is done.
 - `gx_load_slot` and `gx_draw_mesh` draw converted meshes with GX's current state (G06).
 
 ### Memory
@@ -262,6 +263,7 @@ Nothing of it has run on a console yet.
 | every draw | `BeginPush`, `EndPush` |
 | now and then | `KickPushBuffer`, `InsertFence`, `IsFencePending` |
 | every frame | `Swap`, `GetBackBuffer2` |
+| when the game ends | `SetGammaRamp`, for a black screen |
 | G14 | `Begin`, `End`, `GetVisibilityTestResult` |
 
 No Direct3D state, draw or clear. None of these sends a method the layer keeps a copy of. Anything new that does must stand
@@ -279,7 +281,9 @@ between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
 All write-combined, taken once at the start. Nothing is allocated per draw.
 
 - The CPU is at most one frame ahead: `present()` waits for the frame before the one just sent.
-- Our own wait loop polls the fence. Direct3D's `BlockOnFence` forgets all but its newest 64 fences.
+- A picture is shown by `gxb_frame_show()` after its game steps, not when it is drawn, because the game may copy the screen until then.
+  It is 640x456, in the middle of the 480 lines (`gxb_video_place`).
+- Our own wait loop polls the fence, and in the game sleeps through the OS layer in between, so that other threads run. Direct3D's `BlockOnFence` forgets all but its newest 64 fences.
 - `gxb_mem_gpu_sync()` runs once a frame, before the first word. Data loaded in the middle of a frame needs `nv2a::data_written()`.
 - Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
   wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.

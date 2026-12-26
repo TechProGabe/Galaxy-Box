@@ -21,6 +21,10 @@ void device_wanted(D3DPRESENT_PARAMETERS* want);
  * copies, or 0. False: the device has no depth buffer, so device_wanted() wasn't called. The driver logs with gxb_log. */
 bool device_start(uint32_t copies_bytes);
 
+/* While the game runs: called between two looks at a fence. It must let the game's other threads have the CPU, which only an
+ * OS call does (docs/threads.md). Without it the driver gives way to the kernel's threads. */
+void device_rest(void (*rest)());
+
 }  // namespace nv2a
 }  // namespace gxb
 #endif

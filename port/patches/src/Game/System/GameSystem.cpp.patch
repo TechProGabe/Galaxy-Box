@@ -1,7 +1,17 @@
 diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 --- a/src/Game/System/GameSystem.cpp
 +++ b/src/Game/System/GameSystem.cpp
-@@ -45,7 +45,11 @@ namespace NrvGameSystem {
+@@ -32,6 +32,9 @@
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+ #include <nw4r/lyt/init.h>
+ #include <revolution.h>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ #define GX_FIFO_SIZE 0x80000
+ 
+@@ -45,7 +48,11 @@ namespace NrvGameSystem {
      NEW_NERVE(GameSystemNormal, GameSystem, Normal);
  };  // namespace NrvGameSystem
  
@@ -13,7 +23,7 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      OSInitFastCast();
      DVDInit();
      VIInit();
-@@ -77,7 +81,7 @@ GameSystem::GameSystem()
+@@ -77,7 +84,7 @@ GameSystem::GameSystem()
  }
  
  void GameSystem::init() {
@@ -22,3 +32,19 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      mObjHolder = new GameSystemObjHolder();
      mFontHolder = new GameSystemFontHolder();
      mFontHolder->createFontFromEmbeddedData();
+@@ -194,8 +201,15 @@ void GameSystem::frameLoop() {
+     MainLoopFramework::sManager->beginRender();
+     draw();
+     MainLoopFramework::sManager->endRender();
++#ifdef GXB_PORT
++    for (int steps = gxb_frame_steps(); steps > 0; steps--) {
++        update();
++        calcAnim();
++    }
++#else
+     update();
+     calcAnim();
++#endif
+     mObjHolder->captureIfAllowForScreenPreserver();
+     MainLoopFramework::sManager->endFrame();
+     MainLoopFramework::sManager->waitForRetrace();

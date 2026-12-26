@@ -1,8 +1,7 @@
 // First program (F02): boots, writes boot.log, sets 640x480, shows the U01 loading screen, answers the first pad.
 //
 // Everything here is a stand-in, kept small on purpose. Each "SEAM" names the card that replaces the block under it.
-// Memory: two 640x480x32 color buffers (2,457,600 bytes) and a 512 KB push buffer, both allocated by Direct3D; no heap
-// use of our own and no static array over 1 KB. Runs on the main thread only.
+// The screen itself is src/hw/video.cpp. No heap use of our own and no static array over 1 KB. Runs on the main thread only.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,12 +11,14 @@
 
 #include "gxb/clock.h"
 #include "gxb/crash.h"
+#include "gxb/frame.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
 #include "gxb/pack.h"
 #include "gxb/pad.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
+#include "hw/video.h"
 #include "nv2a/device.h"
 #include "nv2a/gfx_test.h"
 #include "port/splash_simple.h"
@@ -49,94 +50,20 @@ void log_memory(const char* when) {
              stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
 }
 
-// --- SEAM S08: video -----------------------------------------------------------------------------
-IDirect3DDevice8* device;
-char video_text[32] = "NO VIDEO";
-UINT refresh_hz;
-
-// Runs in the vertical blank interrupt: no floating point, no file access.
-void __cdecl on_vertical_blank(D3DVBLANKDATA* data) { gxb_clock_vblank(data->VBlank); }
-
-// The best 640x480 mode this cable and these dashboard settings allow: progressive over interlaced, then 60 Hz.
-// Never a bigger size. Widescreen output is S08's.
-bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best) {
-    int best_score = -1;
-    UINT count = d3d->GetAdapterModeCount(D3DADAPTER_DEFAULT);
-    for (UINT i = 0; i < count; ++i) {
-        D3DDISPLAYMODE mode;
-        if (FAILED(d3d->EnumAdapterModes(D3DADAPTER_DEFAULT, i, &mode)) || mode.Width != 640 || mode.Height != 480) continue;
-        if (mode.Flags & (D3DPRESENTFLAG_WIDESCREEN | D3DPRESENTFLAG_FIELD | D3DPRESENTFLAG_10X11PIXELASPECTRATIO)) continue;
-        int score = (mode.Flags & D3DPRESENTFLAG_PROGRESSIVE ? 2 : 0) + (mode.RefreshRate == 60 ? 1 : 0);
-        if (score <= best_score) continue;
-        best_score = score;
-        best = mode;
-    }
-    return best_score >= 0;
-}
-
-bool open_video() {
-    gxb_log("video: cable %lu, standard %lu, dashboard flags %02lx", XGetAVPack(), XGetVideoStandard(), XGetVideoFlags());
-    // Direct3D's defaults, written out so the ledger can see them. nv2a::device_wanted() has the real size.
-    // GXB_POOL("push", 512 * 1024)
-    Direct3D_SetPushBufferSize(512 * 1024, 32 * 1024);
-    IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
-    D3DDISPLAYMODE mode;
-    if (!d3d || !pick_mode(d3d, mode)) {
-        gxb_log("video: no 640x480 mode");
-        return false;
-    }
-    D3DPRESENT_PARAMETERS want = {};
-    want.BackBufferWidth = mode.Width;
-    want.BackBufferHeight = mode.Height;
-    want.BackBufferFormat = D3DFMT_LIN_X8R8G8B8;
-    want.BackBufferCount = 1;
-    want.SwapEffect = D3DSWAPEFFECT_DISCARD;
-    want.FullScreen_RefreshRateInHz = mode.RefreshRate;
-    want.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-    want.Flags = mode.Flags;
-    if (kDraws) gxb::nv2a::device_wanted(&want);
-    // GXB_POOL("video", 2 * 640 * 480 * 4)
-    HRESULT result = d3d->CreateDevice(0, D3DDEVTYPE_HAL, nullptr, D3DCREATE_HARDWARE_VERTEXPROCESSING, &want, &device);
-    if (FAILED(result)) {
-        gxb_log("video: CreateDevice failed, %08lx", static_cast<ULONG>(result));
-        device = nullptr;
-        return false;
-    }
-    gxb_mem_note("push", "push buffer", kDraws ? gxb::nv2a::kPushBytes : 512 * 1024);
-    gxb_mem_note("video", kDraws ? "two color buffers and depth" : "two color buffers", (kDraws ? 3 : 2) * 640 * 480 * 4);
-    snprintf(video_text, sizeof video_text, "480%c %u Hz", mode.Flags & D3DPRESENTFLAG_PROGRESSIVE ? 'p' : 'i',
-             mode.RefreshRate);
-    refresh_hz = mode.RefreshRate;
-    device->SetVerticalBlankCallback(on_vertical_blank);
-    gxb_log("video: 640x%s, 32-bit, mode flags %03lx", video_text, mode.Flags);
-    return true;
-}
+// --- the loading screen ---------------------------------------------------------------------------
+using gxb::video::device;
 
 gxb::SplashState screen = {"", 0, "v" GXB_BUILD_ID, 0, 0, nullptr};
 
-gxb::SplashTarget pictures[2];  // where Direct3D's two color buffers are
+gxb::SplashTarget target(const gxb::video::Picture& picture) { return {picture.pixels, 640, 480, picture.pitch}; }
 
 // Draws the loading screen and waits until it is showing. Returns the CPU time spent drawing, in microseconds.
 uint32_t show_screen() {
-    IDirect3DSurface8* back = nullptr;
-    device->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-    D3DLOCKED_RECT locked;
-    back->LockRect(&locked, nullptr, 0);
+    const gxb::SplashTarget picture = target(gxb::video::begin());
     uint64_t start = gxb_time_ns();
-    gxb::SplashTarget picture = {static_cast<uint32_t*>(locked.pBits), 640, 480, static_cast<uint32_t>(locked.Pitch)};
-    if (picture.pixels != pictures[0].pixels) {
-        pictures[1] = pictures[0];
-        pictures[0] = picture;
-    }
     gxb::splash_draw(picture, screen);
     uint32_t took = static_cast<uint32_t>((gxb_time_ns() - start) / 1000u);
-    back->UnlockRect();
-    back->Release();
-    device->Present(nullptr, nullptr, nullptr, nullptr);
-    // The CPU draws the next picture, so wait until this buffer swap has really happened.
-    device->BlockUntilVerticalBlank();
-    gxb_watchdog_frame();
-    gxb_clock_check_display(refresh_hz, gxb_log);
+    gxb::video::show();
     return took;
 }
 
@@ -144,8 +71,8 @@ uint32_t show_screen() {
 // showing has it, and calls nothing.
 void show_error(const char* text) {
     screen.error = text;
-    for (const gxb::SplashTarget& picture : pictures) {
-        if (picture.pixels) gxb::splash_draw(picture, screen);
+    for (const gxb::video::Picture& picture : gxb::video::pictures) {
+        if (picture.pixels) gxb::splash_draw(target(picture), screen);
     }
 }
 
@@ -283,7 +210,7 @@ static void run(void*) {
 
     gxb_pad_start();
 
-    if (!open_video()) {
+    if (!gxb::video::open(kDraws)) {
         Sleep(3000);
         quit_to_dashboard("no video mode");
     }
@@ -297,7 +224,7 @@ static void run(void*) {
     show_step(logging ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);
     snprintf(text, sizeof text, "KERNEL %u.%u.%u", XboxKrnlVersion.Major, XboxKrnlVersion.Minor, XboxKrnlVersion.Build);
     show_step(text, 400);
-    snprintf(text, sizeof text, "VIDEO %s", video_text);
+    snprintf(text, sizeof text, "VIDEO %s", gxb::video::text);
     show_step(text, 600);
     gxb_pad_poll();
     show_step(gxb_pad_describe(text, sizeof text) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
@@ -321,12 +248,13 @@ static void run(void*) {
     gxb_log("boot steps done");
     if (GXB_START_GAME) {
         // Not in normal builds: most of the SDK is still stubs (src/sdk/stubs.cpp). See CMakeLists.txt.
-        // Lines go on waiting for the disk, so the last one before a freeze is there. Until S08 counts the game's pictures,
-        // 60 seconds after this the watchdog writes down where every thread is.
-        gxb_watchdog_loading(1);
+        // Lines go on waiting for the disk, so the last one before a freeze is there. 60 seconds after this without a picture
+        // the watchdog writes down where every thread is.
         gxb_log("starting the game");
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_os_init();
+        gxb::nv2a::device_rest(gxb_frame_rest);
+        gxb_frame_start();
         gxb_run_game_ctors();
         gxbGameMain();
         quit_to_dashboard("the game ended");

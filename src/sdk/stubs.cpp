@@ -82,25 +82,6 @@ GXB_STUB(NANDOpen) s32 NANDOpen(const char*, NANDFileInfo*, u8) { said_NANDOpen(
 GXB_STUB(NANDRead) s32 NANDRead(NANDFileInfo*, void*, u32) { said_NANDRead(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDWrite) s32 NANDWrite(NANDFileInfo*, const void*, u32) { said_NANDWrite(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 
-// --- S08: video (16) ---
-
-GXB_STUB(VIConfigure) void VIConfigure(const GXRenderModeObj*) { said_VIConfigure(); }
-GXB_STUB(VIEnableDimming) BOOL VIEnableDimming(BOOL) { said_VIEnableDimming(); return 0; }
-GXB_STUB(VIFlush) void VIFlush() { said_VIFlush(); }
-GXB_STUB(VIGetCurrentFrameBuffer) void* VIGetCurrentFrameBuffer() { said_VIGetCurrentFrameBuffer(); return nullptr; }
-GXB_STUB(VIGetDTVStatus) u32 VIGetDTVStatus() { said_VIGetDTVStatus(); return 0; }
-GXB_STUB(VIGetDimmingCount) u32 VIGetDimmingCount() { said_VIGetDimmingCount(); return 0; }
-GXB_STUB(VIGetNextFrameBuffer) void* VIGetNextFrameBuffer() { said_VIGetNextFrameBuffer(); return nullptr; }
-GXB_STUB(VIGetRetraceCount) u32 VIGetRetraceCount() { said_VIGetRetraceCount(); static u32 count; return ++count; }  // loops wait for it to change
-GXB_STUB(VIGetTvFormat) u32 VIGetTvFormat() { said_VIGetTvFormat(); return 0; }
-GXB_STUB(VIInit) void VIInit() { said_VIInit(); }
-GXB_STUB(VISetBlack) void VISetBlack(BOOL) { said_VISetBlack(); }
-GXB_STUB(VISetNextFrameBuffer) void VISetNextFrameBuffer(void*) { said_VISetNextFrameBuffer(); }
-GXB_STUB(VISetPostRetraceCallback) VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback) { said_VISetPostRetraceCallback(); return nullptr; }
-GXB_STUB(VISetPreRetraceCallback) VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback) { said_VISetPreRetraceCallback(); return nullptr; }
-GXB_STUB(VISetTrapFilter) void VISetTrapFilter(VIBool) { said_VISetTrapFilter(); }
-GXB_STUB(VIWaitForRetrace) void VIWaitForRetrace() { said_VIWaitForRetrace(); }
-
 // --- G07: texture palettes (2) ---
 
 GXB_STUB(TPLBind) void TPLBind(TPLPalettePtr) { said_TPLBind(); }

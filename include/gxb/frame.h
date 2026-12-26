@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ *
+ * The game's main loop on the Xbox (S08): one picture, then as many game steps as sixtieths of a second have passed. Called
+ * by the patches in GameSystem.cpp and MainLoopFramework.cpp, on the game's main thread. src/port/frame.cpp; what runs per
+ * step and what per picture: docs/performance.md, "Pacing". Works from C and C++, with built-in types only. */
+#ifndef GXB_FRAME_H
+#define GXB_FRAME_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Right before the game starts. Until its first picture the start counts as a load. */
+void gxb_frame_start(void);
+
+/* After a picture is drawn: how many game steps follow. Waits first until the GPU has finished the picture before this one,
+ * so the steps may change or free what that one used, as on the Wii. */
+int gxb_frame_steps(void);
+
+/* The same number again, for the few things that count time while they draw. */
+int gxb_frame_last_steps(void);
+
+/* Shows the picture. Not before the last one has had its time on the screen, so that pictures stay evenly spaced. */
+void gxb_frame_show(void* xfb);
+
+/* Until the next picture may start. Other threads of the game run meanwhile. */
+void gxb_frame_wait(void);
+
+/* Between two looks at what the GPU has done: half a millisecond or a little more for the game's other threads. */
+void gxb_frame_rest(void);
+
+/* SEAM O11: 1 draws 60 pictures a second when there is time, 2 (the default) 30. */
+void gxb_frame_set_least_steps(int steps);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,25 @@
+diff --git a/src/Game/MapObj/WarpPod.cpp b/src/Game/MapObj/WarpPod.cpp
+--- a/src/Game/MapObj/WarpPod.cpp
++++ b/src/Game/MapObj/WarpPod.cpp
+@@ -21,6 +21,9 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ void WarpPod_FORCE_MATCH_SDATA2() {
+     (void)1.0f;
+@@ -126,7 +129,11 @@ void WarpPodMgr::draw() const {
+         static_cast< WarpPod* >(_10->getActor(i))->drawCylinder(MR::mDrawTimer);
+     }
+ 
++#ifdef GXB_PORT
++    MR::mDrawTimer += gxb_frame_last_steps();
++#else
+     MR::mDrawTimer++;
++#endif
+ }
+ 
+ void WarpPod::init(const JMapInfoIter& rIter) {
