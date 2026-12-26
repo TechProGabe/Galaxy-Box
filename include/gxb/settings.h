@@ -13,6 +13,10 @@
 enum GxbSetting {
     GXB_SET_OUTPUT,
     GXB_SET_WIDESCREEN,
+    GXB_SET_PICTURE_WIDTH,
+    GXB_SET_PICTURE_HEIGHT,
+    GXB_SET_PICTURE_ACROSS,
+    GXB_SET_PICTURE_DOWN,
     GXB_SET_FRAME_RATE,
     GXB_SET_BLOOM,
     GXB_SET_FLICKER_FILTER,
@@ -42,7 +46,7 @@ struct SettingInfo {
     SettingKind kind;
     int min, max, step, preset;  // preset: the default. A choice is 0 to max
     const char* unit;            // after a range's number on the screen
-    const char* choices[3];      // the words of a choice, in the file and, in capitals, on the screen
+    const char* choices[3];      // the words of a choice, in the file and, in capitals, on the screen. A range may have one: for its max
     SettingPage page;
     bool restart;                // takes effect after a restart, not at once
     bool ready;                  // the port has the feature. Without it the screen leaves the row out; the file keeps it

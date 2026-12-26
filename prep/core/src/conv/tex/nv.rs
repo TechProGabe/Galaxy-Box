@@ -98,6 +98,14 @@ impl NvFormat {
         matches!(self, Self::Dxt1 | Self::Dxt5)
     }
 
+    /// The formats that `resolve_offsets` in `src/sdk/gx/draw.cpp` turns into offsets.
+    pub fn holds_offsets(self) -> bool {
+        !matches!(
+            self,
+            Self::Dxt1 | Self::Dxt5 | Self::A1r5g5b5 | Self::A4r4g4b4
+        )
+    }
+
     /// Bytes a texel, or for DXT bytes a block.
     pub fn unit(self) -> usize {
         match self {

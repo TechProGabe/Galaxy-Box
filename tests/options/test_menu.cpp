@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "gxb/options.h"
+#include "gxb/video.h"
+#include "gxb/video_core.h"
 #include "sdk/wpad/remote.h"
 
 #define CHECK(x) \
@@ -31,6 +33,12 @@ void gxb_volume_set(int music, int effects, int remote) { music_set = music, eff
 static GxbPad pads[GXB_PADS];
 extern "C" {
 int gxb_bloom = -1;
+static int adjusted[4] = {-1, -1, -1, -1};
+void gxb_video_adjust(int width, int height, int across, int down) { adjusted[0] = width, adjusted[1] = height, adjusted[2] = across, adjusted[3] = down; }
+GxbVideoArea gxb_video_area(void) {
+    const auto a = gxb::core::picture_area(640, 456, {adjusted[0], adjusted[1], adjusted[2], adjusted[3]}, false, false, false);
+    return {a.x, a.y, a.width, a.height};
+}
 void gxb_pad_set_rumble_strength(int percent) { rumble_set = percent; }
 void gxb_pad_set_dead_zone(int percent) { dead_set = percent; }
 unsigned gxb_pad_any(void) {
@@ -94,12 +102,21 @@ static void draw_and_check(const Options& o) {
     constexpr uint32_t kCanary = 0xDEADBEEF;
     for (uint32_t& p : screen) p = kCanary;
     uint32_t* const at = screen + 10 * 660;
+    gxb_settings_apply();
     gxb::options_draw(at, 640, 480, 660 * 4, o);
+    const int chosen = o.row(o.cursor());
+    const bool framed = chosen >= GXB_SET_PICTURE_WIDTH && chosen <= GXB_SET_PICTURE_DOWN;
+    const GxbVideoArea a = gxb_video_area();
+    const auto edge = [&](int x, int y) {
+        const int l = x - a.x, t = y - a.y, r = a.width - 1 - l, b = a.height - 1 - t;
+        return framed && l >= 0 && t >= 0 && r >= 0 && b >= 0 && (l < 2 || t < 2 || r < 2 || b < 2);
+    };
     for (int i = 0; i < 10 * 660; ++i) CHECK(screen[i] == kCanary && screen[490 * 660 + i] == kCanary);
     for (int y = 0; y < 480; ++y) {
         for (int x = 0; x < 660; ++x) {
             const uint32_t p = at[y * 660 + x];
             if (x >= 640) CHECK(p == kCanary);
+            else if (edge(x, y)) CHECK(p == 0x4CD964 || (p & 0xFFFFFF) != 0);  // the frame, or a letter over it
             else if (x < 52 || x >= 588 || y < 39 || y >= 441) CHECK(p == 0);  // TV-safe borders
         }
     }
@@ -133,8 +150,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -256,39 +273,58 @@ static void run(std::vector<unsigned> held) {
     CHECK(script.stops == 1 && script.draws >= 1 && script.polls >= script.held.size());  // waited for every button to be let go
 }
 
+// Down to a row, then these.
+static void run_at(int row, std::vector<unsigned> rest) {
+    std::vector<unsigned> held = {0};
+    for (int i = 0; i < GXB_SETTINGS && i != row; ++i) {
+        if (gxb::setting_info(i).ready) held.push_back(GXB_PAD_DOWN), held.push_back(0);
+    }
+    held.insert(held.end(), rest.begin(), rest.end());
+    run(std::move(held));
+}
+
 static void loop() {
     gxb_settings_load();
     run({0, GXB_PAD_B, GXB_PAD_B, GXB_PAD_B, 0});
     CHECK(!script.saves && !script.quits && script.draws == 1);  // nothing changed: nothing written, drawn once
 
-    // Bloom is the first row: one step right is the simple one, and at the end it stays off.
-    run({0, GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
+    // One step right is the simple one, and at the end it stays off.
+    run_at(GXB_SET_BLOOM, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_BLOOM) == 1 && gxb_bloom == 1 && script.saves == 1);
     gxb_setting_set(GXB_SET_BLOOM, 2), gxb_settings_apply();
     CHECK(gxb_bloom == 2);
     gxb_setting_set(GXB_SET_BLOOM, 0), gxb_settings_apply();
     CHECK(gxb_bloom == 0 && gxb_settings_save());
 
-    // Down to rumble, one step left, close: applied at once, saved once.
+    // Rumble, one step left, close: applied at once, saved once.
     const int writes = gxb::settings_io::writes;
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_BACK, GXB_PAD_BACK, 0});
+    run_at(GXB_SET_RUMBLE, {GXB_PAD_LEFT, 0, GXB_PAD_BACK, GXB_PAD_BACK, 0});
     CHECK(gxb_setting(GXB_SET_RUMBLE) == 90 && rumble_set == 90 && script.saves == 1 && gxb::settings_io::writes > writes);
     gxb_settings_load();
     CHECK(gxb_setting(GXB_SET_RUMBLE) == 90);
 
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});  // the pointer is the second
+    run_at(GXB_SET_POINTER_SPEED, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_POINTER_SPEED) == 90 && gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f);
     gxb_settings_apply();
     CHECK(gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f && dead_set == 24);
 
     // Music and effects: applied while the screen is open, and only their own.
     CHECK(music_set == 100 && effects_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    run_at(GXB_SET_MUSIC, {GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_MUSIC) == 80 && music_set == 80 && effects_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    run_at(GXB_SET_EFFECTS, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_EFFECTS) == 90 && music_set == 80 && effects_set == 90 && remote_set == 100);
-    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    run_at(GXB_SET_REMOTE_SOUNDS, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_REMOTE_SOUNDS) == 90 && effects_set == 90 && remote_set == 90);
+
+    // Where the picture goes: at once, and auto is a zero for whoever asks.
+    CHECK(adjusted[0] == 0 && adjusted[1] == 0 && adjusted[2] == 0 && adjusted[3] == 0);
+    run_at(GXB_SET_PICTURE_WIDTH, {GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(gxb_setting(GXB_SET_PICTURE_WIDTH) == 99 && adjusted[0] == 99 && adjusted[1] == 0);
+    run_at(GXB_SET_PICTURE_ACROSS, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(gxb_setting(GXB_SET_PICTURE_ACROSS) == -2 && adjusted[2] == -2);
+    gxb_settings_defaults(), gxb_settings_apply();
+    CHECK(gxb_settings_save() && adjusted[0] == 0 && adjusted[2] == 0);
 
     // Check files, then quit: up twice from the top is the check.
     run({0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_A, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_A, 0, GXB_PAD_A, 0});

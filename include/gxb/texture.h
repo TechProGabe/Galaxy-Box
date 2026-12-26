@@ -28,7 +28,8 @@ enum {
     GXB_TEX_BLACK_HOLES = 1u << 4,
     GXB_TEX_MIPS_MADE = 1u << 5,       /* levels the game doesn't know of; nv_* use them */
     GXB_TEX_HAS_ALPHA = 1u << 6,
-    GXB_TEX_BINARY_ALPHA = 1u << 7
+    GXB_TEX_BINARY_ALPHA = 1u << 7,
+    GXB_TEX_OFFSETS = 1u << 8          /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()): never shared */
 };
 
 typedef struct GxbTexture {

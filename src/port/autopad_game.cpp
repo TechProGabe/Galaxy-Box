@@ -7,6 +7,7 @@
 // file select or in another stage, never in the logo.
 #include "gxb/autopad.h"
 #include "gxb/log.h"
+#include "port/stage_list.h"
 
 #if GXB_DEVELOPER
 #define private public  // the game has no way to ask how far its title is
@@ -22,6 +23,7 @@
 #include "Game/System/GameSystemSceneController.hpp"
 #include "Game/System/ScenarioDataParser.hpp"
 #include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/SequenceUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
@@ -47,6 +49,7 @@ namespace {
 
 char wanted[32];       // the stage that was asked for and isn't there yet
 FileSelector* select;  // while its scene runs
+bool running;          // since the last step
 
 GameSystemSceneController* controller() {
     GameSystem* system = SingletonHolder<GameSystem>::get();
@@ -82,7 +85,8 @@ void gxb_late_file(const char* path) {
 void gxb_autopad_step() {
     if (!runs()) {
         select = nullptr;
-        return;
+        running = false;
+        return gxb_stage_list_step(0);
     }
     if (MR::isEqualSceneName("Logo")) return gxb_autopad_place("logo");
     if (!MR::isEqualSceneName("Game")) return;
@@ -91,12 +95,20 @@ void gxb_autopad_step() {
         gxb_autopad_place(wanted);
         wanted[0] = 0;
     }
-    if (!MR::isStageFileSelect()) return;
+    if (!running) gxb_stage_list_scene(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
+    running = true;
+    if (!MR::isStageFileSelect()) return gxb_stage_list_step(0);
     if (!select) select = find_select();
     if (!select) return;
-    if (select->mTitle && !MR::isDead(select->mTitle->mPressStartLayout)) gxb_autopad_place("title");
+    const bool title = select->mTitle && !MR::isDead(select->mTitle->mPressStartLayout);
+    if (title) gxb_autopad_place("title");
+    gxb_stage_list_step(title);
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd))) gxb_autopad_place("title-end");
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvFileSelect))) gxb_autopad_place("file-select");
+}
+
+void gxb_autopad_miss() {
+    if (runs()) MR::forceKillPlayerByAbyss();
 }
 
 int gxb_autopad_stage(const char* name, int scenario) {

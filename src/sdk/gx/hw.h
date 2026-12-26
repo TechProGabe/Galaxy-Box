@@ -30,6 +30,8 @@ enum NoteId {
     N_COUNT
 };
 void note(NoteId id, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0, uint32_t d = 0);
+/* Bytes as hex, over as many lines as it takes, each ending as a note does with what is being drawn. Developer builds only */
+void note_bytes(const char* name, uint32_t number, const void* bytes, uint32_t n);
 /* a call that calls.def lists as a stub */
 void stub(const char* call, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0);
 

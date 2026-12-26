@@ -27,7 +27,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
-    convert_with, jpc, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output,
+    convert_with, jpc, lyt, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output,
     CONVERTERS, LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
@@ -114,6 +114,8 @@ struct Log {
     bends: Vec<bend::Bend>,
     unread_bends: u64,
     bend_animations: BTreeSet<String>,
+    /// Textures that indirect stages read: the kind of file, and how the disc stores them.
+    movers: BTreeMap<(&'static str, bend::Mover), u64>,
     placed: placed::Placed,
     /// The disc's file that is being converted, and its size once unpacked.
     whole: (String, u64),
@@ -127,6 +129,20 @@ impl Log {
 
     /// Looks into a file for the lists that aren't counts.
     fn look(&mut self, input: &Input, converter: &str) {
+        let movers = match converter {
+            "model" => bend::model_movers(input.data).map(|m| ("model", m)),
+            "jpc" => bend::particle_movers(input.data).map(|m| ("effects", m)),
+            "brlyt" => {
+                let names = lyt::offset_textures(input.data);
+                Some(("layout", vec![("?", 0, 0); names.len()]))
+            }
+            _ => None,
+        };
+        if let Some((kind, found)) = movers {
+            for m in found {
+                *self.movers.entry((kind, m)).or_default() += 1;
+            }
+        }
         let found = match converter {
             "model" => bend::model(input.path, input.data),
             "jpc" => bend::particles(input.path, input.data),

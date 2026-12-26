@@ -495,9 +495,9 @@ def check_stubs(build, listed=None):
 
 
 def check_developer(build):
-    """a developer build, which plays a script from D:, can start in any stage and has the profiler"""
+    """a developer build, which plays a script from D:, can start in any stage, has a list of them and the profiler"""
     where = Attribution(build.exe, build.pieces, build.libraries)
-    names = sorted({n for piece in where.pieces for _, n in piece.symbols if re.match(r"_gxb_(autopad|statehash|prof)_", n)})
+    names = sorted({n for piece in where.pieces for _, n in piece.symbols if re.match(r"_gxb_(autopad|statehash|prof|stage_list)_", n)})
     # The name of the script's file too: link-time optimization can leave a function without a name
     files = [name for name in ("script.txt", "prof.txt", "prof.bin") if name.encode() in build.exe.data]
     if names or files:

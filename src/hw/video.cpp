@@ -10,10 +10,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <xboxkrnl/xboxkrnl.h>
+
 #include "gxb/clock.h"
 #include "gxb/crash.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
+#include "gxb/settings.h"
 #include "gxb/video.h"
 #include "gxb/video_core.h"
 #include "gxb/watchdog.h"
@@ -32,8 +35,12 @@ namespace {
 constexpr int kWidth = 640, kHeight = 480;
 
 GxbVideo screen = {kWidth, kHeight, 0, 0, 0};
-int top, bottom = kHeight;   // the rows of the game's picture
+core::Wish wish;
+int game_width = kWidth, game_height = 456;
+core::Area area = {0, 12, kWidth, 456};  // where the game's picture goes
+bool placed, borders = true;             // the game said its size; what is beside the picture has to be made black
 bool game_shown, black;
+bool focus;                              // the TV signal comes from the Focus chip
 
 // Written by the interrupt.
 volatile unsigned blanks;
@@ -58,9 +65,8 @@ GXB_INTEGER_ONLY void __cdecl on_vertical_blank(D3DVBLANKDATA* data) {
     if (on_blank) on_blank(on_blank_arg);
 }
 
-// SEAM U03: whoever lets the player choose, or adds a safe mode for a button held at the start, does it here.
-bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best) {
-    const bool wide = XGetVideoFlags() & XC_VIDEO_FLAGS_WIDESCREEN;
+// Direct3D only offers what the cable and the dashboard's settings allow, so no setting of ours can ask for more.
+bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best, bool wide, bool interlaced) {
     int best_score = -1;
     const UINT count = d3d->GetAdapterModeCount(D3DADAPTER_DEFAULT);
     for (UINT i = 0; i < count; ++i) {
@@ -69,7 +75,7 @@ bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best) {
         const int score = core::mode_score({mode.Width, mode.Height, mode.RefreshRate, (mode.Flags & D3DPRESENTFLAG_PROGRESSIVE) != 0,
                                             (mode.Flags & D3DPRESENTFLAG_WIDESCREEN) != 0,
                                             (mode.Flags & (D3DPRESENTFLAG_FIELD | D3DPRESENTFLAG_10X11PIXELASPECTRATIO)) != 0},
-                                           wide);
+                                           wide, interlaced);
         if (score <= best_score) continue;
         best_score = score;
         best = mode;
@@ -77,25 +83,40 @@ bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best) {
     return best_score >= 0;
 }
 
-void ramp(DWORD flags, bool dark) {
-    D3DGAMMARAMP colors;
-    for (int i = 0; i < 256; ++i) colors.red[i] = colors.green[i] = colors.blue[i] = static_cast<BYTE>(dark ? 0 : i);
-    D3DDevice_SetGammaRamp(flags, &colors);
+void place() {
+    area = core::picture_area(game_width, game_height, wish, screen.progressive, screen.wide, focus);
+    borders = true;
+    if (!placed) return;
+    gxb::gx::gx_set_target(gxb::gx::Target{static_cast<float>(area.x), static_cast<float>(area.y), static_cast<float>(area.width) / game_width,
+                                           static_cast<float>(area.height) / game_height, kWidth, kHeight, 16777215.0f, 0});
+    gxb_log("video: the game's %d x %d at %d, %d in %d x %d", game_width, game_height, area.x, area.y, area.width, area.height);
 }
 
-}  // namespace
-
-bool open(bool draws) {
-    gxb_log("video: cable %lu, standard %lu, dashboard flags %02lx", XGetAVPack(), XGetVideoStandard(), XGetVideoFlags());
-    // Direct3D's defaults, written out so the ledger can see them. nv2a::device_wanted() has the real size.
-    // GXB_POOL("push", 512 * 1024)
-    Direct3D_SetPushBufferSize(512 * 1024, 32 * 1024);
-    IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
-    D3DDISPLAYMODE mode;
-    if (!d3d || !pick_mode(d3d, mode)) {
-        gxb_log("video: no 640x480 mode");
-        return false;
+// The GPU may be drawing, but never there.
+void blacken_borders() {
+    for (const Picture& picture : pictures) {
+        if (!picture.pixels) continue;
+        for (int y = 0; y < kHeight; ++y) {
+            uint32_t* const row = reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(picture.pixels) + static_cast<uint32_t>(y) * picture.pitch);
+            const bool beside = y >= area.y && y < area.y + area.height;
+            const int left = beside ? area.x : kWidth, right = beside ? area.x + area.width : kWidth;
+            memset(row, 0, static_cast<size_t>(left) * 4);
+            memset(row + right, 0, static_cast<size_t>(kWidth - right) * 4);
+        }
     }
+}
+
+// Which chip makes the TV's signal: the picture's width there depends on it (gxb/video_core.h). An address where nothing answers is an
+// error and no more. The 1.6's chip is not asked.
+const char* encoder() {
+    ULONG value;
+    focus = false;
+    if (HalReadSMBusValue(0x8A, 0, FALSE, &value) >= 0) return "Conexant";
+    if (HalReadSMBusValue(0xD4, 0, FALSE, &value) >= 0) return focus = true, "Focus";
+    return "neither Conexant nor Focus";
+}
+
+bool make_device(IDirect3D8* d3d, const D3DDISPLAYMODE& mode, bool draws) {
     D3DPRESENT_PARAMETERS want = {};
     want.BackBufferWidth = mode.Width;
     want.BackBufferHeight = mode.Height;
@@ -107,20 +128,45 @@ bool open(bool draws) {
     want.Flags = mode.Flags;
     if (draws) nv2a::device_wanted(&want);
     // GXB_POOL("video", 2 * 640 * 480 * 4)
-    HRESULT result = d3d->CreateDevice(0, D3DDEVTYPE_HAL, nullptr, D3DCREATE_HARDWARE_VERTEXPROCESSING, &want, &device);
-    if (FAILED(result)) {
-        gxb_log("video: CreateDevice failed, %08lx", static_cast<ULONG>(result));
-        device = nullptr;
+    const HRESULT result = d3d->CreateDevice(0, D3DDEVTYPE_HAL, nullptr, D3DCREATE_HARDWARE_VERTEXPROCESSING, &want, &device);
+    if (SUCCEEDED(result)) return true;
+    gxb_log("video: CreateDevice failed, %08lx, mode flags %03lx", static_cast<ULONG>(result), mode.Flags);
+    device = nullptr;
+    return false;
+}
+
+void ramp(DWORD flags, bool dark) {
+    D3DGAMMARAMP colors;
+    for (int i = 0; i < 256; ++i) colors.red[i] = colors.green[i] = colors.blue[i] = static_cast<BYTE>(dark ? 0 : i);
+    D3DDevice_SetGammaRamp(flags, &colors);
+}
+
+}  // namespace
+
+bool open(bool draws) {
+    gxb_log("video: cable %lu, standard %lu, dashboard flags %02lx, encoder %s", XGetAVPack(), XGetVideoStandard(), XGetVideoFlags(), encoder());
+    const int wide_wanted = gxb_setting(GXB_SET_WIDESCREEN);  // auto, on, off
+    const bool wide_dashboard = (XGetVideoFlags() & XC_VIDEO_FLAGS_WIDESCREEN) != 0;
+    screen.wide = wide_wanted ? wide_wanted == 1 : wide_dashboard;
+    // Direct3D's defaults, written out so the ledger can see them. nv2a::device_wanted() has the real size.
+    // GXB_POOL("push", 512 * 1024)
+    Direct3D_SetPushBufferSize(512 * 1024, 32 * 1024);
+    IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
+    D3DDISPLAYMODE mode;
+    if (!d3d || !pick_mode(d3d, mode, screen.wide, gxb_setting(GXB_SET_OUTPUT) == 1)) {
+        gxb_log("video: no 640x480 mode");
         return false;
     }
+    // Should the device refuse the chosen mode, the plainest one is next.
+    if (!make_device(d3d, mode, draws) && !(pick_mode(d3d, mode, false, true) && make_device(d3d, mode, draws))) return false;
     gxb_mem_note("push", "push buffer", draws ? nv2a::kPushBytes : 512 * 1024);
     gxb_mem_note("video", draws ? "two color buffers and depth" : "two color buffers", (draws ? 3 : 2) * kWidth * kHeight * 4);
     screen.refresh_hz = static_cast<int>(mode.RefreshRate);
     screen.progressive = (mode.Flags & D3DPRESENTFLAG_PROGRESSIVE) != 0;
-    screen.wide = (XGetVideoFlags() & XC_VIDEO_FLAGS_WIDESCREEN) != 0;
+    place();
     snprintf(text, sizeof text, "480%c %u Hz", screen.progressive ? 'p' : 'i', mode.RefreshRate);
     device->SetVerticalBlankCallback(on_vertical_blank);
-    gxb_log("video: 640x%s, 32-bit, mode flags %03lx", text, mode.Flags);
+    gxb_log("video: 640x%s, 32-bit, mode flags %03lx, for a %s TV", text, mode.Flags, screen.wide ? "16:9" : "4:3");
     return true;
 }
 
@@ -161,14 +207,23 @@ void gxb_video_on_blank(void (*fn)(int), int arg) {
     on_blank = fn;
 }
 
-// The game draws 640x456 and the Wii centers that in its 480 lines. The two strips are never drawn to again.
+// The game draws 640x456 and the Wii centers that in its 480 lines.
 void gxb_video_place(int width, int height) {
     if (width > kWidth || height > kHeight) gxb_fatal("a picture of %d x %d doesn't fit the screen", width, height);
-    top = (kHeight - height) / 2;
-    bottom = top + height;
-    gxb::gx::gx_set_target(gxb::gx::Target{static_cast<float>((kWidth - width) / 2), static_cast<float>(top), 1, 1, kWidth, kHeight,
-                                           16777215.0f, 0});
+    game_width = width, game_height = height;
+    placed = true;
+    place();
 }
+
+GxbVideoArea gxb_video_area(void) { return {area.x, area.y, area.width, area.height}; }
+
+void gxb_video_adjust(int width, int height, int across, int down) {
+    if (wish.width == width && wish.height == height && wish.across == across && wish.down == down) return;
+    wish = {width, height, across, down};
+    place();
+}
+
+void gxb_video_borders(void) { borders = true; }
 
 void gxb_video_black(void) {
     if (!game_shown || black) return;
@@ -180,16 +235,9 @@ void gxb_video_next(void) {
     gxb_clock_check_display(static_cast<unsigned>(screen.refresh_hz), gxb_log);
     if (black) ramp(0, false);  // takes effect with the flip
     black = false;
-    if (game_shown) return;
     game_shown = true;
-    // What is left of the loading screen above and below. The GPU is drawing, but never there.
-    for (const Picture& picture : pictures) {
-        if (!picture.pixels) continue;
-        for (int y = 0; y < kHeight; ++y) {
-            if (y >= top && y < bottom) continue;
-            memset(reinterpret_cast<uint8_t*>(picture.pixels) + static_cast<uint32_t>(y) * picture.pitch, 0, kWidth * 4);
-        }
-    }
+    if (borders) blacken_borders();  // what is left of the loading screen, the options or a larger picture
+    borders = false;
 }
 
 unsigned gxb_video_gpu_wait_us(void) {

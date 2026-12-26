@@ -594,6 +594,59 @@ fn content_matches_texel_by_texel_checks() {
     }
 }
 
+/// What the console bends with: every texel as it was, and never in blocks, which it can't rewrite.
+#[test]
+fn offsets_are_exact_and_never_compressed() {
+    let mut rng = Rng(78);
+    let colors = rng.bytes(2 << 14);
+    for f in GxFormat::ALL {
+        for (w, h) in [(64, 64), (20, 12)] {
+            let data = rng.bytes(f.level_size(w, h));
+            let src = Source {
+                palette: Some((PaletteFormat::Rgb5a3, &colors)),
+                ..source(f, w, h, &data)
+            };
+            let opt = Options {
+                rule: Some(Rule::Offsets),
+                odd_size: OddSize::Keep,
+                ..Options::default()
+            };
+            let t = convert(&src, &opt).unwrap();
+            let stored = t.record.format;
+            assert!(stored.holds_offsets() && !stored.is_dxt(), "{stored:?}");
+            let same = convert(
+                &src,
+                &Options {
+                    rule: Some(Rule::Exact),
+                    ..opt
+                },
+            )
+            .unwrap();
+            let rows = |t: &Texture| -> Vec<Rgba> {
+                let wide = u32::from(t.record.width);
+                let texels = sampled(t, 0);
+                (0..w * h)
+                    .map(|i| texels[(i / w * wide + i % w) as usize])
+                    .collect()
+            };
+            assert_eq!(rows(&t), rows(&same), "{f:?}");
+        }
+    }
+    // The case from the first real level: a flat rule keeps the blocks, this one doesn't.
+    let data = rng.bytes(GxFormat::Cmpr.level_size(64, 64));
+    let src = source(GxFormat::Cmpr, 64, 64, &data);
+    let of = |rule| {
+        let opt = Options {
+            rule: Some(rule),
+            ..Options::default()
+        };
+        convert(&src, &opt).unwrap().record.format
+    };
+    let opaque = GxFormat::Cmpr.level_size(64, 64);
+    assert_eq!(opaque, 2048);
+    assert_eq!(of(Rule::Offsets), NvFormat::A8r8g8b8);
+}
+
 #[test]
 fn exact_is_exact_for_every_format() {
     let mut rng = Rng(77);
@@ -856,13 +909,10 @@ fn psnr_matches_floating_point() {
 #[test]
 fn exceptions() {
     assert_eq!(rule_for("a/b/SomeFurLength.bti"), Some(Rule::KeepGx));
-    assert_eq!(rule_for("x/FurIndirect.bti"), Some(Rule::Exact));
-    for name in [
-        "WaterCameraFilter",
-        "WaterPipeInside",
-        "Water",
-        "OceanSphere",
-    ] {
+    for name in ["FurIndirect", "WaterCameraFilter", "WaterPipeInside"] {
+        assert_eq!(rule_for(&format!("x/{name}.bti")), Some(Rule::Offsets));
+    }
+    for name in ["Water", "OceanSphere"] {
         assert_eq!(rule_for(&format!("x/{name}.bti")), Some(Rule::Exact));
     }
     assert_eq!(rule_for("x/UnderWater.bti"), None);

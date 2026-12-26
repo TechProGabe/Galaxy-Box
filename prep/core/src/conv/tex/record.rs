@@ -22,7 +22,9 @@ pub const MIPS_MADE: u32 = 1 << 5;
 pub const HAS_ALPHA: u32 = 1 << 6;
 /// Alpha is only ever 0 or 255.
 pub const BINARY_ALPHA: u32 = 1 << 7;
-const FLAGS_KNOWN: u32 = 0xFF;
+/// The console may write to these texels, to move another picture by them. Never shared between archives.
+pub const OFFSETS: u32 = 1 << 8;
+const FLAGS_KNOWN: u32 = 0x1FF;
 
 /// Sampler settings, as GX has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

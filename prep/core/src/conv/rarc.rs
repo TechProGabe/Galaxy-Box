@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::tex::record::{Record, MAGIC, RECORD_SIZE};
+use super::tex::record::{self, Record, MAGIC, RECORD_SIZE};
 use super::{be, convert, yaz0, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
 use crate::pack::sha1::sha1;
@@ -70,6 +70,19 @@ impl Converter for Archive {
         // Which entries stay on the list.
         let mut stays = Vec::new();
         let mut left_out = Vec::new();
+        // Only a layout or a model knows what these textures are for, and they are files of their own.
+        let entries = source.entries.iter();
+        let offsets: Vec<String> = entries
+            .flat_map(|e| {
+                if ends_in(e.name, b".brlyt") {
+                    super::lyt::offset_textures(e.data)
+                } else if ends_in(e.name, b".bdl") {
+                    super::j3d::model::normal_maps(e.data)
+                } else {
+                    Vec::new()
+                }
+            })
+            .collect();
         for (entry, path) in source.entries.iter().zip(&paths) {
             stays.push(true);
             if entry.folder.is_some() {
@@ -77,7 +90,11 @@ impl Converter for Archive {
                 continue;
             }
             let mut outputs = Vec::new();
-            convert(&input.nested(path, entry.data)?, &mut |o| {
+            let moves = offsets
+                .iter()
+                .any(|name| entry.name.eq_ignore_ascii_case(name.as_bytes()));
+            let file = input.nested(path, entry.data)?.moving_another(moves);
+            convert(&file, &mut |o| {
                 if o.kind == LEFT_OUT {
                     // It may also be a file of an archive in here, whose list knows about it already.
                     if o.path == *path {
@@ -122,6 +139,12 @@ impl Converter for Archive {
     }
 }
 
+fn ends_in(name: &[u8], extension: &[u8]) -> bool {
+    name.len()
+        .checked_sub(extension.len())
+        .is_some_and(|at| name[at..].eq_ignore_ascii_case(extension))
+}
+
 /// What the list needs to know about an output.
 struct Held {
     path: String,
@@ -159,14 +182,15 @@ fn pictures(file: &[u8], pixels: &[u8]) -> Vec<Picture> {
         looks[4..6].copy_from_slice(&r.width.to_le_bytes());
         looks[6..8].copy_from_slice(&r.height.to_le_bytes());
         looks[8] = r.levels;
+        let looks = (r.flags & record::OFFSETS == 0).then_some(looks);
         let size = r.pixel_size as usize;
         let known = found
             .entry(r.pixel_offset as usize)
-            .or_insert((size, Some(looks)));
+            .or_insert((size, looks));
         if known.0 != size {
             return Vec::new();
         }
-        if known.1 != Some(looks) {
+        if known.1 != looks {
             known.1 = None;
         }
     }
@@ -1170,6 +1194,51 @@ mod tests {
         }
     }
 
+    /// A layout's textures are files next to it. Those that move another picture are told so.
+    #[test]
+    fn layouts_say_what_their_textures_are_for() {
+        struct Tells;
+        impl Converter for Tells {
+            fn name(&self) -> &'static str {
+                "tells"
+            }
+            fn matches(&self, input: &Input) -> bool {
+                input.has_extension(&["tpl"])
+            }
+            fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
+                emit(Output {
+                    path: input.path.into(),
+                    kind: Kind::RAW,
+                    flags: 0,
+                    data: vec![input.moves.into()],
+                })
+            }
+        }
+        let layout = super::super::lyt::tests::sample_with_offsets();
+        let file = rarc(&[
+            Dir(b"blyt", vec![File(b"a.brlyt", layout)]),
+            Dir(
+                b"timg",
+                vec![File(b"a.tpl", vec![1]), File(b"Long_Name.tpl", vec![1])],
+            ),
+        ]);
+        let mut told = Vec::new();
+        let list = [
+            &[&Tells as &dyn Converter, &super::super::lyt::Layout],
+            LIST,
+        ]
+        .concat();
+        convert_with(&list, &Input::new("a.arc", &file), &mut |o| {
+            if o.path.ends_with(".tpl") {
+                told.push((o.path, o.data[0]));
+            }
+            Ok(())
+        })
+        .unwrap();
+        let want = |name: &str, moves| (format!("a.arc/timg/{name}.tpl"), moves);
+        assert_eq!(told, [want("a", 0), want("long_name", 1)]);
+    }
+
     #[test]
     fn the_list_answers_like_the_original() {
         let source = stage();
@@ -1372,6 +1441,11 @@ mod tests {
         assert_eq!(pictures(file, &[&pixels[..], &[0; 128]].concat()), []);
         assert_eq!(pictures(file, &pixels[..512]), []);
         assert_eq!(pictures(&[], pixels), []);
+        // The console may write to it
+        let mut offsets = file.clone();
+        let at = file.windows(4).position(|w| w == MAGIC).unwrap();
+        offsets[at + 9] |= 1;
+        assert_eq!(pictures(&offsets, pixels), []);
         // Two records of one picture: it has a number if both say the same about it
         let twice = [&file[..], file].concat();
         assert_eq!(pictures(&twice, pixels), pictures(file, pixels));

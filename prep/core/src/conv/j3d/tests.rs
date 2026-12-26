@@ -2,6 +2,7 @@ use super::check::check;
 use super::mesh::{self, Mesh};
 use super::testkit::*;
 use super::{anim, model};
+use crate::conv::tex::{nv::NvFormat, record::Record};
 use crate::conv::{convert, Input, Output};
 use crate::pack::format::{Kind, FLAG_GPU};
 use crate::pack::sha1::{hex, sha1};
@@ -490,6 +491,38 @@ fn textures_become_records() {
 }
 
 #[test]
+fn normal_maps_beside_the_model() {
+    let names = model::normal_maps(b"TEX1..body\0Nswap_Wave\0last\0Nswap_a\0Nswap_");
+    assert_eq!(names, ["Wave.bti", "a.bti"]);
+}
+
+/// The made-up material's second texture is read by an indirect stage. Here it and the first are CMPR.
+#[test]
+fn textures_of_offsets_are_never_compressed() {
+    let mut file = build(&mixed(attribute_sets()[1].1.clone(), 5));
+    let tex = (0..file.len())
+        .find(|i| file[*i..].starts_with(b"TEX1"))
+        .unwrap();
+    let first = tex + be(&file, tex + 0xC, 4);
+    for i in 0..2 {
+        file[first + i * 32] = 14;
+        // One color for each block, the first one larger: no holes.
+        let image = first + i * 32 + be(&file, first + i * 32 + 0x1C, 4);
+        file[image..image + 128].fill(0);
+        file[image] = 0xF0;
+    }
+    let m = model::convert("x", &file).unwrap();
+    let tex = block(&m.main, b"TEX1").unwrap();
+    let first = le(tex, 0xC, 4);
+    let format = |i: usize| {
+        let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+        Record::parse(&tex[at..]).unwrap().format
+    };
+    assert_eq!(format(0), NvFormat::Dxt1);
+    assert!(format(1).holds_offsets());
+}
+
+#[test]
 fn a_material_table_has_no_mesh() {
     let full = build(&mixed(attribute_sets()[1].1.clone(), 5));
     let blocks = [b"MAT3", b"TEX1"].map(|t| source_block(&full, t).to_vec());
@@ -920,7 +953,7 @@ fn output_is_the_same_everywhere() {
     }
     assert_eq!(hex(&sha1(&all)), GOLDEN);
 }
-const GOLDEN: &str = "1c1244c428a0bacae00c99d2c10f2ff230cececf";
+const GOLDEN: &str = "9d8955cb143c90cd8ee5020e0f7435c9bac03f09";
 
 /// For `tests/mesh/test_model.py`, which checks the same files with the console's own header.
 #[test]

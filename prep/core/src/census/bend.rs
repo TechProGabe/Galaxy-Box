@@ -208,6 +208,98 @@ pub(super) fn model(path: &str, file: &[u8]) -> Option<Vec<Bend>> {
     Some(found)
 }
 
+/// How the disc stores a texture that an indirect stage reads: its texels move another picture. Format, width and height; none for
+/// a layout's, which is a file of its own.
+pub(super) type Mover = (&'static str, u16, u16);
+
+fn mover(t: Option<Bti>) -> Mover {
+    t.map_or(("?", 0, 0), |b| {
+        let s = b.source;
+        (s.format.name(), s.width as u16, s.height as u16)
+    })
+}
+
+/// Each such texture of a model once, whatever it moves.
+pub(super) fn model_movers(file: &[u8]) -> Option<Vec<Mover>> {
+    let (mut mat, mut tex) = (None, None);
+    let mut at = 0x20;
+    for _ in 0..be32(file, 0x0C)? {
+        let size = be32(file, at + 4)?;
+        let block = file.get(at..at.checked_add(size)?)?;
+        match block.get(..4)? {
+            b"MAT3" => mat = Some(block),
+            b"TEX1" => tex = Some(block),
+            _ => {}
+        }
+        at += size.max(8);
+    }
+    let (Some(mat), Some(tex)) = (mat, tex) else {
+        return Some(Vec::new());
+    };
+    let (names_at, indirect) = (be32(mat, 0x14)?, be32(mat, 0x18)?);
+    if indirect == 0 || indirect.wrapping_sub(names_at) as u32 <= 4 {
+        return Some(Vec::new());
+    }
+    let mut found = BTreeSet::new();
+    for m in 0..usize::from(be16(mat, 8)?) {
+        let data = mat.get(indirect + m * 0x138..)?.get(..0x138)?;
+        if data[0] != 1 {
+            continue;
+        }
+        let entry = usize::from(be16(mat, be32(mat, 0x10)? + m * 2)?);
+        let init = be32(mat, 0x0C)? + entry * 0x14C;
+        for stage in 0..usize::from(data[1].min(4)) {
+            let map = data[4 + stage * 4 + 1];
+            let i = be16(mat, init + 0x84 + usize::from(map) * 2)?;
+            if map < 8 && i != NONE {
+                found.insert(be16(mat, be32(mat, 0x48)? + usize::from(i) * 2)?);
+            }
+        }
+    }
+    let first = be32(tex, 0x0C)?;
+    let texture = |n: &u16| mover(Bti::parse(tex, first + usize::from(*n) * 32).ok());
+    Some(found.iter().map(texture).collect())
+}
+
+/// Each such texture of a `.jpc` once.
+pub(super) fn particle_movers(file: &[u8]) -> Option<Vec<Mover>> {
+    let mut textures = Vec::new();
+    let mut at = be32(file, 12)?;
+    for _ in 0..be16(file, 10)? {
+        let size = be32(file, at + 4)?;
+        textures.push((at, size));
+        at = at.checked_add(size)?;
+    }
+    let mut found = BTreeSet::new();
+    let mut at = 16;
+    for _ in 0..be16(file, 8)? {
+        let blocks = be16(file, at + 2)?;
+        at += 8;
+        let (mut extra, mut list) = (None, None);
+        for _ in 0..blocks {
+            let size = be32(file, at + 4)?;
+            let block = file.get(at..at.checked_add(size)?)?;
+            match block.get(..4)? {
+                b"ETX1" => extra = Some(block),
+                b"TDB1" => list = Some(block),
+                _ => {}
+            }
+            at += size.max(8);
+        }
+        let (Some(extra), Some(list)) = (extra, list) else {
+            continue;
+        };
+        if be32(extra, 8)? & 1 != 0 {
+            found.insert(be16(list, 8 + usize::from(*extra.get(0x25)?) * 2)?);
+        }
+    }
+    let texture = |n: &u16| {
+        let (at, size) = *textures.get(usize::from(*n))?;
+        Some(mover(Bti::parse(file.get(..at + size)?, at + 0x20).ok()))
+    };
+    found.iter().map(texture).collect()
+}
+
 /// The effects of a `.jpc`. `JPAResource` bends the first texture by the one that `ETX1` names.
 pub(super) fn particles(path: &str, file: &[u8]) -> Option<Vec<Bend>> {
     let mut found = Vec::new();
@@ -507,15 +599,16 @@ mod tests {
         assert_eq!(found.len(), 1);
         // S moves it by 4 at most through 8, T by 10 through 4.
         assert_eq!(found[0].real, Some([32.0, 40.0]));
+        assert_eq!(model_movers(&file).unwrap(), [("IA8", 4, 4)]);
         let text = write(&found, 0);
         let line = "8.0000\t1016.0\t32.00 40.00\t0\t2\tIndDummy 4x4 IA8\tWave 4x4 IA8\tno\tWater\ta.arc/a.bdl";
         assert_eq!(text.lines().last(), Some(line));
         assert!(model("a", &sample_model("Other")).unwrap().is_empty());
         for at in 0..file.len() {
-            let _ = model("a", &file[..at]);
+            let _ = (model("a", &file[..at]), model_movers(&file[..at]));
             let mut bad = file.clone();
             bad[at] = 0xFF;
-            let _ = model("a", &bad);
+            let _ = (model("a", &bad), model_movers(&bad));
         }
     }
 
@@ -544,12 +637,13 @@ mod tests {
         let found = particles("e.jpc", &file).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].material, "effect 77");
+        assert_eq!(particle_movers(&file).unwrap(), [("IA8", 4, 4)]);
         assert_eq!((found[0].largest, found[0].real), (8.0, Some([32.0, 40.0])));
         for at in 0..file.len() {
-            let _ = particles("e", &file[..at]);
+            let _ = (particles("e", &file[..at]), particle_movers(&file[..at]));
             let mut bad = file.clone();
             bad[at] = 0xFF;
-            let _ = particles("e", &bad);
+            let _ = (particles("e", &bad), particle_movers(&bad));
         }
     }
 

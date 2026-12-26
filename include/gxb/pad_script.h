@@ -50,7 +50,7 @@ struct When {
 };
 
 struct Line {
-    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE, WHOLE } what;
+    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE, WHOLE, MISS } what;
     When when;
     uint32_t buttons;
     int which;                  // stick, or scenario
@@ -100,8 +100,9 @@ struct Script {
     // The pad at the read with the number `now`; they have to come in order. reached(place): the number of the read at which the
     // game got there, or less than 0. stage(name, scenario): a line that asks for a stage; false: not now, ask again.
     // state(): a line that asks for all of the state (H04). whole(): from here on, steps that aren't drawn do all of their work too (O07)
-    template <typename Reached, typename Stage, typename State, typename Whole>
-    Pad at(int now, Reached reached, Stage stage, State state, Whole whole) {
+    // miss(): a line that loses a life (H08)
+    template <typename Reached, typename Stage, typename State, typename Whole, typename Miss>
+    Pad at(int now, Reached reached, Stage stage, State state, Whole whole, Miss miss) {
         for (;;) {  // in the order of time; lines of the same time in the script's order
             int next = -1, soonest = 0;
             for (int i = 0; i < count; ++i) {
@@ -115,6 +116,7 @@ struct Script {
             l.done = true;
             if (l.what == Line::STATE) state();
             if (l.what == Line::WHOLE) whole();
+            if (l.what == Line::MISS) miss();
             if (l.what == Line::PRESS) pad_.buttons |= l.buttons;
             if (l.what == Line::RELEASE) pad_.buttons &= ~l.buttons;
             if (l.what == Line::STICK) pad_.stick[l.which][0] = l.x, pad_.stick[l.which][1] = l.y;
@@ -158,6 +160,10 @@ struct Script {
         }
         if (!strcmp(words[1], "whole")) {
             to.what = Line::WHOLE;
+            return n == 2;
+        }
+        if (!strcmp(words[1], "miss")) {
+            to.what = Line::MISS;
             return n == 2;
         }
         if (n < 3) return false;

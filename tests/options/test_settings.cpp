@@ -100,6 +100,15 @@ static void basics() {
     CHECK(has(now, "rumble = 70") && has(now, "; soft") && has(now, "led_colour = blue\n") && has(now, "[controls]\n") &&
           has(now, "fps_counter = yes\n") && has(now, "not a setting at all\n"));
 
+    // A range with a word for its last value, and one that goes below 0. The number behind the word is nobody's to write.
+    put(INI, "picture_width = AUTO\npicture_height = 90\npicture_across = -12\npicture_down = 4\n");
+    load();
+    CHECK(!gxb_settings_problems() && gxb_setting(GXB_SET_PICTURE_WIDTH) == setting_info(GXB_SET_PICTURE_WIDTH).max &&
+          gxb_setting(GXB_SET_PICTURE_HEIGHT) == 90 && gxb_setting(GXB_SET_PICTURE_ACROSS) == -12 && gxb_setting(GXB_SET_PICTURE_DOWN) == 4);
+    put(INI, "picture_width = 101\npicture_height = -90\npicture_across = -49\npicture_down = -\nrumble = auto\n");
+    load();
+    CHECK(gxb_settings_problems() == 5 && values() == defaults() && has(file(INI), "picture_width = auto ") && has(file(INI), "85 to 100, auto."));
+
     // Bad values: the default, named in the log, the file as it was kept.
     const std::string bad = "rumble = lots\ndead_zone = 51\npointer_speed = -10\nright_stick = both\nrumble = 20\nkeep = me\n";
     put(INI, bad);

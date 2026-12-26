@@ -443,6 +443,63 @@ fn material(s: &mut Swap, at: usize, textures: u16) -> Result<(), String> {
     Ok(())
 }
 
+/// The names of the textures that a `.brlyt` reads in its indirect stages: their texels move another picture. Empty if the file is
+/// damaged, which its converter says.
+pub fn offset_textures(data: &[u8]) -> Vec<String> {
+    find_offset_textures(data).unwrap_or_default()
+}
+
+fn find_offset_textures(data: &[u8]) -> Option<Vec<String>> {
+    let be16 = |at: usize| {
+        let bytes = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(usize::from(u16::from_be_bytes(bytes)))
+    };
+    let be32 = |at: usize| {
+        let bytes = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(u32::from_be_bytes(bytes) as usize)
+    };
+    if !data.starts_with(b"RLYT") {
+        return None;
+    }
+    let mut found = Vec::new();
+    let mut names = Vec::new();
+    let mut at = be16(12)?;
+    for _ in 0..be16(14)? {
+        let (kind, size) = (data.get(at..at.checked_add(4)?)?, be32(at + 4)?);
+        let entries = at + 12;
+        match kind {
+            b"txl1" => {
+                for i in 0..be16(at + 8)? {
+                    let name = data.get(entries.checked_add(be32(entries + i * 8)?)?..)?;
+                    let end = name.iter().position(|b| *b == 0)?;
+                    names.push(name[..end].escape_ascii().to_string());
+                }
+            }
+            b"mat1" => {
+                for i in 0..be16(at + 8)? {
+                    // As in `material`.
+                    let m = at.checked_add(be32(entries + i * 4)?)?;
+                    let bits = be32(m.checked_add(0x3C)?)?;
+                    let count = |shift: u32, length: u32| bits >> shift & ((1 << length) - 1);
+                    let maps = count(0, 4);
+                    let bytes = count(8, 4) + count(25, 1) + count(27, 1) + count(12, 1);
+                    let stages =
+                        m + 0x40 + maps * 4 + (count(4, 4) + count(13, 2)) * 20 + bytes * 4;
+                    for stage in 0..count(15, 3) {
+                        let map = usize::from(*data.get(stages + stage * 4 + 1)?);
+                        if map < maps {
+                            found.extend(names.get(be16(m + 0x40 + map * 4)?).cloned());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        at = at.checked_add(size.max(8))?;
+    }
+    Some(found)
+}
+
 const PANE: usize = 0x4C;
 
 fn pane(s: &mut Swap, at: usize) -> Result<(), String> {
@@ -901,6 +958,27 @@ pub(crate) mod tests {
         b.bytes(&[1, 4, 200, 0]).name(name, 16).name("user", 8);
         b.floats(10);
         b
+    }
+
+    /// [`sample`], where an indirect stage of the first material reads its first texture, `long_name.tpl`.
+    pub fn sample_with_offsets() -> Vec<u8> {
+        let mut file = sample();
+        let stages = file.windows(8).position(|w| w == [12; 8]).unwrap();
+        file[stages + 1] = 0;
+        file
+    }
+
+    #[test]
+    fn textures_that_move_another_are_known() {
+        assert!(offset_textures(&sample()).is_empty());
+        let file = sample_with_offsets();
+        assert_eq!(offset_textures(&file), ["long_name.tpl"]);
+        for at in 0..file.len() {
+            offset_textures(&file[..at]);
+            let mut bad = file.clone();
+            bad[at] = 0xFF;
+            offset_textures(&bad);
+        }
     }
 
     /// Every kind of section, and a material with everything in it.

@@ -3,6 +3,8 @@
  * GX's registers, what changed in them, and the notes. */
 #include "hw.h"
 
+#include "gxb/gpu.h"
+
 namespace gxb {
 namespace gx {
 
@@ -49,6 +51,16 @@ char* add_hex(char* p, char* end, uint32_t v) {
 }
 const char* drawing = nullptr;
 const char *owner = nullptr, *part = nullptr;  // gxb_draws()
+GxbFindNames find_names = nullptr;             // gxb_draws_with(), with the two below. Where it is set, it replaces the names above
+const void *found_of = nullptr, *found_part = nullptr;
+
+char* add_owner(char* p, char* end) {
+    const char* names[2] = {owner, part};
+    if (find_names) find_names(found_of, found_part, names);
+    if (names[0]) p = add_text(add_text(p, end, " in "), end, names[0]);
+    if (names[1]) p = add_text(add_text(p, end, ", material "), end, names[1]);
+    return p;
+}
 
 void say(const char* name, const char* text, const uint32_t* v, int n) {
     if (hw.drv && !hw.drv->log) return;
@@ -59,8 +71,7 @@ void say(const char* name, const char* text, const uint32_t* v, int n) {
     p = add_text(p, end, text);
     for (int i = 0; i < n; i++) p = add_hex(p, end, v[i]);
     if (drawing) p = add_text(add_text(p, end, " in "), end, drawing);
-    if (owner) p = add_text(add_text(p, end, " in "), end, owner);
-    if (part) p = add_text(add_text(p, end, ", material "), end, part);
+    p = add_owner(p, end);
     *p = 0;
     if (hw.drv) hw.drv->log(line);
     else gxb_log_stub(line);
@@ -78,6 +89,23 @@ void note(NoteId id, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
     const uint32_t v[4] = {a, b, c, d};
     say(kNotes[id].name, kNotes[id].text, v, 4);
 }
+
+#ifdef GXB_DEVELOPER
+void note_bytes(const char* name, uint32_t number, const void* bytes, uint32_t n) {
+    if (!hw.drv || !hw.drv->log) return;
+    const uint8_t* b = (const uint8_t*)bytes;
+    for (uint32_t at = 0; at < n; at += 64) {
+        char line[256], *p = line, *const end = line + sizeof line - 1;
+        p = add_hex(add_text(add_text(p, end, "gx: "), end, name), end, number);
+        p = add_text(add_hex(p, end, at), end, ": ");
+        for (uint32_t i = at; i < n && i < at + 64; i++)
+            if (p + 2 <= end) *p++ = "0123456789abcdef"[b[i] >> 4], *p++ = "0123456789abcdef"[b[i] & 15];
+        p = add_owner(p, end);
+        *p = 0;
+        hw.drv->log(line);
+    }
+}
+#endif
 
 void stub(const char* call, uint32_t a, uint32_t b, uint32_t c) {
     for (StubCount& s : stubs) {
@@ -102,8 +130,11 @@ uint32_t gx_note_count(const char* name) {
 }
 
 void gx_name(const char* name) { drawing = name; }
-extern "C" void gxb_draws(const char* of, const char* what) { owner = of, part = what; }
-extern "C" void gxb_draws_part(const char* what) { part = what; }
+extern "C" void gxb_draws(const char* of, const char* what) { owner = of, part = what, find_names = nullptr; }
+extern "C" void gxb_draws_with(GxbFindNames find, const void* of, const void* what) { find_names = find, found_of = of, found_part = what; }
+extern "C" void gxb_draws_part(const char* what) {
+    if (owner) part = what;  // without one, nobody says when the name is over
+}
 const char* current_name() { return drawing; }
 
 void hw_let_go(uintptr_t start, uint32_t bytes) {
@@ -111,6 +142,7 @@ void hw_let_go(uintptr_t start, uint32_t bytes) {
     if (in(drawing)) drawing = nullptr;
     if (in(owner)) owner = nullptr;
     if (in(part)) part = nullptr;
+    if (in(found_of) || in(found_part)) find_names = nullptr;
     for (unsigned m = 0; m < 8; m++)
         if (in(hw.image[m])) hw.image[m] = nullptr, hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
     for (Palette& p : hw.palettes)

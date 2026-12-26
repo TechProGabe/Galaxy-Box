@@ -6,15 +6,16 @@
 # * stands for any text, ? for one character.
 # Rule: a format (dxt1, dxt5, y8, ay8, a8, a8y8, r5g6b5, a1r5g5b5, a4r4g4b4, a8r8g8b8),
 #   exact = no loss, whatever it costs in memory
+#   offsets = the same, and never compressed: the texels move another picture
 #   gx    = leave the pixels as they are, for code that reads them on the CPU. Only for .bti files
 
 # Read texel by texel when fur is built (CShader::CLengthMap)
 *length.bti = gx
 # Offsets for fur, not a picture
-*indirect.bti = exact
+*indirect.bti = offsets
 # Offsets that the water bends pictures with: the camera's under water, and a pipe that bends itself
-*watercamerafilter.bti = exact
-*waterpipeinside.bti = exact
+*watercamerafilter.bti = offsets
+*waterpipeinside.bti = offsets
 # Two pictures of these are added and compared with one exact number, which draws a line around the water
 */water.bti = exact
 *oceansphere.bti = exact

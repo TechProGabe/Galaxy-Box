@@ -976,7 +976,11 @@ void no_driver() {
     Setup t;
     logged.clear();
     gx_set_driver(nullptr);
-    gxb_draws("Model", nullptr), gxb_draws_part("skin");
+    static bool found;
+    static const char* const of = "Model";
+    found = false;
+    gxb_draws_with([](const void* a, const void* b, const char* names[2]) { found = true, names[0] = *(const char* const*)a, names[1] = (const char*)b; }, &of, "skin");
+    CHECK(!found);      /* only for a line */
     for (int frame = 0; frame < 3; frame++) {
         Game g(seed + (uint32_t)frame, t.mem, t.check, Options{});
         g.fifo = t.fifo;
@@ -1002,7 +1006,7 @@ void no_driver() {
         said++;
         CHECK(line.find(" in Model, material skin") != std::string::npos);
     }
-    CHECK(said == 1);
+    CHECK(said == 1 && found);
     std::set<std::string> each(logged.begin(), logged.end());
     CHECK(each.size() == logged.size());
 }

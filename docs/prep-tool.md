@@ -597,6 +597,8 @@ counted as zlib and Yaz0, and running numbers that are equal where files, pictur
 always loaded files and the five fullest galaxies. A dump that fails the checks gives no report.
 `--unchecked` takes a test disc.
 
+"Textures" also counts the textures that move another one, by the kind of file, format and size.
+
 Scenes are those of `--scenes`, the same file `pack` takes. Without one, everything is scene 0.
 
 "Samples" lists every bank and wave file with its converted bytes, number of waves and longest wave. "Samples of a stage against memory" adds them up for each stage and scenario, with Mario and
