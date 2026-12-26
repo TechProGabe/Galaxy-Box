@@ -5,6 +5,7 @@
 //   test_divide <folder with default.xbe>
 #include <cstdio>
 #include <map>
+#include <utility>
 
 #include "../crash/divisions.h"
 #include "xbox/machine.h"

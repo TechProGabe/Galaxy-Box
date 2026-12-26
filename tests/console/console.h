@@ -33,9 +33,10 @@ struct Console : Machine {
         });
         replace_simple("gxb_fatal", [this](Thread& t) -> u32 {
             stopped = format(arg(t, 0), t.cpu.r[ESP] + 8);
-            throw Stopped(stopped + "\n    " + where(t));
+            throw Stopped(stopped + "\n    " + where(t, kWhole));
         });
         replace("gxb_crash_guard", [this](Script& s) {
+            s.t.name = string(s.arg(2));
             if (ticks) known(s.t, s.arg(2));
             if (!booted_) {
                 booted_ = true;

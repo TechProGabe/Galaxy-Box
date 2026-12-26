@@ -181,7 +181,6 @@ void gx_draw_mesh(const Mesh& m) {
     s.tex_frac = m.layout->tex_frac;
     s.words = m.words;
     s.nwords = m.nwords;
-    s.words_gpu = m.words_gpu;
     s.shell = shell, s.shell_length = shell_length;
     draw(s);
 }
@@ -315,6 +314,9 @@ void gxb_clear_picture(unsigned rgba, unsigned depth) {
 }
 int gxb_stencil(int use) { return draw_stencil((uint8_t)use); }
 void gxb_stencil_clean(void) { draw_stencil_clean(); }
+void gxb_copy_bends(const void* image, int yes) {
+    if (hw.drv && hw.drv->copy_bends) hw.drv->copy_bends(image, yes);
+}
 void gxb_copy_done(const void* image) {
     if (!hw.drv || !hw.drv->copy_done) return;
     hw.drv->copy_done(image);

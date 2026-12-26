@@ -2,13 +2,11 @@
 """Tests for the memory card (S03).
 
     python3 tests/mem/test_mem.py
-    python3 tests/mem/test_mem.py --write-budgets    after a change to port/ledger.toml: src/sdk/mem/budgets.inc again
 
 The bookkeeping and the 64 MB hold run on a model of the Xbox's memory, with this computer's C++ compiler (set CXX to
 choose). The game's own heaps, Petari's code, run on the arenas in a 32-bit Linux program: built everywhere, run on Linux
 only. What can't run here says NOT RUN.
 """
-import argparse
 import os
 import platform
 import shutil
@@ -22,25 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(Path(__file__).resolve().parent)]
 import ledger  # noqa: E402
 
-BUDGETS = ROOT / "src" / "sdk" / "mem" / "budgets.inc"
 OUT = ROOT / "build" / "mem"
 WARNINGS = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wshadow", "-Wconversion", "-Wsign-conversion"]
 RUNS_HERE = platform.system() == "Linux" and platform.machine() in ("x86_64", "i686", "AMD64")
-
-
-def budgets():
-    lines = ledger.load(ROOT / "port" / "ledger.toml")
-    ids = [line["id"] for line in lines]
-    rows = [f'GXB_MEM_LINE("{line["id"]}", "{line["kind"]}", {line["budget_kib"]}, '
-            f'{ids.index(line.parent) if line.parent else -1})' for line in lines]
-    return ("// Written by `python3 tests/mem/test_mem.py --write-budgets` from port/ledger.toml: id, kind, KiB, the line it is "
-            "in.\n" + "\n".join(rows) + "\n")
-
-
-class Budgets(unittest.TestCase):
-    def test_table_is_current(self):
-        self.assertEqual(BUDGETS.read_text(encoding="utf-8"), budgets(),
-                         "port/ledger.toml changed. Run: python3 tests/mem/test_mem.py --write-budgets")
 
 
 class Model(unittest.TestCase):
@@ -124,11 +106,4 @@ class GameHeaps(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--write-budgets", action="store_true")
-    known, rest = parser.parse_known_args()
-    if known.write_budgets:
-        BUDGETS.write_text(budgets(), encoding="utf-8", newline="\n")
-        print(f"wrote {BUDGETS.relative_to(ROOT).as_posix()}")
-    else:
-        unittest.main(argv=[sys.argv[0], *rest])
+    unittest.main()

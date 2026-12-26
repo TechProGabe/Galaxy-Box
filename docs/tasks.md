@@ -57,6 +57,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, in four copies, each save written over an old one ([boot-safety.md](boot-safety.md), "Saves"); save icon. | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save. *Built; waiting for the owner, once the game can save: saves in [first-boot.md](first-boot.md)* |
 | ☐ | **S08** | Video modes, frame pacing, two steps per draw. Direct3D allows one vertical blank callback: it must also call `gxb_clock_vblank`. Read the clock once a frame. `gxb_watchdog_frame()` per picture shown; then `gxb_watchdog_loading(1)` before the game starts can go. The Remote's sample count takes one `GameSystem::update` per sixtieth of a second (`kStepsPerSecond` in `src/sdk/wpad/remote.h`) | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate. *Built; waiting for the owner: video modes in [first-boot.md](first-boot.md)* |
 | ☐ | **S09** | A whole-number division by 0 goes on, as on the Wii (0, or -1 if the number divided is below 0; the same for `0x80000000 / -1`), instead of ending in a crash report. In the exception handler, for the game's code only; each place is logged once. The game does this: `JPADynamicsBlock.cpp:71` divided by 0 with every sphere of particles. Our own code still stops | `src/hw/crash.cpp` | S01 | Every form of `div` and `idiv` tested, on the made-up console too. *Built; waiting for the owner: crash test, White + L, in [first-boot.md](first-boot.md)* |
+| ☐ | **S10** | Chip errors, a starved log and softmod resets are reported; the last nine logs are kept; a test starts every kind of build from its entry | `src/hw/{chip_error,watchdog,log}.cpp`, `tests/boot/` | S01 | No stop without a report. *Built; waiting for the owner: the start, the time for moving the logs and the line after a softmod reset* |
 
 ## M. Memory
 
@@ -68,7 +69,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x28000 gives back 352 KB: the GX layer uses 162,816 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
-| ☐ | **M07** | The files that are always loaded need 17.4 MB with us and have 9.7 MB: smaller pictures, or loaded when they are needed | `prep/core/src/conv/`, `src/sdk/mem/` | P12 | Fits by `loaded.txt` of the real disc; the look is kept |
+| ☐ | **M10** | The files that are always loaded need 17.4 MB with us and have 9.7 MB: smaller pictures, or loaded when they are needed | `prep/core/src/conv/`, `src/sdk/mem/` | P12 | Fits by `loaded.txt` of the real disc; the look is kept |
+| ☐ | **M11** | Lossless savings, by the methods of other ports and by numbers from the disc: effects packed and made when wanted, equal pictures stored once per stage, animations packed or stored tighter. Anything a player could see or feel is the owner's decision | `prep/`, `src/sdk/`, `tools/stage_parts.py` | M10 | Every scenario fits a console; pictures and state hash as before |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
 | ☑ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
@@ -98,7 +100,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md`. *Built; waiting for the owner: sound in [first-boot.md](first-boot.md)* |
+| ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md`. *Ran on the owner's console: 64 voices 0.67% of the CPU, nothing missing or stuck. The table of results is O01's* |
 | ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not. Sound memory addresses are offsets below `0x04000000`, never 0. Check that sound transfers see the CPU's cache. Delete `cSilentUntilA02` in `AudSystemWrapper.cpp`: the compiler then shows the six places. `DSPSendCommands2` must call its callback at once, or the sound thread spins forever. `MR::getRemixMelodyNoteNum` needs a real note count | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo. *Built; waiting for the owner: sound in [first-boot.md](first-boot.md). Needs the real files to compare with a Wii* |
 | ☐ | **A03** | Streams. Blocks as in [audio-format.md](audio-format.md): 2,048-byte borders, stride 10,240 x channels, loops on whole blocks | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive. *Built; waiting for the owner: sound in [first-boot.md](first-boot.md)* |
 | ☐ | **A04** | Samples per scene: the game's own banks, and behind them a cache of single waves in 2,857,216 bytes, in [audio.md](audio.md) | `src/sdk/ax/waves.cpp` | A02, M01 | No missing sounds in play. *Built; waiting for the real files: how much each scene needs* |
@@ -124,6 +126,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **U04** | Port options with the game's look; pause menu row | `src/port/options/skin.cpp` | U03, G07 | Looks native beside the pause menu; no game data in the repo |
 | ☐ | **U05** | Final loading screen | `src/port/splash/` | G03, U01 | As described; under 1 ms of CPU and 512 KB; all freed |
 | ☑ | **U06** | Original Xbox button prompts, icon, logo | `assets/`, `tools/make_art.py` | - | Generated by script, original |
+| ☐ | **U07** | **Low priority, asked for by the owner:** the game's own prompts show Xbox buttons. Wherever a text or a layout has a picture of the Wii Remote, the Nunchuk or one of their buttons, show the Xbox control that does it, by the table in [controls-and-ui.md](controls-and-ui.md): A stays A, B is the right trigger, shaking is X, and so on. The art is U06's, never the game's, and is put in when the font and the layouts load, so the pack stays as it is. First list every place: button characters in the messages, pictures in layouts, tutorial animations of a Remote. The words around them are U08 | `src/port/prompts.cpp` | U06, G07, I04 | On the title, in the tutorials, signs and menus no Wii control is left in a picture; a line that's replaced isn't longer than its box; the owner has looked at it |
+| ☐ | **U08** | **Low priority, asked for by the owner:** the Xbox is the game's home, and it feels native there. The save messages already say "Xbox"; do the same for every text that names the Wii, its Remote, Nunchuk, menu, memory or a movement such as "shake" or "point at the screen", in every language of the disc. The list comes from a script that runs on the owner's own disc; the repo holds only our own replacement lines, by message name, never the game's text. Also: the game's picture and name, and those of its saves, in the dashboard; the strap and Remote warnings at the start left out or made about the pad; "please reconnect" for a pad that was pulled out; quitting goes back to the dashboard. The owner sees the list of wordings before they go in | `src/port/words.cpp`, `src/port/words/` | U07, S07 | No text on the way through the game names a Wii part; every line fits its box in every language; the owner has approved the list |
 
 ## H. Test harness
 
@@ -136,6 +140,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
 | ☐ | **H06** | Owner scripts: `tools/owner/test.py` builds, lays out, reads the logs and packs them for each test of [first-boot.md](first-boot.md) | `tools/owner/`, `tools/deploy.py` | H02 | One command each on Mac and Windows. *Built; waiting for the owner's first use* |
 | ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
+| ☐ | **H08** | A list of all stages for the owner's tests, in developer builds: choose stage and scenario with the pad, play it, come back to the list. Never writes a save. One line in the log for each stage: time, peaks of the heaps, frame times | `src/port/stage_list.*`, `src/port/autopad*` | H03, U03 | From the list into a stage and back on the made-up console, saves unchanged; the owner has used it |
 
 ## O. Optimization
 
@@ -147,7 +152,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O04** | Devirtualization (links; watch code size), vtable layout, function order | `cmake/opt.cmake` | O02 | Kept only if it helps |
 | ☐ | **O05** | Sampling profiler | `src/hw/prof.cpp`, `tools/prof.py` | S01 | Names the top 50 functions. *Built; waiting for the owner: the profiler's steps in [first-boot.md](first-boot.md)* |
 | ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
-| ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
+| ☑ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged. Real stages: the owner plays one script twice, [testing.md](testing.md), "State hash" |
 | ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |
 | ☐ | **O09** | Draw cost. The GPU calls each batch's commands where they lie, shapes outside the picture aren't sent, and registers that don't change cost nothing: the made-up stage draws with 42% of the instructions it took. Merged shapes and recorded models weren't needed | `src/sdk/gx/{draw,hw,stream}.cpp` | G06 | Draw time at or under 7 ms. *Built; waiting for the owner: the graphics test's pages SPINNING MODEL and SKINNED MESH in [first-boot.md](first-boot.md) look as before, then the time in a real stage (O01)* |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate. `CaptureScreenDirector` copies the screen in every picture (0.57 ms), also when nobody reads it: copy at the first use. Many overlapping shadow volumes: a pixel budget, nearest first | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
@@ -180,7 +185,7 @@ The earliest wave each card can start in, if everything before it is done.
 | 5 | A03, D06, D09, G10, G11, G13, I02, M06, O02, O06, S04, S08, U04 |
 | 6 | A02, G15, H03, I03, I04, O04, O10, S06 |
 | 7 | A05, G06, H02, I05, O01, O03, S07 |
-| 8 | G16, H04, H06, M01, O09, Q01 |
+| 8 | G16, H04, H06, M01, O09, Q01, U07 and U08 (low priority, after everything a level needs) |
 | 9 | A04, M02, M03, M04, O07, O08 |
 | 10 | M07, Q02 |
 | 11 | M08, Q03 |

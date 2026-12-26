@@ -13,7 +13,8 @@ use std::process::ExitCode;
 use gxprep_core::pack::sha1::hex;
 
 const USAGE: &str = "\
-gxprep pack [options] <folder> <out folder>   convert a folder and write GALAXY.GXP, GALAXY.001, ...
+gxprep pack [options] <dump> <out folder>     check a dump, convert it and write GALAXY.GXP, GALAXY.001, ...
+gxprep pack [options] <folder> <out folder>   the same for a plain folder with a disc's files and main.dol, unchecked
 gxprep xiso <folder> <out.iso>                write an Xbox ISO; the folder holds default.xbe
 gxprep list <pack>                            files in the pack, in data order
 gxprep verify <pack>                          check every chunk; names the damaged ones and their files
@@ -26,9 +27,12 @@ gxprep census [options] <dump> <report.md>    count what is on the disc and list
 from Dolphin's Extract Entire Disc.
 
 Options for pack:
-  --raw               store files as they are, typed raw. For test packs: the game can't use them
+  --key <file>        as for check
+  --replace           put the new pack in the place of one that is in the out folder, once it is complete
   --scenes <file>     lines of \"<scene number> <path>\", in load order
-  --disc-id <id>      default RMGE01
+  --unchecked         any disc. For test discs, whose program is left out
+  --raw               plain folders only: store files as they are, typed raw. For test packs: the game can't use them
+  --disc-id <id>      default: the dump's, or RMGE01
   --part-mib <n>      data per part, 1 to 1936 (default). Doesn't change the root hash
 
 Options for check and manifest:
@@ -100,13 +104,16 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
         let mut value = || args.next().ok_or(format!("{text} needs a value"));
         match text {
             "--raw" if is_pack => options.raw = true,
+            "--replace" if is_pack => options.replace = true,
+            "--unchecked" if is_pack => options.unchecked = true,
+            "--key" if is_pack => options.key = Some(value()?.into()),
             "--scenes" if is_pack => options.scenes = Some(value()?.into()),
             "--disc-id" if is_pack => {
-                options.writer.disc_id = value()?.to_string_lossy().into_owned();
+                options.disc_id = Some(value()?.to_string_lossy().into_owned());
             }
             "--part-mib" if is_pack => {
                 let mib: u32 = value()?.to_string_lossy().parse()?;
-                options.writer.part_data_bytes = mib as u64 * (1 << 20);
+                options.part_data_bytes = Some(mib as u64 * (1 << 20));
             }
             "--key" if is_dump => dump.key = Some(value()?.into()),
             "--key" if is_census => census.key = Some(value()?.into()),
@@ -120,7 +127,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
     let mut path = |what: &str| paths.next().ok_or(format!("missing {what}"));
     let parsed = match command.to_str().unwrap_or_default() {
         "pack" => {
-            options.input = path("input folder")?;
+            options.input = path("dump or folder")?;
             options.output = path("output folder")?;
             Command::Pack(options)
         }
@@ -160,7 +167,7 @@ fn run(command: Command) -> Result<bool, Error> {
             let pack::Packed {
                 summary: s,
                 skipped,
-            } = pack::run(&options)?;
+            } = pack::run(&options, &mut out)?;
             writeln!(out, "root {}", hex(&s.root))?;
             writeln!(
                 out,

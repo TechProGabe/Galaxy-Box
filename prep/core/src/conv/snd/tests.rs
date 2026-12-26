@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::conv::bcsv::tests::Random;
+use crate::conv::yaz0::tests::{compress_yay0, compress_yaz0};
 use crate::conv::{convert, Companions};
 use adpcm::SAMPLES;
 use fit::{Fit, Sound};
@@ -300,6 +301,29 @@ fn the_archives_tables_are_little_endian() {
 }
 
 #[test]
+fn a_bank_that_is_longer_than_it_says() {
+    let (archive, _) = made::archive(STREAM);
+    let be32 = |at: usize| u32::from_be_bytes(archive[at..at + 4].try_into().unwrap()) as usize;
+    let out = run("audiores/smr.szs", &archive, None).unwrap();
+    let first = find(&out, b"bnk ", 1);
+    // The next command is of the same kind: a tag and two words.
+    let bank = find(&out, b"bnk ", 4);
+    let list = archive[bank..].windows(4).position(|w| w == b"LIST");
+    let list = bank + list.unwrap();
+    let end = list + 8 + be32(list + 4) - bank;
+    assert_eq!((be32(bank + 4), le32(&out, bank + 4)), (end - 4, end));
+    // The other one's size is right, with what fills it up to the next one.
+    assert_eq!(le32(&out, first + 4), be32(first + 4));
+
+    // More than there is room for, up to the next thing.
+    let mut bad = archive.clone();
+    let size = be32(list + 4) as u32 + 32;
+    bad[list + 4..list + 8].copy_from_slice(&size.to_be_bytes());
+    let error = run("audiores/smr.szs", &bad, None).unwrap_err();
+    assert!(error.contains("the bank at"), "{error}");
+}
+
+#[test]
 fn small_files() {
     let phrases = run("a.bme", &made::phrases(), None).unwrap();
     assert_eq!([0, 4, 8].map(|at| le32(&phrases, at)), [2, 12, 17]);
@@ -334,6 +358,22 @@ fn small_files() {
     let on_the_disc = "audiores/seqs/jaiseq.arc/smg_made.szs";
     assert_eq!(run(on_the_disc, &sequence, None).unwrap(), sequence);
     assert!(run("audiores/made.szs", &sequence, None).is_err());
+    // Packed inside an archive it stays so, and only there.
+    let packed = compress_yaz0(&sequence);
+    assert_eq!(run(on_the_disc, &packed, None).unwrap(), sequence);
+    let mut out = Vec::new();
+    let archive = Input::new("audiores/seqs/jaiseq.arc", b"");
+    let mut inside = |data: &[u8]| {
+        convert(&archive.nested(on_the_disc, data)?, &mut |o| {
+            out.push(o);
+            Ok(())
+        })
+    };
+    inside(&packed).unwrap();
+    inside(&compress_yay0(&sequence)).unwrap(); // the console can't unpack this one
+    assert!(inside(&packed[..packed.len() - 1]).is_err());
+    assert_eq!((&out[0].data, &out[1].data), (&packed, &sequence));
+    assert_eq!(out[0].kind, Kind::SEQUENCE);
 }
 
 /// Samples of one channel in the order the game's ring gets them: every block, then again from the loop's start.

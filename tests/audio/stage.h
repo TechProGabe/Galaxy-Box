@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "gxb/mem.h"
 #include "bridge.h"
 #include "chip.h"
 #include "drive.h"

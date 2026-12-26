@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <utility>
 
 #include "../layout2d/files.h"
 #include "gxb/mesh.h"
@@ -372,7 +373,8 @@ inline Written write(const Model& m) {
     if (!m.envelopes.empty()) {
         f.set(b + 8, (uint16_t)m.envelopes.size());
         table(f, b, 0x0C, [&] { for (const auto& e : m.envelopes) f.u8((int)e.parts.size()); });
-        table(f, b, 0x10, [&] { for (const auto& e : m.envelopes) for (const auto& p : e.parts) f.u16(p.first); });
+        f.set(b + 0x10, (uint32_t)(f.size() - b));  /* right behind the sizes, on the disc too: an odd place if their number is odd */
+        for (const auto& e : m.envelopes) for (const auto& p : e.parts) f.u16(p.first);
         table(f, b, 0x14, [&] { for (const auto& e : m.envelopes) for (const auto& p : e.parts) f.f32(p.second); });
         table(f, b, 0x18, [&] { for (const Matrix& x : m.bind()) { float v[3][4]; inverse(x).floats(v); f.raw(v, sizeof v); } });
     }

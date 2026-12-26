@@ -404,8 +404,14 @@ void Cpu::x87(u8 op) {
                     if (rm == 7) break;
                     return fpush(constants[rm]);
                 }
+                case 6:
+                    if (rm == 0) a = {rounded(exp2(a.d) - 1)};
+                    else if (rm == 1) b = {rounded(b.d * log2(a.d))}, fpop();
+                    else break;
+                    return;
                 case 7:
-                    if (rm == 2) a = {rounded(sqrt(a.d))};
+                    if (rm == 5) a = {rounded(a.d * exp2(trunc(fp(1).d)))};
+                    else if (rm == 2) a = {rounded(sqrt(a.d))};
                     else if (rm == 4) a = {to_whole(a.d, fcw >> 10 & 3)};
                     else break;
                     return;
@@ -647,6 +653,7 @@ void Cpu::escape_0f(u8 prefix) {
         r[op & 7] = __builtin_bswap32(r[op & 7]);
         return;
     }
+    const auto sized = [&](auto f) { return !(op & 1) ? f(u8{}) : wide ? f(u32{}) : f(u16{}); };
     const auto bits = [&](int kind, u32 n) {
         if (!is_register && wide) ea += static_cast<u32>(static_cast<s32>(n) >> 5) * 4;
         const u32 v = wide ? get_rm<u32>() : get_rm<u16>(), bit = 1u << (n & (wide ? 31 : 15));
@@ -712,30 +719,34 @@ void Cpu::escape_0f(u8 prefix) {
             }
             return;
         }
-        case 0xB0: {
+        case 0xB0:
+        case 0xB1:
             modrm();
-            const u8 a = get_rm<u8>();
-            math<u8>(7, get_reg<u8>(EAX), a);
-            if (zf()) set_rm<u8>(get_reg<u8>(reg));
-            else set_reg<u8>(EAX, a);
+            return sized([&](auto zero) {  // cmpxchg
+                using T = decltype(zero);
+                const T a = get_rm<T>();
+                math<T>(7, get_reg<T>(EAX), a);
+                if (zf()) set_rm<T>(get_reg<T>(reg));
+                else set_reg<T>(EAX, a);
+            });
+        case 0xC0:
+        case 0xC1:
+            modrm();
+            return sized([&](auto zero) {  // xadd
+                using T = decltype(zero);
+                const T a = get_rm<T>(), sum = math<T>(0, a, get_reg<T>(reg));
+                set_reg<T>(reg, a);
+                set_rm<T>(sum);
+            });
+        case 0xC7: {  // cmpxchg8b
+            modrm();
+            if (is_register || (reg & 7) != 1) break;
+            const u64 have = load<u64>(ea), wanted = u64{r[EDX]} << 32 | r[EAX];
+            const bool same = have == wanted;
+            zr = !same;  // the other flags stay
+            if (same) store<u64>(ea, u64{r[ECX]} << 32 | r[EBX]);
+            else r[EAX] = static_cast<u32>(have), r[EDX] = static_cast<u32>(have >> 32);
             return;
-        }
-        case 0xB1: {
-            if (!wide) break;
-            modrm();
-            const u32 a = get_rm<u32>();
-            math<u32>(7, r[EAX], a);
-            if (zf()) set_rm<u32>(r[reg]);
-            else r[EAX] = a;
-            return;
-        }
-        case 0xC1: {
-            if (!wide) break;
-            modrm();
-            const u32 a = get_rm<u32>(), b = r[reg];
-            const u32 sum = math<u32>(0, a, b);
-            r[reg] = a;
-            return set_rm<u32>(sum);
         }
         case 0xB6: modrm(); return wide ? set_reg<u32>(reg, get_rm<u8>()) : set_reg<u16>(reg, get_rm<u8>());
         case 0xB7: modrm(); return set_reg<u32>(reg, get_rm<u16>());
@@ -751,6 +762,11 @@ void Cpu::escape_0f(u8 prefix) {
             if (v) r[reg] = op == 0xBC ? static_cast<u32>(__builtin_ctz(v)) : 31u - static_cast<u32>(__builtin_clz(v));
             return;
         }
+        case 0x20: modrm(); return set_rm<u32>(reg ? 0 : cr0);
+        case 0x22: modrm(); if (!reg) cr0 = get_rm<u32>(); return;
+        case 0x32:  // rdmsr. The one that src/hw/clock.cpp reads has the multiplier of the bus, 5.5
+            r[EAX] = r[ECX] == 0x2A ? 0x01000000 : 0, r[EDX] = 0;
+            return;
         case 0x31: {
             if (!io) break;
             const u64 v = io->cycles();

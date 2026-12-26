@@ -128,7 +128,7 @@ They never return null. Over budget, or no memory left, logs one line, writes it
 there is a crash report with the stack and every line's peak too, and the reset buttons work:
 `out of memory: pool audio, asked 262144 bytes, 0 of 5242880 free, for streams, scene AstroGalaxy`. A budget covers the line and
 the lines inside it. The sizes come from the ledger through `src/sdk/mem/budgets.inc`; after changing the ledger run
-`python3 tests/mem/test_mem.py --write-budgets`. A test fails when it is out of date.
+`python3 tools/ledger.py budgets`. The build and `ledger.py check` fail when it is out of date.
 
 **64 MB on a 128 MB console.** `gxb_mem_hold()` runs before anything allocates and takes every page above 64 MB, in blocks of 4 MB
 down to 4 KB: right after the log and the watchdog, before the code repair, the pads and Direct3D. From then on the kernel and Direct3D can only get the lower half too. Pages above 64 MB that the kernel already uses can't
@@ -146,7 +146,7 @@ big. The sizes are estimates to start with; M02 to M04 set them from measured pe
 | MEM1 | `audio.heap` | 1,966,080 | 1,966,080 | same |
 | MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
 | MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
-| MEM2 | `audio.aram` | 3,276,800 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
+| MEM2 | `audio.aram` | 3,203,072 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
 | MEM2 | `stationed.gddr` | 9,699,328 | 20,971,520 | `createHeaps` |
 | MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
 | MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
@@ -162,25 +162,58 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 |---|---|---|---|
 | `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 4,587,520: fits |
 | `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 9,699,328: **7.7 MB short** |
-| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 | shares 1,966,080 that the Wii filled with the small one: **770,720 more** |
+| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 142,290, since its files stay packed (913,120 before) | shares 1,966,080, as on the Wii |
 | the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
 
 - `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
-- The sequences were compressed inside the archive on the Wii, and each was unpacked when it was played. We unpack everything.
+- The sequences are compressed inside the archive, and each is unpacked when it is played, into one of the blocks of 56,000 bytes that the game has for that. So it is here again.
 - All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
 
-**DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 384 KiB, taken from `stationed.gddr`, which had room since S08 stopped allocating
-the Wii's three frame buffers. **Counted from RXDK's source, not measured** (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`):
+### What is loaded when
 
-| what | KB | where |
+**Files of the observatory.** The Wii keeps the files of `StationedFileInfo.cpp` from the start to the end. In the port, 54 of them are loaded by the scenes that need them: what stands in the observatory and its domes, who lives there,
+and the map. The list is `kOfTheScene` in `src/sdk/dvd/scene_files.cpp`. Nearly all of them are also in the lists of `NameObjFactory.cpp`, so the stage asks for them by itself while the screen is black. What is in no list
+is asked for there by hand (`kExtra`).
+
+| `stationed.gddr`, with Mario | files | bytes |
 |---|---|---|
-| Voices, notifiers, page tables, HRTF tables, output buffers | 200 | `mcpxcore.cpp`, `AllocateApuMemory`: 8 + 24 + 4 + 32 + 20 + 16 + 64 + 8 + 8 + 4 + 4 + 4 + 4 |
-| Mixing processor's work memory and its page table | 56 | same, `GPSCRATCH`; sizes from `tools_inc/dsp.h` |
-| Encoder's work memory (Dolby Digital) | 76 | same, `EPSCRATCH`; `epdsp.cpp`, `AC3GetTotalScratchSize` |
-| About 550 bytes for each of 84 buffers (80 of ours, 4 of its own), from the kernel's pool | 45 | the classes in `dsapi.h`, `mcpbuf.h`, `mcpvoice.h`, estimated |
-| | **377** | |
+| as on the Wii, without the HOME menu's | 168 | 17,374,016 |
+| without the observatory's | 114 | 10,893,440: **still over** the 9,699,328 |
 
-The real number is in `boot.log` after the first start with sound: `audio: free memory ... KB before, ... KB after`. It says `TOO SMALL` when the line isn't enough.
+From the census of the real disc, files only. The observatory's largest scenario then has 12.7 MB of files at most, of 14.68.
+
+**Two heaps for a scene's files.** `scene.files` outlives the scene when the same stage starts again; `scene.gddr` doesn't. The Wii chose when a file was asked for, by how full `scene.files` was then. But the memory is taken when the file's turn
+comes, so with a full stage a file could be sent to a heap without room for it. Now the choice is made when the memory is taken, by size:
+
+1. `scene.files`, if 3% of it stay free afterwards. The game makes objects from these files there, and 3% is its own number.
+2. Else `scene.gddr`, if it fits. The log says so: `[load] <file> goes to scene.gddr`.
+3. Else `scene.files`, if it fits at all.
+4. Else the game stops, with the file's name, its size and what is free in both.
+
+`tools/stage_files.py` adds up what every stage loads, from the census of your disc.
+
+**Nothing may be loaded while a scene runs:** the picture would wait for the disk. A developer build logs `[late] <stage> <file>` when it happens. `tests/console/run.py` fails on such a line, unless the file is in its list `LATE`, with a reason.
+`[files] <n> asked for, room for 320` in every build says how many files the last scene asked for. Above 320 the game stops.
+
+**What the game needs with the real files** is measured by `tools/owner/measure.py` ([testing.md](testing.md#the-games-memory-with-the-real-files)): each heap's peak in each
+stage, files and objects apart, on the made-up console, so **not measured on a console**. The heaps are filled by the game's own code in the real program, so sizes hold there
+too; what depends on speed, such as how many particles live at once, may not. Seen so far, December 2026: the title and the file select play with a console's memory, and
+`audio.heap` reaches 1,585,420 of 1,966,080 bytes. The stages' totals come here when all of them have been run.
+
+**DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
+264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.
+
+| what | KB | where (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`) |
+|---|---|---|
+| Voices, notifiers, page tables, HRTF tables, output buffers | 208 | `mcpxcore.cpp`, `AllocateApuMemory` |
+| Mixing processor's work memory and its page table | 56 | same, `GPSCRATCH` |
+| Encoder's work memory (Dolby Digital) and its page table | 80 | same, `EPSCRATCH`; `epdsp.cpp`, `AC3GetTotalScratchSize` |
+| A table of 40,964 bytes for the page heap, and the objects of 80 voices, about 800 bytes each | 102 | the kernel's pool |
+
+**None of it can be made smaller with a setting:** every size is a constant in the library. The largest piece that we never use is a page table of 64 KB for stream buffers, which the chip is told the address of
+and which no code of the library touches. It could share its place with something else, but only a console could show that the chip leaves it alone.
+
+`boot.log` says it at each start: `audio: free memory ... KB before, ... KB after`, and `TOO SMALL` when the line isn't enough.
 
 **Addresses.** Contiguous memory is at `0x80000000` plus its physical address, as on the Wii, so every pointer into the game's heaps has
 its top bit set. Pointers to statics and to `gxb_mem_take_pages()` don't, and the GPU can't read those. `gxb_gpu_address()` gives what the

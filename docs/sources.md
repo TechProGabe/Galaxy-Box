@@ -16,6 +16,7 @@ Clone into `ref/` (ignored by git). Never edit there. Pinned to what the plan wa
 | [PrometheOS-Firmware](https://github.com/Team-Resurgent/PrometheOS-Firmware) | `6c46f93a` | GPL-3.0 | reading real CPU and bus speed: `cpu_gpu.cpp`, `xboxConfig.cpp` |
 | [Dethrace-X](https://github.com/Team-Resurgent/Dethrace-X) | `30eaa1ea` | GPL-3.0 | a decompiled C game on RXDK |
 | [xemu](https://github.com/xemu-project/xemu) | `ed6d2262` | LGPL-2.0-or-later for `hw/xbox/nv2a/nv2a_regs.h` | the register list for `tests/nv2a/methods.inc`, notice kept; tests only, not in the XBE |
+| [Linux](https://github.com/torvalds/linux) nouveau | commit `ee508b821c20` | GPL-2.0/MIT, by file | a fact only, for G17: after a "return" the NV20 still believes it is in a subroutine, and the next call fails. No code copied |
 | Dolphin `Zelda.cpp`, `Zelda.h` and xemu `vp.c`, `adpcm.h`, `svf.h` | read on GitHub, not pinned | GPL-2.0-or-later (Dolphin); xemu's by file | facts only, for A02: how the Wii's mixer and the Xbox's sound chip count. No code copied |
 | [Nebula](https://github.com/keepvaibin/nebula) | `e10421e3` | GPL-3.0-**only** plus a notice to keep; `native/petari/` is CC0 | a finished PC port built from Petari. See "Other Galaxy ports" |
 | [smg-ps2](https://github.com/danielnuld/smg-ps2) | `1ebd3462` | none: read, don't copy | Galaxy on a PlayStation 2, playable to the ending in 32 MB. See "Other Galaxy ports" |

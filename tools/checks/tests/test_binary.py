@@ -210,6 +210,20 @@ class Compiled(unittest.TestCase):
         build = self.build(code, link=("-Wl,-Xlink=/force:unresolved",))
         self.assertEqual(self.found(binary.check_stubs, build, listed=set()), [("undefined", "ours:_start")])
 
+    def test_imports(self):
+        hook = ('extern "C" int __wrap_say(int); extern "C" __declspec(dllimport) int say(int);\n'
+                'extern "C" __attribute__((noinline, used)) int __wrap_say(int x) {{ return {}; }}\n'
+                'extern "C" int start(int x) {{ return say(x) + 1; }}')
+        real = 'extern "C" int say(int x) { return x; }'
+        wrapped = {"library": real, "link": ("-Wl,--wrap=say",)}
+        self.assertEqual(self.found(binary.check_imports, self.build(hook.format("0"), **wrapped)), [("imports", "___wrap_say")])
+        self.assertEqual(self.found(binary.check_imports, self.build(hook.format("x ? say(x - 1) + 2 : 0"), **wrapped)),
+                         [("imports", "___wrap_say"), ("imports", "___wrap_say:itself")])
+        # A table of functions in read-only data is no import
+        table = ('extern "C" int one(int x) { return x; } extern "C" int two(int x) { return x + 2; }\n'
+                 'extern "C" int (*const table[])(int) = {one, two}; extern "C" int start(int x) { return table[x & 1](x); }')
+        self.assertEqual(self.found(binary.check_imports, self.build(table)), [])
+
     def test_developer(self):
         named = 'extern "C" __attribute__((noinline)) int gxb_autopad_step(int x) { asm volatile(""); return x; }\n'
         build = self.build(named + 'extern "C" int start(int x) { return gxb_autopad_step(x) + 1; }')

@@ -40,6 +40,7 @@
 
 #include "../model/bridge.h"
 #include "bridge.h"
+#include "gxb/gpu.h"
 
 namespace {
 template <class T> T* blank() {
@@ -112,7 +113,10 @@ void g_screen(void* d, const char* name) {
     for (u16 i = 0; i < data->getTexture()->getNum(); i++)
         if (!__builtin_strcmp(data->getTextureName()->getName(i), name)) data->getTexture()->setResTIMG(i, *screen->mTIMG);
 }
-void g_capture() { screen->capture(0, 0, GX_TF_RGB565, false, 0); }
+void g_capture() {                                    /* CaptureScreenDirector::capture, when nobody holds the picture */
+    gxb_copy_bends(screen->mImage, 1);
+    screen->capture(0, 0, GX_TF_RGB565, false, 0);
+}
 void g_projection(const float matrix[4][4]) { __builtin_memcpy(projection.mMtx, matrix, 64); }
 void* g_setter(void* model, int m) {
     J3DModel* const j = static_cast<ModelManager*>(model)->getJ3DModel();

@@ -45,11 +45,13 @@ impl Size {
             ),
             Size::Stage => concat!(
                 include_str!("../lists/stage.txt"),
-                include_str!("../lists/planet.txt")
+                include_str!("../lists/planet.txt"),
+                include_str!("../lists/observatory.txt")
             ),
             Size::Loud => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/observatory.txt"),
                 include_str!("../lists/sound.txt")
             ),
         }
@@ -133,6 +135,10 @@ impl Converter for Witness<'_> {
     fn needs(&self) -> Option<conv::Needed> {
         self.inner.needs()
     }
+    fn stays_packed(&self) -> bool {
+        self.inner.stays_packed()
+    }
+
     fn convert(&self, input: &conv::Input, emit: &mut Emit) -> Result<(), ConvertError> {
         self.inner.convert(input, emit)?;
         // What is compressed keeps its path, and what is inside was noted before: that one made the file.

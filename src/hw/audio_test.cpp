@@ -15,6 +15,7 @@
 #include "gxb/clock.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
+#include "hw/audio_memory.h"
 #include "hw/audio_tone.h"
 
 namespace gxb::audio {
@@ -182,6 +183,7 @@ void cost_page() {
         char now[80];
         snprintf(now, sizeof now, "7 CPU COST: MEASURING %d VOICES\nWAIT, ABOUT 4 SECONDS EACH", count);
         draw(now, static_cast<float>(done) / 4.0f);
+        gxb_log("[sound] measuring %d voices", count);
         int voice[64];
         Timer start, change, same, work, stop;
         GxbSound sound = {kTuned, 200, 200, 0};
@@ -198,7 +200,7 @@ void cost_page() {
         for (int step = 0; step < 800; ++step) {
             while (gxb_time_ns() < due) {}
             due += kStep;
-            const bool moves = step % 2;
+            const bool moves = step % 2 == 0;  // (step / 2) % 2 below changes at every even step
             Timer& timer = moves ? change : same;
             timer.begin();
             for (int i = 0; i < count; ++i) {
@@ -286,16 +288,21 @@ void test_run(const TestScreen& how) {
     constexpr uint32_t bytes = GXB_POOL("audio.aram", 128 * 1024);
     memory = static_cast<uint8_t*>(gxb_mem_take("audio.aram", "sound test", bytes, 0, GXB_MEM_CACHED));
     make_waves();
+    trace_start();
+    draw("STARTING THE SOUND CHIP", 0.0f);
     if (!gxb_audio_open(memory, bytes)) {
-        while (!draw("NO SOUND: SEE BOOT.LOG. SWITCH THE\nCONSOLE OFF AND ON, THEN TRY AGAIN", 0.0f)) {}
+        while (!draw(gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
+                                       : "NO SOUND: IT DIDN'T START.\nPLEASE SEND BOOT.LOG.", 0.0f)) {}
         return;
     }
     gxb_mem_report();
     for (;;) {
         page_start = gxb_time_ns();
         gxb_log("[sound] page %d", page + 1);
+        trace_steps(page == 6 ? 0 : static_cast<uint8_t>(page + 1));  // the last page measures time
         run_page();
         page = (page + moved + 7) % 7;
+        say_units("after a page");
         Sleep(20);
     }
 }

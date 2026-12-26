@@ -242,6 +242,11 @@ one may be dropped while the GPU still draws with it. The ring is cut into 8 par
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
+**Vertices written while the GPU runs.** It fetches them by lines of memory and keeps the lines. Whatever starts it in the middle of a picture (a visibility count,
+`GXDrawDone`, `GXFlush`, a full segment of the push buffer, a fence) lets it fetch the end of the last vertices, and with it memory where the next ones aren't written
+yet. On the console single corners of later shapes then came from what lay there before (G17). So after each start the next vertices begin at least 128 bytes on, and the GPU
+forgets its lines (`NV097_BREAK_VERTEX_BUFFER_CACHE`) before it draws them. Swapping the pictures is such a start too, so no line lives longer than a picture.
+
 ### Programs made while a stage loads
 
 Card G16. A new state costs a moment when it is first drawn, so what a stage needed is noted, kept on the drive, and made during its next load.
@@ -300,6 +305,25 @@ Nothing of it has run on a console yet.
 No Direct3D state, draw or clear. None of these sends a method the layer keeps a copy of. Anything new that does must stand
 between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
 
+**Room is asked for before a primitive, never inside one.** When `BeginPush` passes the end of a 32 KB segment, it writes a fence of
+Direct3D's own first (`0x1D70`, `0x1D90` twice), whatever was pushed before. Between a primitive's begin and end the chip refuses such
+methods, and Direct3D answers the chip's error with `int3` in its interrupt code, where the console stopped with nothing in the log (G17). So
+`draw.cpp` puts all of a primitive into one chunk of 512 words, and cuts longer strips and lists between two triangles. All three chip
+models refuse a state method inside a primitive. In the graphics test the error stands on the screen; all other builds write it to the
+log and go on (`src/hw/chip_error.cpp`, [testing.md](testing.md#logs-on-the-console)).
+
+**A texture begins on a multiple of 128 bytes.** The chip answered an address on a multiple of 64 with a data error, seen on the console
+(G17). Screen copies are rounded up to it, because the next one lies right behind. The layer leaves out a texture that lies elsewhere, or
+whose rows aren't of 64 bytes, and notes it once (`tex_place`).
+
+**The GPU can't call.** The push buffer knows a word to call commands elsewhere (address, bit 1 set) and one to come back (`0x00020000`). O09 used them for the models'
+index lists over 32 words. On the console the game's first picture with two such lists stopped the chip at the second call: it does come back from the first, but
+the active bit of its subroutine register stays set, so the next call counts as one inside a call, an error (`0x3228` = `0x2.......`, `0x324C` = the
+first call's address with bit 0 set). Linux's nouveau knows it of the NV20 (commit `ee508b821c20`), and Direct3D's `RunPushBuffer` only jumps, there and back.
+xemu clears the bit and shows nothing. So all commands are copied: on the console the title and the file select pushed at most 100,136 bytes a
+picture and never waited for the GPU. A jump back written into a list's end would do for one use at a time only, and the same model is often drawn several times. All three
+chip models refuse a call.
+
 ### Buffers and waits
 
 | what | bytes | ledger line |
@@ -336,12 +360,13 @@ middle of a picture. Copies are made by drawing code, so two game steps for one 
 | GX | kept as | bytes for 640x456 |
 |---|---|---|
 | RGB565 | R5G6B5 | 583,680 |
+| RGB565, to be bent ("Bending") | linear like the others until a console has shown that it draws into a swizzled surface; then R5G6B5, swizzled, 512x512 with the last lines repeated | 583,680; 524,288 |
 | I4, I8, `CTF_A8`, `R8`, `G8`, `B8`, `R4` | 8 bits, read back in all four channels | 291,840 |
 | IA4, IA8, `RA4`, `RA8` | 8 bits and 8 bits of alpha | 583,680 |
 | RGBA8 and the rest | 32 bits. Over half the pool (a whole screen): R5G6B5 with dithering, alpha reads as 1, which no effect looks at | 583,680 |
 | Z8 and other depth | 16 texels of zero, "as near as can be", logged once. No effect of the game asks any more: next section | 64 |
 
-Intensity is GX's `(66 r + 129 g + 25 b) / 256 + 16`. Half size averages 2x2. All are linear: clamped, no mipmaps, which is how the game reads
+Intensity is GX's `(66 r + 129 g + 25 b) / 256 + 16`. Half size averages 2x2. All but the one to be bent are linear: clamped, no mipmaps, which is how the game reads
 every one of them. The screen is 640x456 at line 12 of 480; what a copy asks for beyond the target repeats the edge.
 
 **The pool.** Large copies fill it from the bottom, small ones from the top. When it is full, what the picture hasn't used goes first, oldest
@@ -349,12 +374,12 @@ first; then what it has both made and read; last what it read from an earlier pi
 yet never goes: the new one is dropped and logged. A draw with a copy that is gone logs `tex_unknown`. Textures of the pool are asked
 for again after every copy and every picture, so one that stays bound counts as used.
 
-**What the game says** (`include/gxb/gpu.h`, in patches): `gxb_copy_done()` after an effect's last read, so its memory serves the next effect of
+**What the game says** (`include/gxb/gpu.h`, in patches): `gxb_copy_bends()` before a copy, whether it is for bending. `gxb_copy_done()` after an effect's last read, so its memory serves the next effect of
 the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, format, true)` has no memory for texels that only a copy would write.
 
 | who | copies | when | becomes |
 |---|---|---|---|
-| `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept, exact as on GX |
+| `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept. Exact as on GX when held, in 512 columns when made to be bent |
 | `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | not made: the shadows are in the stencil |
 | `WaterCameraFilter` | 640x456 RGB565 | camera under water | kept, given back |
 | `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits; the others drawn by `src/fx/post`, given back |
@@ -368,8 +393,9 @@ the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, 
 | `NormalMapBase` | 128x128 RA8 | each draw | kept |
 | `GalaxyMapController` | 320x228 RGB565 | once, held | kept |
 
-**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 18 copies, 1,139,072 pixels and
-1,497,472 bytes at one time, and no more with the water filter in place of the blooms. An ordinary picture has only the first row: 291,840 pixels. The log's
+**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 18 copies, 1,109,376 pixels and
+1,438,080 bytes at one time. With the water filter in place of the blooms it is up to the whole pool, because what earlier pictures left stays until its
+room is needed; nothing of the picture itself has to go. An ordinary picture has only the first row: 262,144 pixels. The log's
 600-frame report has the most bytes, the most pixels in a picture, and how many copies went early.
 
 `tests/targets` runs random copies and draws against a slow reference, checks who goes when the pool is full, and draws the pause, the blur,
@@ -484,7 +510,7 @@ and a list of indices joins them, where the game sends each point twice for each
 The instructions are a PC's, with the test's own chip in them, so only their ratio says something. With bending, the bowl above water takes two passes and is drawn in 24
 strips, one after the other, or its waves would blend in the wrong order: 542,645.
 
-**Screen copies**: the one the game takes for everything that bends (640x456 in 16 bits). Water needs no other, so the pool's peak stays 1,497,472 bytes with blur or bloom.
+**Screen copies**: the one the game takes for everything that bends (512x512 in 16 bits). Water needs no other, so the pool's peak stays 1,438,080 bytes with blur or bloom.
 
 What it costs, from `python3 tests/fx/water/run.py`, by the rule above. **An estimate, not a measurement**, with the bending counted:
 
@@ -551,6 +577,8 @@ The page WATER has the strips, the contour and the specks in cells, and below th
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
 - What the game asks of the picture: the same answers in the same steps under a quick and a slow GPU, one to four steps a picture, and no wait.
+- Which side is the front comes from the game's own shadow box (`ShadowVolumeBox::drawShape`): with `GX_CULL_BACK` the middle of the picture has the depth of the
+  near side. And the ring and the tube, which are closed, look the same without culling. The ring was inside out until the owner saw it.
 - All fourteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
@@ -686,8 +714,7 @@ Card O09. A real program on the made-up console, x86 instructions counted: a mad
 
 The budget for this part is 7 ms, 5.1 million cycles. **Instructions aren't cycles**: how long the CPU waits for memory only a console can tell.
 
-- **The GPU calls a batch's commands where they lie**, if they are over 32 words. The push buffer gets two words: a `NOP`, and the address with bit 1 set. The commands end with a return.
-  Their memory counts as read by the GPU, as the vertices' does ("Freeing what the GPU reads"). 32 is a guess at what a jump costs the GPU (`COPIED` in `draw.cpp`).
+- **A batch's commands are copied into the push buffer**, read through the CPU's cache. See "The GPU can't call".
 - **A register write that changes nothing ends at once.** Most of a material's list repeats what the material before set, so lists that are alike cost little without merging anything.
 - **A picture that changes alone changes only its stage**: no TEV state, no key, no program is looked for. Programs are found by the registers they came from before anything is worked out.
 - **Constants go out by row**: only those that changed and that the program reads.
@@ -793,6 +820,28 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
+- **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
+  More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
+  coordinates in pixels if it is linear, so there it is 8 pixels at the largest offset, and the game's files ask for up to 128. So the copy that draws bend is to be
+  swizzled, where 1 is the whole picture and no bend comes near 8. **Off for now** (`bend_copy` in `nv2a.h`): the first console refused it, see below, and until one
+  takes it a bend is cut at 8 pixels. `CaptureScreenDirector` says before each copy whether it is that one (`gxb_copy_bends()`).
+- **512 columns for the screen's 640.** A swizzled texture has powers of two for its sides, and 1024x512 would be 1,048,576 bytes, which the pool doesn't have beside a
+  picture's other copies. 512x512 is 524,288, less than the linear copy. What is seen through it is a little softer from left to right, a mirror on the floor
+  and the full-screen blur too. Copies that are shown as they are (pause, wipes, camera cuts) and the underwater filter's (6.4 pixels at most) stay linear and sharp.
+- **A swizzled surface has as many bits for depth as for color**, also when there is no depth. The console stopped at 0208 = 09090223, which is 565 with Z24S8
+  (GB19). Direct3D's source (RXDK-Libs, `GetSurfaceFormat` and `SetRenderTarget`) says so and writes 565 with Z16, depth's place 0, depth's pitch the color's, and
+  0208 after pitch, places and size. So does `targets.cpp` now. A linear surface may differ: ours do, on the console. The chip model refuses what the console refused.
+- **Page 12 of the graphics test tries three ways**: 565 with Z16, 8888 with Z24S8 (1,048,576 bytes; known to work on a console from nxdk_pgraph_tests), no swizzled
+  surface. What it tries is in `E:\UDATA\<title id>\bends.txt` before the first draw, and a start that finds it there begins with the next. **X** shows the next one.
+- **The last way out**: any other copy that is bent by more than 8 pixels moves by 8 in that picture and is swizzled from its next copy on, one line in the log. For
+  something that isn't a copy, the matrix is cut and the log says `ind_far`.
+
+| The game's own effects that bend the screen | matrix | most a GX offset can move it | over 8 |
+|---|---|---|---|
+| `WaterCameraFilter` | 0.05 | 6.4 pixels | no |
+| `OceanBowl`, `OceanRingDrawer` | 0.1 | 12.7 | from an offset of 80 of 127 |
+| `WaterRoad`, `WhirlPool` | 0.2 | 25.4 | from 40 of 127 |
+| 175 materials in the game's files: haze, glass, bubbles, particles | | 128 | 149 of them, with the offsets in their textures |
 
 Where it isn't GX:
 
@@ -804,6 +853,7 @@ Where it isn't GX:
 | Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
 | Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
+| The screen's copy has 512 columns | 0.3 to 0.8 on average in `tests/misc`, up to 69 next to hard edges, in at most 0.6 % of the pixels by more than 8. From a copy as soft, GX is 0.2 to 0.5 away |
 | Compressed offsets | not bent, `ind_format`. The converter keeps such textures exact |
 
 ### Fur
@@ -833,11 +883,12 @@ Compared with GX, 77 to 91 pixels of 8,738 are more than 8 off, 0.05 on average.
 
 In a mirror area `GameScene::drawMirror` draws the scene from behind the mirror into the back buffer, copies the screen, clears depth and color, and the real picture follows. That works
 as it is. The mirror reads the same copy that haze uses, which is taken again later in the picture, so there is **no second texture**. It costs the scene drawn once more; half
-the size would save pixels, but needs another copy of 145,920 bytes and isn't what the Wii shows. A flat mirror is at most 3 off.
+the size would save pixels, but needs another copy of 145,920 bytes and isn't what the Wii shows. A flat mirror is 0.4 off on average and
+up to 106 next to hard edges, about 1 % of its pixels by more than 6, all from the copy's 512 columns.
 
 ### Screen copies and the pool
 
-All of this reads one copy: 640x456 in 16 bits, 583,680 bytes, which the 1,497,472 bytes at the pool's peak already have in them. So fur, normal maps, haze and mirrors need nothing more
+All of this reads one copy: 512x512 in 16 bits, 524,288 bytes, which the 1,438,080 bytes at the pool's peak already have in them. So fur, normal maps, haze and mirrors need nothing more
 together with bloom or blur. Only `NormalMapBase` has a small one of its own, 128x128, 32,768 bytes. If the pool is ever full, the oldest copy that has been read goes first, as before.
 
 ### Cost
@@ -851,7 +902,7 @@ together with bloom or blur. Only `NormalMapBase` has a small one of its own, 12
 | at 700 | 6 | 23,759 | 0.12 ms |
 | at 300 | 12 | 267,452 | 1.2 ms |
 | at 150, most of the picture | 5 | 611,875 | 3.2 ms |
-| Copy of the screen | 1 | 291,840 | 0.57 ms |
+| Copy of the screen | 2 | 262,144 | 0.51 ms |
 | The whole screen bent | 1 | 291,840 | 1.5 ms |
 | A mirror, besides the scene itself | 2 | 583,680 | 0.73 ms |
 | A normal map on a ball of 26,631 pixels, more than the plain ball | 0 | 0 | 0.05 ms |

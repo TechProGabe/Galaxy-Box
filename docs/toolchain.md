@@ -368,6 +368,7 @@ Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 
 | `size` | XBE | over 7,864,320 bytes (7.5 MB) in memory: the header and all preloaded sections, in whole pages |
 | `limit64` | XBE | missing 64 MB flag, or code that differs from the EXE next to it |
 | `stubs` | map, EXE | a stub not in `tools/checks/stubs.txt`; a call to a missing function |
+| `imports` | map, EXE | an import pointer that the linker made to our own code (`--wrap` with `__imp_`), and a function that goes through the one to itself |
 
 - **Exceptions** go in `tools/checks/allow.txt`, one per line with a reason. `until=<path>` ends one by itself when that file appears.
   Game data can't be allowed.

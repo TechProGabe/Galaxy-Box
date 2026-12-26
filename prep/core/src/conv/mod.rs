@@ -276,6 +276,12 @@ pub trait Converter: Sync {
         None
     }
 
+    /// Whether a file that is Yaz0 inside an archive goes into the pack as it is. Only for files that the game copies out
+    /// of the archive with `readResource`, which unpacks on the way, and that conversion doesn't change.
+    fn stays_packed(&self) -> bool {
+        false
+    }
+
     /// Must be deterministic: integer math, outputs in a fixed order.
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError>;
 }

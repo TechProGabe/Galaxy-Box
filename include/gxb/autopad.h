@@ -27,6 +27,10 @@ void gxb_autopad_place(const char* name);             // the game is there. The 
 int gxb_autopad_stage(const char* name, int scenario);  // 1: asked for. 0: not now. -1: there is no such stage
 int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
 
+// For the game's file loader: something is about to be read from the disk. While a scene runs that makes the picture wait, so it is
+// logged: "[late] <stage> <file>" (docs/memory.md, "What loads when"). Any thread
+void gxb_late_file(const char* path);
+
 // The state hash (H04): src/port/statehash.cpp makes it, autopad.cpp keeps it in the file state.bin
 enum { GXB_STATE_PAD, GXB_STATE_RANDOM, GXB_STATE_GAME, GXB_STATE_PLAYER, GXB_STATE_PLACES, GXB_STATE_SPEEDS, GXB_STATE_STATES, GXB_STATE_CAMERA,
        GXB_STATE_PARTS };

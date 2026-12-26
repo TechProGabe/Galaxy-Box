@@ -17,6 +17,7 @@
 #include "gxb/video.h"
 #include "gxb/video_core.h"
 #include "gxb/watchdog.h"
+#include "hw/gpu_error.h"
 #include "nv2a/device.h"
 #include "sdk/gx/backend.h"
 
@@ -44,6 +45,9 @@ volatile unsigned shown[4];
 // Runs in the vertical blank interrupt: it counts, and nothing else. No floating point, no waiting, no OS call.
 GXB_INTEGER_ONLY void __cdecl on_vertical_blank(D3DVBLANKDATA* data) {
     gxb_clock_vblank(data->VBlank);
+#if GXB_GFX_TEST
+    gxb_gpu_error_blank();
+#endif
     blanks = blanks + 1;
     ++since_flip;
     if (data->Flags & D3DVBLANK_SWAPDONE) {

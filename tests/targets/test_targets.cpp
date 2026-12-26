@@ -165,13 +165,24 @@ Image reference(const Image& screen, int x0, int y0, int w, int h, int format, b
         }
     return out;
 }
+/* A whole screen that is made to be bent has 512 columns, and 512 lines of which the last repeat the edge */
+Image to_bend(const Image& screen) {
+    Image out(512, 512);
+    for (int y = 0; y < 512; y++)
+        for (int x = 0; x < 512; x++) {
+            const Color c = screen.sample((x + 0.5) / 512, (std::min(y, H - 1) + 0.5) / H);
+            out(x, y) = {{to_bits(c.v[0], 31), to_bits(c.v[1], 63), to_bits(c.v[2], 31), 255}};
+        }
+    return out;
+}
 double bytes_each(int format, int w, int h) { return format == GX_TF_RGBA8 ? (whole(format, w, h) ? 2 : 4) : format == GX_TF_RGB565 || format == GX_TF_IA8 ? 2 : 1; }
 
 /* The texture the driver would bind */
 Image contents(Machine& m, const GxbTexture& r) {
     GXFlush(), m.c.finish();
     picture::Screen::Unit u = {&m.c, r.rt_gpu_address, r.nv_format, 0x0303, 0, r.nv_control1, 0, r.nv_image_rect};
-    Image out(r.width, r.height);
+    const bool linear = r.flags & GXB_TEX_LINEAR;
+    Image out(linear ? r.width : 1 << (r.nv_format >> 20 & 15), linear ? r.height : 1 << (r.nv_format >> 24 & 15));
     for (int y = 0; y < out.h; y++)
         for (int x = 0; x < out.w; x++) {
             const picture::Texel t = u.texel(0, x, y);
@@ -401,7 +412,8 @@ void pause() {
     g.scene(9);
     const Image after = g.look();
     g_capture("Indirect");
-    same(contents(g, *find(g_image("screen"))), reference(after, 0, 0, W, H, GX_TF_RGB565, false), 1.1, "the first copy afterwards", false);
+    /* where a mean lies between two of the 32 or 64 steps, either is right */
+    same(contents(g, *find(g_image("screen"))), to_bend(after), 8.4, "the first copy afterwards", false);
     CHECK(gx::gx_note_count("tex_unknown") == 0 && !g.logged("out of memory"));
 }
 
@@ -411,7 +423,9 @@ void blur() {
     Image old;
     for (int frame = 0; frame < 5; frame++) {
         g.scene(frame);
-        const Image before = g.look(), tex = reference(before, 0, 0, W, H, GX_TF_RGB565, false);
+        const Image before = g.look(), soft = to_bend(before);
+        Image tex(512, H);
+        std::copy_n(soft.at.begin(), tex.at.size(), tex.at.begin());
         g_capture("Indirect");
         const float a = 12, b = 30;
         const int now = 120, was = frame ? 90 : 0;
@@ -553,6 +567,7 @@ int main(int argc, char** argv) {
     }
     for (const std::string& o : only)
         if (std::none_of(std::begin(kTests), std::end(kTests), [&](const auto& t) { return o == t.name; })) return printf("no test %s\n", o.c_str()), 1;
+    nv2a::bend_copy = nv2a::BEND_565;                            /* what is wanted once a console has shown it: nv2a.h */
     for (const auto& t : kTests) {
         if (!only.empty() && std::find(only.begin(), only.end(), t.name) == only.end()) continue;
         printf("%s\n", t.name);

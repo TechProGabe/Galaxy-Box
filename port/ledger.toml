@@ -298,7 +298,7 @@ what = "The game's sound system heap, in MEM1. As on the Wii"
 id = "audio.aram"
 owner = "A04"
 kind = "pool"
-budget_kib = 3200  # GXB_MEM_ARAM_BYTES in gxb/mem.h says the same
+budget_kib = 3128  # GXB_MEM_ARAM_BYTES in gxb/mem.h says the same
 basis = "estimate"
 what = "Sound samples, the start of MEM2. The Wii has 14336"
 
@@ -306,9 +306,9 @@ what = "Sound samples, the start of MEM2. The Wii has 14336"
 id = "audio.hw"
 owner = "A01"
 kind = "pool"
-budget_kib = 384
+budget_kib = 456
 basis = "estimate"
-what = "What DirectSound takes by itself, outside the game's arenas. Counted from RXDK's source"
+what = "What DirectSound takes by itself, outside the game's arenas. 448 on the owner's console"
 
 [[line]]
 id = "files"
@@ -318,11 +318,13 @@ budget_kib = 820
 basis = "estimate"
 what = "File reads and decompression"
 
+# TITLE AND FILE SELECT ONLY: the two lines `stationed` and `scene` and what is in them are divided for these two places, with the real
+# files. No galaxy fits. 3b divides them again.
 [[line]]
 id = "stationed"
 owner = "M03"
 kind = "pool"
-budget_kib = 13952
+budget_kib = 19328
 basis = "estimate"
 what = "Always-loaded data"
 
@@ -330,7 +332,7 @@ what = "Always-loaded data"
 id = "stationed.napa"
 owner = "M03"
 kind = "pool"
-budget_kib = 4480
+budget_kib = 7168
 basis = "estimate"
 what = "Its part in MEM1. The Wii has 9216"
 
@@ -338,7 +340,7 @@ what = "Its part in MEM1. The Wii has 9216"
 id = "stationed.gddr"
 owner = "M03"
 kind = "pool"
-budget_kib = 9472
+budget_kib = 12160
 basis = "estimate"
 what = "Its part in MEM2. The Wii has 20480"
 
@@ -346,7 +348,7 @@ what = "Its part in MEM2. The Wii has 20480"
 id = "scene"
 owner = "M07"
 kind = "pool"
-budget_kib = 23696  # 144 of it were for the HOME menu and the Remote library
+budget_kib = 18320
 basis = "estimate"
 what = "Current scene"
 
@@ -354,7 +356,7 @@ what = "Current scene"
 id = "scene.napa"
 owner = "M02"
 kind = "pool"
-budget_kib = 6144
+budget_kib = 3456
 basis = "estimate"
 what = "The scene's heap in MEM1"
 
@@ -370,7 +372,7 @@ what = "Archives of the scene, in MEM2. The Wii has 16641"
 id = "scene.gddr"
 owner = "M02"
 kind = "pool"
-budget_kib = 3216
+budget_kib = 528
 basis = "estimate"
 what = "The scene's heap in MEM2"
 

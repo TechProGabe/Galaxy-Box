@@ -48,6 +48,7 @@ char* add_hex(char* p, char* end, uint32_t v) {
     return p;
 }
 const char* drawing = nullptr;
+const char *owner = nullptr, *part = nullptr;  // gxb_draws()
 
 void say(const char* name, const char* text, const uint32_t* v, int n) {
     if (hw.drv && !hw.drv->log) return;
@@ -58,6 +59,8 @@ void say(const char* name, const char* text, const uint32_t* v, int n) {
     p = add_text(p, end, text);
     for (int i = 0; i < n; i++) p = add_hex(p, end, v[i]);
     if (drawing) p = add_text(add_text(p, end, " in "), end, drawing);
+    if (owner) p = add_text(add_text(p, end, " in "), end, owner);
+    if (part) p = add_text(add_text(p, end, ", material "), end, part);
     *p = 0;
     if (hw.drv) hw.drv->log(line);
     else gxb_log_stub(line);
@@ -99,11 +102,15 @@ uint32_t gx_note_count(const char* name) {
 }
 
 void gx_name(const char* name) { drawing = name; }
+extern "C" void gxb_draws(const char* of, const char* what) { owner = of, part = what; }
+extern "C" void gxb_draws_part(const char* what) { part = what; }
 const char* current_name() { return drawing; }
 
 void hw_let_go(uintptr_t start, uint32_t bytes) {
     const auto in = [&](const void* p) { return (uintptr_t)p - start < bytes; };
     if (in(drawing)) drawing = nullptr;
+    if (in(owner)) owner = nullptr;
+    if (in(part)) part = nullptr;
     for (unsigned m = 0; m < 8; m++)
         if (in(hw.image[m])) hw.image[m] = nullptr, hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
     for (Palette& p : hw.palettes)

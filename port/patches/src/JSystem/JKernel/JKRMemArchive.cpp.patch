@@ -122,7 +122,18 @@ diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemA
      if (pSize != nullptr) {
          *pSize = pFile->mDataSize;
      }
-@@ -172,7 +150,7 @@ void* JKRMemArchive::fetchResource(void* pData, unsigned long dataSize, SDIFileE
+@@ -159,7 +137,9 @@ void* JKRMemArchive::fetchResource(void* pData, unsigned long dataSize, SDIFileE
+         size = dataSize;
+     }
+ 
+-    if (pFile->mFileData != nullptr) {
++    if (pFile->mFileData != nullptr && (pFile->mFlag & FILE_FLAG_COMPRESSED) != 0) {  // sequences
++        size = gxbUnpackFile(pFile->mFileData, pFile->mDataSize, pData, dataSize);
++    } else if (pFile->mFileData != nullptr) {
+         memcpy(pData, pFile->mFileData, size);
+     } else {
+         s32 compression;
+@@ -172,7 +152,7 @@ void* JKRMemArchive::fetchResource(void* pData, unsigned long dataSize, SDIFileE
              compression = JKR_COMPRESSION_SZP;
          }
  
@@ -131,7 +142,7 @@ diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemA
      }
  
      if (pSize != nullptr) {
-@@ -207,8 +185,7 @@ bool JKRMemArchive::removeResource(void* pResource) {
+@@ -207,8 +187,7 @@ bool JKRMemArchive::removeResource(void* pResource) {
          return false;
      }
  
@@ -141,7 +152,7 @@ diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemA
  }
  
  s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long srcSize, unsigned char* pDst, unsigned long dstSize, int compression) {
-@@ -222,7 +199,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
+@@ -222,7 +201,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
  
          return srcSize;
      case JKR_COMPRESSION_SZP:
@@ -150,7 +161,7 @@ diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemA
          u32 size = JKRDecompExpandSize(pSrc);
  
          if (size > dstSize) {
-@@ -231,6 +208,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
+@@ -231,6 +210,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
  
          JKRDecomp::orderSync(pSrc, pDst, size, 0);
          return size;

@@ -29,10 +29,12 @@ extern "C" {
 
 /* Starts the sound chip and gives it the memory that all samples are in: contiguous, a multiple of 4,096 bytes, and it stays.
  * The first 4,096 bytes must be silence (zeros) and stay so. Returns 0, and has logged why, when there is no sound; then
- * every other call does nothing and no voice ever starts. Takes about 384 KB: the ledger's audio.hw. */
+ * every other call does nothing and no voice ever starts. Takes about 448 KB: the ledger's audio.hw. */
 int gxb_audio_open(void* samples, unsigned int bytes);
 int gxb_audio_is_open(void);
+int gxb_audio_stuck(void); /* the start failed because the chip or the codec doesn't answer: only the power switch helps */
 void gxb_audio_close(void); /* stops all voices, for leaving the program */
+void gxb_audio_rest(void);  /* after a crash: silence at once, for good. Any thread, any level */
 
 /* In bytes from the start of the sample memory. start: a multiple of 4. The rest: whole blocks of 36. */
 typedef struct GxbWave {

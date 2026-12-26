@@ -15,6 +15,11 @@ extern "C" {
  * only so that effects that add up to more than the pool (1.7 MB) fit. Any other pointer does nothing. */
 void gxb_copy_done(const void* image);
 
+/* Before GXCopyTex(image, ...): will the copy be drawn with indirect textures, that is, bent? Then it is kept in a way that can be
+ * bent by any distance, but with 512 columns for the screen's 640. A copy that is shown as it is stays sharp with 0. Without this
+ * call the first draw that bends it farther than 8 pixels decides, and only the next copy is right. */
+void gxb_copy_bends(const void* image, int yes);
+
 /* Is there a copy of that name now? 0 before the first, and when others needed its room. */
 int gxb_copy_held(const void* image);
 
@@ -52,6 +57,11 @@ void gxb_stencil_clean(void);          /* the caller has shown the whole picture
  * addresses. It waits (asleep) only for the draws that used that memory, so a second call for the same scene costs nothing.
  * Nothing may draw with it once this is called. Memory the GPU never saw, NULL and sizes of 0 or below return at once. */
 void gxb_gpu_let_go(const void* start, long bytes);
+
+/* Whose material is drawn from here on, for what the log says about it: a model or a layout, and the material. The names have to stay
+ * until the next call; (NULL, NULL) after the last. gxb_draws_part() leaves the first name. */
+void gxb_draws(const char* of, const char* part);
+void gxb_draws_part(const char* part);
 
 #ifdef __cplusplus
 }

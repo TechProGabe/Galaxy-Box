@@ -123,11 +123,17 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
+set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
+  COMPILE_DEFINITIONS GXB_GFX_TEST=${GXB_GFX_TEST})
+target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")  # src/hw/chip_error.cpp
 set_property(SOURCE src/hw/main.cpp src/hw/pad.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_PAD_TEST=${GXB_PAD_TEST})
-# The only files that differ in a developer build
+if(GXB_SOUND_TEST OR GXB_DEVELOPER)  # src/hw/audio_memory.h
+  set_property(SOURCE src/hw/audio.cpp src/hw/audio_memory.nolto.cpp src/hw/audio_test.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_AUDIO_TRACE=1)
+endif()
+# The only other files that differ in a developer build
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
-    src/port/statehash.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
+    src/port/statehash.cpp third_party/petari/src/Game/System/FileLoader.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
 endif()
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.

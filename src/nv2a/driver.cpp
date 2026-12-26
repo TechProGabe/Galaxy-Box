@@ -24,6 +24,8 @@ struct Noted {
     Wait why;
 };
 enum { kNoted = 96 };         // more than one a frame between two reports is a story the totals tell
+// The flip and the frame before set the pace, so nearly every frame waits for them. Only one longer than a picture is worth a line
+enum { kPace = 20000 };
 
 struct State {
     bool started;
@@ -35,6 +37,7 @@ struct State {
     uint64_t frame_start;
     uint32_t fence;           // after everything in the frame before
     uint32_t* room;           // what begin() gave
+    uint32_t* room_end;       // where the layer's last words ended
     gx::Stats stats;          // the layer's counters when the frame began
 
     Noted noted[kNoted];
@@ -51,6 +54,7 @@ void wait_ended() {
     s.now.wait_us[why] += us;
     s.now.waits++;
     if (us > most.wait_us) most.wait_us = us;
+    if ((why == WAIT_FLIP || why == WAIT_FRAME) && us < kPace) return;
     if (s.nnoted < kNoted) s.noted[s.nnoted++] = {s.now.number, us, why};
     else s.unnoted++, s.unnoted_us += us;
 }
@@ -63,7 +67,7 @@ void tell(const char* line) {
 void wait_until_passed(uint32_t fence, Wait why) {
     const Gpu& g = config.gpu;
     if (!g.pending(fence)) return;
-    g.kick();
+    g.kick(), gx::gx_kicked();
     wait_began(why);
     while (g.pending(fence)) g.relax();   // for ever if the GPU hangs: the watchdog sees that no frame comes, and reports
     wait_ended();
@@ -80,17 +84,21 @@ void sync() {
 
 uint32_t* room(uint32_t words) {
     if (!s.synced) sync();
-    s.room = config.gpu.begin(words);
+    uint32_t* const at = config.gpu.begin(words);
+    if (at != s.room_end) gx::gx_kicked();      // words of Direct3D's own are between: a segment was full, and it has started the GPU
+    s.room = at;
     if (s.waiting != WAIT_NONE) wait_ended();
     return s.room;
 }
 void pushed(uint32_t* end) {
     s.now.push_bytes += static_cast<uint32_t>(end - s.room) * 4;
+    s.room_end = end;
     config.gpu.end(end);
 }
-void kick() { config.gpu.kick(); }
+void kick() { config.gpu.kick(), gx::gx_kicked(); }
 uint32_t fence() {
-    const uint32_t f = config.gpu.fence();
+    const uint32_t f = config.gpu.fence();      // also starts the GPU
+    gx::gx_kicked();
     if (s.waiting != WAIT_NONE) wait_ended();   // its words needed room too
     return f;
 }
@@ -109,11 +117,8 @@ void change_texels(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, u
 
 gx::Driver driver;
 
-// Where the GPU reads the push buffer, from its start. While it runs a mesh's commands where they lie, that is where it will go on.
-uint32_t gpu_get() {
-    const uint32_t get = config.gpu.reg(0x3244) - config.gpu.push_gpu;
-    return get < config.gpu.push_bytes ? get : (config.gpu.reg(0x324C) & 0x1FFFFFFC) - config.gpu.push_gpu;
-}
+// Where the GPU reads the push buffer, from its start
+uint32_t gpu_get() { return config.gpu.reg(0x3244) - config.gpu.push_gpu; }
 
 // How far the GPU is behind
 uint32_t behind() {
@@ -170,10 +175,10 @@ void start(const Config& c) {
     driver.room = room, driver.pushed = pushed, driver.kick = kick;
     driver.fence = fence, driver.passed = passed, driver.wait = wait;
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
-    driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.into = copy_into;
+    driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.bent_far = copy_bent_far, driver.copy_bends = copy_bends, driver.into = copy_into;
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
     driver.change_texels = c.gpu.change ? change_texels : nullptr;
-    driver.count_begin = c.gpu.count_begin, driver.count_end = c.gpu.count_end, driver.counted = c.gpu.counted;
+    driver.count_begin = c.gpu.count_begin, driver.count_end = !c.gpu.count_end ? nullptr : [](unsigned place) { config.gpu.count_end(place), gx::gx_kicked(); }, driver.counted = c.gpu.counted;
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};
@@ -192,7 +197,7 @@ void present() {
     s.fence = fence();
     raise(most.push_behind, behind());
     // Nothing here is in the way of the layer's shadow of the state: the flip only touches the color offset.
-    config.gpu.swap();
+    config.gpu.swap(), gx::gx_kicked();
     if (s.waiting != WAIT_NONE) wait_ended();
     // The frame before this one, not this one: the GPU always has work while the CPU makes the next.
     if (before) wait_until_passed(before, WAIT_FRAME);
@@ -290,7 +295,6 @@ void dump(void (*print)(const char* format, ...)) {
     // Where the GPU reads now. It fetches ahead of what it executes, so the culprit is usually some words before.
     const uint32_t words = g.push_bytes / 4, get = gpu_get() / 4;
     if (!g.push || !words || get >= words) return line("[gpu] get is outside the push buffer");
-    if (g.reg(0x3244) - g.push_gpu >= g.push_bytes) line("[gpu] in a mesh's commands, called from:");
     enum { BEFORE = 96, AFTER = 32, ROW = 8 };
     for (uint32_t i = 0; i < BEFORE + AFTER; i += ROW) {
         const uint32_t at = (get + words - BEFORE + i) % words;

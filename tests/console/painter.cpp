@@ -163,11 +163,19 @@ void Painter::method(u32 at, u32 v, bool library) {
     ++methods[at];
     const chip::Method* const known = chip::methods().by_offset[at / 4];
     char words[120];
+    // Direct3D's own fences too: the chip answers with an error, and the console stops
+    const bool vertices = (at >= 0x1500 && at < 0x1700) || (at >= 0x17FC && at < 0x1B00);
+    if (primitive_ && !vertices) {
+        snprintf(words, sizeof words, "method %04x between a primitive's begin and end", at);
+        note(words);
+    }
     if (!known && !(is_library(at) && library)) {
         snprintf(words, sizeof words, "method %04x isn't in the console's list", at);
         note(words);
     } else if (known && !library) {
-        if (const char* wrong = chip::Methods::wrong(*known, v)) {
+        // Census (census.h) can give the console more memory than any has. Then an address may have the bits above 64 MB.
+        const bool above = bytes_ > 64u << 20 && (v & 0x0FFFFFFF) < bytes_ && strstr(known->name, "_OFFSET");
+        if (const char* wrong = chip::Methods::wrong(*known, above ? v & ~0x0C000000u : v)) {
             snprintf(words, sizeof words, "%s (%04x) = %08x: %s", known->name, at, v, wrong);
             note(words);
         }
@@ -204,6 +212,7 @@ void Painter::method(u32 at, u32 v, bool library) {
             } else {
                 ++draws;
                 if (drawing || (depths && (counting || reg(0x035C) || reg(0x032C)))) draw(primitive_);
+                primitive_ = 0;
             }
             break;
         case 0x1800: indices_.push_back(v & 0xFFFF), indices_.push_back(v >> 16); break;
@@ -403,19 +412,27 @@ const Format kFormats[] = {
     {0x00, 1, 8, false, false},  {0x01, 1, 8, false, false},  {0x02, 2, 16, false, false}, {0x03, 2, 16, false, false}, {0x04, 2, 16, false, false},
     {0x05, 2, 16, false, false}, {0x06, 4, 32, false, false}, {0x07, 4, 32, false, false}, {0x0C, 8, 4, false, true},   {0x0E, 16, 8, false, true},
     {0x0F, 16, 8, false, true},  {0x10, 2, 16, true, false},  {0x11, 2, 16, true, false},  {0x12, 4, 32, true, false},  {0x19, 1, 8, false, false},
-    {0x1A, 2, 16, false, false}, {0x1B, 1, 8, true, false},   {0x1E, 4, 32, true, false},  {0x20, 2, 16, true, false},
+    {0x1A, 2, 16, false, false}, {0x1B, 1, 8, true, false},   {0x1E, 4, 32, true, false},  {0x20, 2, 16, true, false},  {0x13, 1, 8, true, false},
+    {0x17, 2, 16, true, false},  {0x1C, 2, 16, true, false},  {0x1D, 2, 16, true, false},  {0x1F, 1, 8, true, false},   {0x28, 2, 16, false, false},
 };
+const Format* format_of(u32 kind) {
+    for (const Format& f : kFormats) {
+        if (f.kind == kind) return &f;
+    }
+    return nullptr;
+}
 
 u32 texel(u32 kind, u32 v) {
     switch (kind) {
-        case 0x00: return argb(255, v, v, v);
+        case 0x00: case 0x13: return argb(255, v, v, v);
         case 0x01: case 0x1B: return argb(v, v, v, v);
         case 0x02: case 0x10: return argb(v >> 15 ? 255 : 0, wide(v >> 10 & 31, 31), wide(v >> 5 & 31, 31), wide(v & 31, 31));
-        case 0x03: return argb(255, wide(v >> 10 & 31, 31), wide(v >> 5 & 31, 31), wide(v & 31, 31));
-        case 0x04: return argb((v >> 12) * 17, (v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17);
+        case 0x03: case 0x1C: return argb(255, wide(v >> 10 & 31, 31), wide(v >> 5 & 31, 31), wide(v & 31, 31));
+        case 0x04: case 0x1D: return argb((v >> 12) * 17, (v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17);
         case 0x05: case 0x11: return from_565(v);
         case 0x07: case 0x1E: return v | 0xFF000000;
-        case 0x19: return argb(v, 255, 255, 255);
+        case 0x19: case 0x1F: return argb(v, 255, 255, 255);
+        case 0x17: case 0x28: return argb(v >> 8, v & 255, v >> 8, v & 255);
         case 0x1A: case 0x20: return argb(v >> 8, v & 255, v & 255, v & 255);
     }
     return v;
@@ -470,10 +487,7 @@ u64 sum_of(const u8* p, size_t n, u64 h) {
 // Unpacked, and kept for as long as the bytes stay the same.
 const Texture* Painter::texture(u32 unit) {
     const u32 o = 0x1B00 + unit * 64, format = reg(o + 4), kind = format >> 8 & 255;
-    const Format* f = nullptr;
-    for (const Format& x : kFormats) {
-        if (x.kind == kind) f = &x;
-    }
+    const Format* const f = format_of(kind);
     if (!f || (format & 4) || (format >> 4 & 15) != 2) {
         char words[80];
         snprintf(words, sizeof words, "a texture format that the model doesn't know: %08x", format);
@@ -527,6 +541,9 @@ const Texture* Painter::texture(u32 unit) {
 struct Unit {
     const Texture* texture;
     bool linear, needs_level, near_smooth, far_smooth;
+    u8 mode, from;           // SHADER_STAGE's program, and the unit whose texels a bent one or a dot product takes
+    u32 is_signed;           // a bit for each of red, green, blue, alpha: read as two's complement
+    float bend[4];
     int mips;                // 0: only level 0, 1: the nearest level, 2: between two
     u32 wrap_x, wrap_y;
     float bias, least, most, w, h;
@@ -558,6 +575,7 @@ struct Pipe {
     bool depth_clamp;
     u8 *color, *depth;
     u32 color_pitch, depth_pitch, format;
+    u32 across, down;        // of a swizzled surface, else 0
 };
 
 namespace {
@@ -576,6 +594,12 @@ void to_surface(u32 format, u8* p, u32 v) {
     memcpy(p, &v, bytes_of(format));
 }
 
+enum : u8 { kPlain = 1, kBent = 6, kDotEnd = 9, kDot = 0x11 };  // SET_SHADER_STAGE_PROGRAM
+float to_signed(float v) {  // a byte as two's complement, 127 for 1
+    const int b = static_cast<int>(v * 255 + 0.5f);
+    return static_cast<float>(b < 128 ? b : b - 256) / 127;
+}
+
 int wrapped(int i, int n, u32 mode) {
     if (static_cast<unsigned>(i) < static_cast<unsigned>(n)) return i;
     if (mode == 1) return ((i % n) + n) % n;
@@ -589,7 +613,13 @@ int wrapped(int i, int n, u32 mode) {
 f4 look_up(const Unit& u, int level, float s, float t, bool smooth) {
     const Texture::Level& l = u.texture->levels[static_cast<size_t>(level)];
     const float x = s * static_cast<float>(l.w), y = t * static_cast<float>(l.h);
-    const auto get = [&](int i, int k) { return unpack(l.texels[static_cast<size_t>(wrapped(k, l.h, u.wrap_y) * l.w + wrapped(i, l.w, u.wrap_x))]); };
+    const auto get = [&](int i, int k) {
+        f4 v = unpack(l.texels[static_cast<size_t>(wrapped(k, l.h, u.wrap_y) * l.w + wrapped(i, l.w, u.wrap_x))]);
+        for (int n = 0; u.is_signed >> n; ++n) {
+            if (u.is_signed >> n & 1) v[n] = to_signed(v[n]);
+        }
+        return v;
+    };
     if (!smooth) return get(static_cast<int>(std::floor(x + 1e-6f)), static_cast<int>(std::floor(y + 1e-6f)));
     const float fx = std::floor(x - 0.5f), fy = std::floor(y - 0.5f), a = x - 0.5f - fx, b = y - 0.5f - fy;
     const int i = static_cast<int>(fx), k = static_cast<int>(fy);
@@ -724,7 +754,10 @@ bool factor(u32 f, f4 s, f4 d, f4 constant, f4& out) {
 bool Painter::ready(Pipe& p) {
     const u32 surface = reg(0x0208), across = reg(0x0200), down = reg(0x0204);
     p.format = surface & 15;
-    if ((surface & 0xFF0) != 0x120 || (p.format != 3 && (p.format < 8 || p.format > 10))) {
+    const bool by_sides = (surface & 0xF00) == 0x200;  // tests/nv2a/picture.h
+    p.across = by_sides ? 1u << (surface >> 16 & 15) : 0, p.down = by_sides ? 1u << (surface >> 24 & 15) : 0;
+    const u32 deep = by_sides && bytes_of(p.format) == 2 ? 2 : 4;  // bytes of depth
+    if ((surface & 0xFF0) != ((by_sides ? 0x200u : 0x100u) | (deep == 2 ? 0x10u : 0x20u)) || (p.format != 3 && (p.format < 8 || p.format > 10))) {
         char words[60];
         snprintf(words, sizeof words, "a surface format that the model doesn't know: %08x", surface);
         note(words);
@@ -737,9 +770,13 @@ bool Painter::ready(Pipe& p) {
     bottom_ = static_cast<int>(std::min((down & 0xFFFF) + (down >> 16), (reg(0x02E0) >> 16) + 1));
     if (left_ >= right_ || top_ >= bottom_) return false;
     p.color_pitch = reg(0x020C) & 0xFFFF, p.depth_pitch = reg(0x020C) >> 16;
-    p.color = memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
+    if (by_sides && ((across >> 16) > p.across || (down >> 16) > p.down || reg(0x030C) || reg(0x032C))) {
+        note("a swizzled surface drawn past its sides, or with depth");
+        return false;
+    }
+    p.color = by_sides ? memory(reg(0x0210), p.across * p.down * bytes_of(p.format)) : memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
     if (!p.color) return false;
-    if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * 4 || p.color_pitch % 64) {
+    if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * deep || p.color_pitch % 64) {
         note("a surface pitch that stops the console");  // tests/nv2a/picture.h
     }
     p.depth_test = reg(0x030C) != 0, p.depth_write = p.depth_test && reg(0x035C), p.depth_func = reg(0x0354);
@@ -797,16 +834,31 @@ bool Painter::ready(Pipe& p) {
     for (u32 u = 0; u < 4; ++u) {
         const u32 mode = reg(0x1E70) >> u * 5 & 31, o = 0x1B00 + u * 64;
         p.stage_on[u] = mode != 0 && (reg(o + 12) >> 30 & 1) && !plain;
-        if (mode > 1) note("a texture stage that the model doesn't know"), p.stage_on[u] = false;
-        if (!p.stage_on[u]) continue;
         Unit& to = p.unit[u];
+        to.mode = static_cast<u8>(mode), to.from = u < 2 ? 0 : static_cast<u8>(reg(0x1E78) >> (u == 2 ? 16 : 20) & 15);
+        // A dot product reads no texture, and has the coordinates that the end of the two needs.
+        const bool dots = u && mode == kDot && u < 3 && (reg(0x1E70) >> (u + 1) * 5 & 31) == kDotEnd && !plain;
+        if (dots) p.used |= 1u << (T0 + u);
+        const auto reads = [&](u32 from) { return from < u && p.stage_on[from] && p.unit[from].mode == kPlain; };
+        const bool good = mode <= kPlain || dots || (mode == kBent && u && reads(to.from)) ||
+                          (mode == kDotEnd && u >= 2 && p.unit[u - 1].mode == kDot && reads(to.from) && reads(p.unit[u - 1].from) &&
+                           (reg(0x1E74) >> (u - 1) * 4 & 7) == 1 && (reg(0x1E74) >> (u - 2) * 4 & 7) == 1);
+        if (!good && !plain) {
+            char words[100];
+            snprintf(words, sizeof words, "a texture stage that the model doesn't know: unit %u, mode %u, all modes %05x", u, mode, reg(0x1E70));
+            note(words);
+        }
+        p.stage_on[u] = p.stage_on[u] && good && !dots;
+        if (!p.stage_on[u]) continue;
         to.texture = texture(u);
         if (!to.texture) {
             p.stage_on[u] = false;
             continue;
         }
-        const u32 control0 = reg(o + 12), filter = reg(o + 20), kind = reg(o + 4) >> 8 & 255, min = filter >> 16 & 255, address = reg(o + 8);
-        to.linear = kind == 0x10 || kind == 0x11 || kind == 0x12 || kind == 0x1B || kind == 0x1E || kind == 0x20;
+        const u32 control0 = reg(o + 12), filter = reg(o + 20), min = filter >> 16 & 255, address = reg(o + 8);
+        to.linear = format_of(reg(o + 4) >> 8 & 255)->linear;
+        to.is_signed = (filter >> 29 & 7) | (filter >> 28 & 1) << 3;
+        for (u32 i = 0; i < 4; ++i) to.bend[i] = real(o + 40 + i * 4);
         to.w = static_cast<float>(to.texture->levels[0].w), to.h = static_cast<float>(to.texture->levels[0].h);
         to.near_smooth = (filter >> 24 & 15) == 2, to.far_smooth = !(min & 1);
         to.mips = min <= 2 ? 0 : min <= 4 ? 1 : 2;
@@ -961,6 +1013,34 @@ void change_stencil(const Pipe& p, u32 op, u8* depth_at) {
     memcpy(depth_at, &v, 4);
 }
 
+// Where a unit reads if not where its own coordinates say (tests/nv2a/picture.h, place()): moved by another unit's texel, or two dot products with one.
+// The steps are for a pixel beside this one.
+void place(const Pipe& p, int u, const f4 at[7], const f4 by[7], float step, float over_w, float uv[2]) {
+    const auto own = [&](int n) {
+        const f4 v = at[T0 + n], there = v + by[T0 + n] * step;
+        return there * (v[3] / (there[3] * over_w));  // over_w goes as the fourth coordinate does: that one is the same on the whole triangle
+    };
+    const auto texel_of = [&](int n) {
+        const Unit& from = p.unit[n];
+        const f4 v = at[T0 + n] + by[T0 + n] * step;
+        return look_up(from, 0, v[0] / v[3] * (from.linear ? 1 / from.w : 1), v[1] / v[3] * (from.linear ? 1 / from.h : 1), from.near_smooth);
+    };
+    const Unit& unit = p.unit[u];
+    if (unit.mode == kBent) {
+        const f4 t = texel_of(unit.from), v = own(u);
+        const u32 has = p.unit[unit.from].is_signed;
+        const float du = has >> 2 & 1 ? t[2] : to_signed(t[2]), dv = has >> 1 & 1 ? t[1] : to_signed(t[1]);
+        uv[0] = v[0] + unit.bend[0] * du + unit.bend[2] * dv, uv[1] = v[1] + unit.bend[1] * du + unit.bend[3] * dv;
+        return;
+    }
+    for (int i = 0; i < 2; ++i) {
+        const int n = u - 1 + i;
+        const f4 t = texel_of(p.unit[n].from), v = own(n);
+        uv[i] = 0;
+        for (int k = 0; k < 3; ++k) uv[i] += v[k] * (t[k] * 255 - 128) / 127;
+    }
+}
+
 // One pixel that is inside. False: nothing changed.
 bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[7], float over_w, u32 depth, u8* color, u8* depth_at) {
     const u32 have_depth = depth_at ? load(depth_at) : 0;
@@ -982,6 +1062,15 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
             continue;
         }
         const Unit& unit = p.unit[u];
+        if (unit.mode != kPlain) {
+            const float sx = unit.linear ? 1 / unit.w : 1, sy = unit.linear ? 1 / unit.h : 1;
+            float uv[2], x[2], y[2];
+            place(p, u, at, by_x, 0, over_w, uv);
+            x[0] = y[0] = uv[0], x[1] = y[1] = uv[1];
+            if (unit.needs_level) place(p, u, at, by_x, 1, over_w, x), place(p, u, at, by_y, 1, over_w, y);
+            r[8 + u] = sample(unit, uv[0] * sx, uv[1] * sy, (x[0] - uv[0]) * sx, (x[1] - uv[1]) * sy, (y[0] - uv[0]) * sx, (y[1] - uv[1]) * sy);
+            continue;
+        }
         const f4 v = at[T0 + u];
         const float q = 1 / v[3], sx = unit.linear ? 1 / unit.w : 1, sy = unit.linear ? 1 / unit.h : 1, s = v[0] * q, t = v[1] * q;
         const f4 dx = by_x[T0 + u], dy = by_y[T0 + u];
@@ -1115,7 +1204,7 @@ void Painter::draw(u32 primitive) {
                 }
                 if (l >= r) continue;
                 const float dy = static_cast<float>(y * kSub + kSub / 2 - t.y[0]) / kSub;
-                u8* const color = p.color + static_cast<u32>(y) * p.color_pitch;
+                u8* const color = p.across ? p.color : p.color + static_cast<u32>(y) * p.color_pitch;
                 u8* const depth = p.depth ? p.depth + static_cast<u32>(y) * p.depth_pitch : nullptr;
                 for (int x = l; x < r; ++x) {
                     const float dx = static_cast<float>(x * kSub + kSub / 2 - t.x[0]) / kSub;
@@ -1129,7 +1218,7 @@ void Painter::draw(u32 primitive) {
                     for (int i = 0; i < 7; ++i) {
                         if (p.used >> i & 1) at[i] = t.base[i] + t.right_by[i] * dx + t.down_by[i] * dy;
                     }
-                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + static_cast<u32>(x) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
+                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + (p.across ? swizzled(static_cast<u32>(x), static_cast<u32>(y), p.across, p.down) : static_cast<u32>(x)) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
                 }
             }
         }

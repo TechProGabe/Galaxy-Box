@@ -97,7 +97,8 @@ void show_step(const char* text, int32_t progress) {
 
 // For 10 seconds, or until A. Two lines of 33 characters are all there is room for. A crash can leave the sound chip stuck, and only its power helps.
 void show_no_sound() {
-    screen.step = "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON.";
+    screen.step = gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
+                                    : "NO SOUND: IT DIDN'T START.\nTHE GAME GOES ON WITHOUT.";
     gxb_watchdog_loading(1);  // it draws without telling the watchdog
     const uint32_t start = time_ms();
     for (uint32_t passed = 0, seen = ~0u; passed < 10000; passed = time_ms() - start) {
@@ -321,9 +322,7 @@ static void run(void*) {
         gxb::nv2a::test_run(test_input);
         quit_to_dashboard("the graphics test could not start");
     }
-    if (GXB_SOUND_TEST) {
-        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
-        gxb_log_start_writer();
+    if (GXB_SOUND_TEST) {  // without the log's writer: lines are few here, and the last one before a freeze must be on the disk
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
         gxb::audio::test_run({test_show, test_input});
         quit_to_dashboard("the sound test could not start");

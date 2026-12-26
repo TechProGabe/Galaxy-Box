@@ -5,7 +5,7 @@ use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use gxprep_core::disc::{
-    validate, Disc, Folder, Found, Input, Key, Progress, ReadAt, Report, Target,
+    validate, Disc, DiscError, Folder, Found, Input, Key, Progress, ReadAt, Report, Target,
 };
 
 use crate::Error;
@@ -51,7 +51,8 @@ pub fn manifest(options: &Options, to: &Path, out: &mut dyn Write) -> Result<(),
     Ok(())
 }
 
-fn run(options: &Options) -> Result<(Disc, Report), Error> {
+/// Opens a dump and checks all of it.
+pub(crate) fn run(options: &Options) -> Result<(Disc, Report), Error> {
     let key = options.key.as_deref().map(read_key).transpose()?;
     let target = if options.unchecked {
         let found = Found::open(open(&options.input)?)?;
@@ -64,26 +65,46 @@ fn run(options: &Options) -> Result<(Disc, Report), Error> {
     } else {
         Target::rmge01()?
     };
-    let show = io::stderr().is_terminal();
-    let mut last = None;
+    let mut shown = Percent::default();
     let result = validate(
         open(&options.input)?,
         key.as_ref(),
         &target,
-        &mut |p: Progress| {
-            let percent = p.done * 100 / p.total.max(1);
-            if show && last.replace(percent) != Some(percent) {
-                eprint!("\r{percent}% ");
-            }
-        },
+        &mut |p: Progress| shown.show("checking", p.done, p.total),
     );
-    if show && last.is_some() {
-        eprint!("\r     \r");
-    }
+    shown.clear();
     Ok(result?)
 }
 
-fn describe(disc: &Disc, report: &Report, out: &mut dyn Write) -> io::Result<()> {
+/// Whether a folder is from Dolphin's Extract Entire Disc, and not just any folder with files.
+pub(crate) fn is_extracted_disc(folder: &Path) -> Result<bool, Error> {
+    match Found::open(open(folder)?) {
+        Ok(_) => Ok(true),
+        Err(DiscError::NotAnExtractedDisc) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Progress on the terminal, when there is one.
+#[derive(Default)]
+pub(crate) struct Percent(Option<u64>);
+
+impl Percent {
+    pub fn show(&mut self, what: &str, done: u64, total: u64) {
+        let percent = done * 100 / total.max(1);
+        if io::stderr().is_terminal() && self.0.replace(percent) != Some(percent) {
+            eprint!("\r{what} {percent}% ");
+        }
+    }
+
+    pub fn clear(&mut self) {
+        if self.0.take().is_some() {
+            eprint!("\r                 \r");
+        }
+    }
+}
+
+pub(crate) fn describe(disc: &Disc, report: &Report, out: &mut dyn Write) -> io::Result<()> {
     let info = disc.info();
     let bytes: u64 = disc.files().iter().map(|f| f.size as u64).sum();
     let (title, id, revision) = (&info.title, &info.id, info.revision);
@@ -173,8 +194,6 @@ impl Folder for DiskFolder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gxprep_core::disc::DiscError;
-
     /// The smallest folder that passes for an extracted disc: one file, and a program that is only its header.
     fn extracted(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("gxprep-{}-{name}", std::process::id()));
