@@ -21,7 +21,7 @@ ROW = re.compile(r"^([0-9a-f]{8}) ([0-9a-f]{8}) +\d+ (.*)$")
 BUILD_ID = "gxb_build_id="
 BUILD = re.compile(r"\bbuild (\S+ \S+ \w+), image ([0-9a-f]{8})-([0-9a-f]{8}), marks ([0-9a-f]{8}) ([0-9a-f]{8}) ([0-9a-f]{8})")
 MARKS = ("_gxb_log", "_gxb_crash_guard", "_gxb_fatal")  # in the order crash.cpp logs them
-REPORT = re.compile(r"\[(crash|hang|box)\] (.*)")
+REPORT = re.compile(r"\[(crash|hang|box|divide)\] (.*)")
 BOX_BUILD = re.compile(r"\bbuild (\S+ \S+ \w+)$")
 WORD = re.compile(r"(?<![0-9a-f])[0-9a-f]{8}(?![0-9a-f])")
 FRAME = re.compile(r"([0-9a-f]{8})(?:>([0-9a-f]{8}))?")

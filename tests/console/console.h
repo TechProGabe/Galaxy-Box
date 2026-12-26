@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,14 @@ struct Console : Machine {
             }
             return s.call(s.arg(0), {s.arg(1)});
         });
+        // Without the guard its handler still goes on after the game's divisions by 0. What it would write a report about ends the run.
+        last_handler = symbol("gxb::hw::(anonymous namespace)::on_exception");
+        observe("gxb::hw::(anonymous namespace)::crash()", [this](Thread& t) {
+            if (!t.raised.empty()) give_up(t);
+        });
+        divided = [this](u32 at) {
+            if (divided_.insert(at).second) say("[divide] by 0 at " + name_of(at));
+        };
         // No drive with a disc in it, no partitions.
         replace_simple("XapiVerifyMediaInDrive", [](Thread&) { return 0; });
         replace_simple("XapiValidateDiskPartitionEx", [](Thread&) { return 0; });
@@ -90,6 +99,7 @@ struct Console : Machine {
   private:
     bool booted_ = false;
     u32 pad_reads_ = 0;
+    std::set<u32> divided_;
     std::map<u32, std::string> opened_;
 
     // E: for the saves, in place of src/sdk/nand/disk_xbox.cpp and always in order. tests/nand has the drive that isn't.

@@ -14,6 +14,7 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. What this can't show is in docs/testing.md,
@@ -114,13 +115,16 @@ def main():
                    "-o", temp / "test_painter"]
         cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
-        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu)]
+        divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
+                  HERE / "xbox" / "machine.cpp", "-o", temp / "test_divide"]
+        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu, divide)]
         packs = pool.submit(lambda: [play.made_up_pack(temp / size, size) for size in ("loud", "stage")])  # one after the other: cargo
         exe = play.program(temp, options.sanitize)
         for test in tests:
             test.result()
         for name in ("test_painter", "test_cpu"):
             subprocess.run([temp / name], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
+        subprocess.run([temp / "test_divide", options.build], check=True)
         loud, quiet = packs.result()
 
         def run(every, *more, pack=loud, until="file-select+2", script=SCRIPT):

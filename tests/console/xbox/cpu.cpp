@@ -118,6 +118,13 @@ template <class T> void Cpu::multiply_wide(T b, bool is_signed) {
     cf = of = is_signed ? high != static_cast<T>(static_cast<S>(static_cast<T>(v)) >> (kBits - 1)) : high != 0;
 }
 
+void Cpu::refuse(const char* what) {
+    const std::string words = text("%s at %08x", what, instruction_start);
+    if (!divide_error) throw Fault(words);
+    ip = instruction_start;
+    divide_error(words);
+}
+
 template <class T> void Cpu::group3() {
     using S = std::make_signed_t<T>;
     constexpr int kBits = sizeof(T) * 8;
@@ -131,16 +138,16 @@ template <class T> void Cpu::group3() {
         case 5: multiply_wide<T>(a, true); break;
         default: {
             const u64 n = sizeof(T) == 1 ? get_reg<u16>(EAX) : u64{get_reg<T>(EDX)} << kBits | get_reg<T>(EAX);
-            if (!a) throw Fault(text("division by zero at %08x", instruction_start));
+            if (!a) return refuse("division by zero");
             T quotient, rest;
             if (reg == 6) {
-                if (n / a >> kBits) throw Fault(text("division overflow at %08x", instruction_start));
+                if (n / a >> kBits) return refuse("division overflow");
                 quotient = static_cast<T>(n / a);
                 rest = static_cast<T>(n % a);
             } else {
                 const s64 sn = static_cast<s64>(n << (64 - 2 * kBits)) >> (64 - 2 * kBits), sa = static_cast<S>(a);
                 const s64 q = sa == -1 ? static_cast<s64>(-static_cast<u64>(sn)) : sn / sa;
-                if (q != static_cast<S>(q)) throw Fault(text("division overflow at %08x", instruction_start));
+                if (q != static_cast<S>(q)) return refuse("division overflow");
                 quotient = static_cast<T>(q);
                 rest = static_cast<T>(sa == -1 ? 0 : sn % sa);
             }

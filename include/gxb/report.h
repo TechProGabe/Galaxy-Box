@@ -37,6 +37,7 @@ void say_crash();
 void say_threads();                             // for a hang
 uint32_t crash_headline(char* out, uint32_t room);
 void check_stacks();                            // logs a thread whose stack has been used up
+void check_divisions();                         // logs the places where the game divided by 0
 void stop_other_threads();
 const char* thread_name(PKTHREAD thread);
 

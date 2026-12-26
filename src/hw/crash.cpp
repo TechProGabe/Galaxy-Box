@@ -10,13 +10,17 @@
 // Not caught: a crash in an interrupt or a deferred call (DPC), and in threads that libraries start by themselves. The
 // console freezes; the black box still has the second before.
 //
-// Memory: about 700 bytes of state. With GXB_CATCH_STACK_OVERFLOW 8 KB more.
+// One exception isn't a crash: a whole number divided by 0 by the game's own code. The Wii goes on, so we do (S09,
+// gxb/divide_core.h). Our code and the libraries still stop.
+//
+// Memory: about 750 bytes of state. With GXB_CATCH_STACK_OVERFLOW 8 KB more.
 #include "gxb/crash.h"
 
 #include <xtl.h>
 typedef void* PIMAGE_TLS_DIRECTORY_32;  // the SDK's next header uses this name and never defines it
 #include <xboxkrnl/winnt/xbe.h>
 
+#include "gxb/divide_core.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
 #include "gxb/report.h"
@@ -31,6 +35,11 @@ typedef void* PIMAGE_TLS_DIRECTORY_32;  // the SDK's next header uses this name 
 #ifndef GXB_CATCH_STACK_OVERFLOW
 #define GXB_CATCH_STACK_OVERFLOW GXB_CRASH_TEST
 #endif
+
+// The first and the last thing that is linked of the game: cmake/ctors_first.cpp. tools/check_link.py checks that all of its code, and
+// nothing else, lies between. What the compiler put into a function from elsewhere counts as that function's.
+extern "C" void gxb_game_ctors_first();
+extern "C" void gxb_game_ctors_last();
 
 namespace gxb::hw {
 
@@ -131,13 +140,43 @@ void say_frames(const char* tag, const core::Frame* frames, uint32_t count) {
 // True for the first crash only. A second one, in another thread or in the report itself, just stands still.
 bool first() { return !InterlockedExchange(&crashed, 1); }
 
+// --- divisions by 0 ---
+// The handler only writes these down: it may be on a small stack, with interrupts off. The watchdog puts them into the log.
+constexpr uint32_t kPlaces = 8;
+volatile LONG divided_at[kPlaces];  // each address once
+volatile LONG divided;              // how often, all places
+uint32_t places_said;
+
+// In an exception, the kernel may not have kept the game's x87 and SSE registers, so nothing here may touch them.
+GXB_INTEGER_ONLY bool divided_as_the_wii(const EXCEPTION_RECORD* exception, CONTEXT* context) {
+    // The kernel says "divide by zero" for both; other systems tell them apart
+    if (exception->ExceptionCode != static_cast<NTSTATUS>(0xC0000094) && exception->ExceptionCode != static_cast<NTSTATUS>(0xC0000095)) return false;
+    if (exception->ExceptionFlags & EXCEPTION_NONCONTINUABLE) return false;
+    const uint32_t ip = context->Eip, end = reinterpret_cast<uint32_t>(gxb_game_ctors_last);
+    if (ip < reinterpret_cast<uint32_t>(gxb_game_ctors_first) || ip >= end) return false;
+    core::Divider now;
+    now.r[0] = context->Eax, now.r[1] = context->Ecx, now.r[2] = context->Edx, now.r[3] = context->Ebx;
+    now.r[4] = context->Esp, now.r[5] = context->Ebp, now.r[6] = context->Esi, now.r[7] = context->Edi;
+    now.ip = ip;
+    const auto load = [](uint32_t at) GXB_INTEGER_ONLY { return *reinterpret_cast<const volatile uint8_t*>(at); };
+    if (!core::divide_as_the_wii(now, reinterpret_cast<const uint8_t*>(ip), end - ip, load)) return false;
+    context->Eax = now.r[0], context->Edx = now.r[2], context->Eip = now.ip;
+    InterlockedIncrement(&divided);
+    for (volatile LONG& place : divided_at) {
+        const LONG there = InterlockedCompareExchange(&place, static_cast<LONG>(ip), 0);
+        if (!there || there == static_cast<LONG>(ip)) break;
+    }
+    return true;
+}
+
 struct Registration {
     Registration* next;
     void* handler;
 };
 
-int __cdecl on_exception(EXCEPTION_RECORD* exception, void*, CONTEXT* context, void*) {
+GXB_INTEGER_ONLY int __cdecl on_exception(EXCEPTION_RECORD* exception, void*, CONTEXT* context, void*) {
     if (exception->ExceptionFlags & EXCEPTION_UNWIND) return 1;  // keep searching
+    if (divided_as_the_wii(exception, context)) return 0;        // go on with what is in `context`
     if (!first()) {
         if (KeGetCurrentIrql() >= DISPATCH_LEVEL) for (;;) {}
         stand_still();
@@ -274,12 +313,26 @@ void say_build() {
             reinterpret_cast<void*>(gxb_crash_guard), reinterpret_cast<void*>(gxb_fatal));
 }
 
+void check_divisions() {
+    for (; places_said < kPlaces && divided_at[places_said]; ++places_said) {
+        gxb_log("[divide] whole number divided by 0 at %08lx. Going on as the Wii does%s", divided_at[places_said],
+                places_said + 1 == kPlaces ? "; more places are only counted" : "");
+    }
+}
+
+void say_divisions() {
+    if (!divided) return;
+    say("[divide] %ld divisions by 0 in this run, at", divided);
+    for (uint32_t i = 0; i < kPlaces && divided_at[i]; ++i) say("[divide]  %08lx", divided_at[i]);
+}
+
 void say_memory() {
     MM_STATISTICS stats = {};
     stats.Length = sizeof stats;
     if (MmQueryStatistics(&stats) < 0) return;
     say("[memory] %lu KB total, %lu KB free, stacks %lu KB, pool %lu KB, cache %lu KB", stats.TotalPhysicalPages * 4,
         stats.AvailablePages * 4, stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
+    say_divisions();
     gxb_mem_crash_lines(say);
     gxb::nv2a::dump(say);
 }

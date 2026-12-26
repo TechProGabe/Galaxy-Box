@@ -151,6 +151,55 @@ void Machine::resume_script(Thread& t) {
     t.cpu.returned();
 }
 
+// --- exceptions -------------------------------------------------------------------------------------------------------------
+
+// What the kernel keeps on the thread's own stack: its frame, a CONTEXT (without the x87 and SSE registers: a handler that needs them
+// to come back has to do that itself) and an EXCEPTION_RECORD. winnt.h's offsets.
+void Machine::raise(Thread& t, const std::string& what) {
+    constexpr u32 kContext = 568, kRecord = 80;
+    const Cpu& cpu = t.cpu;
+    const u32 context = (cpu.r[ESP] - 256 - kContext) & ~3u, record = context - kRecord;
+    if (record < t.stack_low + 256) throw Fault(what + ", and there is no stack left for its handler");
+    memset(memory + record, 0xCD, kContext + kRecord);
+    const auto put = [&](u32 offset, u32 v) { store<u32>(context + offset, v); };
+    put(0, 0x10007);
+    put(520, cpu.r[EDI]), put(524, cpu.r[ESI]), put(528, cpu.r[EBX]), put(532, cpu.r[EDX]), put(536, cpu.r[ECX]), put(540, cpu.r[EAX]);
+    put(544, cpu.r[EBP]), put(548, cpu.ip), put(552, 8), put(556, cpu.flags()), put(560, cpu.r[ESP]), put(564, 16);
+    store<u32>(record, divide_code), store<u32>(record + 4, 0), store<u32>(record + 8, 0), store<u32>(record + 12, cpu.ip), store<u32>(record + 16, 0);
+    t.raised.push_back({what, load<u32>(cpu.fs), record, context});
+    ask_handler(t);
+}
+
+void Machine::resume(Thread& t) {
+    const u32 context = t.raised.back().context;
+    const auto was = [&](u32 offset) { return load<u32>(context + offset); };
+    t.cpu.r[EDI] = was(520), t.cpu.r[ESI] = was(524), t.cpu.r[EBX] = was(528), t.cpu.r[EDX] = was(532), t.cpu.r[ECX] = was(536), t.cpu.r[EAX] = was(540);
+    t.cpu.r[EBP] = was(544), t.cpu.ip = was(548), t.cpu.r[ESP] = was(560);
+    t.cpu.set_flags(was(556));
+}
+
+void Machine::give_up(Thread& t) {
+    resume(t);
+    throw Fault(t.raised.back().what);
+}
+
+void Machine::ask_handler(Thread& t) {
+    const Thread::Raised& now = t.raised.back();
+    u32 handler = last_handler;
+    if (now.handler_at != 0xFFFFFFFF) {
+        if (!now.handler_at) handler = 0;  // the last one has been asked
+        else if (now.handler_at % 4 || now.handler_at < t.stack_low || now.handler_at >= t.stack_high) throw Fault(now.what + ", and the list of handlers is broken");
+        else handler = load<u32>(now.handler_at + 4);
+    }
+    if (!handler) give_up(t);
+    t.cpu.r[ESP] = (now.record - 64) & ~15u;
+    for (const u32 v : {0u, now.context, now.handler_at, now.record}) t.cpu.push(v);
+    t.cpu.push(handled_trap_);
+    t.cpu.ip = handler;
+    t.cpu.df = false;
+    t.cpu.called(handler);
+}
+
 // --- program ----------------------------------------------------------------------------------------------------------------
 
 Machine::Machine(const std::string& build) : pages_(kRam / kPage) {
@@ -186,6 +235,21 @@ Machine::Machine(const std::string& build) : pages_(kRam / kPage) {
             throw Fault(text("the kernel called %s with %zu arguments, and it took %u of them off the stack", name_of(s.target_).c_str(), s.args_.size(), taken));
         }
         resume_script(t);
+        return false;
+    });
+    handled_trap_ = next_trap_++;
+    trap(handled_trap_, [this](Thread& t) {
+        Thread::Raised& now = t.raised.back();
+        if (t.cpu.r[EAX] == 1) {  // not this one
+            now.handler_at = now.handler_at == 0xFFFFFFFF ? 0 : load<u32>(now.handler_at);
+            ask_handler(t);
+            return false;
+        }
+        if (t.cpu.r[EAX] != 0) throw Fault(now.what + text(", and its handler answers %08x", t.cpu.r[EAX]));
+        resume(t);
+        const u32 at = load<u32>(now.record + 12);
+        t.raised.pop_back();
+        if (divided) divided(at);
         return false;
     });
     load_map(build + "/default.map");
@@ -430,6 +494,7 @@ Thread& Machine::new_thread(u32 stack_bytes, u32 tls_bytes) {
     Thread& t = *threads.back();
     t.cpu.memory = memory;
     t.cpu.io = io_;
+    t.cpu.divide_error = [this, &t](const std::string& what) { raise(t, what); };
     stack_bytes = (stack_bytes + kPage - 1) & ~(kPage - 1);
     next_system_ += 0x10000;  // a hole below each stack, as big as the pages of the computer this runs on
     t.stack_low = next_system_;
