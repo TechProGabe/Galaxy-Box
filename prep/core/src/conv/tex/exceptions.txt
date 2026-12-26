@@ -1,0 +1,14 @@
+# Textures that don't follow the general rules. First match wins; case doesn't count.
+#
+#   <pattern> = <rule>
+#
+# Pattern: the file's path on the disc or in its archive, or <model path>:<texture name> for one inside a model.
+# * stands for any text, ? for one character.
+# Rule: a format (dxt1, dxt5, y8, ay8, a8, a8y8, r5g6b5, a1r5g5b5, a4r4g4b4, a8r8g8b8),
+#   exact = no loss, whatever it costs in memory
+#   gx    = leave the pixels as they are, for code that reads them on the CPU. Only for .bti files
+
+# Read texel by texel when fur is built (CShader::CLengthMap)
+*length.bti = gx
+# Offsets for fur, not a picture
+*indirect.bti = exact
