@@ -37,8 +37,8 @@ RENAMED = """KPADInit KPADRead KPADReset KPADSetAccParam KPADSetBtnRepeat KPADSe
     OSDisableInterrupts OSRestoreInterrupts OSRegisterVersion""".split()
 
 
-def run(command):
-    result = subprocess.run([str(part) for part in command], capture_output=True, encoding="utf-8", errors="replace")
+def run(command, env=None):
+    result = subprocess.run([str(part) for part in command], capture_output=True, encoding="utf-8", errors="replace", env=env)
     if result.returncode:
         sys.exit(f"{Path(str(command[0])).name} failed:\n{(result.stdout + result.stderr)[:6000]}")
     return result.stdout
@@ -92,7 +92,8 @@ def with_the_game(cxx, folder, name, tests, port, ride=()):
             sys.exit(f"{job[-1]}:\n" + "\n".join(errors.splitlines()[:30]))
     keep_reached = ["-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"] if ride else []
     run([cxx, *CHECKED, *objects, *keep_reached, "-o", folder / name])
-    print(run([folder / name]), end="")
+    # The game's objects in these tests live until the program ends, so Linux's look for leaks is off, as in the other suites
+    print(run([folder / name], {"ASAN_OPTIONS": "symbolize=0:detect_leaks=0", **os.environ}), end="")
 
 
 def remote(cxx, folder):
