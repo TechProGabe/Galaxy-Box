@@ -1,0 +1,181 @@
+# Cards
+
+Claim one by pushing branch `task/<ID>` ([how](../AGENTS.md)). **Needs** must be merged first. **OWNER** steps need Gabe.
+Tick the box in the PR that finishes the card.
+
+## F. Foundation
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
+| ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. **OWNER** runs it | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
+| ☐ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
+| ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
+| ☐ | **F05** | Pages workflow for the prep tool | `.github/workflows/pages.yml` | P07 | Page is live, or skipped with a clear message while private |
+| ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py`, fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
+
+## D. Decomp to x86
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **D01** | `tools/petari.py` sync, export and check | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
+| ☐ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
+| ☐ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
+| ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices | `port/patches/**/{MathUtil,JMath,J3D*}*`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
+| ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
+| ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
+| ☐ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86 | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
+| ☐ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
+| ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
+
+## P. Prep tool
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **P01** | Rust workspace, pack writer and reader, format spec as code, CLI | `prep/core/src/pack/`, `prep/cli/` | - | Same input gives the same bytes on Linux, Mac and Windows runners |
+| ☐ | **P02** | Disc readers: RVZ, extracted folder, ISO and WBFS with the user's key; validation and messages. **OWNER** makes the manifest | `prep/core/src/disc/`, `prep/manifest/` | - | Made-up discs in every format; each failure has its message |
+| ☐ | **P03** | Archive, Yaz0 and table converters, and the rule that unknown types are errors | `prep/core/src/conv/{rarc,yaz0,bcsv,mod}.rs` | P01 | Round-trip tests |
+| ☐ | **P04** | Textures: all GX formats to NV2A formats, swizzle, mips, resize, exceptions, quality score | `prep/core/src/conv/tex/` | P01 | Decoded output compared with a reference decoder |
+| ☐ | **P05** | Models to NV2A buffers; animation formats; `main.dol` data | `prep/core/src/conv/j3d/`, `.../dol.rs` | P03, P04, G02 | Made-up model matches a reference vertex stream |
+| ☐ | **P06** | Collision, particles, text, layouts, fonts, cameras, movies | `prep/core/src/conv/{kcl,jpc,bmg,lyt,font,cam,thp}.rs` | P03 | A test per type |
+| ☐ | **P07** | The page: drop, check, pick, progress, done. WASM and workers inside one HTML file | `prep/web/` | P01, P02 | Playwright run from `file://` with zero network requests |
+| ☐ | **P08** | Writing 2 GB and more in Chrome and Edge; split downloads for Safari and Firefox; test on a default-settings Mac and PC. **OWNER** confirms | `prep/web/src/save/` | P07 | No security prompt on either system; memory stays under 1 GB |
+| ☐ | **P09** | `census` report | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report |
+| ☐ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
+| ☐ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
+
+## S. System layer
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **S01** | Log, crash and hang handler, watchdog | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack |
+| ☐ | **S02** | Clock, display check, code repair, our own `QueryPerformanceCounter`, real CPU and bus speed ([how others do it](boot-safety.md)) | `src/hw/{clock,code_repair}.cpp` | F02 | 20% skew test passes; correct speed on an overclocked console (**OWNER**) |
+| ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
+| ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`) | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
+| ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed |
+| ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code** | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
+| ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, written to a new file and then swapped; save icon | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save |
+| ☐ | **S08** | Video modes, frame pacing, two steps per draw | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
+
+## M. Memory
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
+| ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
+| ☐ | **M03** | Split always-loaded data: per character, per scene | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
+| ☐ | **M04** | Pool sizes from peaks: particles, draw buffers, actors | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
+| ☐ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
+| ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
+| ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
+| ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
+
+## G. Renderer
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **G01** | TEV to combiner compiler with pass splitting, and both software models | `src/gx/tev/`, `tests/tev/` | - | Random and census states match within 2/255, or are counted as approximate |
+| ☐ | **G02** | Vertex layouts, NV2A vertex and index format spec shared with P05 | `include/gxb/mesh.h`, `docs/mesh-format.md` | - | Reviewed by the P05 agent |
+| ☐ | **G03** | Push-buffer back end on RXDK: state cache, draws, fences, buffers | `src/nv2a/` | F02 | Spinning textured model at 480 on a console |
+| ☐ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
+| ☐ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
+| ☐ | **G06** | J3D packets on converted meshes; **title screen** | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
+| ☐ | **G07** | 2D: J2D, nw4r layouts, text | `port/patches/src/{nw4r,JSystem/J2D*}` | G05, P06 | All menus readable in 4:3 and 16:9 |
+| ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works |
+| ☐ | **G09** | Particles (`JParticle`) in batches | `port/patches/src/JSystem/JParticle/` | G05, P06 | 1,000 particles under 2 ms on a console |
+| ☐ | **G10** | Bloom, blur, depth of field | `src/fx/post/` | G08 | Under 4 ms of GPU time |
+| ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
+| ☐ | **G12** | Shadows with stencil | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
+| ☐ | **G13** | Fur, glass, haze, mirrors | `src/fx/misc/` | G08 | As in the renderer doc |
+| ☐ | **G14** | Depth and color reads through visibility tests | `src/fx/query.cpp` | G03 | No GPU stall |
+| ☐ | **G15** | Movies | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
+| ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
+
+## A. Audio
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md` |
+| ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
+| ☐ | **A03** | Streams | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
+| ☐ | **A04** | Sample cache per scene, 5 MB | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
+| ☐ | **A05** | Reverb, Remote-speaker sounds, stuck-chip message | `src/hw/audio_fx.cpp` | A02 | As in the audio doc |
+
+## I. Input
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **I01** | Pads, hot plug, rumble, quit combo | `src/hw/pad.cpp` | F02 | Duke, S and a third-party pad |
+| ☐ | **I02** | Synthetic Remote and Nunchuk: buttons, stick, spin | `src/sdk/wpad/` | D05, I01 | All game actions reachable |
+| ☐ | **I03** | Tilt stages from the stick | `src/port/tilt.cpp` | I02 | Ray and ball stages finishable |
+| ☐ | **I04** | Pointer feel, magnet, menu jumping, player 2. **OWNER** tunes | `src/port/pointer.cpp` | I02, G07 | Gabe signs off |
+| ☐ | **I05** | Right stick as camera | `src/port/camera_mode.cpp` | I04 | Selectable, no pointer lockout |
+
+## U. Port UI
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **U01** | First loading screen, CPU drawn | `src/port/splash_simple.cpp` | - | Draws to a memory buffer in a host test |
+| ☐ | **U02** | Settings file | `src/port/settings.cpp` | F02 | Bad files repaired and reported |
+| ☐ | **U03** | Port options, plain version | `src/port/options/` | U02, I01 | All rows work |
+| ☐ | **U04** | Port options with the game's look; pause menu row | `src/port/options/skin.cpp` | U03, G07 | Looks native beside the pause menu; no game data in the repo |
+| ☐ | **U05** | Final loading screen | `src/port/splash/` | G03, U01 | As described; under 1 ms of CPU and 512 KB; all freed |
+| ☐ | **U06** | Original Xbox button prompts, icon, logo | `assets/`, `tools/make_art.py` | - | Generated by script, original |
+
+## H. Test harness
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **H01** | 32-bit Linux build of the port layer | `src/host/`, `cmake/host.cmake` | D02 | Runs in CI |
+| ☐ | **H02** | Game loop in the host build with GX recording | `src/host/gx_record.cpp` | H01, D05, S06 | Boots a made-up scene in CI |
+| ☐ | **H03** | Scripted input and stage select | `src/port/autopad.cpp` | I02 | Any stage from a script |
+| ☐ | **H04** | State hash and compare tool | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found |
+| ☐ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
+| ☐ | **H06** | Owner scripts | `tools/owner/` | H02 | One command each on Mac and Windows |
+| ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
+
+## O. Optimization
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **O01** | Benchmark scenes and results table | `docs/results.md`, `tests/bench/` | H03 | Repeatable within 2% |
+| ☐ | **O02** | Flag set from [performance.md](performance.md), ThinLTO with import limit, code folding | `cmake/opt.cmake` | D05 | Table of size and speed per flag |
+| ☐ | **O03** | PGO: counters, merge, route. **OWNER** trains | `src/hw/pgo.cpp`, `tools/pgo.py`, `port/pgo/` | O02, S01, H03 | Release uses it; gain recorded |
+| ☐ | **O04** | Devirtualization, vtable layout, function order | `cmake/opt.cmake` | O02 | Kept only if it helps |
+| ☐ | **O05** | Sampling profiler | `src/hw/prof.cpp`, `tools/prof.py` | S01 | Names the top 50 functions |
+| ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
+| ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
+| ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |
+| ☐ | **O09** | Draw cost: merged shapes, recorded push buffers | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
+| ☐ | **O10** | GPU cost per effect, texture cache use, fill rate | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
+| ☐ | **O11** | 60 fps mode | `src/port/frame.cpp` | Q04 | Stretch |
+
+## Q. Whole game
+
+| | ID | card | owns | needs | done when |
+|---|---|---|---|---|---|
+| ☐ | **Q01** | M2: title and file select on a console | `reports/m2.md` | G06, G07, A02, S07 | **OWNER** report |
+| ☐ | **Q02** | M3: first galaxy, with memory and timing | `reports/m3.md` | Q01, G09, I04, M02 | **Go/no-go with Gabe** |
+| ☐ | **Q03** | M4: every stage loads, then plays. Split by galaxy, one card each | `docs/stages.md` | Q02 | All stages ticked |
+| ☐ | **Q04** | M5: locked 30, memory, two-hour soak | `reports/m5.md` | Q03, M07, O03, O09, O10 | **OWNER** report on stock, 128 MB and overclocked consoles |
+| ☐ | **Q05** | M6: release | `docs/release-notes.md` | Q04, U04, U05, F04 | 1.0 |
+
+## Waves
+
+The earliest wave each card can start in, if everything before it is done.
+
+| wave | cards |
+|---|---|
+| 1 | D01, F01, G01, G02, H05, P01, P02, U01, U06 |
+| 2 | D02, D08, F02, F03, G04, P03, P04, P07, P11 |
+| 3 | A01, D03, D04, D07, F05, F06, G03, G05, H01, H07, I01, P05, P06, P08, P09, S01, S02, S03, U02 |
+| 4 | D05, F04, G07, G08, G09, G12, G14, M05, O05, P10, S05, U03, U05 |
+| 5 | A03, D06, D09, G10, G11, G13, I02, M06, O02, O06, S04, S08, U04 |
+| 6 | A02, G15, H03, I03, I04, O04, O10, S06 |
+| 7 | A05, G06, H02, I05, O01, O03, S07 |
+| 8 | G16, H04, H06, M01, O09, Q01 |
+| 9 | A04, M02, M03, M04, O07, O08 |
+| 10 | M07, Q02 |
+| 11 | M08, Q03 |
+| 12 | Q04 |
+| 13 | O11, Q05 |

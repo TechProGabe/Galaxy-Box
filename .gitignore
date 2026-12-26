@@ -1,0 +1,32 @@
+# Never commit game data, keys, console files or BIOS images.
+*.iso
+*.rvz
+*.wbfs
+*.wia
+*.ciso
+*.gxp
+*.gxp.*
+*.dol
+*.arc
+*.szs
+*.bin
+*.ast
+*.thp
+*.key
+keys.*
+/orig/
+/data/
+/reports/raw/
+
+# Fetched or generated
+/ref/
+/third_party/petari/
+/toolchain/
+/build*/
+/dist/
+target/
+*.xbe
+*.o
+*.map
+*.profraw
+.DS_Store

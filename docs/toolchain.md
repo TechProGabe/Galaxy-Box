@@ -1,0 +1,131 @@
+# Toolchain and CI
+
+## Pins
+
+| what | pin |
+|---|---|
+| Petari | `91e1a3a725698bf1663a33256ec521911d29f303` |
+| RXDK-SDK (headers, libs), v1.3.21 | `0a46d407f9edcde6f0694cd4c012875ffedbd54c` |
+| RXDK-Tools `rxdk-managed-linux-x64.zip`, v1.3.21 | SHA-256 `8846e35c6964f1fab2cc7904e75014e112d5df15b449737741f17056d1cea75d` |
+| RXDK LLVM `xbox-linux-x64.zip`, reports clang 24.0.0git | SHA-256 `d692e6bafd34100361e7a7f92327e1dc5031c020f65dfa14781c7348e8b3fc52` |
+
+Both zips come from releases tagged `latest` that upstream overwrites on every push, so a pinned hash
+will stop matching one day. F01 mirrors them, for all four systems, as assets on a `toolchain-1` release in this repo, keeps
+their license files, and has CI download from there and check the hash. RXDK-SDK is an ordinary git
+checkout at its commit.
+
+The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the newer repos above.
+
+## Proven on Linux
+
+A C++ program with virtual calls, D3D8 device creation and ThinLTO built into a valid XBE on Ubuntu
+with these commands. It has not been run on a console yet; that is F02.
+
+```bash
+CF="-target i686-pc-windows-gnu -O2 -march=pentium3 -mlong-double-64 -fdwarf-exceptions \
+ -fno-exceptions -fcheck-new -fno-rtti -fno-stack-protector -fms-extensions -fms-compatibility \
+ -nostdinc -include picolibc.h -D_XBOX -DXBOX -femulated-tls -std=c++17 -flto=thin \
+ -I$SDK/include -isystem $LLVM/lib/clang/24/include"
+$LLVM/bin/clang++ $CF -c main.cpp -o main.o
+
+$LLVM/bin/clang++ -target i686-pc-windows-gnu -march=pentium3 -nostdlib -nostartfiles -flto=thin main.o \
+  -Wl,--whole-archive $SDK/lib/libcompat.lib -Wl,--no-whole-archive \
+  -Wl,--start-group $SDK/lib/{libcppnothrow,libcpp,libc,libxapi,libd3d8,libxgraphics,libkernel}.lib \
+  $LLVM/lib/clang/24/lib/windows/libclang_rt.builtins-i386.a -Wl,--end-group \
+  -Wl,--image-base=0x10000 -Wl,--gc-sections --ld-path=$LLVM/bin/ld.lld -e start -o main.exe
+
+DOTNET_ROOT=$DOTNET imagebld /in:$PWD/main.exe /out:$PWD/default.xbe /LIMITMEM /nologo
+```
+
+Things that cost time:
+
+- `-nostdinc` also drops clang's own headers, hence the `-isystem` line.
+- `imagebld` needs a .NET runtime. One ships in the managed zip under `runtime/`.
+- `/LIMITMEM` sets the XBE's 64 MB flag. Always pass it.
+- The zips lose their execute bits. `chmod +x` the `bin/` and `tools/` folders.
+- The entry point is `start`. The linker's two "Resolving xbox_start_main" warnings are harmless.
+- `-fprofile-generate` needs a runtime this toolchain doesn't ship. See PGO in
+  [performance.md](performance.md).
+- The toolchain has no `llvm-profdata`.
+
+## Developing on Mac and Windows
+
+Both are first-class. Anything a developer runs must work on Windows 10/11 and on macOS (Apple Silicon and Intel) from a
+plain terminal, with no Visual Studio, WSL or Docker needed to make an XBE.
+
+RXDK publishes its compiler and tools for `windows-x64`, `macos-arm64`, `macos-x64` and `linux-x64`; all eight downloads were checked
+to exist. Only the Linux ones have been run for this plan. F06 proves the others.
+
+```bash
+python3 tools/setup.py     # once: downloads the pinned tools for this computer, checks hashes
+python3 tools/build.py     # build-xbox/default.xbe
+python3 tools/deploy.py    # FTP to the Xbox
+```
+
+On Windows, use `py` instead of `python3`.
+
+| rule | why |
+|---|---|
+| Scripts are Python 3.10+, standard library only. No bash, `make`, `sed` or `patch` in the normal path | the only thing to install is Python and Git; setup fetches CMake and Ninja |
+| Tools are downloaded by the setup script, not a browser | files a script downloads normally don't get macOS's quarantine mark, so there's nothing to unblock. If F06 finds otherwise, fix the packaging, never tell people to turn off security |
+| Nothing is installed system-wide; everything goes in `toolchain/` | no admin rights, easy to delete |
+| LF line endings everywhere, set in `.gitattributes` | patches break on CRLF |
+| No symlinks, no names that differ only by case, no path over 120 characters in the repo | Windows and default Mac drives. Petari has none of these problems at the pinned commit |
+| The same commit gives the same XBE on every system | F06 compares; if a difference can't be removed, releases come only from CI |
+
+CI runs `setup.py` and `build.py` on `windows-latest`, `macos-latest` and `ubuntu-24.04` for changes to the tools or build files, and on Ubuntu alone for
+everything else.
+
+## Building Petari for x86
+
+Tested in a scratch copy with stock clang 18. In order of how many files each one unblocks:
+
+1. `operator new` overloads take `u32` (`unsigned long`); x86 wants `size_t` (`unsigned int`):
+   `JKRHeap.hpp`, `JASHeapCtrl.hpp`, MSL's `<new>`.
+2. `register` is gone in C++17: `-Dregister=`.
+3. Unqualified calls into template bases (`get`, `set`) in `TVec.hpp`, `TMatrix.hpp`, `JAUBankTable.hpp`:
+   build with `-fdelayed-template-parsing` or add `this->`.
+4. PowerPC inline assembly in `nw4r/math/arithmetic.h`, `runtime.h`, `MathUtil.cpp`. Most of JSystem's
+   already has an `#else` without assembly, though some of those are only declarations and need bodies.
+5. `J3DTevs.hpp`: the same tables declared both inside and outside `extern "C"`.
+6. Metrowerks-only names: `__fabs`, `__builtin_va_info`, `FLT_MAX` and `NAN` in `<limits>`.
+7. `JAISeMgr.hpp`, `JASGadget.hpp`: conversions and injected class names Metrowerks let through.
+
+After 1 to 3, 1,142 of 1,806 files built.
+
+Defines: `VERSION=1` with `RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4`. Source files are UTF-8 but the
+game expects Shift-JIS strings at run time (`-enc SJIS` in Petari). Clang has no such option, so D03 converts
+string literals in a build step; names are looked up by these strings, so getting it wrong breaks loading.
+
+Three tables that Petari extracts from the disc's `main.dol` are missing in a clean checkout
+(`StoryProgressTable`, `PowerStarNumTable`, `ErrorMessageArchive`). CI has no disc, so they go in the
+pack and are loaded at boot (P05, D06).
+
+Drop from the build: Bluetooth (`bte`, `wpad`, `wud`), `vf`, `nwc24`, `net`, `nand`, `fs`, `esp`, `euart`, `usb`,
+MetroTRK, NDEV, and RVLFaceLib. That is well over 400 KB of code before counting data.
+
+## Patches
+
+`port/patches/<path in Petari>.patch`, one file per upstream file, so two agents rarely collide.
+
+```bash
+tools/petari.py sync      # clone at the pin into third_party/petari, apply patches
+tools/petari.py export    # write changed files back as patches
+tools/petari.py check     # CI: patches apply cleanly and round-trip
+```
+
+## Workflows
+
+| file | runs on | does |
+|---|---|---|
+| `ci.yml` | every PR and push to `main`; also Mac and Windows when build files change | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
+| `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
+| `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
+
+`ubuntu-24.04`, no Visual Studio, toolchain in `actions/cache` keyed by the pin file. Model the release and
+packaging steps on Prime-X's `build.yml`. Pages from a private repo needs a paid GitHub plan; until the
+repo is public, the page ships in the release zip, which works the same.
+
+Checks that fail the build: game data or keys in the tree, patches that don't round-trip, banned timing
+calls, SSE2 or newer instructions in the XBE, undefined or stubbed functions not on the allow list, XBE
+image over its memory budget, missing 64 MB flag, a `latest` URL anywhere in the workflows.

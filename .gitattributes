@@ -1,0 +1,5 @@
+# Same bytes on Mac, Windows and Linux.
+* text=auto eol=lf
+*.patch -text
+*.png binary
+*.profdata binary
