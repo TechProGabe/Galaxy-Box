@@ -24,7 +24,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)) | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
 | ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☐ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)) | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
-| ☐ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
+| ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
 | ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
 
 ## P. Prep tool
