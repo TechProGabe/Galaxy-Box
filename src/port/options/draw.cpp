@@ -73,7 +73,9 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     if (!text::open_screen(to, s)) return;
     text::fill(s, 0, 0, s.width, s.height, text::kBack);
     put(s, kLeft, kTitleY, "OPTIONS", text::kWhite, 4);
-    if (options.is_saving()) right(s, kTitleY + 12, "SAVING", text::kGreen);
+    char place[16];  // the list can be longer than the screen
+    snprintf(place, sizeof place, "%d of %d", options.cursor() + 1, options.rows());
+    right(s, kTitleY + 12, options.is_saving() ? "SAVING" : place, options.is_saving() ? text::kGreen : text::kGrey);
     text::fill(s, kLeft, kTitleY + 36, kWidth, 2, text::kFrame);
 
     static const char* const kPages[] = {"VIDEO", "CONTROLS", "SOUND", "SYSTEM"};
