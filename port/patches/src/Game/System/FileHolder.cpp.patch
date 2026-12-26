@@ -22,6 +22,16 @@ diff --git a/src/Game/System/FileHolder.cpp b/src/Game/System/FileHolder.cpp
          mState = FILE_HOLDER_STATE_DONE;
      }
  }
+@@ -33,8 +36,8 @@ void FileHolderFileEntry::setContext(void* pContext, JKRHeap* pHeap) {
+     mContext = pContext;
+     mHeap = pHeap;
+ 
++    mState = FILE_HOLDER_STATE_READING;  // before the message: who waits for it may delete this entry
+     OSSendMessage(&mQueue, nullptr, OS_MESSAGE_NOBLOCK);
+-    mState = FILE_HOLDER_STATE_READING;
+ }
+ 
+ FileHolder::FileHolder() {
 @@ -42,7 +45,7 @@ FileHolder::FileHolder() {
  }
  

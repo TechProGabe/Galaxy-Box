@@ -480,6 +480,24 @@ u32 test_rooms(Script& s) {
         scene.end(false);
         need(!scene.mounted(one) && !scene.mounted(two), "an archive outlived its heap");
     });
+    // A file that is removed is forgotten in the list of requests too, or the end of loading waits for an entry that is gone. While it is
+    // still on its way, and later. Removing it twice does nothing.
+    run([&](Scene& scene) {
+        scene.open(Scene::kFiles, 2 * large);
+        scene.start(4096);
+        const u32 name = scene.s.string("/" + small.path);
+        for (int round = 0; round < 6; ++round) {
+            scene.s.call("MR::loadAsyncToMainRAM(char const*, unsigned char*, JKRHeap*, JKRDvdRipper::EAllocDirection)", {name, 0, scene.heap(Scene::kFiles), 1});
+            if (round & 1) need(scene.s.call("MR::receiveFile(char const*)", {name}), "it didn't come again");
+            if (round & 2) scene.s.call("OSSleepTicks", {60750 * 2, 0});
+            scene.s.call("MR::removeFileConsideringLanguage(char const*)", {name});
+            need(!(scene.s.call("MR::isLoadedFile(char const*)", {name}) & 0xFF), "a removed file is still there");
+            scene.s.call("MR::removeFileConsideringLanguage(char const*)", {name});
+            if (round == 3) scene.done();
+        }
+        scene.done();
+        scene.end(false);
+    });
     // The scene ends while files are on their way that may go to either heap.
     std::mt19937 dice(7);
     for (int round = 0; round < 40; ++round) {
