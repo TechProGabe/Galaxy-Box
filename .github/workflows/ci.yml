@@ -38,7 +38,7 @@ jobs:
           prep=true
           if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
-              tools/setup.py tools/build.py tools/pins.json tests/toolchain tests/tools/test_setup.py \
+              tools/setup.py tools/build.py tools/pins.json tests/toolchain tests/tools/test_setup.py tools/checks \
               CMakeLists.txt cmake .github/workflows/ci.yml && changed=false
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- prep .github/workflows/ci.yml && prep=false
           fi
@@ -48,8 +48,19 @@ jobs:
       - name: Script tests
         run: python3 -m unittest discover -s tests/tools
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/galaxy-box/petari-*.git
+          key: petari-${{ hashFiles('tools/petari.py') }}
+
       - name: Petari patches round-trip
-        run: python3 tools/petari.py check
+        run: python3 tools/petari.py sync && python3 tools/petari.py check
+
+      - name: Source checks
+        run: python3 tools/checks/run.py source
+
+      - name: Petari's list of unproven objects is current
+        run: python3 tools/nonmatching.py check
 
       - name: Art matches its script
         run: python3 tools/make_art.py --check
@@ -70,6 +81,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/setup.py --mirror-only
 
+      - name: Tests of the checks
+        run: python3 -m unittest discover -s tools/checks/tests
+
       - name: A changed hash must fail
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,6 +101,9 @@ jobs:
 
       - name: Build the XBE
         run: python3 tools/build.py
+
+      - name: Binary checks
+        run: python3 tools/checks/run.py binary
 
       - name: Memory ledger
         run: python3 tools/ledger.py check
