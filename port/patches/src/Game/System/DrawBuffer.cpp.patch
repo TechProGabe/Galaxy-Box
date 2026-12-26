@@ -1,0 +1,34 @@
+diff --git a/src/Game/System/DrawBuffer.cpp b/src/Game/System/DrawBuffer.cpp
+--- a/src/Game/System/DrawBuffer.cpp
++++ b/src/Game/System/DrawBuffer.cpp
+@@ -6,6 +6,10 @@
+ #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
+ #include <JSystem/J3DGraphBase/J3DMaterial.hpp>
+ #include <cstring>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++void gxbDrawsMaterial(const J3DModelData* data, J3DMaterial* material);  // J3DPacket.cpp
++#endif
+ 
+ DrawBufferShapeDrawer::DrawBufferShapeDrawer(J3DMaterial* pMaterial, J3DMatPacket* pMatPacket)
+     : mMaterial(pMaterial), mMatPacket(pMatPacket), _8(1), mMaxPackets(0), mNumPackets(0), mPackets(nullptr) {
+@@ -39,6 +43,9 @@ void DrawBufferShapeDrawer::swap(DrawBufferShapeDrawer* pOther) {
+ }
+ 
+ void DrawBufferShapeDrawer::draw() const {
++#ifdef GXB_PORT
++    gxbDrawsMaterial(mPackets[0]->mShapePacket->getModel()->getModelData(), mMaterial);
++#endif
+     mMatPacket->mpDisplayListObj->callDL();
+ 
+     J3DShapePacket* firstPacket = mPackets[0]->mShapePacket;
+@@ -61,6 +68,9 @@ void DrawBufferShapeDrawer::draw() const {
+             packet->drawFast();
+         }
+     }
++#ifdef GXB_PORT
++    gxb_draws(nullptr, nullptr);
++#endif
+ }
+ 
+ void DrawBufferShapeDrawer::add(const J3DShapePacket* pShapePacket, const ActorLightCtrl* pLightCtrl) {
