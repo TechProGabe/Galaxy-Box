@@ -31,10 +31,6 @@ endif()
 
 file(GLOB_RECURSE GXB_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/*.c src/*.cpp)
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/host/")
-# These read Petari's headers, so they are built like the game.
-set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
 
 if(GXB_HOST)
   include(cmake/host.cmake)
@@ -44,6 +40,11 @@ if(NOT GXB_SDK)
   message(FATAL_ERROR "Build with: python3 tools/build.py")
 endif()
 include(cmake/xbe.cmake)
+
+# These read Petari's headers, so they are built like the game.
+set(GXB_GAME_SIDE ${GXB_SOURCES})
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.

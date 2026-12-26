@@ -109,7 +109,9 @@ DATA = {
 # C++ functions, by hand. {mangled name: definition}
 CPLUSPLUS = {
     "_ZN4nw4r3lyt4PaneC2Ev": """// Only two Picture constructors use it. Neither is on the disc, and nothing calls them.
-GXB_STUB(_ZN4nw4r3lyt4PaneC2Ev) nw4r::lyt::Pane::Pane() { said__ZN4nw4r3lyt4PaneC2Ev(); Init(); }""",
+#ifndef GXB_HOST  // it needs the rest of the class, and the host build has no game yet
+GXB_STUB(_ZN4nw4r3lyt4PaneC2Ev) nw4r::lyt::Pane::Pane() { said__ZN4nw4r3lyt4PaneC2Ev(); Init(); }
+#endif""",
 }
 
 HEAD = """// Stand-ins for the functions the game calls that nobody has written yet. Written by tools/stubs.py; don't edit.
@@ -122,7 +124,12 @@ HEAD = """// Stand-ins for the functions the game calls that nobody has written 
 """
 
 MACROS = """
+#ifdef GXB_HOST
+namespace gxb::host { void log_line(const char* format, ...); }  // src/host/log.cpp
+extern "C" __attribute__((weak)) void gxb_log_stub(const char* name) { gxb::host::log_line("stub: %s", name); }
+#else
 extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
+#endif
 
 // said_X() is a function of its own because the linker only drops unused code that is inline or in a section named by the
 // compiler. So a stub that lost to a real function leaves nothing behind.

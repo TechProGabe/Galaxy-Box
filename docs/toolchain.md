@@ -251,12 +251,13 @@ linker's list and Petari's headers; what a stub returns is in that script.
   build. Run `tools/stubs.py` before committing to take it off the list too. After a merge conflict in `stubs.cpp` or `stubs.txt`, take
   either side and run it again.
 - Each logs `stub: <name>` the first time it is called.
+- The host build has them too, with its own log.
 - A new call to a missing function fails the link with its name. `tools/stubs.py` then adds a stub for it.
 
 **C library.** RXDK's, except `swprintf`: there `%s` means a wide string and the game means a narrow one, so it gets `gxb_swprintf` from
 `src/sdk/clib.cpp`. `sprintf` and its family allocate memory only for a format longer than 126 characters, and no format written in the
-game's code is. `new` and `delete` are the game's own, on `JKRHeap`, for the whole program, so **port code can't use `new`** before the game has made its
-heaps. Of what we link, only RXDK's own code calls `malloc`.
+game's code is. `new` and `delete` are the game's own, on `JKRHeap`, for the whole program, so **port code can't use `new`** before the
+game has made its heaps. Of what we link, only RXDK's own code calls `malloc`.
 
 **Left out:** `ut_RomFont.cpp`. Nothing makes a `RomFont`, and the disc has none of its functions.
 
