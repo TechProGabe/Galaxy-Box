@@ -11,7 +11,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step. License notices of the crates compiled into the prep page | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
 | ☐ | **F05** | Pages workflow for the prep tool | `.github/workflows/pages.yml` | P07 | Page is live, or skipped with a clear message while private |
-| ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py`, fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
+| ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py` (done, H06), fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
 
 ## D. Decomp to x86
 
@@ -132,7 +132,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **H03** | Scripted input and stage select. `GXB_DEVELOPER=1`; the format is in `include/gxb/pad_script.h` | `src/port/autopad.cpp` | I02 | Any stage from a script |
 | ☑ | **H04** | State hash and compare tool. On the made-up console, not in the host build | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found. Its cost on a console is still unknown |
 | ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
-| ☐ | **H06** | Owner scripts | `tools/owner/` | H02 | One command each on Mac and Windows |
+| ☐ | **H06** | Owner scripts: `tools/owner/test.py` builds, lays out, reads the logs and packs them for each test of [first-boot.md](first-boot.md) | `tools/owner/`, `tools/deploy.py` | H02 | One command each on Mac and Windows. *Built; waiting for the owner's first use* |
 | ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
 
 ## O. Optimization
@@ -152,7 +152,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O11** | 60 fps mode. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/frame.cpp` | Q04 | Stretch |
 | ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |
 | ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
-| ☐ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
+| ☑ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
+| ☐ | **O15** | `XanimePlayer::isRun`: Mario asks for animations by name, 82,000 instructions a picture, most of it hashing names that never change. About 260 calls. More of the kind in [performance.md](performance.md) | `port/patches/src/Game/{Animation,Player}/` | O14 | State hash unchanged; a tenth or less |
 
 ## Q. Whole game
 

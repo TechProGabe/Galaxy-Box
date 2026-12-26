@@ -200,6 +200,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/nv2a/run.py
 
+      - name: Searches by name
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/search/run.py
+
       - name: Bloom, blur and shadows
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/fx/run.py

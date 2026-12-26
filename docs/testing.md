@@ -162,14 +162,13 @@ its scheduler, that gets compared. The host build doesn't play scripts.
 
 ## Owner runs
 
-One command, one file back. Python, so they work the same on Mac and Windows. `tools/owner/`:
+One command, one file back. Python, so they work the same on Mac and Windows.
 
 | script | does |
 |---|---|
-| `make_manifest` | hash list and census from the real dump |
-| `run_host` | host build over chosen stages with the real pack |
-| `deploy` | FTP a build to the Xbox |
-| `collect` | pull logs, and pack them with everything that isn't text removed |
+| `tools/owner/test.py` | lists the tests of [first-boot.md](first-boot.md). With a name: builds, lays out the folder, and afterwards reads the logs and packs them |
+| `tools/deploy.py` | copies a build to the Xbox by FTP and fetches the logs. It never deletes |
+| `gxprep census` | what is in the real dump: counts and sizes ([prep-tool.md](prep-tool.md)) |
 
 Reports go in `reports/` as text. Screenshots and packs never do.
 
