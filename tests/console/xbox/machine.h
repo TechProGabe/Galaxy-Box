@@ -36,6 +36,7 @@ struct Thread {
     Cpu cpu;
     u32 object = 0, stack_low = 0, stack_high = 0;
     int base = 8, priority = 8, irql = 0, suspended = 0;
+    bool interrupted = false;  // it was in the middle of its work when it lost the CPU, not in a call that waits
     enum { kReady, kWaiting, kDone } state = kReady;
     u32 waits_for = 0;
     u64 wait_number = 0, turn = 0;
@@ -99,6 +100,12 @@ class Machine {
     u64 now = 0;  // ns
     std::vector<std::string> log;
     bool print = false;
+
+    // For the profiler (src/hw/prof.cpp), which looks at other threads: the kernel's clock ticks every millisecond, a wait ends with a tick, and a
+    // thread without the CPU looks as the kernel leaves it: its state and priority, the ticks that hit it, and on its stack the interrupt's
+    // frame. Off, a wait ends when its time is over, and nobody writes any of this. Set it before the program starts.
+    bool ticks = false;
+    static constexpr u64 kTick = 1'000'000;
 
     // What the dashboard has set, by its number in the kernel: the region NTSC, no video flags (0x10000: 16:9).
     std::map<u32, u32> settings = {{0x103, 0x100}, {8, 0}};
@@ -184,6 +191,7 @@ class Machine {
         u32 place = 0;  // of the next read or write without one
     };
     std::set<std::string> folders_;
+    void show_threads();
 
     void load_program(const std::string& build);
     void load_map(const std::string& path);

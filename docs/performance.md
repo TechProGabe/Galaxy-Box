@@ -92,6 +92,46 @@ Merging runs in Actions, so nobody needs `llvm-profdata` on their own computer. 
 - The training build is bigger: code +42%, plus counters (390 KB for these files). Names and records (2.1 MB here) must not be
   loaded: clear their preload flag in the XBE. The training build still has to run on 64 MB.
 
+## The profiler
+
+`src/hw/prof.cpp` in the console, `tools/prof.py` on the PC. Only in developer builds, and only if `prof.txt` lies beside `default.xbe`.
+
+1. `GXB_DEVELOPER=1 python3 tools/build.py`. Keep `build-xbox/default.map` with that `default.xbe`: no other map fits.
+2. `prof.txt` has two numbers: seconds to wait, then seconds of samples. `20 60` skips the first 20 seconds. An empty file means at once,
+   for 600 seconds. 3600 is the most.
+3. Play until the log says `[prof] done`. The samples are in `E:\UDATA\47580001\prof.bin`, 4 KB for each second. Turning the console off
+   earlier loses the last half second and the totals, no more.
+4. `python3 tools/prof.py prof.bin --map default.map` names the top 50 functions, of the game's own thread and of all others apart.
+   `--threads`, `--from` and `--to` in seconds, `--inside NAME`.
+
+Without a console: `tools/play.py --prof "5 60"` with a developer build. That counts instructions and knows no caches, so it shows that
+the tool works and what is called a lot. It doesn't show what is slow.
+
+**What takes the samples.** A thread of the highest priority wakes with the kernel's clock, 1000 times a second. The clock's interrupt had
+stopped some thread, and the place is in the frame on that thread's stack. Which thread it was comes from the kernel's count of ticks for
+each (`KernelTime`), or from the priorities if a kernel doesn't count: then the report says DOUBT. No timestamp counter, so a faster CPU
+changes nothing but the shares.
+
+**What it can't see**
+- Code with interrupts off, interrupts and DPCs. Their time goes to the instruction where the interrupt got through. If they take a whole
+  tick, the report has it as "not seen".
+- Work that a timer starts and that is over within a tick, such as much of the sound thread's: the sampler goes first at every tick, so
+  such work is seen too seldom. The same goes for any thread's first millisecond after a sleep or a wait that ran out, since both end with a
+  tick: in the test a function there took 9.6% of its thread's time and got 2.6% of the samples. The shares of the others are too high by as much.
+  What the screen or the GPU wakes isn't bound to the clock.
+- Inlined functions: they count for the one they went into, as in `sym.py`. `--inside NAME` shows where in it, in steps of 16 bytes.
+- The caller of kernel code is a guess, the first return address on the stack ("kernel, for ...").
+- "(on the way into the kernel)" is one of the linker's jumps to a kernel function, one instruction each. The map doesn't name them: 1 of 10,956 samples in the test.
+- Threads that `gxb_crash_guard` doesn't know count as nobody, like the idle loop.
+- Why something is slow. A wait for memory or for the GPU's registers looks like work.
+
+**What it costs.** Two switches of threads for each sample and a search through at most 224 words of a stack. The report has the search's
+share of the time, measured on that console. The switches aren't in it: compare the time of a picture with and without `prof.txt`. Memory:
+17 KB in the program and 24 KB of stacks (`system.stack_prof`, `system.stack_samples`), none of it in a player's build.
+`tools/checks` fails if a player's build has any of it.
+
+`tests/console/run.py` proves it with a load of known shares (`test_prof.cpp`) and with a stage, whose state hash stays the same.
+
 ## Hand-written code
 
 Only after the profiler points there. Each has a plain C version and a test that compares both.

@@ -36,6 +36,7 @@ struct Console : Machine {
             throw Stopped(stopped + "\n    " + where(t));
         });
         replace("gxb_crash_guard", [this](Script& s) {
+            if (ticks) known(s.t, s.arg(2));
             if (!booted_) {
                 booted_ = true;
                 return boot(s);
@@ -100,6 +101,13 @@ struct Console : Machine {
     }
 
   private:
+    // In the table of src/hw/crash.cpp, as the real guard does it
+    void known(const Thread& t, u32 name) {
+        u32 entry = symbol("gxb::hw::(anonymous namespace)::known");
+        while (load<u32>(entry)) entry += 12;
+        store<u32>(entry, t.object), store<u32>(entry + 4, name);
+    }
+
     bool booted_ = false;
     u32 pad_reads_ = 0;
     std::set<u32> divided_;
@@ -148,6 +156,7 @@ struct Console : Machine {
         s.call("gxb_mem_hold");
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
         if (files.count("script.txt")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
+        if (files.count("prof.txt")) s.call("gxb_prof_start");
         s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);

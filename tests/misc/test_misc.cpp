@@ -4,6 +4,8 @@
 #include "../model/machine.h"
 #include <stdarg.h>
 
+#include <set>
+
 #include "bridge.h"
 #include "gxb/frame.h"
 #include "gxb/misc.h"
@@ -324,6 +326,62 @@ void texels() {
                 if (lround(got.c[2] * 255) != (long)(v & 255) || lround(got.c[3] * 255) != (long)alpha) rec::fail("a texel is somewhere else", (long)(y * w + x));
             }
     }
+}
+
+/* The dots on a wall near Mario, and those of the dark at a game over. The game changes the same texels again and again, so they have to
+ * stay as it wrote them, and what the GPU reads has to follow */
+void dots() {
+    Machine m;
+    g_dots();
+    const uint8_t* game = nullptr;
+    const GxbTexture* record = nullptr;
+    wii::Image image;                                 /* what GX makes of the game's texels: two tiles of 8 x 4, alpha and intensity of 4 bits */
+    const auto step = [&](int dark, float distance) {
+        game = g_dots_step(dark, distance), record = (const GxbTexture*)(game + 64);
+        image.w = image.h = 8, image.px.clear();
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++) {
+                const int v = game[y / 4 * 32 + y % 4 * 8 + x], grey = (v & 15) * 17;
+                for (const int c : {grey, grey, grey, (v >> 4) * 17}) image.px.push_back((uint8_t)c);
+            }
+        CHECK(record->magic == GXB_TEX_MAGIC && record->rt_gpu_address % 128 == 0 && record->width == 8 && record->height == 8);
+        CHECK(record->rt_gpu_address >= gxb_gpu_address(record) + sizeof *record && record->rt_gpu_address + 128 <= gxb_gpu_address(game) + GXB_TEXELS_BESIDE(8, 8));
+        const picture::Screen::Unit u = {&m.c, record->rt_gpu_address, record->nv_format, 0x0303, 0, 0, 0, 0};
+        for (int i = 0; i < 64; i++) {
+            const picture::Texel t = u.texel(0, i % 8, i / 8);
+            for (int k = 0; k < 4; k++) if (lround(t.c[k] * 255) != image.px[(size_t)(i * 4 + k)]) rec::fail("a dot isn't GX's", i * 4 + k);
+        }
+    };
+    const auto lit = [&] { return (int)std::count_if(game, game + 64, [](uint8_t v) { return v != 0; }); };
+    for (int i = 1; i <= 40; i++) {                   /* two at a time, each in both masks at the latest one step later */
+        step(1, 0);
+        CHECK(lit() <= i && lit() >= 1);
+        for (int k = 0; k < 64; k++) CHECK(game[k] == 0 || game[k] == 0xF0);
+    }
+    CHECK(lit() > 15);
+    for (int i = 0; i < 40; i++) step(0, 1000);       /* far from the wall: they fade out, one level in each step */
+    CHECK(lit() == 0);
+    for (int i = 0; i < 12; i++) step(0, 700);
+    const std::set<uint8_t> levels(game, game + 64);
+    printf("  %d dots of 64 in %zu strengths\n", lit(), levels.size());
+    CHECK(lit() > 20 && levels.size() > 5);
+
+    const files::Texture* const wall = fresh(m, "wall", 8, 8, files::A8R8G8B8, GX_TF_RGBA8, [](int, int) { return 0xFFC0E090u; });
+    const float at[3] = {5, -3, 0}, normal[3] = {0, 0, 1};
+    m.camera({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, -110}}}), projection(false);
+    Drawing d(m);
+    real.images[record->rt_gpu_address] = image;
+    /* the wall, which the dots are drawn into the back of: only what is behind something is drawn */
+    flat(), projection(false);
+    const float view[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, -110}};
+    GXLoadPosMtxImm(view, GX_PNMTX0), GXSetZMode(1, GX_LEQUAL, 1), texture(*wall, 0);
+    quad(-200, -200, 400, 400);
+    g_dots_draw(at, normal);
+    d.compare("dots", 8, 200);
+    int changed = 0;
+    for (const wii::Rgba& c : real.color) changed += c[0] < 0xB0;
+    printf("  %d pixels of the wall are darker\n", changed);
+    CHECK(changed > 5000);
 }
 
 /* ---- normal maps ---- */
@@ -648,7 +706,7 @@ void cost() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

@@ -87,7 +87,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G10** | Bloom, blur, depth of field. No depth copies: quads use the depth test. Sets `ready` for its rows in the table in `settings.cpp` | `src/fx/post/` | G08 | Under 4 ms of GPU time. *Built; the time needs a console. Estimates: 1.3 to 3.6 ms each, never more than one at a time, says the code* |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn. *Built; waiting for the owner: graphics test, page WATER, in [first-boot.md](first-boot.md)* |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha is drawn too | `src/sdk/gx/draw.cpp` | G05 | No leaks; correct on curved ground. *Built; waiting for the owner: graphics test, page DEPTH, STENCIL, ALPHA, in [first-boot.md](first-boot.md)* |
-| ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer. Still open: `mMaskTextures` in `MarioActorDraw` and `MarioActorSpecialDraw` (8x8 IA4, written by the CPU) needs what `gxb_texels_tiled` does for I8 and IA8 | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
+| ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
 | ☐ | **G14** | Depth and color reads through visibility tests. Answers arrive two pictures later, in the same step however fast the GPU is | `src/fx/query.cpp` | G03 | No GPU stall. *Built; waiting for the owner: graphics test, page VISIBILITY COUNTS, in [first-boot.md](first-boot.md)* |
 | ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
 | ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
@@ -143,7 +143,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O02** | Flag set from [performance.md](performance.md), ThinLTO at import limit 10. `-fno-signed-zeros` stays off for `src/math`, or say what it changes | `cmake/opt.cmake` | D05 | Table of size and speed per flag |
 | ☐ | **O03** | PGO on the console: counters saved every 30 seconds, route. **OWNER** trains | `src/hw/pgo.cpp`, `port/pgo/`, `docs/pgo-route.md` | O02, O13, S01, H03 | Release uses it; gain recorded |
 | ☐ | **O04** | Devirtualization (links; watch code size), vtable layout, function order | `cmake/opt.cmake` | O02 | Kept only if it helps |
-| ☐ | **O05** | Sampling profiler | `src/hw/prof.cpp`, `tools/prof.py` | S01 | Names the top 50 functions |
+| ☐ | **O05** | Sampling profiler | `src/hw/prof.cpp`, `tools/prof.py` | S01 | Names the top 50 functions. *Built; waiting for the owner: the profiler's steps in [first-boot.md](first-boot.md)* |
 | ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
 | ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
 | ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |

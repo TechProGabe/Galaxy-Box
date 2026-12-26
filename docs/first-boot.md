@@ -227,6 +227,21 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
    repaired. Send back `boot.log`.
 4. Change a value, close the screen and pull the power at once. The next start should have the old or the new value, nothing else.
 
+## Later: the profiler (O05)
+
+Only when the game itself runs with the real files.
+
+1. Build with `GXB_DEVELOPER=1 python3 tools/build.py`. Copy `build-xbox/default.xbe` to the console and keep `build-xbox/default.map` from the
+   same build.
+2. Put a text file `prof.txt` beside `default.xbe` with `20 60` in it: wait 20 seconds, then take samples for 60. For a stage, choose the wait so
+   that you are playing by then.
+3. Start the game and play until the time is over. `boot.log` then has `[prof] sampling for 60 s` and `[prof] done: ...`. Expect close to 60,000
+   samples.
+4. Fetch `E:\UDATA\47580001\prof.bin` and run `python3 tools/prof.py prof.bin --map default.map`.
+5. It should name 50 functions under "The game's own thread (main)". Send the whole output, above all a line with DOUBT or LOST, the "not seen"
+   time and the sampler's share.
+6. Play the same place once without `prof.txt` and compare the frame rate. The difference is what the profiler costs. Delete `prof.txt` afterwards.
+
 ## Later: sound (A01, A02)
 
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in

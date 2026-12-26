@@ -534,6 +534,7 @@ Thread& Machine::start(const std::string& name, std::function<u32(Script&)> body
 
 void Machine::ready(Thread& t) {
     t.state = Thread::kReady;
+    t.interrupted = false;
     t.turn = ++number_;
     if (!current || t.priority > current->priority) reschedule();
 }
@@ -562,7 +563,8 @@ u32 Machine::wait(Thread& t, u32 object, s64 timeout, bool timed, bool by_handle
     t.handle_wait = by_handle;
     const u64 mine = t.wait_number = ++number_;
     if (timed) {
-        const u64 ns = timeout < 0 ? static_cast<u64>(-timeout) * 100 : 0;
+        u64 ns = timeout < 0 ? static_cast<u64>(-timeout) * 100 : 0;
+        if (ticks) ns = (now / kTick * kTick + ns + kTick - 1) / kTick * kTick - now;  // counted from the last tick
         after(ns, [this, &t, mine] {
             if (t.state != Thread::kWaiting || t.wait_number != mine) return;
             t.cpu.r[EAX] = t.waits_for ? 0x102 : 0;
@@ -593,11 +595,25 @@ void Machine::finish(Thread& t) {
     reschedule();
 }
 
+void Machine::show_threads() {
+    for (auto& one : threads) {
+        Thread& t = *one;
+        if (t.state == Thread::kDone) continue;
+        store<u8>(t.object + 0x2C, &t == current ? 2 : t.state == Thread::kReady ? 1 : 5);  // running, ready, waiting
+        store<u8>(t.object + 0x32, static_cast<u8>(t.priority));
+        if (&t == current) continue;
+        u32 stack = t.cpu.r[ESP] - 12;
+        if (t.interrupted) store<u32>(stack, t.cpu.ip), store<u32>(stack + 4, 8), store<u32>(stack + 8, t.cpu.interrupts ? 0x202 : 2);
+        for (int i = 0; i < 12; ++i) store<u32>(stack -= 4, 0);  // the registers that the kernel puts there
+        store<u32>(t.object + 0x24, stack);
+    }
+}
+
 void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
     const u64 limit = now + limit_ns;
     // Not in the loop, because of the jump out of the signal handler.
     static Thread* t;
-    static u64 slice;
+    static u64 slice, next_tick;
     t = nullptr;
     try {
         for (;;) {
@@ -615,6 +631,7 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
                     if (!t || one->priority > t->priority || (one->priority == t->priority && one->turn < t->turn)) t = one.get();
                 }
             }
+            if (ticks && current != t) current = t, show_threads();
             current = t;
             if (!t) {
                 if (events_.empty()) throw Fault("every thread waits, and nothing will wake them");
@@ -623,6 +640,7 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
             }
             switch_ = false;
             slice = now + kQuantum;
+            next_tick = (now / kTick + 1) * kTick;
             if (sigsetjmp(bad_access, 0)) {
                 running = 0;
                 throw Fault(text("no memory at %08x, used from %s", bad_address, name_of(t->cpu.ip).c_str()));
@@ -631,6 +649,7 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
             while (!switch_ && t->state == Thread::kReady) {
                 u64 stop = std::min(slice, limit);
                 if (!events_.empty()) stop = std::min(stop, events_.begin()->at);
+                if (ticks) stop = std::min(stop, next_tick);
                 if (now >= stop) break;
                 if (memory[t->cpu.ip] == 0xF1) {
                     const auto found = traps_.find(t->cpu.ip);
@@ -654,6 +673,8 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
                 }
             }
             running = 0;
+            t->interrupted = t->state == Thread::kReady;
+            if (ticks && now >= next_tick) store<u32>(t->object + 0x18, load<u32>(t->object + 0x18) + static_cast<u32>((now - next_tick) / kTick + 1));
             if (now >= slice) t->turn = ++number_;
         }
     } catch (const Fault& fault) {

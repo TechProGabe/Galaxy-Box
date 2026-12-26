@@ -75,11 +75,15 @@ inline uint32_t find_calls(const uint32_t** at, const uint32_t* end, const CodeR
 // A thread that lost the CPU in the middle of its own code, so not in a call to the kernel, has an interrupt frame on its
 // stack: EIP, code segment 8, flags. This is the only way to see where an endless loop is.
 // From Prime-X, xbox/src/hw/xhw_prof.c, xhw_thread_eip() (429ece07, GPL-3.0-or-later).
-inline uint32_t interrupted_at(const uint32_t* stack, const uint32_t* end) {
+inline const uint32_t* interrupted_frame(const uint32_t* stack, const uint32_t* end) {
     for (int i = 0; i < 160 && stack + 2 < end; ++i, ++stack) {
-        if (stack[1] == 8 && (stack[2] & 0x202) == 0x202 && !(stack[2] & 0xFFC00000u)) return stack[0];
+        if (stack[1] == 8 && (stack[2] & 0x202) == 0x202 && !(stack[2] & 0xFFC00000u)) return stack;
     }
-    return 0;
+    return nullptr;
+}
+inline uint32_t interrupted_at(const uint32_t* stack, const uint32_t* end) {
+    const uint32_t* frame = interrupted_frame(stack, end);
+    return frame ? *frame : 0;
 }
 
 }  // namespace gxb::core

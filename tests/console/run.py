@@ -19,6 +19,8 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     he should with his shadow, and does the same in a second run
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
+  - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
+    stage without changing its state hash. A developer build too
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -39,7 +41,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import play  # noqa: E402
+import prof  # noqa: E402
 import statehash  # noqa: E402
+import sym  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
 OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
@@ -116,6 +120,52 @@ def outside_of_safe(width, height, data):
     return any(line[:left * 3] != corner * left or line[right * 3:] != corner * (width - right) for line in lines)
 
 
+def profiled(exe, build, folder):
+    """What is wrong with the samples of test_prof.cpp: a list of sentences."""
+    result = subprocess.run([exe, build, folder / "prof.bin"], capture_output=True, encoding="utf-8", errors="replace")
+    if result.returncode:
+        return ["test_prof: " + (result.stdout + result.stderr)[-2000:]]
+    symbols = sym.Map((build / "default.map").read_text(encoding="utf-8", errors="replace"))
+    profile = prof.Profile((folder / "prof.bin").read_bytes())
+    problems = sym.check_build(profile.build, symbols)
+    done, locked = {}, 0
+    for line in result.stdout.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "time":
+            thread, address, kernel, ns = rest.split()
+            done[thread, prof.function_of(symbols, (0, thread, kernel == "1", int(address, 16)))[0]] = int(ns)
+        elif kind == "locked":
+            locked = int(rest)
+    seen = {}
+    for sample in profile.samples:
+        key = sample[1], prof.function_of(symbols, sample)[0]
+        seen[key] = seen.get(key, 0) + 1
+    # Work between the end of a sleep, which is a tick, and the next tick. The profiler can't see it well (docs/performance.md), so it is
+    # apart: the others' shares are of the rest. If this ever gets its full share, the document is wrong
+    early, early_ns = next((name, ns) for (thread, name), ns in done.items() if thread == "early")
+    early_seen = seen.pop(("main", early), 0)
+    main_ns, main_seen = (sum(n for (thread, _), n in of.items() if thread == "main") for of in (done, seen))
+    true, found = early_ns / (early_ns + main_ns), early_seen / max(early_seen + main_seen, 1)
+    print(f"  {early}, right after a sleep: {100 * true:.1f}% of its thread's time, only {100 * found:.1f}% of its samples")
+    if found > true / 2:
+        problems.append("the profiler sees work right after a sleep: docs/performance.md says that it doesn't")
+    for (thread, name), ns in done.items():
+        if thread != "main":
+            continue
+        true, found = ns / main_ns, seen.get((thread, name), 0) / max(main_seen, 1)
+        print(f"  {name}: {100 * true:.1f}% of the rest, {100 * found:.1f}% of its samples")
+        if abs(true - found) > 4 * (true * (1 - true) / max(main_seen, 1)) ** 0.5:
+            problems.append(f"the profiler is wrong about {name}")
+    # It starts with a tick and takes 2.7 ms, so two ticks hit it. That is what the profiler can't see: docs/performance.md
+    others = sum(n for (thread, _), n in seen.items() if thread == "audio")
+    if not 0.7 < others / profile.seconds / (sum(ns for (thread, _), ns in done.items() if thread == "audio") / 2.7e6 * 2 / 9) < 1.05:
+        problems.append(f"{others} samples of the other thread")
+    late = sum(n for _, n in profile.late)
+    if not 2 * locked <= late <= 4 * locked or not profile.end or profile.end["lost"]:
+        problems.append(f"{late} ms weren't seen, with interrupts off {locked} times for 3.4 ms; the end: {profile.end}")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
@@ -136,7 +186,8 @@ def main():
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
         divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
                   HERE / "xbox" / "machine.cpp", "-o", temp / "test_divide"]
-        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu, divide)]
+        profiler = [str(part).replace("test_divide", "test_prof") for part in divide]
+        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu, divide, profiler)]
         packs = pool.submit(lambda: [play.made_up_pack(temp / size, size) for size in ("loud", "stage")])  # one after the other: cargo
         exe = play.program(temp, options.sanitize)
         for test in tests:
@@ -144,6 +195,9 @@ def main():
         for name in ("test_painter", "test_cpu"):
             subprocess.run([temp / name], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
         subprocess.run([temp / "test_divide", options.build], check=True)
+        if developer:
+            print("the profiler, with a load that is known:")
+            problems += profiled(temp / "test_prof", options.build, temp)
         loud, quiet = packs.result()
 
         def run(every, *more, pack=loud, until="file-select+2", script=SCRIPT):
@@ -272,6 +326,23 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            sampled, difference = state("prof=0 60", "cpu=24")
+            profile = prof.Profile(sampled.profile)
+            symbols = sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
+            names = {prof.function_of(symbols, sample)[0] for sample in profile.samples if sample[1] == prof.GAME}
+            print(f"the profiler in the stage: {len(profile.samples)} samples, {len(names)} functions in the game's own thread")
+            if difference:
+                problems.append(f"the profiler changed the game: {difference}")
+            if len(names) < 50:
+                problems.append(f"the profiler found only {len(names)} functions")
+            problems += sym.check_build(profile.build, symbols)
+            nowhere = sorted({hex(s[3]) for s in profile.samples if "not in the map" in prof.function_of(symbols, s)[0]})
+            if nowhere:
+                problems.append(f"the profiler has samples from where the map has nothing: {', '.join(nowhere[:8])}")
+            jumps = sum(prof.function_of(symbols, sample)[0] == prof.JUMP for sample in profile.samples)
+            print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
+            if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
+                problems.append("that is more than such jumps can take, or something else is behind the last function")
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:
