@@ -19,12 +19,15 @@ void gxbRemoteQuit() {
 
 // Whether B spins. The star pointer's mode is the game's own word for what the player is doing: menus, question boxes, the
 // galaxy map, the picture book and cutscenes each have theirs, and so has the cannon, where B means getting out.
-bool gxbRemoteInPlay() {
+static int pointer_mode() {  // -1 while the game has none
     GameSystem* system = SingletonHolder<GameSystem>::get();
-    if (!system || !system->mSequenceDirector || !system->mSequenceDirector->mGameSequenceProgress) return false;
+    if (!system || !system->mSequenceDirector || !system->mSequenceDirector->mGameSequenceProgress) return -1;
     const StarPointerOnOffController* pointer = system->mSequenceDirector->mGameSequenceProgress->mStarPointerOnOffController;
-    if (!pointer) return false;
-    switch (pointer->mMode) {
+    return pointer ? pointer->mMode : -1;
+}
+
+bool gxbRemoteInPlay() {
+    switch (pointer_mode()) {
         case StarPointerMode_Game:
         case StarPointerMode_BlueStar:  // held by a pull star
         case StarPointerMode_BlueStarReady:
@@ -32,6 +35,25 @@ bool gxbRemoteInPlay() {
         case StarPointerMode_BigBubble:
         case StarPointerMode_CommandStream:
         case StarPointerMode_1PInvalid2PValid:  // on a ray
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Whether the left stick moves the pointer: where the player chooses something and Mario can't be moved.
+bool gxbRemoteInMenu() {
+    switch (pointer_mode()) {
+        case StarPointerMode_SaveLoad:
+        case StarPointerMode_Title:
+        case StarPointerMode_FileSelect:
+        case StarPointerMode_ScenarioSelectScene:
+        case StarPointerMode_PauseMenu:
+        case StarPointerMode_ChooseYesNo:
+        case StarPointerMode_PictureBook:
+        case StarPointerMode_DemoWithHandPointerFinger:  // the galaxy map
+        case StarPointerMode_SphereSelectorOnReaction:   // a dome
+        case StarPointerMode_SphereSelectorFinger:
             return true;
         default:
             return false;

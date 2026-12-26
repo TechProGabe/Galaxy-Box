@@ -4,7 +4,7 @@
 
 | Xbox | does | on the Wii |
 |---|---|---|
-| Left stick | move; also tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt |
+| Left stick | move; in menus, move the pointer; also tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt |
 | Right stick | move the star pointer | Remote pointer |
 | Right stick click | center the pointer | |
 | A | jump, confirm, grab a pull star | A |
@@ -56,11 +56,11 @@ Card I02: `src/sdk/wpad/`. The game's own `WPad` classes are unchanged. They get
 | B | Cancels, or spins while the star pointer's mode says Mario can be moved. The cannon counts as a menu: B gets out |
 | Start, Back | A tap counts as held for 14 steps, because the game pauses in the 12th. X and B don't spin for that long, since it doesn't pause while the Remote shakes. As on the Wii, there is no pause while A or the Remote's B is held in the 12th step |
 | Spin | A made-up shake that the game's swing test sees in the same step (Remote) or by the next (Nunchuk), once per press, for five to seven steps. The game can tell shakes apart from about 14 steps on; a faster press waits its turn |
-| Pointer | Always on screen, always level, 1 m away. Plain version: 0.8 s across, short ramp |
+| Pointer | Always on screen, always level, 1 m away. Plain version: 0.8 s across, short ramp. In menus (`gxbRemoteInMenu`: title, file select, star select, pause, yes or no, picture book, galaxy map, domes) both sticks move it. The game gets no left stick there, and one that was steering Mario has to be let go first |
 | Remote's speaker | There while the pad is. Its sounds come out of the TV ([audio.md](audio.md#the-remotes-speaker-a05)). At 0% in the settings it says it's off |
 | Battery, sleep, sensor bar | Never a problem |
 
-For other cards, all in `remote.h`: `remote_hooks.tilt` (I03), `remote_hooks.pointer` and `remote_players(2)` (I04), `remote_hooks.in_play`.
+For other cards, all in `remote.h`: `remote_hooks.tilt` (I03), `remote_hooks.pointer` and `remote_players(2)` (I04), `remote_hooks.in_play`, `remote_hooks.in_menu`.
 A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 
 **What reads what.** Files are in Petari's `src/Game/`. "Yes" means that the input reaches the game's own test functions, which
@@ -91,8 +91,8 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | The tutorials for both | `SurfRayTutorial` 49, `TamakoroTutorial` 108 | left stick | **I03** |
 | Pause and back | `PauseButtonCheckerInGame`, `PauseMenu` 285 | Start | yes |
 | Title: A and B together | `TitleSequenceProduct` 131 | A with B or right trigger | yes |
-| Menus: choose, back | `ButtonPaneController`, `FileSelector`, `ScenarioSelectLayout`, `GalaxyMapController`, `AstroDomeGalaxySelector` | right stick and A; B | yes. Without the pointer: I04 |
-| Turn pages, scroll the star list, co-star help | `PictureBookLayout` 700, `PowerStarList` 786, `Manual2P` 108 | left stick; D-pad for the help | yes |
+| Menus: choose, back | `ButtonPaneController`, `FileSelector`, `ScenarioSelectLayout`, `GalaxyMapController`, `AstroDomeGalaxySelector` | left or right stick and A; B | yes. Without the pointer: I04 |
+| Turn pages, scroll the star list, co-star help | `PictureBookLayout` 700, `PowerStarList` 786, `Manual2P` 108 | D-pad, or the arrows with the pointer | yes |
 | Co-star: hold enemies, help jump and spin, shoot | `isStarPointerPointing2P...`, `MarioActorPad` 91 to 147, 368 | second pad | works in tests, **off until I04** |
 | Zoom by moving the Remote closer | `CameraDPD` 106 to 127, with Z held | | no: the distance never changes. I04 if a stage turns out to use it |
 | HOME, 1, 2 | nothing the port keeps | L + R + Back + Black quits | |
@@ -106,7 +106,7 @@ This decides whether the port is fun, so I04 gets real tuning time with the owne
   pointer.
 - Star bits within a small radius of the pointer are collected, about the forgiveness a shaky hand gets on a Wii.
 - The pointer hides after 3 seconds without use, except where the game needs it.
-- Menus: D-pad or left stick jumps between buttons, so no menu needs the pointer.
+- Menus: the D-pad jumps between buttons, so no menu needs the pointer. The left stick moves the pointer like the right one.
 
 The hook is `gxb::remote_hooks.pointer` (see "The Remote the game sees"). Tilt stages use
 `SphereAccelSensorController` and the surfing code; give them a synthetic gravity vector from the stick. `SphereAccelSensorController` is
