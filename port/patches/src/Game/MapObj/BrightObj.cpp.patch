@@ -1,0 +1,150 @@
+diff --git a/src/Game/MapObj/BrightObj.cpp b/src/Game/MapObj/BrightObj.cpp
+--- a/src/Game/MapObj/BrightObj.cpp
++++ b/src/Game/MapObj/BrightObj.cpp
+@@ -13,6 +13,9 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
++#ifdef GXB_PORT
++#include "gxb/query.h"
++#endif
+ 
+ void BrightObj_FORCE_MATCH_SDATA2() {
+     (void)0.001f;
+@@ -165,9 +168,109 @@ void BrightCamInfo::write(u16 index, const TPos3f& rViewMtx, const TProj3f& rPro
+ }
+ 
+ BrightObjBase::BrightObjBase() : mInfo(), mBrightCenter(0.0f, 0.0f), mNowCenter(0.0f, 0.0f), mBrightness(), mIsNotVisible(true), mDrawInfo() {
++#ifdef GXB_PORT
++    mAsked[0].mQuestion = mAsked[1].mQuestion = 0;
++    mAnswer.mMaxBrightness = cPointNum;
++    mNextAsked = 0;
++    mStepsSinceAsked = 0;
++#endif
+     MR::addBrightObj(this);
+ }
+ 
++#ifdef GXB_PORT
++// GX drew a disc into alpha and read 17 of its pixels. Here only those are drawn, at the disc's depth, and counted.
++void BrightObjBase::ask(const TVec3f& rPos, f32 radius) {
++    const TPos3f& rView = MR::getCameraViewMtx();
++    const TProj3f& rProj = MR::getCameraProjectionMtx();
++    TVec3f camDir(MR::getCamYdir());
++    TVec3f drawDir(MR::getCamPos() - rPos);
++
++    if (MR::isNearZero(drawDir)) {
++        return;
++    }
++
++    MR::normalize(&drawDir);
++
++    TVec3f side;
++    side.cross(camDir, drawDir);
++    camDir.cross(drawDir, side);
++
++    TPos3f mtx;
++    mtx.setTR(side, camDir, drawDir, rPos);
++
++    TVec3f center;
++    rView.mult(rPos, center);
++
++    Asked* pAsked = &mAsked[mNextAsked];
++    ::calcScreenPosition(&pAsked->mCenter, rPos, rView, rProj);
++
++    f32 points[cPointNum][3];
++    for (u32 idx = 0; idx < cPointNum; idx++) {
++        TVec3f point(rPos);
++
++        if (idx != 0) {
++            const bool isOuter = idx > 8;
++            const f32 angle = ((idx - 1) % 8 + (isOuter ? 0.5f : 0.0f)) * MR::pi() / 4.0f;
++            TVec3f local(MR::cos(angle), MR::sin(angle), 0.0f);
++            local.scale(radius * (isOuter ? 0.7f : 0.4f));
++            mtx.mult(local, point);
++        }
++
++        TVec3f seen(0.0f, 0.0f, 1.0f);  // behind the camera: never seen
++        if (::calcScreenPosition(&pAsked->mPoints[idx], point, rView, rProj)) {
++            rView.mult(point, seen);
++            seen.scale(center.z / seen.z);
++        }
++
++        points[idx][0] = seen.x;
++        points[idx][1] = seen.y;
++        points[idx][2] = seen.z;
++    }
++
++    pAsked->mQuestion = gxb_points_ask(points, cPointNum);
++    mNextAsked ^= 1;
++    mStepsSinceAsked = 0;
++}
++
++// In every step. Without news the last answer is given again: BrightInfo has room for three, and one that isn't written is old.
++void BrightObjBase::checkVisibilityOfSphere(u16, const BrightCamInfo&) {
++    for (u32 idx = 0; idx < 2; idx++) {
++        Asked* pAsked = &mAsked[mNextAsked ^ idx];  // the older one first
++        unsigned seen;
++        const int answer = pAsked->mQuestion != 0 ? gxb_points_answer(pAsked->mQuestion, cPointNum, &seen) : 0;
++
++        if (answer == 0) {
++            continue;
++        }
++
++        pAsked->mQuestion = 0;
++
++        if (answer < 0) {
++            continue;
++        }
++
++        mAnswer = CheckArg();
++        mAnswer.mMaxBrightness = cPointNum;
++        mAnswer.mCenter.set(pAsked->mCenter);
++
++        for (u32 point = 0; point < cPointNum; point++) {
++            if (seen >> point & 1) {
++                mAnswer.mCurrBrightness++;
++                mAnswer.mObjCenter += pAsked->mPoints[point];
++            }
++        }
++    }
++
++    // It isn't drawn any more. A picture has four steps at most.
++    if (mStepsSinceAsked >= 4) {
++        mAnswer.mCurrBrightness = 0;
++    } else {
++        mStepsSinceAsked++;
++    }
++
++    setResult(mAnswer);
++}
++#else
+ void BrightObjBase::checkVisibilityOfSphere(u16 index, const BrightCamInfo& rCamInfo) {
+     GXPokeAlphaRead(GX_READ_NONE);
+ 
+@@ -240,6 +343,8 @@ void BrightObjBase::checkVisible(BrightObjBase::CheckArg* pArg, const TVec3f& rT
+     pArg->mMaxBrightness++;
+ }
+ 
++#endif
++
+ void BrightObjBase::setResult(const BrightObjBase::CheckArg& rArg) {
+     f32 ratio = static_cast< f32 >(rArg.mCurrBrightness) / rArg.mMaxBrightness;
+ 
+@@ -257,6 +362,9 @@ void BrightObjBase::setResult(const BrightObjBase::CheckArg& rArg) {
+ }
+ 
+ void BrightObjBase::drawSphere(const TVec3f& rPos, float radius) const {
++#ifdef GXB_PORT
++    const_cast< BrightObjBase* >(this)->ask(rPos, radius);
++#else
+     TPos3f viewMtx(MR::getCameraViewMtx());
+ 
+     TPos3f mtx;
+@@ -280,6 +388,7 @@ void BrightObjBase::drawSphere(const TVec3f& rPos, float radius) const {
+ 
+     GXSetColorUpdate(GX_TRUE);
+     GXSetAlphaUpdate(GX_FALSE);
++#endif
+ }
+ 
+ BrightObj::BrightObj(const char* pName) : LiveActor(pName), BrightObjBase(), mRadius(::sSunModelScale) {

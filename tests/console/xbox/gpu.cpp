@@ -198,6 +198,7 @@ void Gpu::look() {
         for (u32 i = 0, method = h.to; i < h.words; ++i, method += h.step) {
             const u32 v = word(at + 4 * i);
             if (method == 0x17FC && !v) ++work_.draws;
+            if (method == 0x17D0) work_.counts = true;
             if (method == 0x0210) {
                 if (v != seen_surface_ && !after_flip_) work_.copies = true;
                 seen_surface_ = v;
@@ -279,15 +280,17 @@ bool Gpu::one() {
 }
 
 // An object of the kind Direct3D makes for memory, found by its name as the chip does: 8 bytes an entry, name and place.
-u32 Gpu::semaphore() const {
+// Where the memory object with that number begins
+u32 Gpu::object(u32 handle, const char* what) const {
     const u32 table = kInstances + ((reg(kHashTable) >> 4 & 0x1F) << 12);
     for (u32 at = table; at < table + 0x1000; at += 8) {
-        if (reg(at) != semaphore_object_ || !semaphore_object_) continue;
+        if (reg(at) != handle || !handle) continue;
         const u32 object = kInstances + ((reg(at + 4) & 0xFFFF) << 4);
-        return 0x80000000 + ((reg(object + 8) & 0xFFFFF000) | reg(object) >> 20) + semaphore_offset_;
+        return 0x80000000 + ((reg(object + 8) & 0xFFFFF000) | reg(object) >> 20);
     }
-    throw Fault("the fences' memory object isn't in the chip's table");
+    throw Fault(text("the memory object for %s isn't in the chip's table", what));
 }
+u32 Gpu::semaphore() const { return object(semaphore_object_, "the fences") + semaphore_offset_; }
 
 void Gpu::three_d(u32 at, u32 v) {
     switch (at) {
@@ -309,7 +312,14 @@ void Gpu::three_d(u32 at, u32 v) {
         case 0x012C: flip_write_ = (flip_write_ + 1) % flip_modulo_; break;
         case 0x0130: stalled_ = flip_read_ == flip_write_; break;
         case 0x01A4: semaphore_object_ = v; break;
+        case 0x01A8: report_object_ = v; break;
         case 0x0210: surface_ = v; break;
+        case 0x17D0: {                         // GET_REPORT: when, how many, and that it is there
+            const u32 to = object(report_object_, "the reports") + (v & 0xFFFFFF);
+            m_.store<u32>(to, static_cast<u32>(m_.now)), m_.store<u32>(to + 4, static_cast<u32>(m_.now >> 32));
+            m_.store<u32>(to + 8, counted ? counted() : 0), m_.store<u32>(to + 12, 0);
+            break;
+        }
         case 0x1D6C: semaphore_offset_ = v; break;
         case 0x1D70: m_.store<u32>(semaphore(), v); break;
         case 0x1D8C: m_.store<u32>(kRegisters + kDepthClear, v); break;

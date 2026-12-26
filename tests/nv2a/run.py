@@ -36,7 +36,7 @@ def build(cxx, sanitize, tmp):
     clang = "clang" in subprocess.run([cxx, "--version"], capture_output=True, text=True).stdout
     strict = ["-Werror"] if clang else ["-w"]
     shared = [os.path.join(SRC, "nv2a", n + ".cpp") for n in ("driver", "targets", "tiles", "gfx_test")]
-    shared += [os.path.join(SRC, "fx", "water", "water.cpp")] + sorted(glob.glob(os.path.join(SRC, "sdk", "gx", "*.cpp")) + glob.glob(os.path.join(SRC, "gx", "*", "*.cpp")))
+    shared += [os.path.join(SRC, "fx", n) for n in ("query.cpp", os.path.join("water", "water.cpp"))] + sorted(glob.glob(os.path.join(SRC, "sdk", "gx", "*.cpp")) + glob.glob(os.path.join(SRC, "gx", "*", "*.cpp")))
     units = [(p, small + strict) for p in shared]
     units += [(os.path.join(HERE, n), strict) for n in ("vp_run.cpp", "test_nv2a.cpp")]
     jobs, objects = [], []

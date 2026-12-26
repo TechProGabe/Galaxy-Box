@@ -28,6 +28,7 @@
 #undef private
 #include "Game/Scene/Scene.hpp"
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/Screen/LensFlare.hpp"
 #include "Game/System/GameDataTemporaryInGalaxy.hpp"
 #include "Game/System/GameSequenceDirector.hpp"
 #include "Game/System/GameSystem.hpp"
@@ -83,6 +84,14 @@ void flags(const LiveActor* a, u32 out[3]) {
     out[2] = static_cast<u32>(a->mFlag.mIsInvalidClipping) << 16 | a->NameObj::mFlag;
 }
 
+// The flare's three models stand where the last answer from the picture says (src/fx/query.cpp), so they differ when other steps are
+// drawn. Nothing in the game looks at them.
+bool is_flare(const LiveActor* a) {
+    if (!MR::isExistSceneObj(SceneObj_LensFlareDirector)) return false;
+    const LensFlareDirector* const d = MR::getSceneObj<LensFlareDirector>(SceneObj_LensFlareDirector);
+    return a == d->mRing || a == d->mGlow || a == d->mLine;
+}
+
 AllLiveActorGroup* actors() {
     return MR::isExistSceneObj(SceneObj_AllLiveActorGroup) ? MR::getAllLiveActorGroup() : nullptr;
 }
@@ -130,6 +139,7 @@ void hash_step() {
     game.add(static_cast<u32>(count));
     for (s32 i = 0; i < count; ++i) {
         const LiveActor* const a = static_cast<const LiveActor*>(all->mObjArray[i]);
+        if (is_flare(a)) continue;
         u32 f[3];
         flags(a, f);
         states.add(f[0]), states.add(f[1]), states.add(f[2]);

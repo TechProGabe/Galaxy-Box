@@ -20,9 +20,11 @@ class Gpu : public Io {
     struct Work {
         bool whole;    // up to the flip
         bool copies;   // draws into something that isn't the screen
+        bool counts;   // asks how many pixels passed the depth test
         u32 words, draws;
     };
     std::function<void(const Work&)> work_begins;
+    std::function<u32()> counted;  // pixels that passed since CLEAR_REPORT_VALUE
     std::function<void()> blank;  // each vertical blank
     std::function<void(u32 surface)> flipped;  // that picture is ready, and nothing has drawn over it
 
@@ -56,6 +58,7 @@ class Gpu : public Io {
     void raise();
     u32 pending_interrupts() const;
     u32 word(u32 gpu) const { return m_.load<u32>(0x80000000 + gpu); }
+    u32 object(u32 handle, const char* what) const;
     u32 semaphore() const;
 
     Machine& m_;
@@ -73,7 +76,7 @@ class Gpu : public Io {
     u32 graphics_interrupt_ = 0, screen_interrupt_ = 0;
     u32 flip_read_ = 0, flip_write_ = 0, flip_modulo_ = 1;
     bool stalled_ = false;
-    u32 semaphore_object_ = 0, semaphore_offset_ = 0;
+    u32 semaphore_object_ = 0, semaphore_offset_ = 0, report_object_ = 0;
     u32 surface_ = 0;
     // the kernel's side
     u32 interrupt_ = 0, routine_ = 0, context_ = 0;

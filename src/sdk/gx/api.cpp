@@ -319,8 +319,9 @@ void GXSetScissorBoxOffset(s32 x, s32 y) {
     reg(0x59, ((uint32_t)(x + 342) >> 1 & 0x3FF) | ((uint32_t)(y + 342) >> 1 & 0x3FF) << 10);
 }
 void GXSetClipMode(GXClipMode mode) {
+    /* Kept, and means nothing here. Off saves GX work with meshes that the game knows to be on the screen: fur, some particles, the
+     * rectangle that clears alpha. Depth past near and far is clamped anyway, and what is behind the eye must always be cut off. */
     const uint32_t v = (uint32_t)mode;
-    if (v) note(N_clip_disable);
     xf(0x1005, &v, 1);
 }
 void GXProject(f32 x, f32 y, f32 z, const f32 m[3][4], const f32* p, const f32* v, f32* sx, f32* sy, f32* sz) {

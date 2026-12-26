@@ -50,22 +50,17 @@ void test_run(int (*next)()) {
         if (!by_hand && on_page >= (page ? 10 : 20)) move = 1;
         if (move) {
             const Average& a = page_sum;
-            uint32_t pixels = 0;
-            query_result(1, &pixels);
             if (a.frames)
-                log_line("test: page %u: %u frames, frame %u us, cpu %u us, waits %u us, push %u bytes on average; %u pixels passed the depth test",
+                log_line("test: page %u: %u frames, frame %u us, cpu %u us, waits %u us, push %u bytes on average",
                          page + 1, static_cast<unsigned>(a.frames), static_cast<unsigned>(a.frame_us / a.frames), static_cast<unsigned>(a.cpu_us / a.frames),
-                         static_cast<unsigned>(a.wait_us / a.frames), static_cast<unsigned>(a.push / a.frames), static_cast<unsigned>(pixels));
+                         static_cast<unsigned>(a.wait_us / a.frames), static_cast<unsigned>(a.push / a.frames));
             report();
             page = (page + test_pages() + static_cast<unsigned>(move)) % test_pages();
             page_sum = {};
             since = t;
             log_line("test: page %u, %s", page + 1, test_name(page));
         }
-        // All of the frame counted, to see that visibility tests work beside the GX layer (for G14)
-        query_begin();
         test_draw(page, static_cast<float>(static_cast<double>(t - start) * 1e-9), status);
-        query_end(1);
         now.add(last);
         if (frames++ > 1) page_sum.add(last);        // the first ones include loading
         if (frames == 3) {
