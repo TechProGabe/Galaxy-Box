@@ -11,6 +11,7 @@
 #include <xtl.h>
 #include <xboxkrnl/xboxkrnl.h>
 
+#include "gxb/autopad.h"
 #include "gxb/clock.h"
 #include "gxb/log.h"
 #include "gxb/pad.h"
@@ -26,10 +27,19 @@ struct Usb {
     XINPUT_FEEDBACK feedback[GXB_PADS];
     unsigned noted;
 
-    uint32_t ports() { return XGetDevices(XDEVICE_TYPE_GAMEPAD); }
+    uint32_t ports() {
+#if GXB_DEVELOPER
+        if (gxb_autopad_on()) scripted = gxb_autopad_read();  // asked for once in each poll
+        if (scripted) return XGetDevices(XDEVICE_TYPE_GAMEPAD) | 1;
+#endif
+        return XGetDevices(XDEVICE_TYPE_GAMEPAD);
+    }
 
     bool open(int port) {
         handle[port] = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, nullptr);
+#if GXB_DEVELOPER
+        if (scripted && port == 0) return true;
+#endif
         return handle[port] != nullptr;
     }
 
@@ -37,12 +47,15 @@ struct Usb {
     void close(int port) {
         HANDLE old = handle[port];
         handle[port] = nullptr;
-        XInputClose(old);
+        if (old) XInputClose(old);
         feedback[port].Header.dwStatus = ERROR_SUCCESS;
     }
 
     bool read(int port, RawPad& out) {
         XINPUT_STATE now;
+#if GXB_DEVELOPER
+        if (scripted) return read_script(port, out);
+#endif
         if (!handle[port] || XInputGetState(handle[port], &now) != ERROR_SUCCESS) return false;
         out.buttons = now.Gamepad.wButtons;
         memcpy(out.pressure, now.Gamepad.bAnalogButtons, sizeof out.pressure);
@@ -50,12 +63,34 @@ struct Usb {
         return true;
     }
 
+#if GXB_DEVELOPER
+    // The script is pad 1, and the others lie still. A person can only leave the game.
+    const GxbScriptPad* scripted = nullptr;
+    bool read_script(int port, RawPad& out) {
+        memset(&out, 0, sizeof out);
+        XINPUT_STATE now;
+        const BYTE* const analog = now.Gamepad.bAnalogButtons;
+        if (handle[port] && XInputGetState(handle[port], &now) == ERROR_SUCCESS && (now.Gamepad.wButtons & XINPUT_GAMEPAD_BACK) &&
+            analog[XINPUT_GAMEPAD_BLACK] > 64 && analog[XINPUT_GAMEPAD_LEFT_TRIGGER] > 64 && analog[XINPUT_GAMEPAD_RIGHT_TRIGGER] > 64) {
+            out.buttons = now.Gamepad.wButtons;
+            memcpy(out.pressure, analog, sizeof out.pressure);
+            return true;
+        }
+        if (port) return true;
+        out.buttons = static_cast<uint16_t>(scripted->buttons & 0xFF);
+        for (int i = 0; i < 8; ++i) out.pressure[i] = scripted->buttons >> (16 + i) & 1 ? 255 : 0;
+        for (int i = 0; i < 4; ++i) out.stick[i] = static_cast<int16_t>(scripted->stick[i] * 32767);
+        return true;
+    }
+#endif
+
     bool motors_busy(int port) {
         return *const_cast<volatile DWORD*>(&feedback[port].Header.dwStatus) == ERROR_IO_PENDING;
     }
     bool motors_failed(int port) { return feedback[port].Header.dwStatus != ERROR_SUCCESS; }
 
     void send(int port, uint16_t speed) {
+        if (!handle[port]) return;
         feedback[port].Header.hEvent = nullptr;
         feedback[port].Rumble.wLeftMotorSpeed = speed;
         feedback[port].Rumble.wRightMotorSpeed = speed;
@@ -88,6 +123,9 @@ extern "C" {
 void gxb_pad_start() {
     XDEVICE_PREALLOC_TYPE types = {XDEVICE_TYPE_GAMEPAD, GXB_PADS};
     XInitDevices(1, &types);
+#if GXB_DEVELOPER
+    gxb_autopad_start();
+#endif
 }
 
 void gxb_pad_poll() { pads.poll(); }

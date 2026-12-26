@@ -5,7 +5,7 @@
  * with the game's code as it was before our patches, it draws the pictures that ours are compared with. Slow and simple on purpose.
  *
  * A pixel is marked where rounding decides: a hair from an edge, equal depths, an alpha next to what it is compared with. The test
- * leaves those out. Haze (indirect textures) isn't drawn: G13. */
+ * leaves those out. */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -43,6 +43,8 @@ struct State {
     int wrap[8][2];
     int blend, from, to, logic, compare0, ref0, both, compare1, ref1, z_compare;
     bool z, z_write;
+    int bent, bend_map, bend_coordinate;  /* indirect stages; what the only one reads */
+    double bend[2][3];
     const int8_t* array[2];
     int array_step[2];
     bool direct;
@@ -98,7 +100,13 @@ void pixel(int x, int y, double z, const double* s, const double* t) {
     Rgba reg[4] = {gx.reg[0], gx.reg[1], gx.reg[2], gx.reg[3]};
     for (int n = 0; n < gx.stages; n++) {
         const State::Stage& e = gx.stage[n];
-        const Rgba tex = sample(e.map, s[e.coordinate], t[e.coordinate]);
+        double u = s[e.coordinate], v = t[e.coordinate];
+        if (n == 0 && gx.bent) {                    /* alpha, blue and green less 128, in texels of what they bend */
+            const Rgba o = sample(gx.bend_map, s[gx.bend_coordinate], t[gx.bend_coordinate]);
+            const double by[3] = {o[3] - 128.0, o[2] - 128.0, o[1] - 128.0};
+            for (int k = 0; k < 3; k++) u += gx.bend[0][k] * by[k] / gx.maps[e.map]->w, v += gx.bend[1][k] * by[k] / gx.maps[e.map]->h;
+        }
+        const Rgba tex = sample(e.map, u, v);
         const auto color = [&](int from, int k) {
             if (from < 8) return from & 1 ? reg[from >> 1][3] : reg[from >> 1][(size_t)k];
             return from == 8 ? tex[(size_t)k] : from == 9 ? tex[3] : from == 12 ? 255 : from == 15 ? 0 : (abort(), 0);
@@ -290,12 +298,14 @@ void GXSetNumTevStages(u8 n) { gx.stages = n; }
 void GXSetNumChans(u8) {}
 void GXSetChanCtrl(GXChannelID, GXBool, GXColorSrc, GXColorSrc, u32, GXDiffuseFn, GXAttnFn) {}
 void GXSetAlphaCompare(GXCompare a, u8 x, GXAlphaOp op, GXCompare b, u8 y) { gx.compare0 = a, gx.ref0 = x, gx.both = op, gx.compare1 = b, gx.ref1 = y; }
-void GXSetNumIndStages(u8) {}
+void GXSetNumIndStages(u8 n) { gx.bent = n; }
 void GXSetTevDirect(GXTevStageID) {}
-void GXSetTevIndirect(GXTevStageID, GXIndTexStageID, GXIndTexFormat, GXIndTexBiasSel, GXIndTexMtxID, GXIndTexWrap, GXIndTexWrap, GXBool, GXBool, GXIndTexAlphaSel) {}
-void GXSetIndTexMtx(GXIndTexMtxID, const f32[2][3], s8) {}
+void GXSetTevIndirect(GXTevStageID stage, GXIndTexStageID, GXIndTexFormat, GXIndTexBiasSel bias, GXIndTexMtxID, GXIndTexWrap, GXIndTexWrap, GXBool, GXBool, GXIndTexAlphaSel) {
+    if (stage != 0 || bias != 7) printf("an indirect stage this doesn't know\n"), exit(1);
+}
+void GXSetIndTexMtx(GXIndTexMtxID, const f32 m[2][3], s8 e) { for (int i = 0; i < 6; i++) gx.bend[i / 3][i % 3] = ldexp((int)(m[i / 3][i % 3] * 1024) / 1024.0, e); }
 void GXSetIndTexCoordScale(GXIndTexStageID, GXIndTexScale, GXIndTexScale) {}
-void GXSetIndTexOrder(GXIndTexStageID, GXTexCoordID, GXTexMapID) {}
+void GXSetIndTexOrder(GXIndTexStageID, GXTexCoordID c, GXTexMapID m) { gx.bend_coordinate = c, gx.bend_map = m; }
 /* --- pixels --- */
 void GXSetCullMode(GXCullMode) {}
 void GXSetCoPlanar(GXBool) {}

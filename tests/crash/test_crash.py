@@ -177,6 +177,12 @@ class RealCode(unittest.TestCase):
         self.assertEqual([re.sub(r"^[0-9a-f]{8} |\+0x.*", "", line).strip() for line in added],
                          ["inner", "direct", "? unrelated", "? entry"])
 
+    def test_division_in_the_log(self):
+        place = self.exe.after("_direct")
+        code, out, _ = self.symbolize(self.log() + f"     2.000 [divide] whole number divided by 0 at {place:08x}. Going on as the Wii does\r\n")
+        self.assertEqual(code, 0)
+        self.assertIn("direct+0x", out.split("[divide]")[1])
+
     def test_wrong_map_is_refused(self):
         for text, word in ((self.log("1.2.3 9999999999 test"), "from build"), (self.log(shift=16), "uncommitted"),
                            ("nothing\r\n", "doesn't say")):

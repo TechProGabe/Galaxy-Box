@@ -146,8 +146,8 @@ inline void write_effect(Bytes& f, const Effect& e, int number) {
     for (const Effect::Second& s : e.more) {
         at = begin("ETX1");
         f.u32((s.bends ? 1u : 0) | (s.multiplies ? 0x100u : 0));
-        for (float v : {0.5f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f}) f.f32(v);
-        f.u8(0), f.u8(s.bend), f.u8(s.texture), f.align(4);
+        for (float v : {0.5f, 0.1f, 0.0f, -0.2f, 0.6f, 0.0f}) f.f32(v);
+        f.u8(-2), f.u8(s.bend), f.u8(s.texture), f.align(4);
         files::close(f, at);
     }
     for (const Effect::Force& x : e.forces) {

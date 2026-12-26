@@ -128,11 +128,7 @@ void gx_poll() {
 
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]) {
     if (slot < 10) {
-        uint32_t v[12];
-        memcpy(v, pos, 48);
-        hw_xf(slot * 12, v, 12);
-        memcpy(v, nrm, 36);
-        hw_xf(0x400 + slot * 9, v, 9);
+        hw_matrices(slot, pos, nrm);
     } else if (slot < SLOTS) {
         memcpy(hw.extra_pos[slot - 10], pos, 48);
         memcpy(hw.extra_nrm[slot - 10], nrm, 36);
@@ -140,10 +136,19 @@ void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]) {
     }
 }
 
+static uint32_t shell;
+static float shell_length;
+void gx_set_shell(uint32_t gpu, float length) { shell = gpu, shell_length = length; }
+
 void gx_draw_mesh(const Mesh& m) {
     if (vtx_open()) vtx_abandon();
     sdk_flush();
     if (!draw_ready() || !m.nwords) return;
+    /* fur moves the vertices */
+    if (m.center && !shell && draw_outside(m.center, m.radius, m.gx_attrs & GXB_GX_PNMTXIDX ? 0 : hw.mtx_index[0] & 63)) {
+        gx_stats.culled++;
+        return;
+    }
     Source s = {};
     s.format = m.layout->nv_format;
     s.offset = m.layout->offset;
@@ -155,6 +160,8 @@ void gx_draw_mesh(const Mesh& m) {
     s.tex_frac = m.layout->tex_frac;
     s.words = m.words;
     s.nwords = m.nwords;
+    s.words_gpu = m.words_gpu;
+    s.shell = shell, s.shell_length = shell_length;
     draw(s);
 }
 
@@ -280,6 +287,10 @@ void gxb_draw_back(void) {
 }
 void gxb_clear_alpha(unsigned char value) {
     if (hw.drv) draw_clear_alpha(value);
+}
+void gxb_clear_picture(unsigned rgba, unsigned depth) {
+    sdk_flush();
+    draw_clear(source(Rect{0, 0, 640, 456}, 640, 456), rgba, depth);
 }
 int gxb_stencil(int use) { return draw_stencil((uint8_t)use); }
 void gxb_stencil_clean(void) { draw_stencil_clean(); }

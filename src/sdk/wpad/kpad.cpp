@@ -288,6 +288,7 @@ void make_samples(s32 chan, Channel& ch, int count) {
 }
 
 void step() {
+    if (gxb::remote_hooks.step) gxb::remote_hooks.step();
     gxb_pad_poll();
     if (gxb::remote_hooks.buttons) {
         unsigned held = 0;

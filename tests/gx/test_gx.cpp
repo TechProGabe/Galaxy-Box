@@ -695,6 +695,72 @@ void meshes() {
     CHECK(sizes.size() == 6);
 }
 
+/* A mesh outside the picture isn't sent, and only then: against the corners of what the camera sees, whatever the matrix does */
+void outside() {
+    Setup t;
+    std::mt19937 rng(seed);
+    const auto f = [&](float lo, float hi) { return lo + (hi - lo) * (float)(rng() >> 8) / 16777216.0f; };
+    GxbMeshLayout l;
+    memset(&l, 0, sizeof l);
+    memset(l.nv_format, GXB_NV_OFF, sizeof l.nv_format);
+    l.nv_format[GXB_SLOT_POS] = GXB_NV_F32X3, l.stride = 12;
+    const uint32_t words[] = {1u << 18 | 0x17FC, 5, 1u << 18 | 0x1810, 2u << 24, 1u << 18 | 0x17FC, 0};
+    t.m.on_draw = [](const rec::Nv&, const rec::DrawCall&) {};
+    alignas(16) static uint8_t vertices[64];
+    t.m.regions.push_back(rec::Region{0x05000000, vertices, sizeof vertices});
+    int gone = 0, stayed = 0, tight = 0;
+    for (int turn = 0; turn < 20000; turn++) {
+        const bool ortho = turn % 4 == 3;
+        float p[4][4] = {};
+        p[0][0] = f(0.5f, 3), p[1][1] = f(0.5f, 3), p[2][2] = -0.01f, p[2][3] = -1;
+        p[0][ortho ? 3 : 2] = f(-0.5f, 0.5f), p[1][ortho ? 3 : 2] = f(-0.5f, 0.5f), p[3][ortho ? 3 : 2] = ortho ? 1.0f : -1.0f;
+        if (ortho) p[0][0] *= 0.1f, p[1][1] *= 0.1f;
+        GXSetProjection(p, ortho ? GX_ORTHOGRAPHIC : GX_PERSPECTIVE);
+        /* turned, stretched, sheared and mirrored */
+        float m[3][4], n[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        const float size = f(0.1f, 3);
+        for (auto& row : m) for (int k = 0; k < 4; k++) row[k] = k < 3 ? f(-1, 1) * size : f(-20, 20);
+        const float c[3] = {f(-3, 3), f(-3, 3), f(-3, 3)}, radius = turn % 50 ? f(0, 4) : 0;
+        const bool slot = turn & 1;
+        if (slot) gx_load_slot(0, m, n), GXSetCurrentMtx(3);
+        else gx_load_slot(2, m, n), GXSetCurrentMtx(6);
+        Mesh mesh = {&l, GXB_GX_POS | (slot ? (uint32_t)GXB_GX_PNMTXIDX : 0), 0x05000000, 1, words, 6};
+        mesh.center = c, mesh.radius = radius;
+        const uint32_t culled = gx_stats.culled, draws = gx_stats.draws;
+        gx_draw_mesh(mesh);
+        const bool out = gx_stats.culled != culled;
+        CHECK(out == (gx_stats.draws == draws));
+        /* the same planes in clip space, of the sphere's own farthest point */
+        double far = 1e30;                          /* over the planes: how far inside the best point is, at the worst one */
+        for (int plane = 0; plane < (ortho ? 4 : 5); plane++) {
+            const int axis = plane >> 1;
+            const double sign = plane & 1 ? -1 : 1;
+            double k[3], d = 0;
+            for (int i = 0; i < 4; i++) {
+                const double w = ortho ? i == 3 : -(double)m[2][i];
+                const double v = plane == 4 ? w : w + sign * ((double)p[axis][axis] * m[axis][i] + (ortho ? i == 3 ? p[axis][3] : 0.0 : (double)p[axis][2] * m[2][i]));
+                (i < 3 ? k[i] : d) = v;
+            }
+            const double length = sqrt(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
+            far = std::min(far, (k[0] * c[0] + k[1] * c[1] + k[2] * c[2] + d) / (length + 1e-9) + radius);
+        }
+        if (out) CHECK(far < 1e-3);
+        else CHECK(far > -5e-3 * (1 + radius) - 1e-3);
+        gone += out, stayed += !out, tight += fabs(far) < 0.1;
+        /* fur moves the vertices, and without clipping GX draws beyond the sides */
+        if (out && gone % 16 == 0) {
+            GXSetClipMode(GX_CLIP_DISABLE), gx_draw_mesh(mesh), GXSetClipMode(GX_CLIP_ENABLE);
+            CHECK(gx_stats.draws == draws + 1);
+            mesh.center = nullptr, gx_draw_mesh(mesh);
+            CHECK(gx_stats.draws == draws + 2);
+        }
+        if (turn % 100 == 0) GXFlush(), t.m.finish();
+    }
+    GXFlush(), t.m.finish();
+    CHECK(gone > 3000 && stayed > 3000 && tight > 50);
+    printf("  %d outside, %d drawn\n", gone, stayed);
+}
+
 /* Somebody else draws in between; and only the first constants are lost */
 void lost() {
     Setup t;
@@ -805,7 +871,7 @@ void lights() {
 
 const struct { const char* name; void (*f)(); } kTests[] = {
     {"no_driver", no_driver},   /* first: a note is logged only once in a run */
-    {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"lists", lists},
+    {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"lists", lists}, {"outside", outside},
     {"shadows", shadows}, {"gd", gd}, {"broken", broken_lists}, {"textures", textures}, {"census", census}, {"sync", sync},
     {"copies", copies}, {"depth", constant_depth}, {"meshes", meshes}, {"lost", lost}, {"lights", lights}};
 

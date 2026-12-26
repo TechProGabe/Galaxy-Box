@@ -1,0 +1,23 @@
+diff --git a/include/Game/Map/WhirlPoolAccelerator.hpp b/include/Game/Map/WhirlPoolAccelerator.hpp
+--- a/include/Game/Map/WhirlPoolAccelerator.hpp
++++ b/include/Game/Map/WhirlPoolAccelerator.hpp
+@@ -16,6 +16,10 @@ public:
+     /* 0x34 */ f32 mTexCoord;
+     /* 0x38 */ u8 mAlpha;
+     /* 0x39 */ bool _39;
++#ifdef GXB_PORT
++    static unsigned int* strips(s32 num, unsigned int* pWords);
++    static void draw(WhirlPoolPoint* const* pPoints, s32 num, f32 rotation, f32 sway, const unsigned int* pStrips, unsigned int stripsNum);
++#endif
+ };
+ 
+ class WhirlPoolAccelerator : public LiveActor {
+@@ -42,4 +46,8 @@ public:
+     /* 0xB0 */ f32 mTexOffsetV0;
+     /* 0xB4 */ JUTTexture* mTexture;
+     /* 0xB8 */ TVec3f mClippingCenter;
++#ifdef GXB_PORT
++    unsigned int mStripsNum;
++    unsigned int* mStrips;
++#endif
+ };

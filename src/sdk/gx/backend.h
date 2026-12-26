@@ -70,6 +70,9 @@ struct Driver {
     /* --- may be NULL --- */
     void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
+    /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
+     * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
+    void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
 };
 
@@ -114,10 +117,16 @@ struct Mesh {
     uint16_t slots;          /* bit n: palette slot n is used. 1 without PNMTXIDX, then GXSetCurrentMtx's matrix */
     const uint32_t* words;   /* push-buffer words that begin, index and end; copied once per pass */
     uint32_t nwords;
+    uint32_t words_gpu = 0;  /* their address, if a return follows them. 0: copy them always */
+    const float* center = nullptr;   /* of a sphere around everything slot 0's matrix (or the current one) places. Null: always draw */
+    float radius = 0;
 };
 /* Palette slots hold 3x4 matrices. Slots 0 to 9 are GX_PNMTX0 to 9; 10 to 15 exist only here. */
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]);
 void gx_draw_mesh(const Mesh& m);
+/* Fur: until gpu is 0, each vertex of a mesh is moved by one more stream, 8 bytes a vertex: x, y, z over 32767, times length, or
+ * times 1 where the fourth number is 1. */
+void gx_set_shell(uint32_t gpu, float length);
 
 /* --- memory the game frees (M05) ---
  * src/hw/gpu_free.cpp is the way in, with the waiting. From here on nothing in the layer knows of [start, start + bytes), and
@@ -136,6 +145,8 @@ struct Stats {
     uint32_t tev_hits, tev_misses, tev_evicted;
     uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
     uint32_t ring_waits, ring_bytes;
+    uint32_t calls;                                 /* of commands where they lie, in place of copying them */
+    uint32_t culled;                                /* meshes outside the picture */
     uint32_t alpha_draws;                           /* made on top, for GXSetDstAlpha */
 };
 extern Stats gx_stats;

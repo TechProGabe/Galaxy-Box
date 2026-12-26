@@ -38,6 +38,8 @@ struct Gpu {
     uint32_t (*reg)(uint32_t offset);     /* a register of the chip, from its first */
     const uint32_t* push;                 /* the push buffer, only read by dump() */
     uint32_t push_gpu, push_bytes;
+    /* f changes texels in place, and the next sync() makes the GPU see them */
+    void (*change)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
 };
 
 struct Config {

@@ -1,0 +1,12 @@
+diff --git a/include/Game/MapObj/WhirlPool.hpp b/include/Game/MapObj/WhirlPool.hpp
+--- a/include/Game/MapObj/WhirlPool.hpp
++++ b/include/Game/MapObj/WhirlPool.hpp
+@@ -34,4 +34,8 @@ public:
+     /* 0xC4 */ JUTTexture* mTexture;
+     /* 0xC8 */ JUTTexture* mIndirectTexture;
+     /* 0xCC */ TVec3f mClippingCenter;
++#ifdef GXB_PORT
++    unsigned int mStripsNum;
++    unsigned int* mStrips;
++#endif
+ };

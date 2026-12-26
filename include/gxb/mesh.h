@@ -44,6 +44,7 @@ enum { GXB_MESH_HAS_SRC_POS = 1u << 0 };
  * numbers are Prime-X's, so its program generator moves over unchanged. */
 enum {
     GXB_SLOT_POS = 0,
+    GXB_SLOT_SHELL = 1,    /* no mesh has it: fur adds a stream of its own (src/fx/misc/fur.cpp) */
     GXB_SLOT_NRM = 2,
     GXB_SLOT_COL0 = 3,
     GXB_SLOT_COL1 = 4,

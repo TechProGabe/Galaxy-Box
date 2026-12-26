@@ -4,7 +4,8 @@
 // computer that can't run such code itself. It is slow and simple on purpose, about 100 million instructions a second.
 //
 // Doubles are rounded to 53 bits after every x87 operation, which is what the port sets the console to. Of MMX there is what the movies use.
-// Not here: 64-bit x87 precision, exceptions, and anything that no code of ours has. An unknown instruction stops with its bytes.
+// Not here: 64-bit x87 precision, exceptions but for a refused division, and anything that no code of ours has. An unknown instruction stops
+// with its bytes.
 #pragma once
 
 #include <math.h>
@@ -130,6 +131,10 @@ struct Cpu {
         return v != (c & 1);
     }
 
+    // Told when the CPU refuses a division, with words for a person. Nothing has changed then, and `ip` is at the instruction, as when
+    // the chip calls the kernel. None: a Fault.
+    std::function<void(const std::string& what)> divide_error;
+
     // Runs one instruction.
     void step();
 
@@ -211,6 +216,7 @@ struct Cpu {
     template <class T> T math(int op, T a, T b);
     template <class T> T shift(int op, T a, u32 count);
     template <class T> void group3();
+    void refuse(const char* what);
     template <class T> void strings(u8 op, int repeat);
     template <class T> void multiply_wide(T b, bool is_signed);
     void escape_0f(u8 prefix);

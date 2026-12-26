@@ -1,0 +1,13 @@
+diff --git a/include/Game/Map/WaterRoad.hpp b/include/Game/Map/WaterRoad.hpp
+--- a/include/Game/Map/WaterRoad.hpp
++++ b/include/Game/Map/WaterRoad.hpp
+@@ -63,6 +63,9 @@ public:
+     void initDisplayList();
+     void sendGD() const;
+     void drawGD() const;
++#ifdef GXB_PORT
++    void drawPoints(const WaterRoad*) const;  // in place of drawGD
++#endif
+     void drawDirect(const WaterRoad*) const;
+     s32 calcDemoDrawPointNum(const WaterRoad*) const;
+     void loadMaterialHigh(const WaterRoad*) const;

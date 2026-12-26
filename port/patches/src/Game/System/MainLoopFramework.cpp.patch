@@ -1,17 +1,18 @@
 diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFramework.cpp
 --- a/src/Game/System/MainLoopFramework.cpp
 +++ b/src/Game/System/MainLoopFramework.cpp
-@@ -10,6 +10,9 @@
+@@ -10,6 +10,10 @@
  #include <JSystem/JUtility/JUTXfb.hpp>
  #include <revolution/gx/GXRegs.h>
  #include <runtime.h>
 +#ifdef GXB_PORT
 +#include "gxb/frame.h"
++#include "gxb/gpu.h"
 +#endif
  
  MainLoopFramework* MainLoopFramework::sManager;
  
-@@ -176,8 +179,12 @@ void MainLoopFramework::copyXfb_triple() {
+@@ -176,8 +180,12 @@ void MainLoopFramework::copyXfb_triple() {
              mPreRenderCallback();
          }
          prepareCopyDisp();
@@ -24,7 +25,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
      }
  }
  
-@@ -210,7 +217,11 @@ void MainLoopFramework::endGX() {
+@@ -210,7 +218,11 @@ void MainLoopFramework::endGX() {
  }
  
  void MainLoopFramework::waitForRetrace() {
@@ -36,7 +37,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
      JUTVideo::getManager()->waitRetraceIfNeed();
  }
  
-@@ -280,8 +291,14 @@ void MainLoopFramework::endFrame() {
+@@ -280,8 +292,14 @@ void MainLoopFramework::endFrame() {
              GXFlush();
              break;
          case 3:
@@ -51,3 +52,22 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
              break;
          }
      }
+@@ -354,6 +372,10 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
+     GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+     GXSetCullMode(GX_CULL_BACK);
+ 
++#ifdef GXB_PORT
++    // The same without a quad: the chip clears faster than it draws, and the GX layer knows what alpha is then
++    gxb_clear_picture(color.r << 24 | color.g << 16 | color.b << 8 | color.a, 0xFFFFFF);
++#else
+     GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+     {
+         GXPosition2u16(param1, param2);
+@@ -369,6 +391,7 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
+         GXTexCoord2u8(0, 1);
+     }
+     GXEnd();
++#endif
+ 
+     GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z24X8, 0);
+     GXSetZCompLoc(GX_TRUE);

@@ -152,9 +152,10 @@ impl Folder {
             "effects" => self.effects(i)?,
             "collision" => {
                 let size = f32::from(i.number("size", 1000)?);
+                let height = f32::from(i.number("height", 0)?);
                 for n in &i.names {
                     let about = format!("floor of two triangles, {size} units to each side");
-                    self.add(format!("{n}.kcl"), collision::floor(size), about);
+                    self.add(format!("{n}.kcl"), collision::floor(size, height), about);
                 }
             }
             "texture" => self.textures(i)?,

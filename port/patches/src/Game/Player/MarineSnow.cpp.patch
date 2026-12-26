@@ -1,0 +1,49 @@
+diff --git a/src/Game/Player/MarineSnow.cpp b/src/Game/Player/MarineSnow.cpp
+--- a/src/Game/Player/MarineSnow.cpp
++++ b/src/Game/Player/MarineSnow.cpp
+@@ -6,6 +6,10 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
++#ifdef GXB_PORT
++#include "Game/Util/SystemUtil.hpp"
++#include "gxb/water.h"
++#endif
+ 
+ MarineSnow::MarineSnow() : mParticleCount(16), mParticlePositions(new (32) TVec3f[mParticleCount]), mCellSize(1000.0f) {
+     for (s32 idx = 0; idx < mParticleCount; idx++) {
+@@ -81,6 +85,26 @@ void MarineSnow::draw(const TVec3f& rPosition, const TVec3f& rUp, f32 surfaceDis
+     GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_A0, GX_CA_TEXA, GX_CA_ZERO);
+     GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+ 
++#ifdef GXB_PORT
++    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
++    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_TEXA, GX_CA_ZERO);
++
++    const f32 high = MR::tan(MR::getFovy() * 0.5f * PI_180);
++    const GxbMarineSnow snow = {reinterpret_cast< const f32(*)[3] >(mParticlePositions),
++                                static_cast< int >(mParticleCount),
++                                mCellSize,
++                                {originX, originY, originZ},
++                                {rPosition.x, rPosition.y, rPosition.z},
++                                {rUp.x, rUp.y, rUp.z},
++                                surfaceDistance,
++                                fadeRate,
++                                {diagonalUp.x, diagonalUp.y, diagonalUp.z},
++                                {diagonalDown.x, diagonalDown.y, diagonalDown.z},
++                                MR::getCameraViewMtx(),
++                                high * MR::getAspect(),
++                                high};
++    gxb_marine_snow(&snow);
++#else
+     for (s32 i = -4; i < 4; i++) {
+         for (s32 j = -4; j < 4; j++) {
+             for (s32 k = -4; k < 4; k++) {
+@@ -161,6 +185,7 @@ void MarineSnow::draw(const TVec3f& rPosition, const TVec3f& rUp, f32 surfaceDis
+             }
+         }
+     }
++#endif
+ }
+ 
+ MarineSnow* MarineSnow_FORCE_MATCH() {

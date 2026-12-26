@@ -1,0 +1,15 @@
+diff --git a/include/Game/Map/OceanSphere.hpp b/include/Game/Map/OceanSphere.hpp
+--- a/include/Game/Map/OceanSphere.hpp
++++ b/include/Game/Map/OceanSphere.hpp
+@@ -100,4 +100,11 @@ public:
+     /* 0x11E */ bool mIsStartPosCamera;
+     /* 0x11F */ bool mIsTearDrop;
+     /* 0x120 */ bool mEnableStartPosCameraSwitch;
++#ifdef GXB_PORT
++    bool loadPoints() const;  // into the vertex ring, where the waves have them now
++    s32 mAllNum;
++    OceanSpherePoint** mAll;
++    unsigned int mStripsNum;
++    unsigned int* mStrips;
++#endif
+ };

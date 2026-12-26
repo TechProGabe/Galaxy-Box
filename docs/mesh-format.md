@@ -186,8 +186,8 @@ with the model's name if it has more: the matrices are loaded once, by the game,
 
 **Running a segment**: either call it (`rt_cmd_base + cmd_off`, bit 1 set; it returns by itself), or copy its words, without the
 return, into the push buffer. RXDK's own header says to copy small ones, because a GPU jump is slow to start, and to keep those in cached
-memory. That is why CMD is its own section. Start with: copy up to 128 words, call above. G03 measures the real crossover. Calls don't nest, so a recorded push buffer (O09)
-that is itself called must hold copies.
+memory. That is why CMD is its own section. The layer copies up to 32 words and calls above (O09, `COPIED` in `src/sdk/gx/draw.cpp`): reading and copying more likely costs the CPU more than the jump
+costs the GPU. Only a console can tell. Calls don't nest, so a recorded push buffer that is itself called must hold copies.
 
 ### Contract with the vertex programs (G04)
 
@@ -221,9 +221,9 @@ animation isn't used either.
 - To fill one from per-position data: `out[v] = in[src_pos[v]]`.
 - Frame-written streams live in the per-frame vertex budget, double buffered. A float position stream costs 12 bytes a vertex a
   frame. Send `NV097_BREAK_VERTEX_BUFFER_CACHE` after rewriting memory the GPU has read.
-- **Advice for fur (G13)**: write one length per vertex into a slot-1 stream when the model is set up, and let the program move the position by
-  `normal * length * shell`. No per-frame writes, and 4 bytes a vertex in place of 6 or 12 for every shell. Use `src_pos` to find vertices
-  shared with non-fur shapes (length 0) and to give split vertices one direction.
+- **Fur does this** (`src/fx/misc/fur.cpp`): one slot-1 stream a shape, written when the model is set up, with the way to the tip of the hair, `s16[4]`. The program moves the
+  position by way x length of the shell. No per-frame writes, and 8 bytes a vertex in place of 6 or 12 for every shell. `src_pos` finds the vertices
+  shared with non-fur shapes (they stay) and gives split vertices one direction.
 - Geometry the game builds itself (`GXBegin`, water, ropes) is G05's. It should use the same slots and formats.
 
 Never read the GPU section with the CPU in play. It may be uncached.

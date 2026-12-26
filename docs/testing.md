@@ -5,8 +5,8 @@
 | Unit tests | CI | converters, combiners, vertex programs, clock logic, pack reader, ADPCM loops |
 | Prep tool in a browser | CI, Playwright | page opens from `file://`, makes a pack from a made-up disc, makes no network requests |
 | Host build | CI and any Linux machine | the game code itself, as a 32-bit Linux program with no graphics. Catches crashes, bad struct sizes, missing functions |
-| Made-up console | CI, Mac and Linux | the real `default.xbe` from its entry point to the file select, with its pictures. No console, no real pack |
-| State hash | host build and console | an optimization didn't change the game |
+| Made-up console | CI, Mac and Linux | the real `default.xbe` from its entry point to the file select and into a stage, with its pictures. No console, no real pack |
+| State hash | made-up console and console | an optimization didn't change the game |
 | xemu | owner's computer | boot, screens, memory. Needs a BIOS we can't ship, so never in CI. Its speed means nothing |
 | Console | owner | speed, sound, clock, real drives. The only place gates M0, M2, M3 and M5 pass |
 
@@ -20,7 +20,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, and a galaxy with one planet. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -32,6 +32,8 @@ chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
 python3 tools/play.py --out ~/pictures                  # a made-up pack, to the file select, every 30th picture
 python3 tools/play.py --out ~/pictures --pack GALAXY.GXP --press pad.txt --until file-select+20 --every 60
+GXB_DEVELOPER=1 python3 tools/build.py                  # a developer build: it starts the game, in any stage
+python3 tools/play.py --out ~/pictures --stage EggStarGalaxy:2 --press pad.txt --until stage+30
 ```
 
 The folder gets the pictures as PNG, `boot.log`, and `pictures.txt` with a line for each picture: seconds, the game's steps, bytes pushed, draws,
@@ -50,23 +52,44 @@ It needs clang++, on a Mac or Linux (on Windows: WSL2), and draws between 1000 a
 The same input gives the same pictures to the byte: time is counted in instructions, 2 ns each, and the chip's speed is made up. So the pictures
 don't depend on `--every`, the computer's speed or its number of processors. Pictures that nobody saves are only drawn if they copy the screen.
 
-**Places in the game**, for `--until` and scripts: `logo`, `file-select-loads`, `title`, `title-end`, `file-select`. More go into `kPoints` in
+**Places in the game**, for `--until` and scripts: `logo`, `title`, `title-end`, `file-select`; after a script's `stage` line also `stage` and the
+stage's own name. `--until` knows `file-select-loads` too. More go into `src/port/autopad_game.cpp`, for normal builds also into `kPoints` in
 `tests/console/play.cpp`.
 
 ### Pad scripts
 
-A line for each thing that the player does: when, what, with what. `#` starts a comment. `tests/console/pad_script.h` reads it and needs nothing
-but the C library, so that the console can use the same scripts.
+A line for each thing that the player does: when, what, with what. `#` starts a comment. `include/gxb/pad_script.h` reads it, on the computer and on
+the console.
 
 ```
+title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds only
+stage+3       stick left 0 1
+stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
 file-select+1 stick left 0 1     # -1 to 1; up and right are positive. Stays there
 ```
 
-When: seconds since the start, a place, or seconds after a place. A line that waits for a place where the game never gets does nothing. Buttons:
+When: seconds since the start, a place, or seconds after a place; `title+30f` is 30 steps after it. A second is 60 reads of the controller, and the
+game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
+told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
+lines wait with it. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
+
+### Developer builds
+
+`GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
+200 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
+file, the program is like a normal one.
+
+- **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
+- **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
+- **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
+- **Memory**: 35 KB in the image, with the state hash, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+
+It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it, or of
+`src/port/statehash.cpp`, is in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
 
@@ -80,6 +103,8 @@ When: seconds since the start, a place, or seconds after a place. A line that wa
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
+- in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
+  changes with the processor's speed or with what was in memory at the start, or misses a changed bit. With another build it says `NOT RUN`;
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
@@ -96,13 +121,43 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 - **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
-- The stencil test, visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
+- Visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
 
 ## State hash
 
-Every N steps, hash the player's position, speed and state, the random seed and each actor's position and state. The same input must give the same hashes
-before and after an optimization. Compare host with host and console with console: x87 and SSE rounding may differ between builds with different
-flags, so a reference is only good for the same math flags.
+A developer build that plays a script writes down the state of the game at each step, as eight numbers. Two runs with the same numbers went the same
+way. That is how to show that an optimization changes nothing but the speed:
+
+```bash
+GXB_DEVELOPER=1 python3 tools/build.py                                    # before the change
+python3 tools/play.py --out ~/before --stage EggStarGalaxy --press pad.txt --until stage+60 --every 0
+GXB_DEVELOPER=1 python3 tools/build.py                                    # after it
+python3 tools/play.py --out ~/after --stage EggStarGalaxy --press pad.txt --until stage+60 --every 0
+python3 tools/statehash.py ~/before ~/after
+```
+
+It says `the same`, or the first step that differs and in which part: `pad`, `random`, `game`, `player`, `places`, `speeds`, `states`, `camera`
+(`tools/statehash.py --help` says what is in each). The part that differs first is where to look; the others follow. For the actors themselves, add the
+line that it prints, such as `EggStarGalaxy+227f state`, to the script of both runs: `state.txt` then has every living actor at that step, and the
+tool names those that differ, with their values.
+
+- **O07, work skipped on undrawn steps**: compare as above, and also a normal run with a slow one: the player's option `cpu=24` makes an instruction
+  take 24 ns instead of 2, so that four steps go into a picture instead of two. `tests/console/run.py` does this and shows how. What a step leaves
+  out because nobody sees it must not be in the numbers.
+- **O08, collision and gravity**: compare before and after, in a stage and with a script that touch the changed code. The made-up pack's stage is one
+  flat floor with plane gravity, so it proves next to nothing here: use your own pack with `--pack`, and more than one stage.
+- **On a console** it is the same: `script.txt` beside `default.xbe`, then fetch `state.bin` from `E:\UDATA\<title id>\`. The next run writes it anew.
+  About 160 KB a minute, once a second into the drive's cache. The log says every 1024 steps what the hash cost.
+- **Only the same with the same.** A console and the made-up console can differ in the last bit of a float, and so can a build with other math flags,
+  or a formula with `double`, which the x87 computes with more digits as long as it stays in a register. A difference in one last bit after a
+  change to other code is a finding to explain, not yet a mistake.
+
+What isn't in it: effects, sound, what animations look like, sensors, collision parts' matrices, layouts, and the private members of each actor's class. If
+they matter for the game, they show in a place, a speed or a state soon after, but not at the step where they went wrong. The logo has no steps in it:
+it lasts as long as its files take to load. For the same reason each scene starts with its own fixed random seed while a script plays.
+
+This runs in the made-up console and not in the host build, which the card named: here it is the console's own program, with its compiler, its math and
+its scheduler, that gets compared. The host build doesn't play scripts.
 
 ## Owner runs
 
@@ -172,5 +227,7 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
   that one program with `--driver-mode=gcc -lstdc++ -lm`. The runner's clang is version 18: options of newer ones may do nothing there.
 - **`calloc` and `delete[]`.** Only Linux's address sanitizer complains when memory from one is given back with the other. A test whose game
   heaps are `calloc` sets `alloc_dealloc_mismatch=0`, or brings its own `operator delete`.
-- **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops, on Linux and on the console. The Wii goes on. Run game code with
-  `-fsanitize=integer-divide-by-zero` to find it on a Mac.
+- **Wider numbers.** `std::mt19937` gives an `unsigned long` of 64 bits on Linux. In a list of `u32`, as in `call("...", {...})`, that
+  doesn't compile: write `u32(dice() % 20)`.
+- **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops on Linux. The Wii goes on, and so does the game's code on the console, but not ours
+  ([nonmatching.md](nonmatching.md#dividing-whole-numbers-by-0)). Run game code with `-fsanitize=integer-divide-by-zero` to find it on a Mac.

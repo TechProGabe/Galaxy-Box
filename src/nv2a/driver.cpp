@@ -102,11 +102,22 @@ void copy(const gx::Copy& c) {
     else copy_texture(c);
 }
 
+void change_texels(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
+    config.gpu.change(gpu, bytes, f, how);
+    s.synced = false;   // once more, before the next words
+}
+
 gx::Driver driver;
 
-// How far the GPU is behind. Both registers hold addresses inside the push buffer.
+// Where the GPU reads the push buffer, from its start. While it runs a mesh's commands where they lie, that is where it will go on.
+uint32_t gpu_get() {
+    const uint32_t get = config.gpu.reg(0x3244) - config.gpu.push_gpu;
+    return get < config.gpu.push_bytes ? get : (config.gpu.reg(0x324C) & 0x1FFFFFFC) - config.gpu.push_gpu;
+}
+
+// How far the GPU is behind
 uint32_t behind() {
-    const uint32_t put = config.gpu.reg(0x3240) - config.gpu.push_gpu, get = config.gpu.reg(0x3244) - config.gpu.push_gpu;
+    const uint32_t put = config.gpu.reg(0x3240) - config.gpu.push_gpu, get = gpu_get();
     const uint32_t size = config.gpu.push_bytes;
     if (put >= size || get >= size) return 0;
     return put >= get ? put - get : put + size - get;
@@ -161,6 +172,7 @@ void start(const Config& c) {
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
     driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.into = copy_into;
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
+    driver.change_texels = c.gpu.change ? change_texels : nullptr;
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};
@@ -275,8 +287,9 @@ void dump(void (*print)(const char* format, ...)) {
         line(t.end());
     }
     // Where the GPU reads now. It fetches ahead of what it executes, so the culprit is usually some words before.
-    const uint32_t words = g.push_bytes / 4, get = (g.reg(0x3244) - g.push_gpu) / 4;
+    const uint32_t words = g.push_bytes / 4, get = gpu_get() / 4;
     if (!g.push || !words || get >= words) return line("[gpu] get is outside the push buffer");
+    if (g.reg(0x3244) - g.push_gpu >= g.push_bytes) line("[gpu] in a mesh's commands, called from:");
     enum { BEFORE = 96, AFTER = 32, ROW = 8 };
     for (uint32_t i = 0; i < BEFORE + AFTER; i += ROW) {
         const uint32_t at = (get + words - BEFORE + i) % words;

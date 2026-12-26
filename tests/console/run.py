@@ -15,9 +15,14 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
   - made-up movies through the game's own classes: movie.py, movie.cpp
+  - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
+  - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
+    he should with his shadow, and does the same in a second run
+  - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
+    and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
-It needs a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. What this can't show is in docs/testing.md,
+It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
 "Pictures without a console". CXX picks the compiler. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
@@ -36,9 +41,11 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import movie  # noqa: E402
 import play  # noqa: E402
+import statehash  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
 OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
+STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
@@ -106,7 +113,7 @@ def main():
     parser.add_argument("--sanitize", action="store_true")
     options = parser.parse_args()
     out = play.outside(options.out) if options.out else None
-    play.check_build(options.build)
+    developer = play.check_build(options.build)
     cxx = os.environ.get("CXX", "clang++")
     problems = []
     with tempfile.TemporaryDirectory(prefix="gxb-console-") as folder, ThreadPoolExecutor() as pool:
@@ -116,13 +123,16 @@ def main():
                    "-o", temp / "test_painter"]
         cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
-        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu)]
+        divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
+                  HERE / "xbox" / "machine.cpp", "-o", temp / "test_divide"]
+        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu, divide)]
         packs = pool.submit(lambda: [play.made_up_pack(temp / size, size) for size in ("loud", "stage")])  # one after the other: cargo
         exe = play.program(temp, options.sanitize)
         for test in tests:
             test.result()
         for name in ("test_painter", "test_cpu"):
             subprocess.run([temp / name], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
+        subprocess.run([temp / "test_divide", options.build], check=True)
         loud, quiet = packs.result()
         movies = pool.submit(movie.run, temp, options.build, loud)
 
@@ -215,6 +225,42 @@ def main():
         text, wrong = movies.result()
         print(text, end="")
         problems += wrong
+
+        if developer:
+            stage, images, took = run(1, until="stage+3", script=STAGE)
+            count = len(stage.pictures)
+            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
+            problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
+            if out:
+                (out / "stage.png").write_bytes(play.png(*images[in_air]))
+            again, others, _ = run(20, "threads=1", f"compare={in_air}", until="stage+3", script=STAGE)
+            both = [[r.log, r.sound, r.points, [p[:5] for p in r.pictures]] for r in (stage, again)]
+            if both[0] != both[1] or len(others) < 5 or any(images[n] != others[n] for n in others):
+                problems.append("the second run in the stage went another way")
+            print(f"picture {in_air} drawn with tests/nv2a/picture.h: {again.compare}")
+            if not again.compare or int(again.compare.split()[0]) > 3000:
+                problems.append("painter.cpp and picture.h don't agree about the stage")
+
+            def state(*more):
+                other, _, _ = run(0, *more, until="stage+3", script=STAGE)
+                return other, statehash.compare(statehash.read(stage.states, "the first run"), statehash.read(other.states, "the second"))
+
+            steps = len(statehash.read(stage.states, "the first run")[-1][1])
+            slow, difference = state("cpu=24")
+            most = max(p[2] for p in slow.pictures)
+            print(f"the state hash: {steps} steps in the stage; with a slow processor up to {most} steps in a picture; {difference or 'the same'}")
+            if difference or steps < 100 or most < 4:
+                problems.append("the state hash of a slow run isn't the same, or the run wasn't slow")
+            _, difference = state("dirt=0")
+            if difference:
+                problems.append(f"the state hash has something in it that nothing wrote: {difference}")
+            _, difference = state("poke=MarioActor::movement(),100,12,1")  # the last bit of mPosition.x
+            print(f"one bit changed in Mario's place: scene, step, parts {difference}")
+            if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
+                problems.append("a changed bit wasn't found where it was made")
+        else:
+            print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:
         print("FAILED: " + problem)
     if not problems:

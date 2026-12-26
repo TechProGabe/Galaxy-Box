@@ -42,6 +42,17 @@ class CheckLink(unittest.TestCase):
         self.assertEqual(len(check_link.check_order([piece(b, ".ctors"), *constructors(a)], wanted)[0]), 1)
         self.assertEqual(len(check_link.check_order([piece(a, ".ctors")], wanted)[0]), 1)
 
+    def test_the_games_range(self):
+        game, ours = GAME + "Game/Map/default.exe.lto.OceanRing.cpp.obj", "CMakeFiles/galaxybox.dir/src/hw/default.exe.lto.crash.cpp.obj"
+
+        def problems(marks, *files):
+            return len(check_link.check_range([check_link.binary.Piece(16 * i, 4, file, marks.pop(0) if file == "mark" else ".text$f")
+                                               for i, file in enumerate(files)]))
+        for files, wanted in ((("mark", game, "mark", ours), 0), (("mark", game, ours, "mark"), 1), ((game, "mark", "mark"), 1),
+                              ((game, ours), 1)):
+            marks = [".text$gxb_game_ctors_first", ".text$gxb_game_ctors_last"]
+            self.assertEqual(problems(marks, *files), wanted, files)
+
     def test_overwritten_functions(self):
         section = ".text$_ZN12JASInstParamC1Ev"
         ours = GAME + "Game/AudioLib/default.exe.lto.OverwriteJAudio.cpp.obj"

@@ -146,7 +146,7 @@ pub fn table(columns: &[String], rows: &[Vec<String>]) -> Result<Vec<u8>, String
                 _ => {
                     let to = *known.entry(text.to_string()).or_insert_with(|| {
                         let to = strings.len() as u32;
-                        strings.text(text);
+                        strings.bytes(&bytes_of(text)).zeros(1);
                         to
                     });
                     body.set(at, to);
@@ -160,4 +160,14 @@ pub fn table(columns: &[String], rows: &[Vec<String>]) -> Result<Vec<u8>, String
         head.bytes(b"@");
     }
     Ok(head.0)
+}
+
+/// A cell's text. `sjis:8367` is for names that aren't ASCII: the bytes themselves.
+fn bytes_of(text: &str) -> Vec<u8> {
+    let Some(digits) = text.strip_prefix("sjis:") else {
+        return text.into();
+    };
+    let pair = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16);
+    let bytes: Result<Vec<u8>, _> = (0..digits.len()).step_by(2).map(pair).collect();
+    bytes.expect("pairs of hex digits after sjis:")
 }

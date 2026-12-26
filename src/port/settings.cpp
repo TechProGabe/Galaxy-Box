@@ -12,6 +12,7 @@
 // is renamed or replaced, so the file table that the game's save hangs on is left alone once the files are there.
 //
 // Lines we don't know stay as they are, and so does any line whose value we can read.
+#include "gxb/autopad.h"
 #include "gxb/settings.h"
 
 #include <stdint.h>
@@ -47,7 +48,7 @@ const SettingInfo kTable[] = {
     {GXB_CHOICE2("output", 0, "480p", "480i"), kVideo, true, false, "Video output", "480p needs component cables."},
     {GXB_CHOICE3("widescreen", 0, "auto", "on", "off"), kVideo, true, false, "Widescreen", "auto follows the dashboard."},
     {GXB_CHOICE2("frame_rate", 0, "30", "60"), kVideo, false, false, "Frame rate", "60 when there is time for it."},
-    {GXB_CHOICE3("bloom", 0, "full", "simple", "off"), kVideo, false, false, "Bloom", "The glow around bright things."},
+    {GXB_CHOICE3("bloom", 0, "full", "simple", "off"), kVideo, false, true, "Bloom", "The glow around bright things."},
     {GXB_SWITCH("flicker_filter", 1), kVideo, false, false, "Flicker filter", "Calms thin lines on interlaced screens."},
     {GXB_SWITCH("fps_counter", 0), kVideo, false, false, "FPS counter", "Pictures per second in a corner."},
     {GXB_CHOICE2("right_stick", 0, "pointer", "camera"), kControls, false, false, "Right stick", "What the right stick moves."},
@@ -434,6 +435,9 @@ Io folder(const char* path) {
 }
 
 Io read(const char* path, void* to, unsigned room, unsigned& bytes) {
+#if GXB_DEVELOPER
+    if (gxb_autopad_on()) return Io::kMissing;  // a script plays with the defaults, and leaves the owner's settings alone
+#endif
     const HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
@@ -451,6 +455,9 @@ Io read(const char* path, void* to, unsigned room, unsigned& bytes) {
 }
 
 Io write(const char* path, const void* data, unsigned bytes) {
+#if GXB_DEVELOPER
+    if (gxb_autopad_on()) return Io::kOk;
+#endif
     HANDLE file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED && SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL)) {
         file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

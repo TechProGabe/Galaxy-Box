@@ -29,6 +29,8 @@ void gxb_copy_again(const void* from, void* dest, unsigned width, unsigned heigh
  * Changing where drawing goes costs the GPU a wait for idle, not much but not nothing. */
 int gxb_draw_into(void* name, unsigned width, unsigned height, unsigned format);
 void gxb_draw_back(void);
+/* All of the picture becomes this color, alpha and depth (24 bits), as far as the update switches allow, as GXCopyDisp clears it */
+void gxb_clear_picture(unsigned rgba, unsigned depth);
 /* The frame buffer's alpha becomes this, all of it */
 void gxb_clear_alpha(unsigned char value);
 

@@ -99,6 +99,11 @@ its folders, but don't give it to anyone.
 | Left | writes to a bad address with thread switching off | as A, `level 2` |
 | Right | the same with the heap destroyed | as A |
 | Back | `RtlAssert` | `stopped at ...: assert` |
+| L | divides by 0 in the game's part; no crash | none: four lines `divide test` in `boot.log` |
+
+**L** is different: the program goes on, and the light stays as it is. Skip steps 3 and 4, quit with the four buttons and send `boot.log`. It should
+say `numbers right, x87 and SSE kept` three times, then how long 1000 divisions took. If the program stops instead, send the folder as for the
+others. Let go of **L** before you quit.
 
 **A**, **Up** and **Y** matter most. **Y** is the least certain: if the console just freezes, that's an answer too.
 
@@ -143,15 +148,18 @@ Only after the first boot worked. The pack is made by a script and has no game d
 
 ## Later: the graphics test (G03)
 
-Only after the first boot worked. It draws eleven test pages made by code and needs no game files.
+Only after the first boot worked. It draws thirteen test pages made by code and needs no game files.
 
 1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
    `Remove-Item Env:GXB_GFX_TEST`.
 2. Copy `default.xbe` over and start it. Page 1 shows a brick ring that should turn smoothly for 20 seconds, with no holes, flicker or
    tearing. Its last line should end in `TILES OK`.
 3. The other pages turn every 10 seconds. **A** or right is next, left is back; turning one by hand stops the automatic turning. Take a photo
-   of each page. In every cell the left and right half should look the same. On page 10, **DEPTH READ** may differ: either answer helps.
+   of each page. In every cell the left and right half should look the same. On the page DEPTH, STENCIL, ALPHA, **DEPTH READ** may differ: either answer helps.
    **PASS COUNTS** and **FAIL COUNTS** tell which way the chip counts shadows.
+   On the page BENT PICTURES, FUR, **BEND FAR** may be shifted a little: take a close photo of it.
+   On the page WATER, CONTOUR has one bright stripe, the squares behind the water sway, and nothing is torn or black. Write down the frame
+   time in its last line.
 4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
    real hang.
 5. If the picture freezes, wait 70 seconds, turn the console off and on, and send `hang.log` too.
@@ -223,5 +231,6 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in
 [audio.md](audio.md#the-sound-test). Send back what you heard on each page, and `boot.log`.
 
-With the real game files, later (A03, A04), also do the steps for streams and samples in [audio.md](audio.md): write down the line `[audio] waves:` for each
-galaxy, play a stage twice and listen for effects that come late the first time, and turn Music and Effects to 0% in the options.
+With the real game files, later (A03, A04, A05), also do the steps for streams, samples, reverb and the Remote in [audio.md](audio.md#tests): write down the line `[audio] waves:` for each
+galaxy, play a stage twice and listen for effects that come late the first time, and turn Music, Effects and Remote sounds to 0% in the options.
+The line `[audio] reverb:` with its `step_us` matters most: nobody knows yet what the echo costs.

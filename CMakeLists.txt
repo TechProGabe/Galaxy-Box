@@ -43,6 +43,13 @@ set(GXB_SOUND_TEST 0)
 if("$ENV{GXB_SOUND_TEST}")
   set(GXB_SOUND_TEST 1)
 endif()
+# And for scripted input, the stage select and the state hash (docs/testing.md, "Developer builds"). Starts the game too:
+#   GXB_DEVELOPER=1 python3 tools/build.py
+set(GXB_DEVELOPER 0)
+if("$ENV{GXB_DEVELOPER}")
+  set(GXB_DEVELOPER 1)
+  set(GXB_START_GAME 1)
+endif()
 
 file(GLOB_RECURSE GXB_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/*.c src/*.cpp)
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/host/")
@@ -58,8 +65,8 @@ include(cmake/xbe.cmake)
 
 # These read Petari's headers, so they are built like the game.
 set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|statehash)\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|statehash)\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
@@ -108,6 +115,11 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
+# The only files that differ in a developer build
+if(GXB_DEVELOPER)
+  set_property(SOURCE src/hw/pad.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
+    src/port/statehash.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
+endif()
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.
 add_custom_target(gxb_build_id

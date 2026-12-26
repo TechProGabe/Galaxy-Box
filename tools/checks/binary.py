@@ -493,8 +493,18 @@ def check_stubs(build, listed=None):
                       "define the function; don't tell the linker to ignore missing ones", name)
 
 
+def check_developer(build):
+    """a developer build, which plays a script from D: and can start in any stage"""
+    where = Attribution(build.exe, build.pieces, build.libraries)
+    names = sorted({n for piece in where.pieces for _, n in piece.symbols if re.match(r"_gxb_(autopad|statehash)_", n)})
+    # The name of the script's file too: link-time optimization can leave a function without a name
+    if names or b"script.txt" in build.exe.data:
+        yield Finding("developer", "default.xbe", f"has {', '.join(names[:3]) or 'script.txt'}: a build for developers, not for others",
+                      "build again without GXB_DEVELOPER", "default.xbe")
+
+
 CHECKS = {"cpu": check_cpu, "clock": check_clock, "unwind": check_unwind, "size": check_size, "limit64": check_limit64,
-          "stubs": check_stubs}
+          "stubs": check_stubs, "developer": check_developer}
 
 
 def summary(build):

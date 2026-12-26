@@ -133,6 +133,7 @@ void watch(void*) {
         if (reported || stopping || (hung && ++naps % 4)) continue;
         if (log_behind()) log_write(true);  // when the game never lets the log's own thread run
         check_stacks();
+        check_divisions();
         switch (check.step(gxb_time_ns(), frames, progress, loading > 0 || frames == 0)) {
             case core::HangCheck::kFine: break;
             case core::HangCheck::kHang:

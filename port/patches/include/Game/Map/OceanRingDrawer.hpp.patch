@@ -1,0 +1,13 @@
+diff --git a/include/Game/Map/OceanRingDrawer.hpp b/include/Game/Map/OceanRingDrawer.hpp
+--- a/include/Game/Map/OceanRingDrawer.hpp
++++ b/include/Game/Map/OceanRingDrawer.hpp
+@@ -65,4 +65,9 @@ public:
+     /* 0x28 */ JUTTexture* mWaterIndTex;
+     /* 0x2C */ u32 mDispListLength;
+     /* 0x30 */ u8* mDispList;
++#ifdef GXB_PORT
++    bool loadPoints(s32 first, s32 columns) const;  // into the vertex ring
++    unsigned int mStripsNum;
++    unsigned int* mStrips;  // the whole ring. mDispList is for the narrow one far away
++#endif
+ };

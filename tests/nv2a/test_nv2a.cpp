@@ -255,6 +255,14 @@ void hang() {
     }
     CHECK(trapped && marked);
     if (getenv("GX_LOG")) for (const std::string& line : said) puts(line.c_str());
+    /* the same while it runs a mesh's commands where they lie: the words around the call, and that it is one */
+    const std::vector<std::string> plain = said;
+    said.clear();
+    t.c.called = 0x04000000;
+    nv2a::dump(say);
+    t.c.called = 0;
+    CHECK(said.size() == plain.size() + 1 && std::count(said.begin(), said.end(), "[gpu] in a mesh's commands, called from:") == 1);
+    CHECK(std::equal(plain.end() - 16, plain.end(), said.end() - 16));
     t.c.stopped = false;
     t.end();
     printf("  %zu lines\n", said.size());
@@ -427,6 +435,7 @@ void pages() {
     t.c.finish();
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
     for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+        screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
         nv2a::test_draw(page, 1.3f, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
         /* the picture is complete, and the clear after it went into the other buffer */
         const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;

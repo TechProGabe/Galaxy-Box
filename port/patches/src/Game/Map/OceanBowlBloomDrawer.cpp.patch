@@ -1,0 +1,33 @@
+diff --git a/src/Game/Map/OceanBowlBloomDrawer.cpp b/src/Game/Map/OceanBowlBloomDrawer.cpp
+--- a/src/Game/Map/OceanBowlBloomDrawer.cpp
++++ b/src/Game/Map/OceanBowlBloomDrawer.cpp
+@@ -6,6 +6,9 @@
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ OceanBowlBloomDrawer::OceanBowlBloomDrawer(OceanBowl* pHost) : NameObj("オーシャンボウル[ブルーム描画]"), mHost(pHost) {
+ }
+@@ -21,6 +24,13 @@ void OceanBowlBloomDrawer::draw() const {
+ 
+     mHost->loadMaterialBloom();
+ 
++#ifdef GXB_PORT
++    gxb_water_coord(0, 0, 0.05f, 0.05f, mHost->mTexU0, mHost->mTexV0);
++    gxb_water_coord(1, 1, 0.05f, 0.05f, mHost->mTexU1, mHost->mTexV1);
++    if (mHost->loadPoints()) {
++        gxb_water_draw(GXB_WATER_COLOR, OceanBowl::sStrips, OceanBowl::sStripsNum);
++    }
++#else
+     OceanBowlPoint* pPoint2;
+     u16 zero = 0;
+     u16 one = 1;
+@@ -42,4 +52,5 @@ void OceanBowlBloomDrawer::draw() const {
+         }
+         GXEnd();
+     }
++#endif
+ }

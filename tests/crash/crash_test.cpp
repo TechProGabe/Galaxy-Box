@@ -9,11 +9,14 @@
 #include <string.h>
 
 #include <functional>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "divisions.h"
 #include "gxb/crash_core.h"
+#include "gxb/divide_core.h"
 #include "gxb/log_core.h"
 #include "gxb/watchdog_core.h"
 
@@ -315,6 +318,83 @@ static std::vector<uint8_t> read(const char* path) {
     return data;
 }
 
+// --- divisions that x86 refuses and the Wii doesn't ---
+static void divide() {
+    constexpr uint32_t kStack = 0x8009F000;
+    uint32_t forms = 0, overflows = 0;
+    std::set<uint32_t> named;
+    const auto run = [&](const divisions::Case& c, const std::vector<uint8_t>& code, Divider& now) {
+        const uint8_t* const exact = new uint8_t[code.size()];  // so that ASan sees a byte too many
+        memcpy(const_cast<uint8_t*>(exact), code.data(), code.size());
+        const bool done = divide_as_the_wii(now, exact, static_cast<uint32_t>(code.size()), [&](uint32_t at) {
+            CHECK(c.memory && at - c.at < c.bytes);
+            return static_cast<uint8_t>(c.value >> (at - c.at) * 8);
+        });
+        delete[] exact;
+        return done;
+    };
+    const auto state = [](const divisions::Case& c) {
+        Divider now;
+        memcpy(now.r, c.r, sizeof now.r);
+        now.ip = 0x20000;
+        return now;
+    };
+    for (const divisions::Case& c : divisions::all(kStack, 1, true)) {
+        ++forms;
+        size_t op = 0;
+        while (c.code[op] < 0xF6) ++op;
+        const uint32_t mod_rm = c.code[op + 1];
+        named.insert(c.bytes << 16 | mod_rm << 8 | (mod_rm < 0xC0 && (mod_rm & 7) == 4 ? c.code[op + 2] : 0));
+        Divider now = state(c);
+        const bool done = run(c, c.code, now);
+        CHECK(done);
+        CHECK(!memcmp(now.r, c.after, sizeof now.r));
+        CHECK(now.ip == 0x20000 + c.code.size());
+        // Cut short
+        for (size_t length = 0; length < c.code.size(); ++length) {
+            now = state(c);
+            CHECK(!run(c, {c.code.begin(), c.code.begin() + static_cast<long>(length)}, now));
+        }
+        // The upper half isn't what a compiler puts there: a longer number, which PowerPC has no instruction for
+        if (!c.memory) continue;
+        overflows += c.value != 0;
+        now = state(c);
+        now.r[c.bytes == 1 ? 0 : 2] ^= c.bytes == 1 ? 0x0100 : 1;
+        const Divider before = now;
+        const auto value = [&](uint32_t) { return static_cast<uint8_t>(c.value); };
+        CHECK(!divide_as_the_wii(now, c.code.data(), static_cast<uint32_t>(c.code.size()), value) && !memcmp(&now, &before, sizeof now));
+    }
+    CHECK(named.size() == 3 * 2 * (3 * (7 + 256) + 8) && overflows > 1000);
+    // By hand, from the instruction set's tables
+    const auto one = [&](std::vector<uint8_t> code, uint32_t a, uint32_t d, uint32_t c, bool good, uint32_t q = 0, uint32_t rest = 0) {
+        Divider now = {{a, c, d, 0, kStack, 0, 0, 0}, 0x20000};
+        const Divider before = now;
+        const bool done = divide_as_the_wii(now, code.data(), static_cast<uint32_t>(code.size()), [](uint32_t) { return uint8_t{0}; });
+        CHECK(done == good);
+        if (good) CHECK(now.r[0] == q && now.r[2] == rest && now.ip == before.ip + code.size());
+        else CHECK(!memcmp(&now, &before, sizeof now));
+    };
+    one({0xF7, 0xF9}, 7, 0, 0, true, 0, 7);                                     // idiv ecx
+    one({0xF7, 0xF9}, ~6u, ~0u, 0, true, ~0u, ~6u);
+    one({0xF7, 0xF9}, 0x80000000, ~0u, ~0u, true, ~0u, 0x7FFFFFFF);
+    one({0xF7, 0xF1}, 0x80000000, 0, 0, true, 0, 0x80000000);                   // div ecx
+    one({0x66, 0xF7, 0xF9}, 0x12348000, 0x5678FFFF, 0xFFFF, true, 0x12348000, 0x56780000);
+    one({0x26, 0xF7, 0x3C, 0x8D, 4, 0, 0, 0}, 9, 0, 1, true, 0, 9);             // idiv dword es:[ecx*4+4]
+    one({0xF7, 0xF9}, 7, 0, 3, false);                                          // the CPU does these
+    one({0xF7, 0xF9}, 7, 1, 0, false);                                          // 2^32 + 7
+    one({0xF7, 0xF1}, 7, ~0u, 0, false);
+    one({0xF7, 0xF1}, 0x80000000, ~0u, ~0u, false);                             // unsigned has no such overflow
+    one({0xF7, 0xE1}, 7, 0, 0, false);                                          // mul
+    one({0xF7, 0xD9}, 7, 0, 0, false);                                          // neg
+    one({0x64, 0xF7, 0x39}, 7, 0, 0, false);                                    // fs:
+    one({0x65, 0xF7, 0x39}, 7, 0, 0, false);
+    one({0x67, 0xF7, 0x39}, 7, 0, 0, false);                                    // 16-bit addresses
+    one({0xF0, 0xF7, 0x39}, 7, 0, 0, false);                                    // lock
+    one({0xF3, 0xF7, 0xF9}, 7, 0, 0, false);
+    one({0x90}, 7, 0, 0, false);
+    printf("%u refused divisions in every form, %u of them overflows\n", forms, overflows);
+}
+
 int main(int argc, char** argv) {
     if (argc == 5 && !strcmp(argv[1], "scan")) {
         std::vector<uint8_t> code = read(argv[2]), bytes = read(argv[4]);
@@ -347,7 +427,8 @@ int main(int argc, char** argv) {
     box();
     hangs();
     calls();
+    divide();
     if (failures) return printf("%d failed\n", failures), 1;
-    printf("text, lines, buffer, file, threads, black box, hangs, calls: OK\n");
+    printf("text, lines, buffer, file, threads, black box, hangs, calls, divisions: OK\n");
     return 0;
 }

@@ -284,7 +284,7 @@ u32 test_cancel(Script& s) {
                 need(got == length || got == ~0u - 2, "a strange answer from DVDReadPrio");
                 if (got == length) need(memcmp(t.m.memory + to, pack.data() + a.at, std::min(length, a.size)) == 0, a.path + ": wrong bytes");
                 got == length ? ++reads : ++cancelled;
-                t.call("OSSleepTicks", {60750 * (dice() % 20), 0});
+                t.call("OSSleepTicks", {60750 * u32(dice() % 20), 0});
             }
             ++ended;
             return 0;
@@ -314,13 +314,13 @@ u32 test_cancel(Script& s) {
                 asked.push_back(&archives[(first + i) % archives.size()]);
                 g.request(*asked.back());
             }
-            t.call("OSSleepTicks", {60750 * (dice() % 60), 0});
+            t.call("OSSleepTicks", {60750 * u32(dice() % 60), 0});
             // An async read into memory of our own, cancelled at some point.
             const u32 info = t.room(0x60), to = (t.room(4096 + 32) + 31) & ~31u;
             const Archive& a = archives[dice() % archives.size()];
             need(t.call("DVDOpen", {t.string("/" + a.path), info}), "open");
             t.call("DVDReadAsyncPrio", {info, to, std::min((a.size + 31) & ~31u, 2048u), 0, 0, 2});
-            if (dice() % 2) t.call("OSSleepTicks", {60750 * (dice() % 30), 0});
+            if (dice() % 2) t.call("OSSleepTicks", {60750 * u32(dice() % 30), 0});
             t.call("DVDCancel", {info});
             if (round % 3 == 0) {
                 for (const Archive* one : asked) g.check(*one, g.receive(*one));

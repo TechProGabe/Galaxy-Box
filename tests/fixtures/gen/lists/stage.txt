@@ -11,10 +11,21 @@ let object name:s l_id:i Obj_arg{0,1,2,3,4,5,6,7}:i pos_{x,y,z}:f dir_{x,y,z}:f 
 # ---- Inside the program ----
 
 program
-  # `GameDataHolder` and `GameDataConst`. The first also has a column with a Japanese name, which is left out.
-  table storyprogresstable.bcsv progress:i MissPointForLetter:i
-    | 0 0
-    | 1 0
+  # `GameDataHolder` and `GameDataConst`. The names of the story's events are Japanese in the code, so they are here as Shift-JIS
+  # bytes. In order: the attack is over, the castle has risen, Mario may spin, the guide has talked, the globe, the butler, star
+  # pieces and travel are explained, the first and the second base are found. The order is a guess.
+  table storyprogresstable.bcsv progress:i name:s MissPointForLetter:i
+    | 0 - 0
+    | 1 sjis:834e836283708f5097888ce3 0
+    | 2 sjis:8373815b83608fe995828fe38ce3 0
+    | 3 sjis:8358837383938ca09798 0
+    | 4 sjis:83608352834b83438368836683828f4997b9 0
+    | 5 sjis:93568b858b56838c834e83608383815b 0
+    | 6 sjis:836f83678389815b8fee95f18260 0
+    | 7 sjis:8358835e815b8373815b8358838c834e83608383815b 0
+    | 8 sjis:834d83838389834e8356815b88da93ae838c834e83608383815b 0
+    | 9 sjis:834e8362837082698292838d837b837683898393836794ad8ca9 0
+    | 10 sjis:834e836283708358835e815b837683898393836794ad8ca9 0
   table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i MapPaneName:s
     | EggStarGalaxy 7 1 Galaxy1
     | HoneyBeeKingdomGalaxy 6 1 Galaxy2
@@ -69,7 +80,7 @@ archives ObjectData MarioAnime
   bck for=@body JumpTwin Kick Land LandRotation LandScenarioStart LandSlope LandStiffen LandWater
   bck for=@body LandWaterDive LuigiJump LuigiJumpBack LuigiJumpRoll LuigiRun LuigiRunEnd LuigiSpaceFlyShort
   bck for=@body LuigiSpin LuigiSpinGround LuigiWait LuigiWaitSlopeD LuigiWaitSlopeL LuigiWaitSlopeR
-  bck for=@body LuigiWaitSlopeU Press PressRecover PullBack PullBackLand PullOut PullOutWait Push RaceStart
+  bck for=@body LuigiWaitSlopeU Press PressRecover PullBack PullBackLand PowerStarGet PullOut PullOutWait Push RaceStart
   bck for=@body RaceStartCrouch RaceStartGhost Rise Rolling Run RunDash RunEnd RunSlope SkateBackL SkateBackR
   bck for=@body SkateL SkateR SkateSwitchL SkateSwitchR SkateTurn Sleep SleepLie SlideHipBackward SlideHipEnd
   bck for=@body SlideHipForWard SlideHipLeft SlideHipRecover SlideHipRight SlideStmach SlideStmachEnd
@@ -101,8 +112,10 @@ archives ObjectData Luigi
   btp ElementEnd
   bck Wait
   texture Footprint format=ia8
-archives ObjectData MarioFace MarioShadow LuigiFace LuigiShadow
+archives ObjectData MarioFace LuigiFace
   model $ joints=@body
+archives ObjectData MarioShadow LuigiShadow
+  model $ joints=JointRoot,@body
 archives ObjectData MarioTornado LuigiTornado
   model $
   bck MarioTornadoStart MarioTornadoLoop MarioTornadoEnd
@@ -138,10 +151,12 @@ archives ObjectData StarPiece
   bck Land
   btk Gift
 archives ObjectData PowerStar GrandStar
-  model $ materials=GrandStarEmpty,FooMat
+  model $ joints=PowerStar materials=GrandStarEmpty,FooMat
   bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet
   brk Recover
-  bva PowerStarGet
+  btp PowerStar
+  bva PowerStar PowerStarGet
+  shot PowerStarGet GrandStarGet
 archives ObjectData Koura
   model $
   bck Wait SwimFlutterboard CarryWait BulletWater Bullet BulletSearch Drop YRotation
@@ -222,7 +237,8 @@ archives ObjectData NPCData
   # `NPCFunction`: what characters hold. No rows: nothing.
   table CaretakerItem.bcsv GoodsArchive0:s GoodsArchive1:s
 archives ObjectData PlanetMapDataTable
-  table $.bcsv PlanetName:s {WaterFlag,BloomFlag}:i
+  table $.bcsv PlanetName:s {Low,Middle,Bloom,Water,Indirect}Flag:i ForceLowScenarioName{0,1,2,3,4,5,6,7}:s
+    | TestPlanet 0 0 0 0 0 - ..
 archives ObjectData AstroNamePlateData
   table $.bcsv ModelName:s
 archives ObjectData DemoSheet
@@ -282,7 +298,7 @@ archives LayoutData AllStarList
   layout $ panes=PicBG,List1,List2,Belt,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
   move List1 List2 PicBG Belt Appear End2 End @button
 archives LayoutData PauseMenu
-  layout $ panes=BG,Counter,Stars,Coin,Piece,CPosition{1,2,3},PPosition{1,2,3,4} pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
+  layout $ panes=BG,Counter,Stars,Coin,Piece,CPosition{1,2,3},PPosition{1,2,3,4},ShaStar{A,B,C,D,E,F,G} pictures=PicStagebase,PicStagebase1,ShaStarA/PicStarA,ShaStarB/PicStarB,ShaStarC/PicStarC,ShaStarD/PicStarD,ShaStarE/PicStarE,ShaStarF/PicStarF,ShaStarG/PicStarG buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
   move Appear BG PicStagebase PicStagebase1 Stars Counter End Star @button
 archives LayoutData MapGalaxyBG
   layout $ pictures=PicBg
@@ -327,6 +343,7 @@ archives LayoutData CollectCounter
   move Appear
 archives LayoutData CometScreenFilter
   layout $ pictures=PicFilter
+  move Color
 archives LayoutData CommandStream
   layout $ panes=CommandStream,Arrow pictures=PicRibbon,PicArrow
   move Wait
@@ -402,7 +419,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark
+  effects TitleLogoLight{,B,C,D,E,F,G} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -485,6 +502,8 @@ archives ParticleData Effect
     | Mario HipDropBlur - - - HipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario HipDropBlurLuigi - - - HipDropBlurLuigi - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | TooBad TooBad - - TooBad TooBad - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | PowerStar Light - - - PowerStarLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared WaterColumnS - - - WaterColumnS - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouch - - - PointerTouch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouchManual - - - PointerTouchManual - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -535,10 +554,12 @@ archives UsEnglish/MessageData Message
     > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
     > GalaxyName_EggStarGalaxy Test Galaxy
     > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
+    > ScenarioName_EggStarGalaxy{1,2,3} A Test
+    > CometName_{Red,Purple} Comet
 
 # The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
 # It gets a galaxy's spelling from its zones; here each group has all of its names there.
-archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/CannonFleetGalaxyScenario CosmosGardenGalaxy/CosmosGardenGalaxyScenario EggStarGalaxy/EggStarGalaxyScenario FactoryGalaxy/FactoryGalaxyScenario
+archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/CannonFleetGalaxyScenario CosmosGardenGalaxy/CosmosGardenGalaxyScenario FactoryGalaxy/FactoryGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
     | 2 Test 2 - Red 0 0 0
@@ -547,7 +568,6 @@ archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/C
     | BattleShipGalaxy
     | CannonFleetGalaxy
     | CosmosGardenGalaxy
-    | EggStarGalaxy
     | FactoryGalaxy
 archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario HoneyBeeKingdomGalaxy/HoneyBeeKingdomGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
