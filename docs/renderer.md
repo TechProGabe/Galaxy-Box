@@ -34,6 +34,96 @@ in the title's save folder and prebuilt on the next loading screen, so there is 
 overscan. Widescreen works as on the Wii: the same 640 pixels stretched, with a wider camera and layout. The game
 has this built in, so set its own 16:9 switch from the Xbox's setting.
 
+## Vertex programs
+
+Code: `src/gx/vp/` (API in `vp.h`). One program per distinct state, made on the console the first time the state is seen:
+`vp_resolve` turns GX state into a 40-byte key with nothing in it the code doesn't depend on, `vp_hash` finds it in the cache, `vp_generate`
+writes the program. `vp_put_*` turn GX values into constant rows. The input state uses GX's own numbers and the list of up to 4 coordinates
+the pass reads, because an NV2A program has only 4 to give.
+
+**Memory**: 20 bytes of counters. The caller lends 25,600 bytes of scratch per `vp_generate` call. A cached program needs 16 bytes an instruction.
+
+### Constant rows
+
+Fixed for every program, so changing programs resends nothing. `VpProgram.reads` lists the rows a program uses.
+
+| rows | for |
+|---|---|
+| 0-3 | projection with the viewport folded in |
+| 4 | 0, 1, point size, 2^-pos_frac |
+| 6-9 | material 0, ambient 0, material 1, ambient 1 |
+| 10-33 | 8 lights x position, direction, color |
+| 34-45 | attenuation of lights 0-3, then 4-7: rows a0, a1, a2, k0, k1, k2, one light per lane |
+| 50-52 | fog |
+| 60-71, 72-83 | 4 units x texgen rows, 4 units x post rows |
+| 84-131, 132-179 | 16 position matrices, 16 normal matrices, `c[A0 + row]` |
+| 5, 46-49, 53-57, 180-191 | free |
+| 58-59 | D3D8's: it writes the viewport there unless given `D3DSCM_NORESERVEDCONSTANTS` |
+
+Texture-coordinate scales have no row: `vp_put_unit` folds them, and the post matrix where it can, into the unit's own rows. D3D8 also writes rows 0
+and 1 when it selects its built-in pass-through shader; send the projection again after that.
+
+### Length
+
+Counted by `tests/vp`, which fails if one grows. Prime-X's generator is given where it was run on a similar state (its position has no scale step).
+
+| state | instructions | Prime-X |
+|---|---|---|
+| unlit, 1 texture, one matrix, float position | 9 | |
+| unlit, 1 texture, skinned s16 position | 11 | 15 |
+| 1 light, 1 texture | 25 | 29 |
+| 2 lights, 1 texture | 29 | 35 |
+| 3 lights, 2 textures | 34 | 45 |
+| 3 lights with angle and distance curves, 2 textures | 52 | 74 |
+| 2 lights, environment map and 1 texture | 31 | |
+| 2 lights, a highlight on channel 1, 1 texture | 47 | |
+| 8 lights, 4 texture matrices | 62 | 83 |
+| 8 lights with both curves, 4 texture matrices, exponential fog | 100 | doesn't fit |
+| the same 8 lights plus 8 highlights | too long: lights are left out | |
+
+Linear fog adds 1 when `vp_put_fog` finds it is a straight line in view depth: near and far are the camera's, depth range 0 to 1, and the
+fog ends within about 250 times the near distance. Otherwise 3. A constant texture matrix adds 1 or 2.
+
+What costs an instruction for nothing: a channel the pass's combiners don't read (clear its bit in `VpState.colors`), and spot or distance
+curves that are 1 everywhere (`vp_put_light` reports them; pass its answer in `ang_one` and `dist_one`).
+
+Every program with the same matrix kind and position scale computes the position with the same operations, so the passes of one draw get the same depth.
+
+### Approximations, all reported
+
+| what | then |
+|---|---|
+| Longer than 136 instructions, or out of registers | the highest-numbered lights are left out until it fits (`VpProgram.lights_dropped`). Without lights every state fits |
+| Embossing (`GX_TG_BUMPn`) | the coordinate it would shift, unshifted |
+| Texgen, lighting or color from an attribute the vertex lacks | (0, 0, 1), a normal facing the camera, white |
+| `GXSetFogRangeAdj` | not applied |
+| A state GX doesn't have | an error code and a plain program: position only, white |
+
+Not reported, known to differ from GX: lit colors keep fractions where GX rounds each light to 8 bits (87% of outputs equal, 13% off by 1 of 255, 0.15% by 2);
+exponential fog is exact at vertices, not per pixel; where q is 0, GX halves s and t and clamps them to -1..1, we divide by it;
+a light exactly at a vertex gives no diffuse light, where GX without attenuation gives full.
+
+### What the state layer has to set (G03, G05)
+
+- Execution mode program, constants addressed 0..191, `NV097_SET_TRANSFORM_PROGRAM_CXT_WRITE_EN` 0.
+- Fog unit: LINEAR with `FOG_PARAMS` (1, 1, 0). The factor is then `oFog.x`, the amount of fog **color**, clamped per pixel.
+- `oD1` reaches the combiners only with `NV097_SET_SPECULAR_ENABLE`, and its alpha only if the light control keeps separate alpha.
+- `oPts` counts only with point parameters enabled; otherwise the fixed point size wins.
+- Outputs a program doesn't write hold leftovers. The combiners must not read a unit or color the pass didn't ask for.
+- A program stores x, y in pixels of the target, z in depth units, w. Viewport changes only touch rows 0-3 (and fog's).
+
+### Where the hardware facts come from
+
+| fact | source |
+|---|---|
+| Instruction encoding, one constant and one input per instruction, paired ILU results only in r1, outputs already divided by w, missing input components read 0, 0, 1, fog unit setup | Prime-X, drawing on consoles |
+| 0 x infinity = 0 in MUL and MAD, RCC's range, `oD` clamped to 0..1, `oPts` and `oD1` rules, leftovers in outputs | xemu's source. **Not checked on a console by us** |
+| Rows 58-59, rows 0-1 | RXDK's D3D8 source |
+| DPH; RCC for the divide (Prime-X uses RCP); packed normals reading w = 1 isn't relied on | Microsoft's instruction set, xemu. **Not drawn with on a console yet** |
+| GX's formulas | Dolphin's software renderer |
+
+Whether some instruction orders stall is unknown to us; the counts above are what we optimize. O10 can measure it.
+
 ## Effects that need their own version
 
 | effect | files | approach |
@@ -56,5 +146,5 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 ## Tests
 
 - TEV to combiners: compare a software TEV with a software combiner model over random states and every state in the census.
-- Vertex programs: run generated code in a small interpreter against reference math.
+- Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.
