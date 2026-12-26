@@ -240,6 +240,33 @@ static Real load_80(const u8* from) {
     return v;
 }
 
+// fxsave and fxrstor, in the kernel's layout.
+void Cpu::save_floats() {
+    if (ea % 16) throw Fault(text("fxsave to %08x isn't aligned", ea));
+    u8* const to = memory + ea;
+    memset(to, 0, 512);
+    const u16 now = status();
+    memcpy(to, &fcw, 2);
+    memcpy(to + 2, &now, 2);
+    to[4] = 0xFF;
+    memcpy(to + 24, &mxcsr, 4);
+    for (int i = 0; i < 8; ++i) {
+        store_80(to + 32 + 16 * i, fp(i));
+        memcpy(to + 160 + 16 * i, &x[i], 16);
+    }
+}
+void Cpu::load_floats() {
+    const u8* const from = memory + ea;
+    memcpy(&fcw, from, 2);
+    memcpy(&fsw, from + 2, 2);
+    top = fsw >> 11 & 7;
+    memcpy(&mxcsr, from + 24, 4);
+    for (int i = 0; i < 8; ++i) {
+        fp(i) = load_80(from + 32 + 16 * i);
+        memcpy(&x[i], from + 160 + 16 * i, 16);
+    }
+}
+
 void Cpu::x87(u8 op) {
     modrm();
     const u32 at = ea;
@@ -607,6 +634,7 @@ void Cpu::escape_0f(u8 prefix) {
         case 0xAE:
             modrm();
             if (is_register) return;  // fences
+            if (reg < 2) return reg == 0 ? save_floats() : load_floats();
             if (reg == 2) mxcsr = load<u32>(ea);
             else if (reg == 3) store<u32>(ea, mxcsr);
             else break;
@@ -661,6 +689,13 @@ void Cpu::escape_0f(u8 prefix) {
             const u32 v = wide ? get_rm<u32>() : get_rm<u16>();
             zr = v ? 1 : 0;
             if (v) r[reg] = op == 0xBC ? static_cast<u32>(__builtin_ctz(v)) : 31u - static_cast<u32>(__builtin_clz(v));
+            return;
+        }
+        case 0x31: {
+            if (!io) break;
+            const u64 v = io->cycles();
+            r[EAX] = static_cast<u32>(v);
+            r[EDX] = static_cast<u32>(v >> 32);
             return;
         }
         case 0x0B: throw Fault(text("ud2 at %08x: code that can't be reached was", instruction_start));
@@ -903,6 +938,22 @@ void Cpu::step() {
             const s32 by = fetch<s8>();
             ip += static_cast<u32>(by);
             return;
+        }
+        case 0xE4:
+        case 0xE5:
+        case 0xE6:
+        case 0xE7:
+        case 0xEC:
+        case 0xED:
+        case 0xEE:
+        case 0xEF: {
+            if (!io) break;
+            const u32 port = op & 8 ? r[EDX] & 0xFFFF : fetch<u8>();
+            return sized([&](auto zero) {
+                using T = decltype(zero);
+                if (op & 2) io->port_out(port, static_cast<u32>(get_reg<T>(EAX)), sizeof(T));
+                else set_reg<T>(EAX, static_cast<T>(io->port_in(port, sizeof(T))));
+            });
         }
         case 0xF5: cf = !cf; return;
         case 0xF6:

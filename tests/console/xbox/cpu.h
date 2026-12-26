@@ -45,8 +45,19 @@ union Vector {
     u64 q[2];
 };
 
+// What isn't memory: the graphics chip's registers from 0xFD000000 and the I/O ports.
+struct Io {
+    virtual ~Io() = default;
+    virtual u32 read(u32 at, int bytes) = 0;
+    virtual void write(u32 at, u32 v, int bytes) = 0;
+    virtual u32 port_in(u32 port, int bytes) = 0;
+    virtual void port_out(u32 port, u32 v, int bytes) = 0;
+    virtual u64 cycles() = 0;  // rdtsc: only Direct3D's library reads it, to tell how long a swap took
+};
+
 struct Cpu {
     u8* memory = nullptr;  // address 0 of the console's 4 GB
+    Io* io = nullptr;
     u32 r[8] = {};
     u32 ip = 0, fs = 0;
     bool cf = false, of = false, df = false, interrupts = true;
@@ -57,12 +68,29 @@ struct Cpu {
     u32 mxcsr = 0x1F80;
     Vector x[8] = {};
 
+    static bool is_register_of_chip(u32 at) { return at >> 24 == 0xFD; }
     template <class T> T load(u32 at) const {
         T v;
+        if (__builtin_expect(is_register_of_chip(at) && io != nullptr, 0)) {
+            if constexpr (sizeof(T) <= 4) {
+                const u32 whole = io->read(at, sizeof v);
+                memcpy(&v, &whole, sizeof v);
+                return v;
+            }
+        }
         memcpy(&v, memory + at, sizeof v);
         return v;
     }
-    template <class T> void store(u32 at, T v) { memcpy(memory + at, &v, sizeof v); }
+    template <class T> void store(u32 at, T v) {
+        if (__builtin_expect(is_register_of_chip(at) && io != nullptr, 0)) {
+            if constexpr (sizeof(T) <= 4) {
+                u32 whole = 0;
+                memcpy(&whole, &v, sizeof v);
+                return io->write(at, whole, sizeof v);
+            }
+        }
+        memcpy(memory + at, &v, sizeof v);
+    }
 
     void push(u32 v) { store<u32>(r[ESP] -= 4, v); }
     u32 pop() {
@@ -109,7 +137,8 @@ struct Cpu {
     bool is_register = false, wide = true;  // wide: 32 bits, not 16
 
     template <class T> T fetch() {
-        T v = load<T>(ip);
+        T v;
+        memcpy(&v, memory + ip, sizeof v);
         ip += sizeof(T);
         return v;
     }
@@ -165,6 +194,8 @@ struct Cpu {
     void escape_0f(u8 prefix);
     void sse(u8 op, u8 prefix);
     void x87(u8 op);
+    void save_floats();
+    void load_floats();
 
     Real& fp(int i) { return st[(top + i) & 7]; }
     void fpush(double d) {

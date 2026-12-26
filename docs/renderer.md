@@ -511,6 +511,8 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - TEV to combiners: compare a software TEV with a software combiner model over random states and every state in the census.
 - GX state layer: `python3 tests/gx/run.py`, see above.
 - Driver and test pages: `python3 tests/nv2a/run.py`, see "The driver".
+- The whole game with a made-up pack, through Direct3D's own library and the driver: `python3 tests/console/run.py`. To look at its
+  pictures: `tools/play.py`. See [testing.md](testing.md#pictures-without-a-console).
 - 2D: `python3 tests/layout2d/run.py` draws made-up layouts, animations, fonts and tags with the game's nw4r and J2D code on the chip model, in 4:3 and 16:9, and
   compares with a renderer of its own. Then it opens about 7,800 broken files under the address sanitizer. `--seed` picks others, `--pictures` keeps the images.
 - 3D: `python3 tests/model/run.py` draws made-up converted models with the game's J3D and `DrawBuffer` on the chip model and compares with a plain renderer of its own: rigid,

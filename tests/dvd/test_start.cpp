@@ -20,7 +20,7 @@
 #include <iterator>
 
 #include "../audio/on_console.h"
-#include "console.h"
+#include "../console/console.h"
 
 extern "C" void gxb_log(const char* format, ...) {  // the sound chip's model
     va_list words;

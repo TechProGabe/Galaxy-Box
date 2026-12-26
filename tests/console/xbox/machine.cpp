@@ -207,15 +207,11 @@ void Machine::load_program(const std::string& build) {
     free_pages -= (size + kPage - 1) / kPage;
     memcpy(memory + base, xbe.data(), headers);
     const u32 sections = at(0x11C), table = at(0x120) - base;
-    code_low_ = ~0u;
     for (u32 i = 0; i < sections; ++i) {
         const size_t s = table + 0x38 * i;
         const u32 to = at(s + 4), from = at(s + 12), bytes = at(s + 16);
         memcpy(memory + to, xbe.data() + from, bytes);
-        if (string(at(s + 0x14)) == ".text") {
-            code_low_ = to;
-            code_high_ = to + at(s + 8);
-        }
+        if (at(s) & 4) code_.push_back({to, to + at(s + 8)});  // executable: ours and one for each library
     }
     u32 thunks = at(0x158) ^ 0x5B6D40B6;
     if (thunks < base || thunks >= base + size) thunks = at(0x158) ^ 0xEFB1F152;
@@ -276,7 +272,7 @@ u32 Machine::symbol(const std::string& name) const {
 std::vector<std::string> Machine::names_with(const std::string& part) const {
     std::vector<std::string> out;
     for (const auto& [name, all] : names_) {
-        if (name.find(part) != std::string::npos && all.size() == 1 && all[0] >= code_low_ && all[0] < code_high_) out.push_back(name);
+        if (name.find(part) != std::string::npos && all.size() == 1 && is_code(all[0])) out.push_back(name);
     }
     return out;
 }
@@ -293,7 +289,7 @@ std::string Machine::where(const Thread& t) const {
     int found = 0;
     for (u32 at = t.cpu.r[ESP] & ~3u; at < t.stack_high && at >= t.stack_low && found < 14; at += 4) {
         const u32 v = load<u32>(at);
-        if (v < code_low_ + 6 || v >= code_high_) continue;
+        if (!is_code(v) || !is_code(v - 6)) continue;
         const u8* p = memory + v;
         if (p[-5] != 0xE8 && !(p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) && !(p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) &&
             !(p[-6] == 0xFF && (p[-5] & 0x38) == 0x10)) {
@@ -418,6 +414,7 @@ Thread& Machine::new_thread(u32 stack_bytes, u32 tls_bytes) {
     threads.push_back(std::make_unique<Thread>());
     Thread& t = *threads.back();
     t.cpu.memory = memory;
+    t.cpu.io = io_;
     stack_bytes = (stack_bytes + kPage - 1) & ~(kPage - 1);
     next_system_ += 0x10000;  // a hole below each stack, as big as the pages of the computer this runs on
     t.stack_low = next_system_;
@@ -588,8 +585,14 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
 
 // --- kernel -----------------------------------------------------------------------------------------------------------------
 
+void Machine::set_io(Io* io) {
+    io_ = io;
+    for (auto& t : threads) t->cpu.io = io;
+}
+
 void Machine::import(int ordinal, int args, std::function<u32(Thread&)> f, bool fast) {
-    const u32 at = exports_[ordinal] = next_trap_++;
+    if (!exports_.count(ordinal)) exports_[ordinal] = next_trap_++;
+    const u32 at = exports_[ordinal];
     trap(at, [args, f, fast](Thread& t) {
         Cpu& cpu = t.cpu;
         const u32 back = cpu.load<u32>(cpu.r[ESP]);
@@ -809,6 +812,13 @@ void Machine::kernel() {
     import(174, 1, [](T t) { return arg(t, 0) >= 0x10000; });
     import(182, 3, [](T) { return 0; });
     import(179, 1, [](T) { return 4u; });
+    import(180, 1, [this](T t) {  // the bytes from here to the end of its block
+        const u32 at = arg(t, 0);
+        const auto next = blocks_.upper_bound(at);
+        if (next == blocks_.begin()) return 0u;
+        const auto& [first, pages] = *std::prev(next);
+        return at < first + pages * kPage ? first + pages * kPage - (at & ~(kPage - 1)) : 0;
+    });
     import(181, 1, [this](T t) {
         const u32 at = arg(t, 0);
         memset(memory + at + 4, 0, 32);
@@ -869,6 +879,8 @@ void Machine::kernel() {
     });
     import(24, 5, [this](T t) {
         if (arg(t, 2)) memset(memory + arg(t, 2), 0, arg(t, 3));
+        const auto found = settings.find(arg(t, 0));
+        if (found != settings.end() && arg(t, 3) >= 4) store<u32>(arg(t, 2), found->second);
         if (arg(t, 4)) store<u32>(arg(t, 4), arg(t, 3));
         return 0;
     });
@@ -880,6 +892,7 @@ void Machine::kernel() {
     import(49, 1, [](T) -> u32 { throw Fault("the program went back to the dashboard"); });
     for (int type : {16, 22, 30, 31, 64, 70, 71, 240, 249, 259}) data(type, 4, [this](u32 at) { store<u32>(at, 0); });
     data(40, 4, [this](u32 at) { store<u32>(at, 3); });
+    data(356, 4, [this](u32 at) { store<u32>(at, 1); });  // the plain AV cable
     data(164, 4, [this](u32 at) { store<u32>(at, 0); });
     data(322, 8, [this](u32 at) { store<u32>(at, 0x202); store<u32>(at + 4, 0xA1D3); });
     data(324, 8, [this](u32 at) { store<u16>(at, 1); store<u16>(at + 4, 5838); });

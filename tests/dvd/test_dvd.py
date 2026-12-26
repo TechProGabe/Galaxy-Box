@@ -7,7 +7,7 @@
 
 1. test_archive.cpp: src/sdk/dvd/archive.h with address and undefined-behavior checks, every archive of two made-up packs, then with
    damage of every kind.
-2. test_load.cpp: build-xbox/default.xbe itself, on a made-up console (xbox/): an interpreter for its CPU, the few kernel calls we
+2. test_load.cpp: build-xbox/default.xbe itself, on a made-up console (tests/console/): an interpreter for its CPU, the few kernel calls we
    use, and a slow disk. The game's own FileLoader, FileHolder and JKRArchive load every archive, and every file must be what this
    script finds in the pack with a parser of its own. Then scene changes in the middle of loads, reads beside them, a heap that is
    too small, damage, and a disk that stops.
@@ -149,7 +149,7 @@ def main():
         for name in ("tiny", "stage", "loud"):
             packs.cargo("-p", "gxfixture", "--", "--size", name, temp / name)
         flags = [cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
-        console = [HERE / "xbox" / "cpu.cpp", HERE / "xbox" / "machine.cpp"]
+        console = sorted((ROOT / "tests" / "console" / "xbox").glob("*.cpp"))
         chip = ROOT / "tests" / "audio" / "chip.cpp"
         jobs = [[*flags, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", HERE / "test_archive.cpp",
                  "-o", temp / "test_archive"]]
