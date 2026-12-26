@@ -1,0 +1,137 @@
+// The Xbox controllers (I01), through RXDK's XInput. The interface is gxb/pad.h; dead zones, thresholds and what happens when a
+// pad comes or goes are in gxb/pad_core.h.
+//
+// Checked in RXDK's libxapi.lib: XGetDevices, XInputGetState and XInputSetState only raise the IRQL and copy, so they never
+// wait. XInputOpen and XInputClose do wait for the pad's answer, once per plug or unplug. Open pads come from the four that
+// XInitDevices sets aside. Only gamepads are asked for, so memory units and headsets take no memory and never show up here.
+//
+// Memory: about 1 KB of statics (`xbe`), and the library's four pads, from the kernel's pool.
+#include <stdio.h>
+
+#include <xtl.h>
+#include <xboxkrnl/xboxkrnl.h>
+
+#include "gxb/clock.h"
+#include "gxb/log.h"
+#include "gxb/pad.h"
+#include "gxb/pad_core.h"
+
+namespace {
+
+using gxb::core::RawPad;
+
+struct Usb {
+    HANDLE handle[GXB_PADS];
+    // The library writes here when the pad has answered, so it stays where it is, and one is never sent twice at a time.
+    XINPUT_FEEDBACK feedback[GXB_PADS];
+    unsigned noted;
+
+    uint32_t ports() { return XGetDevices(XDEVICE_TYPE_GAMEPAD); }
+
+    bool open(int port) {
+        handle[port] = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, nullptr);
+        return handle[port] != nullptr;
+    }
+
+    // Waits until the library is done with the pad, so `feedback` is free again afterwards.
+    void close(int port) {
+        HANDLE old = handle[port];
+        handle[port] = nullptr;
+        XInputClose(old);
+        feedback[port].Header.dwStatus = ERROR_SUCCESS;
+    }
+
+    bool read(int port, RawPad& out) {
+        XINPUT_STATE now;
+        if (!handle[port] || XInputGetState(handle[port], &now) != ERROR_SUCCESS) return false;
+        out.buttons = now.Gamepad.wButtons;
+        memcpy(out.pressure, now.Gamepad.bAnalogButtons, sizeof out.pressure);
+        memcpy(out.stick, &now.Gamepad.sThumbLX, sizeof out.stick);
+        return true;
+    }
+
+    bool motors_busy(int port) {
+        return *const_cast<volatile DWORD*>(&feedback[port].Header.dwStatus) == ERROR_IO_PENDING;
+    }
+    bool motors_failed(int port) { return feedback[port].Header.dwStatus != ERROR_SUCCESS; }
+
+    void send(int port, uint16_t speed) {
+        feedback[port].Header.hEvent = nullptr;
+        feedback[port].Rumble.wLeftMotorSpeed = speed;
+        feedback[port].Rumble.wRightMotorSpeed = speed;
+        // Any other answer than "pending" is also in dwStatus.
+        XInputSetState(handle[port], &feedback[port]);
+    }
+
+    uint32_t now_ms() { return static_cast<uint32_t>(gxb_time_ns() / 1000000u); }
+
+    void note(int port, const char* what) {
+        if (noted < 100) ++noted, gxb_log("pad %d: %s", port + 1, what);
+    }
+};
+
+static_assert(XINPUT_GAMEPAD_BACK == GXB_PAD_BACK && XINPUT_GAMEPAD_RIGHT_THUMB == GXB_PAD_RSTICK, "gxb/pad.h");
+static_assert(XINPUT_GAMEPAD_BLACK == 4 && XINPUT_GAMEPAD_RIGHT_TRIGGER == 7, "gxb/pad.h");
+
+Usb usb;
+gxb::core::Pads<Usb> pads(usb);
+
+const char* const kNames[24] = {
+    "UP", "DOWN", "LEFT", "RIGHT", "START", "BACK", "L-STICK", "R-STICK", "", "", "", "", "", "", "", "",
+    "A", "B", "X", "Y", "BLACK", "WHITE", "L", "R",
+};
+
+}  // namespace
+
+extern "C" {
+
+void gxb_pad_start() {
+    XDEVICE_PREALLOC_TYPE types = {XDEVICE_TYPE_GAMEPAD, GXB_PADS};
+    XInitDevices(1, &types);
+}
+
+void gxb_pad_poll() { pads.poll(); }
+const GxbPad* gxb_pad_get(int port) { return &pads.pad(port); }
+int gxb_pad_quit() { return pads.quit(); }
+void gxb_pad_rumble(int port, int percent) { pads.rumble(port, percent); }
+void gxb_pad_set_rumble_strength(int percent) { pads.strength(percent); }
+void gxb_pad_set_dead_zone(int percent) { pads.dead_zone(percent); }
+
+unsigned int gxb_pad_any() {
+    unsigned int held = 0;
+    for (int i = 0; i < GXB_PADS; ++i) held |= pads.pad(i).held;
+    return held;
+}
+
+int gxb_pad_describe(char* out, unsigned int size) {
+    int count = 0;
+    unsigned int used = 0;
+    out[0] = '\0';
+    auto add = [&](const char* format, auto... values) {
+        if (used >= size) return;
+        int length = snprintf(out + used, size - used, format, values...);
+        if (length > 0) used += length;
+    };
+    for (int i = 0; i < GXB_PADS; ++i) {
+        const GxbPad& pad = pads.pad(i);
+        if (!pad.connected) continue;
+        add("%s%d:", count++ ? "\n" : "", i + 1);
+        for (int bit = 0; bit < 24; ++bit) {
+            if (pad.held >> bit & 1) add(" %s", kNames[bit]);
+        }
+        add("  L %d %d  R %d %d", static_cast<int>(pad.lx * 100), static_cast<int>(pad.ly * 100),
+            static_cast<int>(pad.rx * 100), static_cast<int>(pad.ry * 100));
+    }
+    return count;
+}
+
+int gxb_pad_after_crash() {
+    pads.stop_motors();
+    return pads.quit_held_now();
+}
+
+void gxb_pad_stop() {
+    for (int i = 0; i < 50 && !pads.stop_motors(); ++i) KeStallExecutionProcessor(1000);
+}
+
+}  // extern "C"

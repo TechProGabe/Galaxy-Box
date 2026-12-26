@@ -15,6 +15,7 @@
 #include "gxb/log.h"
 #include "gxb/mem.h"
 #include "gxb/pack.h"
+#include "gxb/pad.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "nv2a/device.h"
@@ -160,65 +161,6 @@ void show_step(const char* text, int32_t progress) {
     screen.progress = progress;
 }
 
-// --- SEAM I01: pad -------------------------------------------------------------------------------
-enum : uint32_t {
-    PAD_A = 1u << 16, PAD_BLACK = PAD_A << XINPUT_GAMEPAD_BLACK, PAD_L = PAD_A << XINPUT_GAMEPAD_LEFT_TRIGGER,
-    PAD_R = PAD_A << XINPUT_GAMEPAD_RIGHT_TRIGGER, PAD_QUIT = PAD_L | PAD_R | PAD_BLACK | XINPUT_GAMEPAD_BACK,
-};
-const char* const kButtonNames[24] = {
-    "UP", "DOWN", "LEFT", "RIGHT", "START", "BACK", "L-STICK", "R-STICK", "", "", "", "", "", "", "", "",
-    "A", "B", "X", "Y", "BLACK", "WHITE", "L", "R",
-};
-
-HANDLE pad;
-DWORD pad_port;
-
-// Buttons held on the first pad found: the pad's own bits, then the eight pressure buttons from bit 16.
-// False when there is no pad.
-bool read_pad(uint32_t& held, XINPUT_GAMEPAD& state) {
-    held = 0;
-    DWORD ports = XGetDevices(XDEVICE_TYPE_GAMEPAD);
-    XINPUT_STATE now;
-    if (pad && (!(ports & (1u << pad_port)) || XInputGetState(pad, &now) != ERROR_SUCCESS)) {
-        XInputClose(pad);
-        pad = nullptr;
-        gxb_log("pad: port %lu unplugged", pad_port + 1);
-        return false;
-    }
-    if (!pad) {
-        for (pad_port = 0; pad_port < 4 && !(ports & (1u << pad_port)); ++pad_port) {}
-        if (pad_port == 4) return false;
-        pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, pad_port, XDEVICE_NO_SLOT, nullptr);
-        if (!pad) return false;
-        gxb_log("pad: found in port %lu", pad_port + 1);
-        if (XInputGetState(pad, &now) != ERROR_SUCCESS) return false;
-    }
-    state = now.Gamepad;
-    held = state.wButtons & 0xFFu;
-    for (int i = 0; i < 8; ++i) {
-        if (state.bAnalogButtons[i] > 64) held |= PAD_A << i;
-    }
-    return true;
-}
-
-// Asked by the watchdog after a hang or a crash, so it only reads what is there.
-int quit_held() {
-    XINPUT_STATE now;
-    if (!pad || XInputGetState(pad, &now) != ERROR_SUCCESS) return 0;
-    const BYTE* analog = now.Gamepad.bAnalogButtons;
-    return (now.Gamepad.wButtons & XINPUT_GAMEPAD_BACK) && analog[XINPUT_GAMEPAD_LEFT_TRIGGER] > 64 &&
-           analog[XINPUT_GAMEPAD_RIGHT_TRIGGER] > 64 && analog[XINPUT_GAMEPAD_BLACK] > 64;
-}
-
-void name_buttons(uint32_t held, char* out, size_t size) {
-    out[0] = '\0';
-    for (int i = 0; i < 24; ++i) {
-        if (!(held & (1u << i))) continue;
-        size_t used = strlen(out);
-        snprintf(out + used, size - used, used ? " %s" : "%s", kButtonNames[i]);
-    }
-}
-
 // --- the pack: the screen and buttons of src/port/boot_check.cpp ---
 void show_boot(const char* step, int progress, const char* error) {
     screen.step = step;
@@ -228,19 +170,23 @@ void show_boot(const char* step, int progress, const char* error) {
 }
 
 unsigned boot_buttons() {
-    uint32_t held;
-    XINPUT_GAMEPAD state;
-    if (!read_pad(held, state)) return 0;
-    const uint32_t check = PAD_L | PAD_R | PAD_A << XINPUT_GAMEPAD_Y;
-    return (held & PAD_A ? GXB_BOOT_A : 0) | (held & PAD_A << XINPUT_GAMEPAD_B ? GXB_BOOT_B : 0) |
-           ((held & check) == check ? GXB_BOOT_CHECK : 0) | ((held & PAD_QUIT) == PAD_QUIT ? GXB_BOOT_QUIT : 0);
+    gxb_pad_poll();
+    const uint32_t held = gxb_pad_any(), check = GXB_PAD_L | GXB_PAD_R | GXB_PAD_Y;
+    return (held & GXB_PAD_A ? GXB_BOOT_A : 0) | (held & GXB_PAD_B ? GXB_BOOT_B : 0) |
+           ((held & check) == check ? GXB_BOOT_CHECK : 0) | (gxb_pad_quit() ? GXB_BOOT_QUIT : 0);
 }
+
+}  // namespace
+
+extern "C" [[noreturn]] void gxb_leave_game();  // src/port/wii_stubs/leave_game.cpp
+
+namespace {
 
 [[noreturn]] void quit_to_dashboard(const char* why) {
     gxb_log("quit: %s", why);
+    gxb_pad_stop();
     gxb_watchdog_stop();
-    XLaunchNewImageA(nullptr, nullptr);
-    HalReturnToFirmware(HalQuickRebootRoutine);  // only if the line above failed
+    gxb_leave_game();
 }
 
 // The graphics test asks once a frame how many pages to move by.
@@ -257,34 +203,38 @@ int test_input() {
 
 // The screen Gabe looks at. The bar fills once every 10 seconds by our clock, so a wrong clock can be seen with a watch.
 [[noreturn]] void live_screen() {
-    char text[160];
+    char text[320];
     uint32_t seen = 0, logged = 0, frames = 0, slowest = 0;
     uint32_t start = time_ms();
     screen.step = text;
     for (;;) {
-        uint32_t held;
-        XINPUT_GAMEPAD state;
-        bool found = read_pad(held, state);
-        if ((held & PAD_QUIT) == PAD_QUIT) quit_to_dashboard("L + R + Back + Black");
+        gxb_pad_poll();
+        const uint32_t held = gxb_pad_any();
+        if (gxb_pad_quit()) quit_to_dashboard("L + R + Back + Black");
 #if GXB_CRASH_TEST
-        // Hold WHITE and press another button. In the order of kButtonNames, without the sticks.
-        static const uint32_t tests[] = {PAD_A, PAD_A << XINPUT_GAMEPAD_B, PAD_A << XINPUT_GAMEPAD_X, PAD_A << XINPUT_GAMEPAD_Y,
-                                         PAD_BLACK, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_DPAD_DOWN,
-                                         XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_BACK};
+        // Hold WHITE and press another button.
+        static const uint32_t tests[] = {GXB_PAD_A, GXB_PAD_B, GXB_PAD_X, GXB_PAD_Y, GXB_PAD_BLACK, GXB_PAD_START, GXB_PAD_UP,
+                                         GXB_PAD_DOWN, GXB_PAD_LEFT, GXB_PAD_RIGHT, GXB_PAD_BACK};
         for (int i = 0; i < 11; ++i) {
-            if ((held & PAD_A << XINPUT_GAMEPAD_WHITE) && (held & tests[i])) gxb_crash_test(i);
+            if ((held & GXB_PAD_WHITE) && (held & tests[i])) gxb_crash_test(i);
         }
 #endif
-        name_buttons(held, text, sizeof text);
+        const int found = gxb_pad_describe(text, sizeof text);
+        bool used = false;
+        for (int i = 0; i < GXB_PADS; ++i) {
+            const GxbPad* pad = gxb_pad_get(i);
+            used = used || pad->held || pad->lx != 0 || pad->ly != 0 || pad->rx != 0 || pad->ry != 0;
+            gxb_pad_rumble(i, pad->held & GXB_PAD_X ? 100 : 0);
+        }
         if ((held & ~seen) && logged < 100) {
             ++logged;
-            gxb_log("pad: %s, sticks %d %d %d %d", text, state.sThumbLX, state.sThumbLY, state.sThumbRX, state.sThumbRY);
+            gxb_log("pad %s", text);
         }
         seen = held;
         if (!found) {
             snprintf(text, sizeof text, "PLUG IN A CONTROLLER");
-        } else if (!held) {
-            snprintf(text, sizeof text, "IT WORKS. PRESS ANY BUTTON.\nL + R + BACK + BLACK QUITS");
+        } else if (!used) {
+            snprintf(text, sizeof text, "IT WORKS. PRESS ANY BUTTON.\nX RUMBLES, L+R+BACK+BLACK QUITS");
         }
         uint32_t passed = time_ms() - start;
         screen.progress = static_cast<int32_t>(passed % 10000 / 10);
@@ -309,7 +259,7 @@ static void run(void*) {
     gxb_float_mode_set();
     const bool logging = gxb_log_open();
     gxb_watchdog_start();
-    gxb_watchdog_reset_buttons(quit_held);
+    gxb_watchdog_reset_buttons(gxb_pad_after_crash);
     // Before anything else allocates. The code repair right after borrows 72 KB, which then comes from below 64 MB as well.
     gxb_mem_show(show_error);
     screen.memory_mb = gxb_mem_hold();
@@ -332,8 +282,7 @@ static void run(void*) {
              XboxKrnlVersion.Build, XboxKrnlVersion.Qfe & 0x7FFFu, XboxHardwareInfo.Flags, XboxHardwareInfo.GpuRevision);
     log_memory("at start");
 
-    XDEVICE_PREALLOC_TYPE pads = {XDEVICE_TYPE_GAMEPAD, 4};
-    XInitDevices(1, &pads);
+    gxb_pad_start();
 
     if (!open_video()) {
         Sleep(3000);
@@ -351,9 +300,8 @@ static void run(void*) {
     show_step(text, 400);
     snprintf(text, sizeof text, "VIDEO %s", video_text);
     show_step(text, 600);
-    uint32_t held;
-    XINPUT_GAMEPAD state;
-    show_step(read_pad(held, state) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
+    gxb_pad_poll();
+    show_step(gxb_pad_describe(text, sizeof text) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
     show_step("READY", 1000);
     if (GXB_CACHE_TEST) {
         gxb_watchdog_loading(1);  // it draws without telling the watchdog

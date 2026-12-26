@@ -188,30 +188,6 @@ GXB_STUB(__DSP_remove_task) void __DSP_remove_task(DSPTaskInfo*) { said___DSP_re
 
 GXB_STUB(WENCGetEncodeData) s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { said_WENCGetEncodeData(); return 0; }
 
-// --- I02: Remote and Nunchuk (21) ---
-
-GXB_STUB(KPADInit) void KPADInit() { said_KPADInit(); }
-GXB_STUB(KPADRead) s32 KPADRead(s32, KPADStatus*, u32) { said_KPADRead(); return 0; }
-GXB_STUB(KPADReset) void KPADReset() { said_KPADReset(); }
-GXB_STUB(KPADSetAccParam) void KPADSetAccParam(s32, f32, f32) { said_KPADSetAccParam(); }
-GXB_STUB(KPADSetBtnRepeat) void KPADSetBtnRepeat(s32, f32, f32) { said_KPADSetBtnRepeat(); }
-GXB_STUB(KPADSetDistParam) void KPADSetDistParam(s32, f32, f32) { said_KPADSetDistParam(); }
-GXB_STUB(KPADSetHoriParam) void KPADSetHoriParam(s32, f32, f32) { said_KPADSetHoriParam(); }
-GXB_STUB(KPADSetPosParam) void KPADSetPosParam(s32, f32, f32) { said_KPADSetPosParam(); }
-GXB_STUB(KPADSetSensorHeight) void KPADSetSensorHeight(s32, f32) { said_KPADSetSensorHeight(); }
-GXB_STUB(WPADCanSendStreamData) BOOL WPADCanSendStreamData(s32) { said_WPADCanSendStreamData(); return 0; }
-GXB_STUB(WPADControlMotor) void WPADControlMotor(s32, u32) { said_WPADControlMotor(); }
-GXB_STUB(WPADControlSpeaker) s32 WPADControlSpeaker(s32, u32, WPADCallback) { said_WPADControlSpeaker(); return WPAD_ERR_NO_CONTROLLER; }
-GXB_STUB(WPADDisconnect) void WPADDisconnect(s32) { said_WPADDisconnect(); }
-GXB_STUB(WPADGetSensorBarPosition) u8 WPADGetSensorBarPosition() { said_WPADGetSensorBarPosition(); return 0; }
-GXB_STUB(WPADGetSpeakerVolume) u8 WPADGetSpeakerVolume() { said_WPADGetSpeakerVolume(); return 0; }
-GXB_STUB(WPADIsSpeakerEnabled) BOOL WPADIsSpeakerEnabled(s32) { said_WPADIsSpeakerEnabled(); return 0; }
-GXB_STUB(WPADRegisterAllocator) void WPADRegisterAllocator(WPADAlloc, WPADFree) { said_WPADRegisterAllocator(); }
-GXB_STUB(WPADSendStreamData) s32 WPADSendStreamData(s32, void*, u16) { said_WPADSendStreamData(); return WPAD_ERR_NO_CONTROLLER; }
-GXB_STUB(WPADSetAutoSleepTime) void WPADSetAutoSleepTime(u8) { said_WPADSetAutoSleepTime(); }
-GXB_STUB(WPADSetConnectCallback) WPADConnectCallback WPADSetConnectCallback(s32, WPADConnectCallback) { said_WPADSetConnectCallback(); return nullptr; }
-GXB_STUB(WPADSetExtensionCallback) WPADExtensionCallback WPADSetExtensionCallback(s32, WPADExtensionCallback) { said_WPADSetExtensionCallback(); return nullptr; }
-
 }  // extern "C"
 
 // --- nobody: game code Petari has no body for, and the meaning isn't established (1) ---
