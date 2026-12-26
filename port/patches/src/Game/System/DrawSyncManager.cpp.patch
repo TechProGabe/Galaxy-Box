@@ -1,0 +1,15 @@
+diff --git a/src/Game/System/DrawSyncManager.cpp b/src/Game/System/DrawSyncManager.cpp
+--- a/src/Game/System/DrawSyncManager.cpp
++++ b/src/Game/System/DrawSyncManager.cpp
+@@ -114,7 +114,11 @@ DrawSyncManager::DrawSyncManager(u32 capacity, s32 priority) {
+     mHighTokenCount = 0;
+     mAborted = false;
+ 
++#ifdef GXB_PORT
++    mStack = nullptr;  // the stack comes from src/sdk/os/
++#else
+     mStack = new u8[0x8000];
++#endif
+     OSCreateThread(&mThread, threadFunc, this, mStack + 0x8000, 0x8000, priority, 0);
+     mMessageBuffer = new OSMessage[20];
+     OSInitMessageQueue(&mQueue, mMessageBuffer, 20);

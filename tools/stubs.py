@@ -96,14 +96,8 @@ BODIES = {
 # Variables, by hand. {name: definition}
 DATA = {
     "__OSFpscrEnableBits": "u32 __OSFpscrEnableBits;",
-    "__GDCurrentDL": "GDLObj* __GDCurrentDL;",
     "__DSP_first_task": "DSPTaskInfo* __DSP_first_task;",
     "__DSP_curr_task": "DSPTaskInfo* __DSP_curr_task;",
-    "gxfifo": "volatile PPCWGPipe gxfifo;  // only written to",
-    "GXNtsc480Int": """GXRenderModeObj GXNtsc480Int = {  // not a stub: the SDK's values
-    VI_TVMODE_NTSC_INT, 640, 480, 480, 40, 0, 640, 480, VI_XFBMODE_DF, GX_FALSE, GX_FALSE,
-    {{6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}, {6, 6}},
-    {8, 8, 10, 12, 10, 8, 8}};""",
 }
 
 # C++ functions, by hand. {mangled name: definition}

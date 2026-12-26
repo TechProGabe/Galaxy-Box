@@ -252,6 +252,7 @@ int test_input() {
 // The game's main(), from Petari, and its constructors, from cmake/ctors.cpp.
 void gxbGameMain();
 extern "C" void gxb_run_game_ctors();
+extern "C" void gxb_os_init();  // src/sdk/os/: this becomes the game's main thread
 
 static void run(void*) {
     gxb_float_mode_set();
@@ -325,6 +326,7 @@ static void run(void*) {
         gxb_watchdog_loading(1);
         gxb_log("starting the game");
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
+        gxb_os_init();
         gxb_run_game_ctors();
         gxbGameMain();
         quit_to_dashboard("the game ended");

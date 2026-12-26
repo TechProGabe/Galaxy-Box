@@ -44,52 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- S04: threads, messages, alarms, time (43) ---
-
-GXB_STUB(OSCancelAlarm) void OSCancelAlarm(OSAlarm*) { said_OSCancelAlarm(); }
-GXB_STUB(OSCancelThread) void OSCancelThread(OSThread*) { said_OSCancelThread(); }
-GXB_STUB(OSClearContext) void OSClearContext(OSContext*) { said_OSClearContext(); }
-GXB_STUB(OSCreateAlarm) void OSCreateAlarm(OSAlarm*) { said_OSCreateAlarm(); }
-GXB_STUB(OSCreateThread) BOOL OSCreateThread(OSThread*, void*(*)(void*), void*, void*, u32, OSPriority, u16) { said_OSCreateThread(); return 0; }
-GXB_STUB(OSDetachThread) void OSDetachThread(OSThread*) { said_OSDetachThread(); }
-GXB_STUB(OSDisableInterrupts) BOOL OSDisableInterrupts() { said_OSDisableInterrupts(); return 0; }
-GXB_STUB(OSDisableScheduler) s32 OSDisableScheduler() { said_OSDisableScheduler(); return 0; }
-GXB_STUB(OSEnableInterrupts) BOOL OSEnableInterrupts() { said_OSEnableInterrupts(); return 0; }
-GXB_STUB(OSEnableScheduler) s32 OSEnableScheduler() { said_OSEnableScheduler(); return 0; }
-GXB_STUB(OSExitThread) void OSExitThread(void*) { said_OSExitThread(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(OSGetCurrentContext) OSContext* OSGetCurrentContext() { said_OSGetCurrentContext(); static OSContext context; return &context; }  // callers copy it
-GXB_STUB(OSGetCurrentThread) OSThread* OSGetCurrentThread() { said_OSGetCurrentThread(); static OSThread thread; return &thread; }  // callers look inside
-GXB_STUB(OSGetStackPointer) u32 OSGetStackPointer() { said_OSGetStackPointer(); return 0; }
-GXB_STUB(OSGetThreadPriority) OSPriority OSGetThreadPriority(OSThread*) { said_OSGetThreadPriority(); return 16; }  // the usual priority
-GXB_STUB(OSGetTick) OSTick OSGetTick() { said_OSGetTick(); static OSTick now; return now += OS_TIMER_CLOCK / 1000; }  // the same
-GXB_STUB(OSGetTime) OSTime OSGetTime() { said_OSGetTime(); static OSTime now; return now += OS_TIMER_CLOCK / 1000; }  // moves 1 ms per call, so loops that wait end
-GXB_STUB(OSInitMessageQueue) void OSInitMessageQueue(OSMessageQueue*, OSMessage*, s32) { said_OSInitMessageQueue(); }
-GXB_STUB(OSInitMutex) void OSInitMutex(OSMutex*) { said_OSInitMutex(); }
-GXB_STUB(OSInitThreadQueue) void OSInitThreadQueue(OSThreadQueue*) { said_OSInitThreadQueue(); }
-GXB_STUB(OSIsThreadSuspended) BOOL OSIsThreadSuspended(OSThread*) { said_OSIsThreadSuspended(); return 0; }
-GXB_STUB(OSIsThreadTerminated) BOOL OSIsThreadTerminated(OSThread*) { said_OSIsThreadTerminated(); return TRUE; }  // no thread was ever started
-GXB_STUB(OSJamMessage) BOOL OSJamMessage(OSMessageQueue*, OSMessage, s32) { said_OSJamMessage(); return 0; }
-GXB_STUB(OSJoinThread) BOOL OSJoinThread(OSThread*, void**) { said_OSJoinThread(); return 0; }
-GXB_STUB(OSLockMutex) void OSLockMutex(OSMutex*) { said_OSLockMutex(); }
-GXB_STUB(OSReceiveMessage) BOOL OSReceiveMessage(OSMessageQueue*, OSMessage* arg1, s32) { said_OSReceiveMessage(); if (arg1) *arg1 = nullptr; return FALSE; }  // the queue is empty
-GXB_STUB(OSRestoreInterrupts) BOOL OSRestoreInterrupts(BOOL) { said_OSRestoreInterrupts(); return 0; }
-GXB_STUB(OSResumeThread) s32 OSResumeThread(OSThread*) { said_OSResumeThread(); return 0; }
-GXB_STUB(OSSendMessage) BOOL OSSendMessage(OSMessageQueue*, OSMessage, s32) { said_OSSendMessage(); return 0; }
-GXB_STUB(OSSetAlarm) void OSSetAlarm(OSAlarm*, OSTime, OSAlarmHandler) { said_OSSetAlarm(); }
-GXB_STUB(OSSetCurrentContext) void OSSetCurrentContext(OSContext*) { said_OSSetCurrentContext(); }
-GXB_STUB(OSSetPeriodicAlarm) void OSSetPeriodicAlarm(OSAlarm*, OSTime, OSTime, OSAlarmHandler) { said_OSSetPeriodicAlarm(); }
-GXB_STUB(OSSetThreadPriority) BOOL OSSetThreadPriority(OSThread*, OSPriority) { said_OSSetThreadPriority(); return 0; }
-GXB_STUB(OSSleepThread) void OSSleepThread(OSThreadQueue*) { said_OSSleepThread(); }
-GXB_STUB(OSSleepTicks) void OSSleepTicks(OSTime) { said_OSSleepTicks(); }
-GXB_STUB(OSSuspendThread) s32 OSSuspendThread(OSThread*) { said_OSSuspendThread(); return 0; }
-GXB_STUB(OSTicksToCalendarTime) void OSTicksToCalendarTime(OSTime, OSCalendarTime* arg1) { said_OSTicksToCalendarTime(); *arg1 = OSCalendarTime(); }
-GXB_STUB(OSUnlockMutex) void OSUnlockMutex(OSMutex*) { said_OSUnlockMutex(); }
-GXB_STUB(OSWakeupThread) void OSWakeupThread(OSThreadQueue*) { said_OSWakeupThread(); }
-GXB_STUB(OSYieldThread) void OSYieldThread() { said_OSYieldThread(); }
-GXB_STUB(PPCMfmsr) u32 PPCMfmsr() { said_PPCMfmsr(); return 0; }
-GXB_STUB(PPCMtmsr) void PPCMtmsr(u32) { said_PPCMtmsr(); }
-GXB_STUB(PPCSync) void PPCSync() { said_PPCSync(); }
-
 // --- S06: disc and archives (23) ---
 
 GXB_STUB(ARCChangeDir) BOOL ARCChangeDir(ARCHandle*, const char*) { said_ARCChangeDir(); return 0; }

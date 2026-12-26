@@ -1,0 +1,15 @@
+diff --git a/src/Game/System/OSThreadWrapper.cpp b/src/Game/System/OSThreadWrapper.cpp
+--- a/src/Game/System/OSThreadWrapper.cpp
++++ b/src/Game/System/OSThreadWrapper.cpp
+@@ -34,7 +34,11 @@ void OSThreadWrapper::initMessageQueue(JKRHeap* pHeap, int messageCount) {
+ void OSThreadWrapper::initHeapSpecified(JKRHeap* pHeap, u32 stackSize, int priority) {
+     mHeap = pHeap;
+     mStackSize = stackSize & ~31;
++#ifdef GXB_PORT
++    mStack = nullptr;  // the stack comes from src/sdk/os/
++#else
+     mStack = new (mHeap, 32) u8[mStackSize];
++#endif
+     mThread = new (mHeap, 32) OSThread();
+ 
+     OSCreateThread(mThread, &OSThreadWrapper::start, this, &mStack[mStackSize], mStackSize, priority, 1 /* OS_THREAD_ATTR_DETACH */);
