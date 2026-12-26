@@ -94,7 +94,7 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     int y = kListY, lines = 0, page = -1;
     for (int i = options.top(); i < options.rows(); ++i) {
         const int row = options.row(i);
-        const int here = row < GXB_SETTINGS ? static_cast<int>(setting_info(row).page) : static_cast<int>(SettingPage::kSystem);
+        const int here = options_page(row);
         const int wanted = here == page ? 1 : 2;
         if (lines + wanted > kOptionsLines) break;
         if (here != page) {

@@ -214,6 +214,33 @@ static void rows_and_values(bool can_check) {
     frame(o, 0);
 }
 
+// R goes to the first row of the next page, L to that of the page before, and round. Together they are on the way out of the game.
+static void pages() {
+    Options o;
+    o.open(true, 0);
+    std::vector<int> firsts;
+    for (int i = 0; i < o.rows(); ++i) {
+        if (!i || gxb::options_page(o.row(i)) != gxb::options_page(o.row(i - 1))) firsts.push_back(i);
+    }
+    CHECK(firsts.size() == 4);
+    const int pages = static_cast<int>(firsts.size());
+    for (int page = 0; page < pages; ++page) {
+        for (int at = firsts[page]; at < (page + 1 < pages ? firsts[page + 1] : o.rows()); ++at) {
+            for (const auto& [button, by] : {std::pair{GXB_PAD_R, 1}, std::pair{GXB_PAD_L, pages - 1}}) {
+                go_to(o, o.row(at));
+                CHECK(tap(o, button) == OptionsEvent::kNone && o.cursor() == firsts[(page + by) % pages] && o.cursor() >= o.top());
+                draw_and_check(o);
+            }
+        }
+    }
+    const int before = o.cursor();
+    frame(o, GXB_PAD_BACK | GXB_PAD_L | GXB_PAD_R);
+    frame(o, 0);
+    frame(o, GXB_PAD_L | GXB_PAD_BLACK);
+    frame(o, 0);
+    CHECK(o.cursor() == before);
+}
+
 static void repeats_and_stick() {
     gxb_settings_defaults();
     Options o;
@@ -365,6 +392,7 @@ int main(int argc, char** argv) {
     }
     rows_and_values(false);
     rows_and_values(true);
+    pages();
     repeats_and_stick();
 #ifndef GXB_OPTIONS_ALL_ROWS
     loop();

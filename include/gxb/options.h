@@ -55,6 +55,7 @@ public:
 private:
     OptionsEvent press(unsigned pressed, int across);
     void move(int by);
+    void turn(int by);  // pages
     int rows_[kRowsMost] = {};
     int count_ = 0, cursor_ = 0, top_ = 0;
     unsigned before_ = 0;
@@ -62,6 +63,8 @@ private:
     uint32_t repeat_at_ = 0;
     bool changed_ = false, asking_ = false, check_asked_ = false, saving_ = false;
 };
+
+int options_page(int row);  // its SettingPage
 
 // Rows that fit the list, page names included.
 constexpr int kOptionsLines = 10;
