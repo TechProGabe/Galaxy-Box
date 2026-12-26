@@ -23,6 +23,24 @@ Controller 2 works as the co-star pointer: right stick to aim, A and right trigg
 **Option: right stick is the camera.** Hold left trigger halfway to move the pointer instead (a full pull still crouches), and nearby star
 bits are collected automatically.
 
+## The pads
+
+Card I01: `include/gxb/pad.h`, `src/hw/pad.cpp`, and the rules in `include/gxb/pad_core.h`. One poll per game step reads all four ports;
+everyone sees that snapshot. Only gamepads are asked for, so memory units and headsets don't count.
+
+| | |
+|---|---|
+| Plugging in, pulling out | noticed at the next step, at any time. A pad that is there at power-on is just an early plug |
+| Reads without an answer | six in a row (100 ms) count as unplugged; until then the last snapshot stays |
+| Pressure buttons | down from 48 of 255, up below 32. Triggers 64 and 40 |
+| Dead zone | 24% (7,849 of 32,767), round. The speed starts at zero at its edge |
+| A stick's full push | learned from the pad: 95% of the furthest it went in each of the four directions, at first 22,000. So the first push after plugging in runs a little early, and a worn stick still reaches full speed. Forgotten when unplugged |
+| Rumble | both motors alike, times the strength setting. Sent only when it changes and the last send is done, sent again if it failed; after ten failures the pad has no motors |
+| Rumble stops | when the game says so (its pause does), when unplugged, when quitting, and after a crash or hang, by the watchdog |
+| L + R + Back + Black | on one pad, for a third of a second |
+
+Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late.
+
 ## Making the pointer feel right
 
 This decides whether the port is fun, so I04 gets real tuning time with the owner.
