@@ -189,6 +189,41 @@ fn attributes_may_differ_by_shape() {
     assert!(le(&mesh.cpu, 46, 2) >= 3, "layouts");
 }
 
+/// 0xFF as a one-byte index: the last of 256 colors or coordinates, but no vertex at all as a position.
+#[test]
+fn the_highest_index_leaves_out_a_vertex_only_as_a_position() {
+    let a = attribute;
+    for (position, left_out) in [(INDEX16, false), (INDEX8, true)] {
+        let mut s = spec(vec![
+            a(9, position, 1, F32, 0, 900.0),
+            a(10, INDEX8, 0, F32, 0, 1.0),
+            a(11, INDEX8, 1, 5, 0, 1.0),
+            a(13, INDEX8, 1, F32, 0, 1.0),
+        ]);
+        s.elements = 256;
+        let list = |command: u8, elements: &[u16]| {
+            (
+                command,
+                elements.iter().map(|e| (0, *e)).collect::<Vec<_>>(),
+            )
+        };
+        s.shapes = vec![ShapeSpec {
+            groups: vec![Group {
+                primitives: vec![
+                    list(0x98, &[1, 2, 255, 3, 4, 5]),
+                    list(0x90, &[6, 7, 8, 255, 255, 255, 9, 10, 11]),
+                ],
+                ..Group::default()
+            }],
+            ..ShapeSpec::default()
+        }];
+        let file = build(&s);
+        let triangles = decode_source(&file)[0].len();
+        assert_eq!(triangles, if left_out { 3 + 2 } else { 4 + 2 });
+        compare("highest index", &file);
+    }
+}
+
 #[test]
 fn both_primitives_are_chosen() {
     let strip = |n: u16| (0x98, (0..n).map(|i| (0, i)).collect::<Vec<_>>());
