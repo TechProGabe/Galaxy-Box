@@ -163,6 +163,12 @@ void Painter::method(u32 at, u32 v, bool library) {
     ++methods[at];
     const chip::Method* const known = chip::methods().by_offset[at / 4];
     char words[120];
+    // Direct3D's own fences too: the chip answers with an error, and the console stops
+    const bool vertices = (at >= 0x1500 && at < 0x1700) || (at >= 0x17FC && at < 0x1B00);
+    if (primitive_ && !vertices) {
+        snprintf(words, sizeof words, "method %04x between a primitive's begin and end", at);
+        note(words);
+    }
     if (!known && !(is_library(at) && library)) {
         snprintf(words, sizeof words, "method %04x isn't in the console's list", at);
         note(words);
@@ -204,6 +210,7 @@ void Painter::method(u32 at, u32 v, bool library) {
             } else {
                 ++draws;
                 if (drawing || (depths && (counting || reg(0x035C) || reg(0x032C)))) draw(primitive_);
+                primitive_ = 0;
             }
             break;
         case 0x1800: indices_.push_back(v & 0xFFFF), indices_.push_back(v >> 16); break;

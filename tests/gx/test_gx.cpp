@@ -5,6 +5,7 @@
 #include "sdk/gx/cache.h"
 #include "sdk/gx/shader_list.h"
 
+#include <array>
 #include <set>
 
 /* what the layer logs while no driver is set */
@@ -785,7 +786,7 @@ void meshes() {
     memset(l.nv_format, GXB_NV_OFF, sizeof l.nv_format);
     l.nv_format[GXB_SLOT_POS] = GXB_NV_S16X4, l.nv_format[GXB_SLOT_COL0] = GXB_NV_RGBA8, l.offset[GXB_SLOT_COL0] = 8, l.stride = 12;
     l.pos_frac = 4;
-    /* two draws in one stream of words; the second has more data than one chunk can take */
+    /* two draws in one stream of words; the second is longer than a chunk, so it comes in pieces that show the same triangles */
     std::vector<uint32_t> words = {1u << 18 | 0x17FC, 5, 0x40000000u | 2u << 18 | 0x1800, 0 | 1 << 16, 2 | 3 << 16, 1u << 18 | 0x17FC, 0, 1u << 18 | 0x17FC, 5};
     words.push_back(0x40000000u | 1500u << 18 | 0x1800);
     for (uint32_t i = 0; i < 1500; i++) words.push_back((i * 2 % 300) | (i * 2 + 1) % 300 << 16);
@@ -799,23 +800,69 @@ void meshes() {
         CHECK(nv.at(0x1760) == (GXB_NV_S16X4 | 12u << 8) && nv.at(0x1720) == 0x05000000 && nv.at(0x172C) == 0x05000008);
         CHECK(nv.c[VPC_K][3] == 1 / 16.0f);
         for (int i = 0; i < 3; i++) CHECK(!memcmp(nv.c[VPC_POS + 36 + i], m[i], 16) && !memcmp(nv.c[VPC_POS + 6 + i], g.s.pos[2][i], 16));
-        for (size_t i = 0; i < c.index.size() && c.index.size() > 4; i++) CHECK(c.index[i] == i % 300);
+        for (size_t i = 0; i < c.index.size() && c.index.size() > 4; i++) CHECK(c.index[i] == (i + (sizes.size() - 2) % 4 * 1008) % 300);
     };
     gx_load_slot(12, m, n);
     gx_draw_mesh(mesh);
     GXFlush(), t.m.finish();
-    CHECK(sizes.size() == 2 && sizes[0] == 4 && sizes[1] == 3000);
+    CHECK(sizes == std::vector<size_t>({4, 1008, 1008, 984}));
     g.matrix(m);
     gx_load_slot(12, m, n);
     gx_draw_mesh(mesh);
     GXFlush(), t.m.finish();
-    CHECK(sizes.size() == 4);
+    CHECK(sizes.size() == 8);
     /* GX's own slots are GX's own matrices */
     gx_load_slot(2, m, n);
     memcpy(g.s.pos[2], m, 48);
     gx_draw_mesh(mesh);
     GXFlush(), t.m.finish();
-    CHECK(sizes.size() == 6);
+    CHECK(sizes.size() == 12);
+}
+
+/* Strips and lists of any length arrive as the same triangles, turned the same way, however they are cut */
+void long_meshes() {
+    Setup t;
+    std::mt19937 rng(seed);
+    alignas(16) static uint8_t vertices[4096];
+    t.m.regions.push_back(rec::Region{0x05000000, vertices, sizeof vertices});
+    GxbMeshLayout l;
+    memset(&l, 0, sizeof l);
+    memset(l.nv_format, GXB_NV_OFF, sizeof l.nv_format);
+    l.nv_format[GXB_SLOT_POS] = GXB_NV_F32X3, l.stride = 12;
+    const auto triangles = [](std::vector<std::array<uint32_t, 3>>& to, uint32_t prim, const std::vector<uint32_t>& x) {
+        if (prim == 5) CHECK(x.size() % 3 == 0);
+        for (size_t i = 0; i + 2 < x.size(); i += prim == 5 ? 3 : 1) {
+            const size_t odd = prim == 6 ? i & 1 : 0;
+            to.push_back({x[i + odd], x[i + !odd], x[i + 2]});
+        }
+    };
+    std::vector<std::array<uint32_t, 3>> want, got;
+    t.m.on_draw = [&](const rec::Nv&, const rec::DrawCall& c) { triangles(got, c.prim, c.index); };
+    for (int turn = 0; turn < 400; turn++) {
+        std::vector<uint32_t> words;
+        want.clear(), got.clear();
+        for (uint32_t draw = rng() % 3 + 1; draw; draw--) {
+            const uint32_t prim = 5 + rng() % 2;
+            /* around the places where it is cut, and anywhere */
+            uint32_t count = turn & 1 ? 3 + rng() % 9000 : 1008 * (1 + rng() % 3) - 12 + rng() % 24;
+            if (prim == 5) count -= count % 3;
+            std::vector<uint32_t> index(count);
+            for (uint32_t& x : index) x = rng() % 300;
+            triangles(want, prim, index);
+            words.push_back(1u << 18 | 0x17FC), words.push_back(prim);
+            for (uint32_t i = 0; i + 1 < count;) {
+                const uint32_t n = std::min(count / 2 - i / 2, turn % 4 == 3 ? 1 + rng() % 700 : 2047u);
+                words.push_back(0x40000000u | n << 18 | 0x1800);
+                for (const uint32_t to = i + n * 2; i < to; i += 2) words.push_back(index[i] | index[i + 1] << 16);
+            }
+            if (count & 1) words.push_back(1u << 18 | 0x1808), words.push_back(index.back());
+            words.push_back(1u << 18 | 0x17FC), words.push_back(0);
+        }
+        Mesh mesh = {&l, GXB_GX_POS, 0x05000000, 1, words.data(), (uint32_t)words.size()};
+        gx_draw_mesh(mesh);
+        GXFlush(), t.m.finish();
+        CHECK(got == want);
+    }
 }
 
 /* A mesh outside the picture isn't sent, and only then: against the corners of what the camera sees, whatever the matrix does */
@@ -996,7 +1043,7 @@ const struct { const char* name; void (*f)(); } kTests[] = {
     {"no_driver", no_driver},   /* first: a note is logged only once in a run */
     {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"shader_list", shader_list}, {"second_visit", second_visit}, {"lists", lists}, {"outside", outside},
     {"shadows", shadows}, {"gd", gd}, {"broken", broken_lists}, {"textures", textures}, {"census", census}, {"sync", sync},
-    {"copies", copies}, {"depth", constant_depth}, {"meshes", meshes}, {"lost", lost}, {"lights", lights}};
+    {"copies", copies}, {"depth", constant_depth}, {"meshes", meshes}, {"long_meshes", long_meshes}, {"lost", lost}, {"lights", lights}};
 
 } /* namespace */
 

@@ -76,7 +76,7 @@ inline const Methods& methods() {
 /* ---- the chip ---- */
 
 enum : uint32_t { PUSH_GPU = 0x01000000, COLOR_A = 0x03C00000 - 640 * 480 * 8, COLOR_B = COLOR_A + 640 * 480 * 4, DEPTH = 0x03C00000,
-                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000 };
+                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, SEGMENT = 32 * 1024 / 4 };
 
 struct Chip {
     rec::Machine m;                          /* the layer's registers, constants, programs and vertex fetch */
@@ -84,6 +84,8 @@ struct Chip {
     uint64_t put = 0, kicked = 0, get = 0;   /* words since the start; the place is the rest by the size */
     bool open = false;
     uint32_t opened_for = 0;
+    uint64_t segment = 0;                    /* where Direct3D's kick segment ends */
+    uint32_t segments = 0;
     uint32_t cpu_fence = 1, gpu_fence = 1;
     uint64_t ns = 1000000, stall_until = 0;
     bool counting = false;                   /* ZPASS_PIXEL_COUNT_ENABLE. picture.h adds what passes */
@@ -256,6 +258,15 @@ struct Chip {
             pass(1000);
         }
         if (skip) push[at] = 0x20000000u, put += skip;
+        /* Direct3D's MakeRequestedSpace: a fence before what no longer fits into the segment, whatever was written before it */
+        if (put + words + 1 > segment) {
+            segment = put + std::max<uint32_t>(words + 1, SEGMENT) + 2;
+            segments++;
+            cpu_fence += 2;
+            put2(0x1D70, cpu_fence);
+            kicked = put;
+            return begin(words);
+        }
         open = true, opened_for = words;
         pass(100 + m.rng() % 400);
         return &push[put % size];

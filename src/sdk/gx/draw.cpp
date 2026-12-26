@@ -1264,23 +1264,59 @@ void push_one(const Prim& p, uint32_t first, uint32_t i) {
     raw(1u << 18 | 0x17FC), raw(0);
 }
 
-/* Ready-made words, one run of data at a time: the driver may put a jump between two chunks, and the GPU doesn't
- * take one inside a run. */
+/* A triangle list or strip that is longer than a chunk, in several. Each begins at a triangle that turns the usual way */
+void push_long(const uint32_t* w, const uint32_t* end) {
+    enum { PIECE = 504 };         /* pairs of indices: whole triangles, and room for the 7 words around them */
+    static_assert(PIECE % 3 == 0 && PIECE + 7 <= kMaxRoom);
+    const uint32_t prim = w[1];
+    uint32_t left = 0, before = 0, *head = nullptr;
+    const auto close = [&] {
+        if (head) *head |= (uint32_t)(out.p - head - 1) << 18;
+        head = nullptr;
+    };
+    for (w += 2; w < end;) {
+        const uint32_t at = *w & 0x1FFC, *const last = w + 1 + (*w >> 18 & 0x7FF);
+        if (at != 0x1800) {       /* the odd index and the end */
+            close();
+            while (w < last) raw(*w++);
+            continue;
+        }
+        for (w++; w < last; w++) {
+            if (!left) {
+                const bool more = head != nullptr;
+                close();
+                if (more) raw(1u << 18 | 0x17FC), raw(0);
+                chunk(kMaxRoom);
+                raw(1u << 18 | 0x17FC), raw(prim);
+                head = out.p;
+                raw(0x40000000u | 0x1800);
+                left = PIECE;
+                if (more && prim == NV_STRIP) raw(before), left--;
+            }
+            raw(before = *w), left--;
+        }
+    }
+}
+
+/* Ready-made words. All of a primitive goes into one chunk: for a new one Direct3D may first write a fence, and the GPU
+ * takes no state between a primitive's begin and end. It stops with an error, and the whole console with it. */
 void push_words(const uint32_t* w, uint32_t n) {
     close_run();
-    while (n > 1) {
-        uint32_t head = *w++, left = head >> 18 & 0x7FF;
-        if (left > --n) left = n;
-        n -= left;
-        while (left) {
-            const uint32_t k = left < kMaxRoom ? left : kMaxRoom - 1u;
-            chunk(k + 1);
-            raw((head & ~(0x7FFu << 18)) | k << 18);
-            memcpy(out.p, w, k * 4);
-            out.p += k, w += k, left -= k;
-            gx_stats.words += k;
-            if (!(head >> 30)) head += k * 4;              /* else every word goes to the same method */
+    for (const uint32_t* const end = w + n; w < end;) {
+        const uint32_t* to = w;
+        bool inside = false;
+        do {
+            if ((*to & 0x1FFC) == 0x17FC) inside = to[1] != 0;
+            to += 1 + (*to >> 18 & 0x7FF);
+        } while (inside && to < end);
+        if (to - w > kMaxRoom) {
+            push_long(w, to);
+        } else {
+            chunk((uint32_t)(to - w));
+            memcpy(out.p, w, (size_t)(to - w) * 4);
+            out.p += to - w, gx_stats.words += (uint32_t)(to - w);
         }
+        w = to;
     }
 }
 

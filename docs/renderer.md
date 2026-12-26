@@ -296,6 +296,12 @@ Nothing of it has run on a console yet.
 No Direct3D state, draw or clear. None of these sends a method the layer keeps a copy of. Anything new that does must stand
 between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
 
+**Room is asked for before a primitive, never inside one.** When `BeginPush` passes the end of a 32 KB segment, it writes a fence of
+Direct3D's own first (`0x1D70`, `0x1D90` twice), whatever was pushed before. Between a primitive's begin and end the chip refuses such
+methods, Direct3D answers the chip's error with `int3` in its interrupt code, and the console stops with nothing in the log (G17). So
+`draw.cpp` puts all of a primitive into one chunk of 512 words, and cuts longer strips and lists between two triangles. All three chip
+models refuse a state method inside a primitive. In the graphics test the error stands on the screen (`src/hw/gpu_error.cpp`).
+
 ### Buffers and waits
 
 | what | bytes | ledger line |
