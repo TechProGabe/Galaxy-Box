@@ -424,13 +424,13 @@ Scene::Flat* Scene::cube(Flat* to, uint32_t& lines, const Piece& piece, const Ca
 
 // --- an error's message -------------------------------------------------------------------------------------------------------------
 
-// A point for every pixel of the font. Centered between the safe borders, 52 to 588
+// A point for every pixel of the font. Centered, in columns 64 to 576
 uint32_t Scene::dots(Dot* to, uint32_t room, const char* words, int y, int scale, uint32_t color, int most_lines) {
     using namespace gxb_splash_text;
     uint32_t n = 0;
     const char *at = words, *line = nullptr, *const end = words + text_length(words);
     int32_t length = 0;
-    for (int i = 0; i < most_lines && next_line(at, end, 536 / (8 * scale), line, length); ++i, y += 10 * scale) {
+    for (int i = 0; i < most_lines && next_line(at, end, 512 / (8 * scale), line, length); ++i, y += 10 * scale) {
         int x = 320 - length * 4 * scale;
         for (int32_t c = 0; c < length; ++c, x += 8 * scale) {
             const uint32_t sign = static_cast<uint8_t>(line[c]);
@@ -643,7 +643,7 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
         const char* const says[3] = {"ERROR", look.error, look.step};
         if (news(says[0], says[1], says[2])) {
             const int32_t length = gxb_splash_text::text_length(look.error);
-            const int scale = gxb_splash_text::count_lines(look.error, length, 22) <= 8 ? 3 : 2, tall = gxb_splash_text::count_lines(look.error, length, 67 / scale);
+            const int scale = gxb_splash_text::count_lines(look.error, length, 21) <= 8 ? 3 : 2, tall = gxb_splash_text::count_lines(look.error, length, 64 / scale);
             Dot* const all = reinterpret_cast<Dot*>(memory.said[said_]);
             constexpr uint32_t kRoom = kSaidMost * sizeof(Flat) / sizeof(Dot);
             said_counts_[0] = dots(all, kRoom, says[0], 60, 4, 0xFFFF5040, 1);

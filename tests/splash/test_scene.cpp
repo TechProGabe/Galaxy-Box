@@ -210,7 +210,7 @@ void pictures(const std::string& folder) {
             l.wide = wide, l.step = kStep;
             c.draw(l);
             const Console::Box b = c.brighter(kBright, kWords);
-            CHECK(b.left >= 52 && b.right <= 588 && b.bottom <= 440, "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
+            CHECK(b.left >= 60 && b.right <= 580 && b.bottom <= 440, "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
             if (wide) continue;
             if (i == 40) before = c.brighter(kBright).count;
         }
@@ -284,7 +284,7 @@ void pictures(const std::string& folder) {
         l.error = error, l.step = "L + R + BACK + BLACK QUITS";
         c.draw(l);
         const Console::Box b = c.brighter(200);
-        CHECK(b.left >= 52 && b.right <= 588 && b.top >= 40 && b.bottom <= 440, "%d to %d, %d to %d: %s", b.left, b.right, b.top, b.bottom, error);
+        CHECK(b.left >= 60 && b.right <= 580 && b.top >= 40 && b.bottom <= 440, "%d to %d, %d to %d: %s", b.left, b.right, b.top, b.bottom, error);
         l.error = " ", l.step = nullptr;
         c.draw(l);
         int behind = 0;
