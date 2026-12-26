@@ -12,27 +12,32 @@ diff --git a/src/JSystem/J3DGraphBase/J3DPacket.cpp b/src/JSystem/J3DGraphBase/J
  
  J3DError J3DDisplayListObj::newDisplayList(u32 maxSize) {
      mMaxSize = ALIGN_NEXT(maxSize, 0x20);
-@@ -165,7 +169,19 @@ bool J3DMatPacket::isSame(J3DMatPacket* pOther) const {
+@@ -165,7 +169,24 @@ bool J3DMatPacket::isSame(J3DMatPacket* pOther) const {
      return mDiffFlag == pOther->mDiffFlag && (mDiffFlag >> 31) == 0;
  }
  
 +#ifdef GXB_PORT
 +// For the log: a model has no name of its own, but its first joint is mostly called like it.
-+void gxbDrawsMaterial(const J3DModelData* data, J3DMaterial* material) {
++static void findNames(const void* model, const void* material, const char* names[2]) {
++    J3DModelData* data = ((J3DModel*)model)->getModelData();
 +    const JUTNameTab* joints = data->getJointName();
 +    const JUTNameTab* materials = data->getMaterialName();
-+    gxb_draws(joints != NULL ? joints->getName(0) : NULL, materials != NULL ? materials->getName(material->getIndex()) : NULL);
++    names[0] = joints != NULL ? joints->getName(0) : NULL;
++    names[1] = materials != NULL ? materials->getName(((J3DMaterial*)material)->getIndex()) : NULL;
++}
++void gxbDrawsMaterial(const J3DModel* model, const J3DMaterial* material) {
++    gxb_draws_with(findNames, model, material);
 +}
 +#endif
 +
  void J3DMatPacket::draw() {
 +#ifdef GXB_PORT
-+    gxbDrawsMaterial(getShapePacket()->getModel()->getModelData(), mpMaterial);
++    gxbDrawsMaterial(getShapePacket()->getModel(), mpMaterial);
 +#endif
      mpMaterial->load();
      callDL();
  
-@@ -181,6 +197,9 @@ void J3DMatPacket::draw() {
+@@ -181,6 +202,9 @@ void J3DMatPacket::draw() {
          packet = (J3DShapePacket*)packet->getNextPacket();
      }
  

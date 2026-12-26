@@ -62,6 +62,10 @@ void gxb_gpu_let_go(const void* start, long bytes);
  * until the next call; (NULL, NULL) after the last. gxb_draws_part() leaves the first name, and does nothing without one. */
 void gxb_draws(const char* of, const char* part);
 void gxb_draws_part(const char* part);
+/* The same for what draws a few hundred times in a picture: `find` looks for the names only when a line is written. What the two
+ * point to has to stay until the next call. */
+typedef void (*GxbFindNames)(const void* of, const void* part, const char* names[2]);
+void gxb_draws_with(GxbFindNames find, const void* of, const void* part);
 
 #ifdef __cplusplus
 }
