@@ -12,6 +12,7 @@
 
 #include "gxb/log.h"
 #include "gxb/pad.h"
+#include "gxb/skip.h"
 #include "sdk/wpad/remote.h"
 
 // src/sdk/wpad/game.cpp; the host build has no game to ask.
@@ -296,6 +297,10 @@ void step() {
         gxb::remote_hooks.buttons(held);
     }
     assign();
+    if (gxb::remote_hooks.taken) {
+        Channel& ch = channels[0];
+        ch.ignored |= gxb::remote_hooks.taken(ch.port >= 0 ? gxb_pad_get(ch.port)->held : 0);
+    }
 #ifndef GXB_HOST
     if (gxb_pad_quit()) gxbRemoteQuit();
 #endif
@@ -319,6 +324,7 @@ void KPADInit() {
     gxb::pointer_feel.aspect = SCGetAspectRatio() ? 16.0f / 9.0f : 4.0f / 3.0f;
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
+    gxb::remote_hooks.taken = gxb_skip_pad;
 #endif
 }
 
