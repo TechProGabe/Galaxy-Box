@@ -633,6 +633,146 @@ void hidden() {
     }
 }
 
+/* ---- several models with one set of data, and two steps for one picture ---- */
+void crowd() {
+    Machine m;
+    const Model t = toys(m);
+    void* const data = b_load(m.load(models::write(t)));
+    std::vector<void*> made;
+    std::vector<Matrix> base;
+    void* buffer = nullptr;
+    for (int i = 0; i < 5; i++) {
+        made.push_back(b_model(data, 0));
+        if (!i) buffer = b_buffer(made[0], 8);
+        b_add(buffer, made.back());
+        const Pose p = {{{1, 1, 1}}, {{i * 992, i * 4000, 0}}, {{(float)i * 80 - 160, (float)(i % 2) * 60 - 40, (float)i * -40}}};
+        float place[3][4];
+        const float scale[3] = {1, 1, 1};
+        base.push_back(matrix(p)), base.back().floats(place), b_place(made.back(), place, scale);
+    }
+    const auto picture = [&](int steps, unsigned out, const std::string& name, bool entry = false) {
+        reference3d::Screen want;
+        want.clear(kBack), want.lamp = m.lamp, want.eye = m.eye;
+        m.clear();
+        for (void* x : made) for (int i = 0; i < steps; i++) b_joints(x), b_look(x);
+        const gx::Stats before = gx::gx_stats;
+        if (entry) b_entry(made.data(), (int)made.size(), 2);       /* far ones first */
+        else b_draw(buffer, 0), b_draw(buffer, 1);
+        m.done();
+        /* all solid ones, then all see-through ones in the order they were added */
+        for (int pass = 1; pass <= 2; pass++)
+            for (size_t k = 0; k < made.size(); k++) {
+                const size_t i = entry && pass == 2 ? made.size() - 1 - k : k;
+                if (!(out >> i & 1)) reference3d::model(want, t, m.eye, base[i], {}, 0, pass);
+            }
+        compare(m, want, name);
+        return std::array<unsigned, 2>{{gx::gx_stats.draws - before.draws, gx::gx_stats.words - before.words}};
+    };
+    picture(1, 0, "crowd");
+    const auto once = picture(1, 0, "crowd_again"), twice = picture(2, 0, "crowd_two_steps");
+    CHECK(once[0] == 20 && twice == once);
+    b_remove(buffer, made[1]), b_remove(buffer, made[3]);
+    CHECK(picture(2, 1u << 1 | 1u << 3, "crowd_without_two")[0] == 12);
+    b_add(buffer, made[1]), b_add(buffer, made[3]);
+    CHECK(picture(1, 0, "crowd_entered", true)[0] == 20);
+}
+
+/* ---- what a small galaxy costs ---- */
+double now_us() { return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+const gx::Driver* no_gpu();
+void cost() {
+    Machine m(false);
+    struct Kind { const char* name; Model model; int count; bool moving; void* data = nullptr; void* buffer = nullptr; std::vector<void*> made; void* move = nullptr; size_t file = 0; };
+    std::vector<Kind> kinds;
+    const auto still = [&](int shapes, int around, int bands, float size) {
+        Model t;
+        t.textures = {m.art.waves, m.art.bars, m.art.holes, m.art.glass};
+        t.joints = {{"root", -1, {}, {}}};
+        for (int i = 0; i < shapes; i++) {
+            t.joints[0].shapes.push_back(i);
+            t.materials.push_back(material(("stuff" + std::to_string(i)).c_str(), i % 4, i % 8 == 7 ? 4 : 1)), t.materials.back().light = true;
+            t.shapes.push_back(ball(size, around, bands, 0));
+        }
+        return t;
+    };
+    const auto alive = [&](int joints, int parts) {
+        Model t = snake(m, 10, false);
+        t = Model{};
+        t.textures = {m.art.waves};
+        tube(t, joints, 20, 12, 12, 10);
+        t.materials = {material("body0", 0)}, t.materials[0].light = true;
+        for (int i = 1; i < parts; i++) {
+            t.shapes.push_back(t.shapes[0]), t.joints[0].shapes.push_back(i);
+            t.materials.push_back(t.materials[0]), t.materials.back().name = "body" + std::to_string(i);
+        }
+        return t;
+    };
+    kinds.push_back({"sky", still(4, 24, 12, 500), 1, false});
+    kinds.push_back({"planet", still(12, 32, 16, 100), 3, false});
+    kinds.push_back({"thing", still(2, 12, 8, 20), 40, false});
+    kinds.push_back({"coin", still(1, 12, 6, 10), 60, false});
+    kinds.push_back({"enemy", alive(12, 2), 12, true});
+    kinds.push_back({"player", alive(40, 6), 1, true});
+    int actors = 0, joints = 0, triangles = 0;
+    for (Kind& k : kinds) {
+        const Written w = models::write(k.model);
+        const size_t before = taken;
+        k.data = b_load(m.load(w));
+        const size_t shared = taken - before;
+        for (int i = 0; i < k.count; i++) {
+            k.made.push_back(b_model(k.data, 0));
+            if (!i) k.buffer = b_buffer(k.made[0], k.count);
+            b_add(k.buffer, k.made.back());
+            float place[3][4];
+            const float scale[3] = {1, 1, 1};
+            matrix(Pose{{{1, 1, 1}}, {{0, i * 992, 0}}, {{(float)(i % 10) * 30 - 150, (float)(i / 10) * 30 - 100, -200}}}).floats(place), b_place(k.made.back(), place, scale);
+        }
+        size_t indices = 0;
+        for (const Shape& s : k.model.shapes) for (const Batch& b : s.batches) indices += b.index.size();
+        std::vector<JointTracks> tracks;
+        for (size_t i = 0; k.moving && i < k.model.joints.size(); i++) {
+            JointTracks j;
+            for (size_t n = 0; n < 9; n++) j[n] = {{0, n < 3 ? 1.0f : 0.0f, 0}};
+            for (size_t n = 0; n < 3; n++) j[3 + n] = {{0, 0, 0}, {10, 1000, 0}, {20, 0, 0}}, j[6 + n] = {{0, k.model.joints[i].pose.place[n], 0}};
+            tracks.push_back(j);
+        }
+        if (k.moving) k.move = b_animation(m.load(joints_keyed(20, tracks)));
+        actors += k.count, joints += k.count * (int)k.model.joints.size(), triangles += k.count * (int)indices / 3;
+        printf("  %-7s x %2d: %zu shapes, %zu joints, %zu triangles; file %zu, vertices %zu, commands %zu bytes; J3D's objects %zu, each one more %zu (8-byte pointers)\n",
+               k.name, k.count, k.model.shapes.size(), k.model.joints.size(), indices / 3, w.file.size(), w.vertices.size(), w.commands.size(), shared - w.file.size(),
+               (taken - before - shared) / (size_t)k.count);
+    }
+    const auto step = [&] {
+        for (Kind& k : kinds)
+            for (void* x : k.made) {
+                if (k.move) b_frame(k.move, 5), b_move(k.data, k.move);
+                b_joints(x);
+            }
+    };
+    const auto look = [&] { for (Kind& k : kinds) for (void* x : k.made) b_look(x); };
+    const auto draw = [&] { for (int pass = 0; pass < 2; pass++) for (Kind& k : kinds) b_draw(k.buffer, pass); };
+    step(), look(), draw(), m.done();
+    gx::gx_stats = gx::Stats{};
+    const uint64_t words = m.c.words_run;
+    draw(), m.done();
+    const gx::Stats s = gx::gx_stats;
+    printf("  the scene: %d models, %d joints, %d triangles\n", actors, joints, triangles);
+    printf("  one picture: %u draws, %u bytes of push buffer (%.0f a draw), %u of ring; %u TEV and %u vertex programs looked up, %u made, %u uploads\n", (unsigned)s.draws,
+           (unsigned)(m.c.words_run - words) * 4, (double)(m.c.words_run - words) * 4 / s.draws, (unsigned)s.ring_bytes, (unsigned)(s.tev_hits + s.tev_misses),
+           (unsigned)(s.vp_hits + s.vp_misses), (unsigned)(s.tev_misses + s.vp_misses), (unsigned)s.vp_uploads);
+    CHECK(!s.dropped);
+
+    /* Time on this computer: only to compare with each other. The driver without the model behind it */
+    gx::gx_set_driver(no_gpu());
+    const auto best = [](const std::function<void()>& f) {
+        double t = 1e9;
+        for (int i = 0; i < 300; i++) { const double a = now_us(); f(), GXFlush(); t = std::min(t, now_us() - a); }
+        return t;
+    };
+    const double a = best(step), b = best(look), c = best(draw);
+    printf("  on this computer, best of 300: joints %.0f us, matrices for the camera %.0f us, drawing %.0f us (%.2f us a draw)\n", a, b, c, c / s.draws);
+}
+
 /* ---- models from the made-up packs, through the PC tool ---- */
 struct Converted { std::string name; std::vector<uint8_t> part[4]; };          /* the file, pixels, vertices, commands */
 std::vector<Converted> converted_files() {
@@ -781,7 +921,7 @@ void broken() {
 
 const struct { const char* name; void (*f)(); } kTests[] = {{"rigid", rigid}, {"skinned", skinned}, {"strips", strips}, {"billboards", billboards},
     {"materials", materials}, {"surroundings", surroundings}, {"joints", joints}, {"colors", colors},
-    {"moving_textures", moving_textures}, {"tev_registers", tev_registers}, {"patterns", patterns}, {"hidden", hidden}, {"packs", packs}, {"broken", broken}};
+    {"moving_textures", moving_textures}, {"tev_registers", tev_registers}, {"patterns", patterns}, {"hidden", hidden}, {"crowd", crowd}, {"packs", packs}, {"broken", broken}, {"cost", cost}};
 
 } /* namespace */
 

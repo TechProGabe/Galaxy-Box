@@ -146,9 +146,9 @@ uint32_t materials(const Block& b, uint32_t textures) {
         records = r + 1 > records ? r + 1 : records;
     }
     const uint32_t first = b.table(0x0C, records, record, 2, "materials");
-    // J3D takes "none" for 255 stages.
+    // J3D takes "none" for 255 stages, and for a way to cull that isn't one.
     for (uint32_t m = 0; m < records; ++m)
-        if (b.u8(first + m * record + 4) == 0xFF) b.bad("a material without stages", m);
+        if (b.u8(first + m * record + 1) == 0xFF || b.u8(first + m * record + 4) == 0xFF) b.bad("a material without stages or culling", m);
     for (uint32_t n = 0; n < sizeof kLinks / sizeof kLinks[0]; ++n) {
         const Link& l = kLinks[n];
         if (!l.index[old]) continue;
@@ -289,8 +289,12 @@ struct Pool { uint32_t field, size; };
 void track(const Block& b, uint32_t p, bool keys, const Pool& pool) {
     const uint32_t count = b.u16(p), first = b.u16(p + 2);
     uint32_t values = count;
-    if (!keys) values = count ? count : 1;
-    else if (count > 1) values = count * (b.u16(p + 4) ? 4 : 3);
+    if (!keys) {
+        // Without values J3D takes the one before the track's first.
+        if (!count && !first) b.bad("a track without values", p);
+        values = count ? count : 1;
+    }
+    if (keys && count > 1) values = count * (b.u16(p + 4) ? 4 : 3);
     if (!values) return;
     const uint32_t at = b.table(pool.field, 1, pool.size, pool.size, "a pool");
     b.need(at + first * pool.size, values, pool.size, "a track");

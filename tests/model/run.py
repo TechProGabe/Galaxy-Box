@@ -82,7 +82,7 @@ def build(cxx, folder, checked, name):
                   "-ivfsoverlay", str(folder / "overlay.json"), *extra]
     flags = [*layout2d.game_flags(folder), "-fno-sized-deallocation", "-include", str(HERE / "memory.h"), *extra]
     if checked:     # a damaged number may not fit where the game puts it, and then is just another wrong number
-        flags.append("-fno-sanitize=float-cast-overflow")
+        flags.append("-fno-sanitize=float-cast-overflow,shift")
     else:
         flags[flags.index("-O1")] = "-O2"
     jobs, objects = [], []
