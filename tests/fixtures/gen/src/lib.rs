@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use gxprep_core::conv::{self, dol, skip, ConvertError, Converter, Emit, CONVERTERS};
+use gxprep_core::conv::{self, dol, skip, Companions, ConvertError, Converter, Emit, CONVERTERS};
 use gxprep_core::disc::{self, validate, Target};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::sha1::hex;
@@ -114,6 +114,9 @@ impl Converter for Witness<'_> {
     fn by_signature(&self) -> bool {
         self.inner.by_signature()
     }
+    fn needs(&self) -> Option<conv::Needed> {
+        self.inner.needs()
+    }
     fn convert(&self, input: &conv::Input, emit: &mut Emit) -> Result<(), ConvertError> {
         self.inner.convert(input, emit)?;
         // What is compressed keeps its path, and what is inside was noted before: that one made the file.
@@ -159,8 +162,9 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
 
     let mut writer = PackWriter::new(sink, &WriterOptions::default()).map_err(|e| text(&e))?;
     let entries = RefCell::new(Vec::new());
-    let mut convert = |path: &str, data: &[u8], scene: u32| {
-        conv::convert_with(&converters, &conv::Input::new(path, data), &mut |o| {
+    let mut convert = |path: &str, data: &[u8], companion: Option<&[u8]>, scene: u32| {
+        let input = conv::Input::new(path, data).with(companion);
+        conv::convert_with(&converters, &input, &mut |o| {
             let meta = FileMeta {
                 path: &o.path,
                 scene,
@@ -182,7 +186,8 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
         .map_err(|e| e.to_string())
     };
     // Boot needs it before anything on the disc.
-    convert("main.dol", &disc.main_dol().map_err(|e| text(&e))?, 0)?;
+    convert("main.dol", &disc.main_dol().map_err(|e| text(&e))?, None, 0)?;
+    let mut companions = Companions::default();
     let files = disc.files().to_vec();
     let paths: Option<Vec<String>> = files.iter().map(|f| canonical_path(&f.path)).collect();
     let paths = paths.ok_or("a path that can't be stored in a pack")?;
@@ -195,7 +200,16 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
         }
         let mut data = vec![0; files[i].size as usize];
         disc.read_file(i, 0, &mut data).map_err(|e| text(&e))?;
-        convert(&paths[i], &data, scene)?;
+        let companion = companions.of(&paths[i], &mut |path| {
+            let Some(i) = paths.iter().position(|p| p == path) else {
+                return Ok(None);
+            };
+            let mut data = vec![0; files[i].size as usize];
+            let read = disc.read_file(i, 0, &mut data);
+            read.map(|_| Some(data)).map_err(|e| text(&e))
+        });
+        let companion = companion.map_err(|e| text(&e))?;
+        convert(&paths[i], &data, companion.as_deref(), scene)?;
     }
     let (summary, sink) = writer.finish().map_err(|e| text(&e))?;
 

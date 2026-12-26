@@ -81,3 +81,23 @@ disc
   movie MovieData/Loud sound
   movie MovieData/Quiet
   table StageData/Loose.bcsv name:s
+
+disc
+  soundarchive AudioRes stream=AudioRes/Stream/Made.ast
+  stream AudioRes/Stream/Made
+
+archives AudioRes/Seqs JaiSeq packing=none
+  sequence Made
+  sequence MadeLoop loop
+
+archives AudioRes/Info JaiMe packing=none
+  phrases Made
+
+archives AudioRes/Info JaiChord packing=none
+  chords Made
+
+archives AudioRes/Info JaiRemixSeq packing=none
+  remixes Made
+
+archives AudioRes/SpkRes SpkRes packing=none
+  speaker Made

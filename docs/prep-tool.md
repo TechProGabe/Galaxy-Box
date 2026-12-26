@@ -47,6 +47,8 @@ WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
   `main.dol`, byte for byte. The tests compare without `main.dol`, because its converter takes only the real one.
 - **Memory**: the dump is read in 1 MiB slices. While building, at most 64 MiB is on its way, or one file if that is bigger, plus 16 MiB waiting to be saved.
   A converter that grew past 96 MiB starts afresh. Used buffers are given back at once (`src/discard.js`): the browser itself waits too long.
+  For the wave files the reader unpacks the sound archive once: at most its size on the disc and three times its unpacked size, which the reader's memory keeps as free space.
+  The converters get 24 bytes for each wave of the disc with every wave file.
 - **Measured** with `python3 tests/web/run.py --big 410`, all processes of Chromium 1243 on a Mac together, about 290 MB of it for the empty page:
 
   | made-up disc | check | build |
@@ -323,9 +325,11 @@ developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`
 | I4, I8, IA4, IA8 | 8- or 16-bit luminance formats, or DXT where the error is small |
 | Odd-sized textures | resized to powers of two unless drawn 1:1 |
 | Tables (BCSV), collision (KCL), particles (JPC), text (BMG), layouts (BRLYT, BRLAN), fonts (BRFNT), cameras | little-endian, same layout |
-| Sound banks | little-endian; samples to Xbox ADPCM with loop points realigned |
+| Sound (exact formats: [audio-format.md](audio-format.md)) | |
+| Sound archive, banks, wave tables, small sound tables | little-endian, same layout |
+| Samples (AW) | Xbox ADPCM, with loops moved to whole blocks |
 | Sequences | copied unchanged, big-endian: the game reads them a byte at a time and jumps around in them |
-| Streamed music (AST) | Xbox ADPCM, interleaved for streaming |
+| Streamed music (AST) | Xbox ADPCM, one read of whole sectors for each block |
 | Movies (THP) | kept as is; the console decodes them |
 | Data from `main.dol` (three tables, built-in font) | extracted to files |
 
@@ -337,6 +341,11 @@ To add a converter: one `mod` line and one line in `CONVERTERS`, both under your
 needs no change gets a `CopyAsIs` line there, with the reason. Two converters claiming one file is an error too. The exception: a signature
 (`RARC`, `Yaz0`, `Yay0`) wins over a name, so a compressed `x.bcsv` is unpacked first. Errors give the whole path, archives included:
 `stagedata/s.arc/arc/in.arc/x.unk`.
+
+**A file that needs another one.** A converter may name one other file of the disc that it has to read (`Converter::needs`), and a function that takes out the little it wants of it.
+Whoever converts asks `Companions::of` for each path and passes the result along with the file (`Input::with`). The other file is read and unpacked once for a whole disc.
+Only wave files use this: which wave is where stands in `AudioRes/SMR.szs`. If that is missing or damaged, the message names both files. Such a converter has to know its files by
+name alone. The tools keep nothing between runs, so there is no old result that a changed file could leave behind.
 
 ### Skipped files
 

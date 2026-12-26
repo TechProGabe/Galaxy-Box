@@ -8,7 +8,7 @@ use crate::wii::model::{Material, Model};
 use crate::wii::motion::{animation, sounds, KINDS};
 use crate::wii::program::dol;
 use crate::wii::texture::{tpl, Picture, FORMATS};
-use crate::wii::{camera, collision, font, message, movie, particle, table};
+use crate::wii::{camera, collision, font, message, movie, particle, sound, table};
 use gxprep_core::conv::dol::{FOLDER, ITEMS};
 use gxprep_core::pack::format::canonical_path;
 
@@ -205,6 +205,60 @@ impl Folder {
                         sounds(&[(1, 0.0), (2, 12.5)]),
                         "two sounds along an animation",
                     );
+                }
+            }
+            "soundarchive" => {
+                let stream = i.take("stream").ok_or("no stream=")?;
+                for n in &i.names {
+                    let (archive, files) = sound::archive(&stream);
+                    let about = "sound archive: 2 wave files, 2 banks, 4 sounds, in Yaz0";
+                    self.add(format!("{n}/SMR.szs"), yaz0(&archive), about);
+                    for (file, data) in files {
+                        let about = "samples of the sound archive's waves";
+                        self.add(format!("{n}/Waves/{file}"), data, about);
+                    }
+                }
+            }
+            "stream" => {
+                for n in &i.names {
+                    let about = "stream of two channels with a loop";
+                    self.add(format!("{n}.ast"), sound::made_stream(), about);
+                }
+            }
+            "sequence" => {
+                let looped = i.flag("loop");
+                for n in &i.names {
+                    let how = if looped { "over and over" } else { "once" };
+                    let about = format!("sequence of four notes and drums, {how}");
+                    self.add(format!("{n}.bms"), sound::sequence(looped), about);
+                }
+            }
+            "phrases" => {
+                for n in &i.names {
+                    self.add(format!("{n}.bme"), sound::phrases(), "two melody phrases");
+                    self.add(format!("{n}.bmt"), sound::phrase_names(), "their names");
+                }
+            }
+            "chords" => {
+                for n in &i.names {
+                    let about = "two chords and a scale";
+                    self.add(format!("{n}.cit"), sound::chords(), about);
+                }
+            }
+            "remixes" => {
+                for n in &i.names {
+                    let about = "a melody of three notes to collect";
+                    self.add(format!("{n}.brs"), sound::remixes(), about);
+                }
+            }
+            "speaker" => {
+                for n in &i.names {
+                    self.add(
+                        format!("{n}.bct"),
+                        sound::speaker_table(),
+                        "two Remote sounds",
+                    );
+                    self.add(format!("{n}.csw"), sound::speaker_waves(), "their samples");
                 }
             }
             "folder" => {

@@ -14,6 +14,7 @@ pub mod motion;
 pub mod movie;
 pub mod particle;
 pub mod program;
+pub mod sound;
 pub mod table;
 pub mod texture;
 

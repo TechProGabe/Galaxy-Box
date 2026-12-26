@@ -47,6 +47,11 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. |
 | `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv` |
 | `movie <name>... [sound] [frames=]` | `.thp` |
+| `soundarchive <folder> stream=<path>` | `SMR.szs` with two banks, four sounds and five waves of all formats, and `Waves/Made1_0.aw`, `Waves/Made2_0.aw` |
+| `stream <name>...` | `.ast`, two channels, a loop that starts and ends inside blocks |
+| `sequence <name>... [loop]` | `.bms`: four notes on one track, drums on another |
+| `phrases`, `speaker` `<name>...` | `.bme` and `.bmt`, `.bct` and `.csw` |
+| `chords`, `remixes` `<name>...` | `.cit`, `.brs` |
 | `folder <path>`, `archive <path>...` | An empty folder, an archive inside |
 
 Archives take `packing=yaz0|yay0|none`. An animation with `Wait` or `Loop` in its name starts over at its end; all
@@ -65,7 +70,8 @@ others play once, because the game waits for them.
 ## What `stage` doesn't have
 
 - Files no converter takes yet: `HomeButton2/SpeakerSe.arc`, `home.csv` and `config.txt`, the two files in
-  `ModuleData/`, `MiiFaceDatabase.arc` (`RFL_Res.dat`), and all sound (card P10).
+  `ModuleData/`, `MiiFaceDatabase.arc` (`RFL_Res.dat`).
+- Sound. `tiny` has some of every kind, not under the names the game asks for, but for `SMR.szs`.
 - The column of the story table that has a Japanese name.
 - `HomeButton.arc` is only a layout with that name. It is on the disc and left out of the pack, as on a real one
   (`prep/core/src/conv/skip.rs`). The home menu's own files aren't on it.

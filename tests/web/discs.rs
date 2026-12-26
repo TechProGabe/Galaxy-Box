@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::Path;
 
+use gxprep_core::conv::Companions;
 use gxprep_core::disc::{validate, Folder as _, Input, Key, Target};
 use gxprep_core::pack::sha1::{hex, sha1};
 use gxprep_web::steps::{self, Source};
@@ -16,6 +17,9 @@ pub mod crypt;
 #[allow(dead_code)]
 #[path = "../../prep/core/src/disc/tests/make.rs"]
 mod make;
+#[allow(dead_code)]
+#[path = "../fixtures/gen/src/wii/sound.rs"]
+mod sound;
 
 // What those two find under these names inside the core.
 use gxprep_core::disc::DiscError;
@@ -154,6 +158,13 @@ fn small_files() -> Vec<File> {
         // Left out of the pack on purpose.
         ("opening.bnr", noise("banner", 3000)),
     ];
+    // Wave files, which can only be converted with what stands in the archive.
+    let (archive, waves) = sound::archive("AudioRes/Stream/Made.ast");
+    files.push(("AudioRes/SMR.szs", yaz0(&archive)));
+    files.push(("AudioRes/Stream/Made.ast", sound::made_stream()));
+    for (name, data) in waves {
+        files.push((format!("AudioRes/Waves/{name}").leak(), data));
+    }
     // Enough small ones that several workers finish out of order.
     for i in 0..40 {
         let name: &'static str = format!("Many/File{i:02}.bti").leak();
@@ -271,26 +282,45 @@ fn discs() {
     let plan = steps::plan(&disc, true).unwrap().files;
     assert!(plan.windows(2).all(|w| w[0].0 < w[1].0));
     assert!(plan.contains(&("main.dol".into(), Source::Program)));
-    let error = steps::convert("main.dol", &made.dol, &mut |_| Ok(())).unwrap_err();
+    let error = steps::convert("main.dol", &made.dol, None, &mut |_| Ok(())).unwrap_err();
     assert!(error.starts_with("main.dol: program: "), "{error}");
 
     let plan = steps::plan(&disc, false).unwrap();
     assert_eq!(plan.skipped, ["opening.bnr"]);
     assert_eq!(plan.files.len(), made.files.len() - 1);
-    for (path, source) in plan.files {
-        let Source::File(i) = source else {
+    let mut companions = Companions::default();
+    let mut with_companion = Vec::new();
+    for (n, (path, source)) in plan.files.iter().enumerate() {
+        let &Source::File(i) = source else {
             panic!("{path}");
         };
         let mut data = vec![0; disc.files()[i].size as usize];
         disc.read_file(i, 0, &mut data).unwrap();
+        let companion = steps::companion(&mut companions, &plan.files, n, &mut disc).unwrap();
+        if companion.is_some() {
+            with_companion.push(path.as_str());
+        }
         let mut outputs = 0;
-        steps::convert(&path, &data, &mut |_| {
+        steps::convert(path, &data, companion.as_deref(), &mut |_| {
             outputs += 1;
             Ok(())
         })
         .unwrap();
         assert!(outputs > 0);
     }
-    let error = steps::convert("a.xyz", b"", &mut |_| Ok(())).unwrap_err();
+    let waves = ["audiores/waves/made1_0.aw", "audiores/waves/made2_0.aw"];
+    assert_eq!(with_companion, waves);
+    // Without the archive, both names are in the message.
+    let alone = [(waves[0].to_string(), Source::File(0))];
+    let missing = steps::companion(&mut Companions::default(), &alone, 0, &mut disc);
+    let missing = missing.unwrap_err();
+    assert_eq!(
+        missing,
+        format!(
+            "{}: aw: needs audiores/smr.szs, which isn't there",
+            waves[0]
+        )
+    );
+    let error = steps::convert("a.xyz", b"", None, &mut |_| Ok(())).unwrap_err();
     assert_eq!(error, "a.xyz: unknown file type, no converter for it");
 }

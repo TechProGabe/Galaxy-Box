@@ -8,20 +8,15 @@ use gxprep_core::pack::{MemoryParts, Pack};
 
 /// Types that no converter makes yet, and who will. When one is there, take it off this list and put a file of that
 /// type into `lists/tiny.txt`.
-const WAITING: [(Kind, &str); 4] = [
-    (Kind::RAW, "nobody: only for packs made with --raw"),
-    (Kind::SOUND_BANK, "P10"),
-    (Kind::SEQUENCE, "P10"),
-    (Kind::STREAM, "P10"),
-];
+const WAITING: [(Kind, &str); 1] = [(Kind::RAW, "nobody: only for packs made with --raw")];
 
 /// SHA-1 of the disc image, and the root hash of the pack. The first changes when the lists or this crate change, the
 /// second also when a converter's results do. If that was on purpose, put the new numbers here.
 const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Tiny,
-        "d1c6f573142d9c6c6adc2d90fff47bc48e4ac6b9",
-        "1970254a1b48f7ea081cf2769d339e5a88a4199e",
+        "cd18ac3bb5bbd42091f6cdc84426bf8911ff6128",
+        "4dfda7b00e3dfb756bfc21405bbe93209111653a",
     ),
     (
         Size::Stage,

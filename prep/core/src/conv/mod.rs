@@ -4,7 +4,9 @@
 //! A file that no converter claims is an error, never a copy: an unswapped file would only show up later as a
 //! crash on the console. Files that really are kept as is need a converter that says so by name.
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use crate::pack::format::Kind;
 
@@ -36,6 +38,7 @@ pub mod thp;
 pub mod skip;
 
 // P10
+pub mod snd;
 
 /// Every converter. Order doesn't matter: a file that two of them claim is an error.
 pub static CONVERTERS: &[&dyn Converter] = &[
@@ -61,6 +64,16 @@ pub static CONVERTERS: &[&dyn Converter] = &[
     &lyt::Layout,
     &thp::Movie,
     // P10
+    &snd::Archive,
+    &snd::Waves,
+    &snd::Stream,
+    &snd::SEQUENCE,
+    &snd::PHRASES,
+    &snd::PHRASE_NAMES,
+    &snd::CHORDS,
+    &snd::REMIXES,
+    &snd::SPEAKER_TABLE,
+    &snd::SPEAKER_WAVES,
 ];
 
 /// Archives can hold archives. Each archive and each layer of compression is a level, so this is three compressed
@@ -73,6 +86,8 @@ pub struct Input<'a> {
     /// Path on the disc, `/` between folders, no leading `/`.
     pub path: &'a str,
     pub data: &'a [u8],
+    /// The short form of the other file this one [needs](Converter::needs), from [`Companions::of`].
+    companion: Option<&'a [u8]>,
     depth: u8,
     /// What [`convert`] picks from, so that files inside this one get the same list.
     list: &'a [&'a dyn Converter],
@@ -83,6 +98,7 @@ impl<'a> Input<'a> {
         Input {
             path,
             data,
+            companion: None,
             depth: 0,
             list: CONVERTERS,
         }
@@ -100,8 +116,26 @@ impl<'a> Input<'a> {
         Ok(Input {
             path,
             data,
+            // Unpacked, it is still the same file.
+            companion: self.companion.filter(|_| path == self.path),
             depth: self.depth + 1,
             list: self.list,
+        })
+    }
+
+    /// The same file along with what [`Companions::of`] gave for it.
+    pub fn with(self, companion: Option<&'a [u8]>) -> Self {
+        Input { companion, ..self }
+    }
+
+    /// For converters: the short form of the file they need.
+    pub fn needed(&self, converter: &dyn Converter) -> Result<&'a [u8], ConvertError> {
+        self.companion.ok_or_else(|| {
+            let path = converter.needs().map_or("another file", |n| n.path);
+            self.bad(
+                converter.name(),
+                format!("needs {path}, which wasn't passed along"),
+            )
         })
     }
 
@@ -145,6 +179,72 @@ pub struct Output {
 /// [`rarc::MAX_HELD`].
 pub type Emit<'e> = dyn FnMut(Output) -> Result<(), ConvertError> + 'e;
 
+/// Another file of the disc that has to be read to convert one.
+#[derive(Clone, Copy)]
+pub struct Needed {
+    /// Its path as in the pack: from the disc's root, in small letters.
+    pub path: &'static str,
+    /// Takes out what is needed of it, given the bytes on the disc. This runs once for a whole disc; the result is kept
+    /// and goes along with every file that needs it, also from one worker of the page to another. So keep it small.
+    pub shorten: fn(&[u8]) -> Result<Vec<u8>, String>,
+}
+
+type Short = Result<Arc<[u8]>, String>;
+/// Gives a file of the disc by its path as in the pack, or None if there is none.
+pub type ReadFile<'r> = dyn FnMut(&str) -> Result<Option<Vec<u8>>, String> + 'r;
+
+/// The files that others need, each read and shortened once. Every caller of [`convert`] has one for its disc.
+pub struct Companions<'l> {
+    list: &'l [&'l dyn Converter],
+    /// By converter and path: two converters may take different things out of a file.
+    known: BTreeMap<(&'static str, &'static str), Short>,
+}
+
+impl Default for Companions<'_> {
+    fn default() -> Self {
+        Self::with_list(CONVERTERS)
+    }
+}
+
+impl<'l> Companions<'l> {
+    /// For [`convert_with`].
+    pub fn with_list(list: &'l [&'l dyn Converter]) -> Self {
+        Companions {
+            list,
+            known: BTreeMap::new(),
+        }
+    }
+
+    /// What to pass along with the file at `path`, by [`Input::with`]. None for most files, which need
+    /// nothing.
+    pub fn of(
+        &mut self,
+        path: &str,
+        read: &mut ReadFile,
+    ) -> Result<Option<Arc<[u8]>>, ConvertError> {
+        // Without its data, so that nobody has to hold it here. A file that has no claim or two now either is claimed by
+        // its contents, or `convert` reports it.
+        let input = Input::new(path, &[]);
+        let Ok(converter) = claim(self.list, &input) else {
+            return Ok(None);
+        };
+        let Some(needed) = converter.needs() else {
+            return Ok(None);
+        };
+        let known = self.known.entry((converter.name(), needed.path));
+        let short = known.or_insert_with(|| {
+            let data = read(needed.path).map_err(|e| format!("which can't be read: {e}"))?;
+            let data = data.ok_or("which isn't there")?;
+            let short = (needed.shorten)(&data).map_err(|e| format!("which is damaged: {e}"))?;
+            Ok(short.into())
+        });
+        match short {
+            Ok(short) => Ok(Some(short.clone())),
+            Err(e) => Err(input.bad(converter.name(), format!("needs {}, {e}", needed.path))),
+        }
+    }
+}
+
 pub trait Converter: Sync {
     /// Short name for messages, such as `yaz0`.
     fn name(&self) -> &'static str;
@@ -156,6 +256,12 @@ pub trait Converter: Sync {
     /// called. Such a claim wins over claims by name: a compressed `x.bcsv` has to be unpacked first.
     fn by_signature(&self) -> bool {
         false
+    }
+
+    /// The other file it has to read, for files directly on the disc. Such a converter has to know its files by name
+    /// alone. The converter gets it from [`Input::needed`].
+    fn needs(&self) -> Option<Needed> {
+        None
     }
 
     /// Must be deterministic: integer math, outputs in a fixed order.
@@ -258,6 +364,11 @@ pub fn convert_with(
             "left out on purpose: ask conv::skip::find before converting",
         ));
     }
+    claim(list, input)?.convert(input, emit)
+}
+
+/// The one converter that handles a file.
+fn claim<'a>(list: &[&'a dyn Converter], input: &Input) -> Result<&'a dyn Converter, ConvertError> {
     let claims: Vec<_> = list.iter().filter(|c| c.matches(input)).collect();
     let signed = claims.iter().any(|c| c.by_signature());
     let mut claims = claims.iter().filter(|c| c.by_signature() == signed);
@@ -273,7 +384,7 @@ pub fn convert_with(
             second: second.name(),
         });
     }
-    first.convert(input, emit)
+    Ok(**first)
 }
 
 /// Big-endian reads for converters. `None` past the end, so a damaged file can't cause a panic.

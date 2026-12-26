@@ -1,7 +1,7 @@
 // The prep library in WebAssembly. The other side of these functions is src/abi.rs.
 
 const TEXTS = ["error", "bug", "disc", "note", "goodNote", "path", "root", "skipped"];
-const PATHS = 0, DATA = 1, TEST = 2;
+const PATHS = 0, DATA = 1, TEST = 2, COMPANION = 3;
 
 class CoreError extends Error {
   constructor(message, { key = false, bug = false } = {}) {
