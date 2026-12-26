@@ -48,6 +48,10 @@ depends on the version of zlib. RXDK's `imagebld` writes the time, the full path
 has the commit's time, no path, and zeros for the signature, as nxdk's programs have. Not proven yet: that Linux, Mac and Windows give the same
 XBE (card F06). Until then, a release comes only from the workflow.
 
+The map is the exception: ThinLTO puts a number made from the folder's path behind some names in it. Nothing else differs.
+
+The folder of the checkout can't have a space in its path: the game's compiler options split there (`cmake/petari.cmake`).
+
 ## What is looked at
 
 In the finished zip, not in the files it was made from. `python3 tools/package.py --check <zip>` does only this part, for the commit that is
