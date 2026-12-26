@@ -595,9 +595,9 @@ void to_surface(u32 format, u8* p, u32 v) {
 }
 
 enum : u8 { kPlain = 1, kBent = 6, kDotEnd = 9, kDot = 0x11 };  // SET_SHADER_STAGE_PROGRAM
-float to_signed(float v) {  // a byte as two's complement, 127 for 1
+float to_signed(float v) {  // a byte as two's complement, over 128 as the bump unit takes it (tests/nv2a/picture.h)
     const int b = static_cast<int>(v * 255 + 0.5f);
-    return static_cast<float>(b < 128 ? b : b - 256) / 127;
+    return static_cast<float>(b < 128 ? b : b - 256) / 128;
 }
 
 int wrapped(int i, int n, u32 mode) {
@@ -1030,7 +1030,8 @@ void place(const Pipe& p, int u, const f4 at[7], const f4 by[7], float step, flo
         const f4 t = texel_of(unit.from), v = own(u);
         const u32 has = p.unit[unit.from].is_signed;
         const float du = has >> 2 & 1 ? t[2] : to_signed(t[2]), dv = has >> 1 & 1 ? t[1] : to_signed(t[1]);
-        uv[0] = v[0] + unit.bend[0] * du + unit.bend[2] * dv, uv[1] = v[1] + unit.bend[1] * du + unit.bend[3] * dv;
+        // The registers are 00, 01, 11, 10
+        uv[0] = v[0] + unit.bend[0] * du + unit.bend[3] * dv, uv[1] = v[1] + unit.bend[1] * du + unit.bend[2] * dv;
         return;
     }
     for (int i = 0; i < 2; ++i) {
