@@ -96,6 +96,8 @@ pub struct Input<'a> {
     pub data: &'a [u8],
     /// The short form of the other file this one [needs](Converter::needs), from [`Companions::of`].
     companion: Option<&'a [u8]>,
+    /// See [`Self::moving_another`].
+    moves: bool,
     depth: u8,
     /// What [`convert`] picks from, so that files inside this one get the same list.
     list: &'a [&'a dyn Converter],
@@ -107,6 +109,7 @@ impl<'a> Input<'a> {
             path,
             data,
             companion: None,
+            moves: false,
             depth: 0,
             list: CONVERTERS,
         }
@@ -126,6 +129,7 @@ impl<'a> Input<'a> {
             data,
             // Unpacked, it is still the same file.
             companion: self.companion.filter(|_| path == self.path),
+            moves: self.moves && path == self.path,
             depth: self.depth + 1,
             list: self.list,
         })
@@ -134,6 +138,11 @@ impl<'a> Input<'a> {
     /// The same file along with what [`Companions::of`] gave for it.
     pub fn with(self, companion: Option<&'a [u8]>) -> Self {
         Input { companion, ..self }
+    }
+
+    /// The same file, of which another one in its archive says that it is a texture whose texels move a picture.
+    pub fn moving_another(self, moves: bool) -> Self {
+        Input { moves, ..self }
     }
 
     /// For converters: the short form of the file they need.

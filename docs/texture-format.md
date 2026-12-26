@@ -137,7 +137,7 @@ The exact form is by content, not by source: IA8 that is white everywhere goes t
 2. **CMPR** is copied to DXT1. It goes to DXT5 only for *colored holes*. GX's transparent texel keeps the average of the block's two colors; DXT1's is
    black, which shows as a dark rim once filtered. A hole counts if its color is above 8 in some channel and one of its 8 neighbors is solid. If the
    `ResTIMG` says the texture has no transparency, every hole counts. In DXT5, blocks without a middle color are still copied exactly; the rest are fitted again.
-   CMPR never goes above 8 bits a texel, unless the rule is `exact`.
+   CMPR never goes above 8 bits a texel, unless the rule is `exact` or `offsets`.
 3. **Everything else**: the candidates are all formats that hold every texel exactly, plus these lossy ones:
 
    | texels | lossy candidates |
@@ -158,16 +158,19 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 
 ### Exceptions
 
-`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact` or `gx`. Built in now:
+`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact`, `offsets` or `gx`. `offsets` is
+`exact` without the compressed formats: the console changes such a texture's bytes for its bump unit, which a DXT block doesn't allow. Built in now:
 
 | pattern | rule | why |
 |---|---|---|
 | `*length.bti` | `gx` | Fur reads it texel by texel on the CPU (`CShader::CLengthMap`) |
-| `*indirect.bti` | `exact` | Offsets, not a picture |
-| `*watercamerafilter.bti`, `*waterpipeinside.bti` | `exact` | The same, for the camera under water and for a pipe that bends itself |
+| `*indirect.bti` | `offsets` | Offsets, not a picture |
+| `*watercamerafilter.bti`, `*waterpipeinside.bti` | `offsets` | The same, for the camera under water and for a pipe that bends itself |
 | `*/water.bti`, `*oceansphere.bti` | `exact` | The water's outline is where the sum of two of them is one exact number |
 
-P05 has to pass `exact` as well for every model texture that a material uses in an indirect stage or as a normal map: a pattern can't know that.
+The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, and for the one that
+moves another in a particle effect (`ETX1`); `exact` for normal maps. A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
+16,384 bytes, not 2,048.
 
 ### Odd sizes
 

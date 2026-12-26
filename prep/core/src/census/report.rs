@@ -277,6 +277,19 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         rows,
     );
     let _ = writeln!(out, "Records that did not parse: {}\n", c.bad_records);
+    let _ = writeln!(
+        out,
+        "Textures that move another one, in every file that has them. They are never stored compressed. A layout's is a file of its own.\n"
+    );
+    let rows = c.log.movers.iter().map(|((kind, (gx, w, h)), n)| {
+        vec![
+            kind.to_string(),
+            gx.to_string(),
+            format!("{w}x{h}"),
+            n.to_string(),
+        ]
+    });
+    table(out, &["in", "GX format", "size", "textures"], rows);
 
     let m = &c.models;
     let _ = writeln!(out, "## Models\n");

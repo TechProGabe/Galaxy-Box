@@ -403,10 +403,11 @@ fn choose(
     if let Some(Rule::Format(format)) = opt.rule {
         return Ok(go(format));
     }
-    let exact_only = opt.rule == Some(Rule::Exact);
+    let offsets = opt.rule == Some(Rule::Offsets);
+    let exact_only = offsets || opt.rule == Some(Rule::Exact);
     // Copied blocks lose nothing, so there is nothing to compare: only transparent texels can force a bigger format.
     // Scaled ones came from 4 bits a texel and don't deserve more than DXT either.
-    if src.format == GxFormat::Cmpr {
+    if src.format == GxFormat::Cmpr && !offsets {
         let copied = levels.iter().all(|l| l.cmpr.is_some());
         let holes = loses_hole_colors(src, levels);
         if !holes && (copied || !exact_only) {
@@ -421,7 +422,11 @@ fn choose(
     let mut add = |format: NvFormat, lossy: bool| {
         order.push((shape(format, keep, levels).top(levels).1, lossy, format));
     };
-    for f in &content.exact {
+    for f in content
+        .exact
+        .iter()
+        .filter(|f| !offsets || f.holds_offsets())
+    {
         add(*f, false);
     }
     if !exact_only {

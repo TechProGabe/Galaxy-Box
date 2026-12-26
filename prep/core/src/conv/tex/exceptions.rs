@@ -7,6 +7,9 @@ use super::TexError;
 pub enum Rule {
     Format(NvFormat),
     Exact,
+    /// [`Self::Exact`], and a format whose bytes the console can use to move another texture: not a compressed one, however
+    /// exact, and none with fewer than 5 bits a channel (`resolve_offsets` in `src/sdk/gx/draw.cpp`).
+    Offsets,
     KeepGx,
 }
 
@@ -28,6 +31,7 @@ pub fn find(list: &str, name: &str) -> Result<Option<Rule>, TexError> {
             .ok_or(TexError("exception list: a line has no '='"))?;
         let rule = match rule.trim() {
             "exact" => Rule::Exact,
+            "offsets" => Rule::Offsets,
             "gx" => Rule::KeepGx,
             f => Rule::Format(
                 NvFormat::from_name(f).ok_or(TexError("exception list: unknown rule"))?,

@@ -79,8 +79,8 @@ pub fn convert(path: &str, file: &[u8]) -> Result<Model, String> {
     let texture_block = find(b"TEX1")?;
     let textures = texture_block
         .map(|b| {
-            let exact = materials.as_ref().map_or(&[][..], |m| &m.1.exact_textures);
-            textures(path, b, exact).map_err(|e| format!("TEX1: {e}"))
+            let offsets = materials.as_ref().map_or(&[][..], |m| &m.1.offset_textures);
+            textures(path, b, offsets).map_err(|e| format!("TEX1: {e}"))
         })
         .transpose()?;
 
@@ -303,7 +303,8 @@ fn table(s: &mut Swapper, field: usize, layout: &Layout, count: usize) -> Result
 struct Materials {
     count: usize,
     /// By texture number: used by an indirect stage, so its texels are offsets and not a picture.
-    exact_textures: Vec<bool>,
+    /// By number in `TEX1`: an indirect stage reads it.
+    offset_textures: Vec<bool>,
     /// `MR::isUseFur`.
     fur: bool,
 }
@@ -488,7 +489,7 @@ fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
         .take(count)
         .any(|n| n.windows(3).any(|w| w == b"Fur"));
 
-    let mut exact_textures = Vec::new();
+    let mut offset_textures = Vec::new();
     // As in the loader: an offset right at the name table means there is no indirect data.
     let indirect = if old { 0 } else { s.place(0x18)? };
     if indirect != 0 && (indirect as u32).wrapping_sub(name_table as u32) > 4 {
@@ -509,23 +510,23 @@ fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
                 if let Some(i) = index(s, link, entry, map)? {
                     let texture = s.u16(s.place(link.field[version])? + i * 2)?;
                     let texture = usize::from(texture);
-                    if texture >= exact_textures.len() {
-                        exact_textures.resize(texture + 1, false);
+                    if texture >= offset_textures.len() {
+                        offset_textures.resize(texture + 1, false);
                     }
-                    exact_textures[texture] = true;
+                    offset_textures[texture] = true;
                 }
             }
         }
     }
     Ok(Materials {
         count,
-        exact_textures,
+        offset_textures,
         fur,
     })
 }
 
 /// `J3DTextureBlock`, put together anew: the structs, a record for each different texture, the names.
-fn textures(path: &str, block: Block, exact: &[bool]) -> Result<(Vec<u8>, Vec<u8>), String> {
+fn textures(path: &str, block: Block, offsets: &[bool]) -> Result<(Vec<u8>, Vec<u8>), String> {
     let s = Swapper::new(block.data);
     let count = usize::from(s.u16(0x08)?);
     let (first, name_table) = (s.place(0x0C)?, s.place(0x10)?);
@@ -548,8 +549,13 @@ fn textures(path: &str, block: Block, exact: &[bool]) -> Result<(Vec<u8>, Vec<u8
         }
         // `NormalMapBase` looks for normal maps by this part of the name, and computes light with their texels.
         let normals = name.windows(5).any(|w| w == b"ormal");
+        let rule = if offsets.get(i) == Some(&true) {
+            Some(Rule::Offsets)
+        } else {
+            normals.then_some(Rule::Exact)
+        };
         let options = Options {
-            rule: (normals || exact.get(i) == Some(&true)).then_some(Rule::Exact),
+            rule,
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{}", printable(name)));

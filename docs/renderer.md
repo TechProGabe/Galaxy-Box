@@ -883,7 +883,7 @@ Where it isn't GX:
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
 | Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
 | The screen's copy has 512 columns | 0.3 to 0.8 on average in `tests/misc`, up to 69 next to hard edges, in at most 0.6 % of the pixels by more than 8. From a copy as soft, GX is 0.2 to 0.5 away |
-| Compressed offsets | not bent, `ind_format`. The converter keeps such textures exact |
+| Compressed offsets | not bent, `ind_format`. The converter never compresses textures that a model's, layout's or effect's file uses as offsets. One that only a `.btp` animation puts there may still be |
 
 ### Fur
 

@@ -2,6 +2,7 @@ use super::check::check;
 use super::mesh::{self, Mesh};
 use super::testkit::*;
 use super::{anim, model};
+use crate::conv::tex::{nv::NvFormat, record::Record};
 use crate::conv::{convert, Input, Output};
 use crate::pack::format::{Kind, FLAG_GPU};
 use crate::pack::sha1::{hex, sha1};
@@ -487,6 +488,32 @@ fn textures_become_records() {
     assert_eq!(record(0), record(2));
     assert_ne!(record(0), record(1));
     assert!((record(3) + 64) <= names && !m.pixels.is_empty());
+}
+
+/// The made-up material's second texture is read by an indirect stage. Here it and the first are CMPR.
+#[test]
+fn textures_of_offsets_are_never_compressed() {
+    let mut file = build(&mixed(attribute_sets()[1].1.clone(), 5));
+    let tex = (0..file.len())
+        .find(|i| file[*i..].starts_with(b"TEX1"))
+        .unwrap();
+    let first = tex + be(&file, tex + 0xC, 4);
+    for i in 0..2 {
+        file[first + i * 32] = 14;
+        // One color for each block, the first one larger: no holes.
+        let image = first + i * 32 + be(&file, first + i * 32 + 0x1C, 4);
+        file[image..image + 128].fill(0);
+        file[image] = 0xF0;
+    }
+    let m = model::convert("x", &file).unwrap();
+    let tex = block(&m.main, b"TEX1").unwrap();
+    let first = le(tex, 0xC, 4);
+    let format = |i: usize| {
+        let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+        Record::parse(&tex[at..]).unwrap().format
+    };
+    assert_eq!(format(0), NvFormat::Dxt1);
+    assert!(format(1).holds_offsets());
 }
 
 #[test]

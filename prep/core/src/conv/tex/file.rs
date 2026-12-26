@@ -318,7 +318,11 @@ impl Converter for TextureFile {
             convert_bti(input.data, &Options::default().named(input.path))
         } else {
             // Layout pictures, drawn at their own size.
-            convert_tpl(input.data, &Options::flat().named(input.path))
+            let flat = Options {
+                rule: input.moves.then_some(Rule::Offsets),
+                ..Options::flat()
+            };
+            convert_tpl(input.data, &flat.named(input.path))
         };
         let (data, pixels) = result.map_err(|e| input.bad(self.name(), e.0))?;
         emit(Output {

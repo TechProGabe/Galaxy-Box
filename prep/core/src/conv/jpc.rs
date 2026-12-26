@@ -1,6 +1,7 @@
 //! Particles: JPC, which `JPAResourceLoader` turns into objects that keep pointers to every block in the file.
 
 use super::lyt::{emit_split, put_u32, Swap};
+use super::tex::exceptions::Rule;
 use super::tex::file::{Bti, Split};
 use super::tex::record::RECORD_SIZE;
 use super::tex::{Options, TextureSet};
@@ -43,8 +44,9 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
     let textures_at = s.u32(12)? as usize;
 
     let mut at = HEADER;
+    let mut offsets = vec![false; textures.into()];
     for i in 0..resources {
-        at = resource(&mut s, i, at, textures)?;
+        at = resource(&mut s, i, at, &mut offsets)?;
     }
     if textures > 0 && textures_at < at {
         return Err("the textures start inside the resources".into());
@@ -65,7 +67,11 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
         let name = name[..length].escape_ascii().to_string();
         // The offsets in the struct must stay inside the block.
         let timg = Bti::parse(&data[..at + size], at + TIMG).or_else(|e| s.fail(e))?;
-        let options = Options::default().named(&format!("{path}:{name}"));
+        let options = Options {
+            rule: offsets[usize::from(i)].then_some(Rule::Offsets),
+            ..Options::default()
+        };
+        let options = options.named(&format!("{path}:{name}"));
         let record = set.convert(&timg.source, &options).or_else(|e| s.fail(e))?;
         blocks.push((at, timg, record));
         at += size;
@@ -99,8 +105,8 @@ fn block_size(s: &mut Swap, at: usize, kind: &[u8; 4], least: usize) -> Result<u
     Ok(size)
 }
 
-/// One effect: a header and its blocks. Returns its end.
-fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usize, String> {
+/// One effect: a header and its blocks. Returns its end, and marks the texture that moves another one, by its number in the file.
+fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Result<usize, String> {
     s.enter(format!("resource {index} at {start:#x}"), start, usize::MAX);
     s.u16(start)?;
     let blocks = s.u16(start + 2)?;
@@ -108,6 +114,7 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
     let (fields, keys, texture_ids) = (fields?, keys?, texture_ids?);
     let mut at = start + 8;
     let mut seen: Vec<[u8; 4]> = Vec::new();
+    let (mut moves, mut ids) = (None, Vec::new());
     for _ in 0..blocks {
         s.enter(format!("resource {index} at {at:#x}"), at, usize::MAX);
         let kind = s.u32(at)?.to_be_bytes();
@@ -160,8 +167,12 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
                 s.u16(at + 0x46)?;
             }
             b"ETX1" => {
-                s.u32s(at + 8, 7)?;
-                s.bytes(at + 0x24, 4)?;
+                let flags = s.u32(at + 8)?;
+                s.u32s(at + 0x0C, 6)?;
+                let bytes = s.bytes(at + 0x24, 4)?;
+                // `JPALoadExTex`: `isUseIndirect`, `getIndTexIdx`.
+                let which = usize::from(bytes[1]);
+                moves = (flags & 1 != 0).then_some(which);
             }
             b"FLD1" => {
                 let kind = s.u32(at + 8)? & 0xF;
@@ -182,9 +193,10 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
             _ => {
                 for i in 0..texture_ids as usize {
                     let id = s.u16(at + 8 + i * 2)?;
-                    if id >= textures {
-                        return s.fail(format!("texture {id} of {textures}"));
+                    if usize::from(id) >= offsets.len() {
+                        return s.fail(format!("texture {id} of {}", offsets.len()));
                     }
+                    ids.push(usize::from(id));
                 }
             }
         }
@@ -201,6 +213,9 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
     }
     if texture_ids > 0 && count(b"TDB1") == 0 {
         return s.fail("has textures but no TDB1 block");
+    }
+    if let Some(id) = moves.and_then(|i| ids.get(i)) {
+        offsets[*id] = true;
     }
     Ok(at)
 }
@@ -246,6 +261,7 @@ mod tests {
     use super::super::lyt::tests::{
         block, check, error, glue, see_record, see_source, unglue, Big, Reader,
     };
+    use super::super::tex::{nv::NvFormat, record::Record};
     use super::super::Output;
     use super::*;
     use crate::pack::format::FLAG_GPU;
@@ -348,19 +364,29 @@ mod tests {
         assert!(r.is(4, "2-10"));
         r.see_u16s(8, 2);
         let mut at = 16;
+        let mut offsets = Vec::new();
         for _ in 0..r.u16(8) {
             r.see_u16s(at, 2);
             r.see_u8s(at + 4, 3);
             let (blocks, ids) = (r.u16(at + 2), r.u8(at + 6));
             at += 8;
+            let (mut moves, mut table) = (None, None);
             for _ in 0..blocks {
                 r.see_u32s(at, 2);
                 see_block(&mut r, at, ids);
+                match &(r.u32(at) as u32).to_be_bytes() {
+                    b"ETX1" if r.u32(at + 8) & 1 != 0 => moves = Some(r.u8(at + 0x25)),
+                    b"TDB1" => table = Some(at + 8),
+                    _ => {}
+                }
                 at += r.u32(at + 4);
+            }
+            if let (Some(i), Some(table)) = (moves.filter(|i| *i < ids), table) {
+                offsets.push(r.u16(table + i * 2));
             }
         }
         at = r.u32(12);
-        for _ in 0..r.u16(10) {
+        for i in 0..r.u16(10) {
             assert!(r.is(at, "TEX1"));
             r.see_name(at + 12);
             let timg = at + 0x20;
@@ -376,7 +402,11 @@ mod tests {
             } else {
                 let end = at + r.u32(at + 4);
                 let name = main[at + 12..].split(|b| *b == 0).next().unwrap();
-                let options = Options::default().named(&format!("x:{}", name.escape_ascii()));
+                let options = Options {
+                    rule: offsets.contains(&i).then_some(Rule::Offsets),
+                    ..Options::default()
+                };
+                let options = options.named(&format!("x:{}", name.escape_ascii()));
                 see_source(&Bti::parse(&main[..end], timg).unwrap().source, &options)
             };
             r.seen.extend(seen);
@@ -462,6 +492,35 @@ mod tests {
         assert_eq!(main[textures + 0x3C..][..4], [96, 0, 0, 0]);
         assert_eq!(&main[textures + 128..][..4], b"GXBT");
         assert_eq!(pixels.len(), 2 * 128);
+    }
+
+    /// `ETX1` names it through `TDB1`: the third of 1, 0, 1. Both textures are CMPR here.
+    #[test]
+    fn the_texture_that_moves_another_is_never_compressed() {
+        let formats = |indirect: u8| {
+            let mut file = sample();
+            let find = |name: &[u8]| {
+                let mut all = (0..sample().len()).filter(|i| sample()[*i..].starts_with(name));
+                (all.next().unwrap(), all.next())
+            };
+            let (first, second) = find(b"TEX1");
+            for at in [first, second.unwrap()] {
+                file[at + 0x20] = 14;
+                file[at + 0x28..at + 0x2A].fill(0);
+                file[at + 0x40..at + 0x60].fill(0);
+                // One color for each block, the first one larger: no holes.
+                file[at + 0x40] = 0xF0;
+            }
+            file[find(b"ETX1").0 + 11] = indirect;
+            let (main, _) = to_little_endian("x", &file).unwrap();
+            let records = main.windows(4).enumerate().filter(|(_, w)| w == b"GXBT");
+            let formats = records.map(|(at, _)| Record::parse(&main[at..]).unwrap().format);
+            formats.collect::<Vec<_>>()
+        };
+        assert_eq!(formats(0), [NvFormat::Dxt1, NvFormat::Dxt1]);
+        let offsets = formats(1);
+        assert_eq!(offsets[0], NvFormat::Dxt1);
+        assert!(offsets[1].holds_offsets());
     }
 
     #[test]

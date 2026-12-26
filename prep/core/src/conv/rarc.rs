@@ -63,6 +63,11 @@ impl Converter for Archive {
         // Which entries stay on the list.
         let mut stays = Vec::new();
         let mut left_out = Vec::new();
+        // Only a layout knows what its textures are for, and they are files of their own.
+        let layouts = source.entries.iter().filter(|e| ends_in(e.name, b".brlyt"));
+        let offsets: Vec<String> = layouts
+            .flat_map(|e| super::lyt::offset_textures(e.data))
+            .collect();
         for (entry, path) in source.entries.iter().zip(&paths) {
             stays.push(true);
             if entry.folder.is_some() {
@@ -70,7 +75,11 @@ impl Converter for Archive {
                 continue;
             }
             let mut outputs = Vec::new();
-            convert(&input.nested(path, entry.data)?, &mut |o| {
+            let moves = offsets
+                .iter()
+                .any(|name| entry.name.eq_ignore_ascii_case(name.as_bytes()));
+            let file = input.nested(path, entry.data)?.moving_another(moves);
+            convert(&file, &mut |o| {
                 if o.kind == LEFT_OUT {
                     // It may also be a file of an archive in here, whose list knows about it already.
                     if o.path == *path {
@@ -107,6 +116,12 @@ impl Converter for Archive {
         })?;
         held.into_iter().chain(left_out).try_for_each(emit)
     }
+}
+
+fn ends_in(name: &[u8], extension: &[u8]) -> bool {
+    name.len()
+        .checked_sub(extension.len())
+        .is_some_and(|at| name[at..].eq_ignore_ascii_case(extension))
 }
 
 /// What the list needs to know about an output.
@@ -1051,6 +1066,51 @@ mod tests {
         for (a, b) in with.iter().zip(&without) {
             assert_eq!(no_ids(a), no_ids(b));
         }
+    }
+
+    /// A layout's textures are files next to it. Those that move another picture are told so.
+    #[test]
+    fn layouts_say_what_their_textures_are_for() {
+        struct Tells;
+        impl Converter for Tells {
+            fn name(&self) -> &'static str {
+                "tells"
+            }
+            fn matches(&self, input: &Input) -> bool {
+                input.has_extension(&["tpl"])
+            }
+            fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
+                emit(Output {
+                    path: input.path.into(),
+                    kind: Kind::RAW,
+                    flags: 0,
+                    data: vec![input.moves.into()],
+                })
+            }
+        }
+        let layout = super::super::lyt::tests::sample_with_offsets();
+        let file = rarc(&[
+            Dir(b"blyt", vec![File(b"a.brlyt", layout)]),
+            Dir(
+                b"timg",
+                vec![File(b"a.tpl", vec![1]), File(b"Long_Name.tpl", vec![1])],
+            ),
+        ]);
+        let mut told = Vec::new();
+        let list = [
+            &[&Tells as &dyn Converter, &super::super::lyt::Layout],
+            LIST,
+        ]
+        .concat();
+        convert_with(&list, &Input::new("a.arc", &file), &mut |o| {
+            if o.path.ends_with(".tpl") {
+                told.push((o.path, o.data[0]));
+            }
+            Ok(())
+        })
+        .unwrap();
+        let want = |name: &str, moves| (format!("a.arc/timg/{name}.tpl"), moves);
+        assert_eq!(told, [want("a", 0), want("long_name", 1)]);
     }
 
     #[test]
