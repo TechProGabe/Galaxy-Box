@@ -1,15 +1,16 @@
 diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
 --- a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
 +++ b/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  #include "JSystem/JSupport/JSupport.hpp"
  #include "JSystem/JUtility/JUTNameTab.hpp"
  #include <stdint.h>
++#include "gxb/crash.h"
 +#include "gxb/model.h"
  
  J3DModelLoader::J3DModelLoader()
      : mpModelData(NULL), mpMaterialTable(NULL), mpShapeBlock(NULL), mpMaterialBlock(NULL), mpModelHierarchy(NULL), field_0x18(0), mEnvelopeSize(0) {
-@@ -24,10 +25,12 @@ J3DModelData* J3DModelLoaderDataBase::load(void const* i_data, u32 i_flags) {
+@@ -24,10 +26,12 @@ J3DModelData* J3DModelLoaderDataBase::load(void const* i_data, u32 i_flags) {
          return NULL;
      }
      if (*(u32*)i_data == 'J3D2' && *(u32*)((uintptr_t)i_data + 4) == 'bmd2') {
@@ -22,7 +23,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          J3DModelLoader_v26 loader;
          return loader.load(i_data, i_flags);
      }
-@@ -39,6 +42,7 @@ J3DMaterialTable* J3DModelLoaderDataBase::loadMaterialTable(const void* data) {
+@@ -39,6 +43,7 @@ J3DMaterialTable* J3DModelLoaderDataBase::loadMaterialTable(const void* data) {
          return NULL;
      }
      if (reinterpret_cast< const u32* >(data)[0] == 'J3D2' && reinterpret_cast< const u32* >(data)[1] == 'bmt3') {
@@ -30,7 +31,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          J3DModelLoader_v26 loader;
          return loader.loadMaterialTable(data);
      }
-@@ -51,6 +55,7 @@ J3DModelData* J3DModelLoaderDataBase::loadBinaryDisplayList(const void* data, u3
+@@ -51,6 +56,7 @@ J3DModelData* J3DModelLoaderDataBase::loadBinaryDisplayList(const void* data, u3
      }
      if (reinterpret_cast< const u32* >(data)[0] == 'J3D2' &&
          (reinterpret_cast< const u32* >(data)[1] == 'bdl3' || reinterpret_cast< const u32* >(data)[1] == 'bdl4')) {
@@ -38,7 +39,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          J3DModelLoader_v26 loader;
          return loader.loadBinaryDisplayList(data, flags);
      }
-@@ -71,9 +76,6 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
+@@ -71,9 +77,6 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
          case 'INF1':
              readInformation((J3DModelInfoBlock*)block, (s32)i_flags);
              break;
@@ -48,7 +49,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          case 'EVP1':
              readEnvelop((J3DEnvelopeBlock*)block);
              break;
-@@ -89,7 +91,7 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
+@@ -89,7 +92,7 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
          case 'MAT2':
              readMaterial_v21((J3DMaterialBlock_v21*)block, (s32)i_flags);
              break;
@@ -57,7 +58,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
              readShape((J3DShapeBlock*)block, (s32)i_flags);
              break;
          case 'TEX1':
-@@ -155,9 +157,6 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+@@ -155,9 +158,6 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
              flags = i_flags;
              readInformation((J3DModelInfoBlock*)block, flags);
              break;
@@ -67,7 +68,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          case 'EVP1':
              readEnvelop((J3DEnvelopeBlock*)block);
              break;
-@@ -167,16 +166,12 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+@@ -167,16 +167,12 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
          case 'JNT1':
              readJoint((J3DJointBlock*)block);
              break;
@@ -85,7 +86,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          case 'MAT3':
              flags = 0x50100000;
              flags |= (i_flags & 0x3000000);
-@@ -197,7 +192,15 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+@@ -197,7 +193,25 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
      mpModelData->getShapeTable()->sortVcdVatCmd();
      mpModelData->getJointTree().findImportantMtxIndex();
      setupBBoardInfo();
@@ -96,13 +97,23 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
 +    for (u16 i = 0; i < mpModelData->getMaterialNum(); i++) {
 +        J3DMaterial* material = mpModelData->getMaterialNodePointer(i);
 +        material->calc(j3dDefaultMtx);  // the texture matrices, which the source has in its lists
-+        material->newSingleSharedDisplayList(material->countDLSize());
++        // Made where the longest fits, then kept only as long as it is. J3D changes it in place later, but never makes it anew: that is for .bmd.
++        alignas(0x20) u8 most[0x1000];
++        if (material->countDLSize() > sizeof(most)) {
++            gxb_fatal("a material's list may take %u bytes", material->countDLSize());
++        }
++        material->mSharedDLObj = new J3DDisplayListObj();
++        material->mSharedDLObj->setSingleDisplayList(most, sizeof(most));
 +        material->makeSharedDisplayList();
++        const u32 size = material->mSharedDLObj->getDisplayListSize();
++        void* list = new (0x20) char[size];
++        __builtin_memcpy(list, most, size);
++        material->mSharedDLObj->setSingleDisplayList(list, size);
 +    }
      return mpModelData;
  }
  
-@@ -206,10 +209,8 @@ void J3DModelLoader::setupBBoardInfo() {
+@@ -206,10 +220,8 @@ void J3DModelLoader::setupBBoardInfo() {
          J3DMaterial* mesh = mpModelData->getJointNodePointer(i)->getMesh();
          if (mesh != NULL) {
              u32 shape_index = mesh->getShape()->getIndex();
@@ -114,7 +125,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
              case 0:
                  joint = mpModelData->getJointNodePointer(i);
                  joint->setMtxType(0);
-@@ -436,20 +437,28 @@ void J3DModelLoader::readShape(J3DShapeBlock const* i_block, u32 i_flags) {
+@@ -436,20 +448,28 @@ void J3DModelLoader::readShape(J3DShapeBlock const* i_block, u32 i_flags) {
      mpShapeBlock = i_block;
      J3DShapeTable* shape_table = mpModelData->getShapeTable();
      J3DShapeFactory factory(*i_block);

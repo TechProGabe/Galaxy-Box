@@ -270,6 +270,7 @@ source says both. The test for it is `GXB_CACHE_TEST=1 python3 tools/build.py`; 
 | 5 | Drop original display lists and index arrays once NV2A buffers exist | several MB | done on the PC, free |
 | 6 | Drop source copies: unused mip levels, padding, name strings | 1 to 2 MB | |
 | 6a | One copy of J3D's changing lists and matrices instead of two ([renderer.md](renderer.md#3d-j3d-models)) | done: 52 to 109 KB of `scene.napa` in made-up scenes; about 900 KB expected in a large real one | none: the same pictures and state |
+| 6b | A material's ready list only as long as it is (same place) | done: 480 instead of 2,368 bytes for a simple material, about 1,900 less for each. A large real scene has 365 of them in `scene.files`; 189 are in `stationed.gddr` and 43 in `stationed.napa` | none: the same pictures and state |
 | 7 | Smaller particle and draw-buffer pools, sized from measured peaks | 1 to 2 MB | assert when hit |
 | 8 | Drop the top mip level of distant scenery | large | visible up close |
 | 9 | Stream planets by distance inside the biggest scenes | large | hard; only if 1 to 8 fall short |

@@ -708,8 +708,9 @@ Patches in `port/patches/src/JSystem/J3D*` and its headers, our code in `src/sdk
 | `addTexMtxIndexInDL` | notes which texture coordinates get a matrix number; no list is rewritten |
 | Vertex arrays | gone. `J3DVertexData` has the first position and normal as floats, for the mirror's camera |
 
-Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. They are made on the heap, 2,368 bytes for each
-material of the tests, because J3D counts the most a material can need. The source's lists were in the file. If models take too much memory, copying a list to its real size is the first thing to do.
+Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. The loader makes each on the stack, where the longest fits, and keeps as many bytes on the heap as it
+has: 480 for a simple material, where J3D would set aside 2,368, the most that one can need. The source's lists were in the file, also exactly as long as they are. Patches change such a list in place and
+never make it longer. Models from `.bmd` files, whose lists are made anew for each model, keep the full size.
 
 **One of each, not two** (M10). J3D had two of each list that it changes while the game runs, and two sets of a model's matrices for drawing, normals and bumps, because the Wii's chip still read one while the
 processor wrote the other. Here `GXCallDisplayList` reads a list, and a draw its matrices, before it returns, and the game computes and draws one after the other in the same thread. So both pointers lead to the same memory
