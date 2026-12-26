@@ -9,7 +9,7 @@
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
-// less: one heap gets this size, for tests. wbinvd=0: the processor never writes its cache back, for the test of written.h.
+// less: one heap gets this size, for tests; of scene.napa or scene.gddr so much is free when it is made. Needs heaps. wbinvd=0: the processor never writes its cache back, for the test of written.h.
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
 // may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
 // the heaps are exactly as full as on a console.

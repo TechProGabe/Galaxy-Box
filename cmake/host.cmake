@@ -46,7 +46,7 @@ set(xbox_only ${GXB_SOURCES})
 list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
-list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/scene_files.cpp src/sdk/mem/let_go.cpp)  # for the same heaps
+list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/scene_files.cpp src/sdk/mem/beside.cpp src/sdk/mem/let_go.cpp)  # for the same heaps
 list(REMOVE_ITEM GXB_SOURCES src/sdk/particle/check.cpp src/sdk/particle/draw.cpp)  # need the game's JParticle. tests/particle/ runs them
 list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/remote.cpp src/sdk/ax/stream.cpp src/sdk/ax/voices.cpp src/sdk/ax/waves.cpp src/sdk/thp/game.cpp)  # they call the game's JAudio2. tests/audio/ runs them
 foreach(pair IN LISTS GXB_HOST_REPLACED)

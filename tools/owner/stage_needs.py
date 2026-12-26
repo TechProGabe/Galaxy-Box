@@ -4,8 +4,9 @@
   stage_needs.py DIR/numbers.csv...    what tools/owner/measure.py wrote, of all stages, with --more-room or without
 
 Only names of stages, scenarios and sizes get into the file. A stage is in it when its peaks are over what a scene gets by today's
-port/ledger.toml, not by that of the build that was measured: scene.napa with what stationed.napa leaves free after the start, and
-scene.files together with scene.gddr, since files that don't fit into the first go to the second. The size is what both went over.
+port/ledger.toml, not by that of the build that was measured: scene.napa and scene.gddr, each with what the always loaded heap of its region
+leaves free after the start, and scene.files. What scene.files has no room for goes to scene.gddr, and scene.napa and scene.gddr take what the
+other has no room for (src/sdk/mem/beside.cpp), so these two count as one. The size is what is missing then.
 A stage that wasn't measured isn't in it, and neither is one that stopped before its peak. A later file replaces what an earlier one says.
 Files that were always loaded in the measured build and belong to the scenes now aren't in the measured peaks, so a stage may need more.
 docs/testing.md, "The list of stages". SPDX-License-Identifier: GPL-3.0-or-later
@@ -28,10 +29,11 @@ HEAD = """// Made by tools/owner/stage_needs.py from the numbers.csv of tools/ow
 
 def over(peak, used, budget):
     """The bytes that a scene needs beyond what it gets. All three: {heap: bytes}, used: of the always loaded heaps in the scene."""
-    given = max(0, budget["stationed.napa"] - used.get("stationed.napa", budget["stationed.napa"]))
-    files = peak.get("scene.files", 0) + peak.get("scene.gddr", 0)
-    return (max(0, peak.get("scene.napa", 0) - budget["scene.napa"] - given) +
-            max(0, files - budget["scene.files"] - budget["scene.gddr"]))
+    room = budget["scene.napa"] + budget["scene.gddr"]
+    for always in ("stationed.napa", "stationed.gddr"):
+        room += max(0, budget[always] - used.get(always, budget[always]))
+    files = max(0, peak.get("scene.files", 0) - budget["scene.files"])
+    return max(0, peak.get("scene.napa", 0) + peak.get("scene.gddr", 0) + files - room)
 
 
 def needs(paths, budget):

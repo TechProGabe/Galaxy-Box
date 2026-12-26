@@ -206,21 +206,26 @@ u8* take_for_scene(const char* name, u32 bytes, int align, JKRHeap*& heap) {
     const u32 alignment = static_cast<u32>(align < 0 ? -align : align);
     files->lock();  // the game's thread allocates there too
     if (scene) scene->lock();
-    const u32 in_files = room_in(files, alignment), in_scene = room_in(scene, alignment);
+    JKRHeap* objects = heaps->mSceneHeapNapa;  // ends with the scene, as scene.gddr does
+    if (objects) objects->lock();
+    const u32 in_files = room_in(files, alignment), in_scene = room_in(scene, alignment), in_objects = room_in(objects, alignment);
     // For what the game makes of these files, in the same heap: a tenth to a seventh of the files' size in the first two real stages.
     // The Wii's game kept 3%.
     const u32 keep = files->mSize / 9;
     if (in_files >= bytes && in_files - bytes >= keep) heap = files;
     else if (in_scene >= bytes) heap = scene;
     else if (in_files >= bytes) heap = files;
+    else if (in_objects >= bytes) heap = objects;
     else heap = nullptr;
     u8* block = heap ? static_cast<u8*>(JKRHeap::alloc(bytes, align, heap)) : nullptr;
+    if (objects) objects->unlock();
     if (scene) scene->unlock();
     files->unlock();
-    if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free and scene.gddr %lu", name, bytes, in_files, in_scene);
+    if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free, scene.gddr %lu and scene.napa %lu", name, bytes, in_files, in_scene, in_objects);
     snprintf(last, sizeof last, "%s", name);
     if (heap == files && in_files - bytes < keep) gxb_log("[load] %s takes room that scene.files keeps for objects: %lu bytes of %lu, scene.gddr has %lu", name, bytes, in_files, in_scene);
     if (heap == scene) gxb_log("[load] %s goes to scene.gddr: %lu bytes, scene.files has %lu free", name, bytes, in_files);
+    if (heap == objects) gxb_log("[load] %s goes to scene.napa: %lu bytes of %lu, scene.files has %lu free, scene.gddr %lu", name, bytes, in_objects, in_files, in_scene);
     return block;
 }
 
