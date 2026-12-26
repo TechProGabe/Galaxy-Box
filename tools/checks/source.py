@@ -21,7 +21,7 @@ MAGIC = {  # at offset 0
     b"STRM": "AST audio", b"AA_<": "JAudio archive", b"IBNK": "JAudio bank", b"WSYS": "JAudio wave list",
     b"BARC": "JAudio sequence archive", b"THP\0": "THP video", b"RFNT": "BRFNT font", b"RFNA": "BRFNA font",
     b"FONTbfn1": "BFN font", b"MESGbmg1": "BMG text", b"RLYT": "BRLYT layout", b"RLAN": "BRLAN animation",
-    b"JPAC": "JPA particles", b"JEFF": "JPA particles", b"GXP": "Galaxy-Box game pack",
+    b"JPAC": "JPA particles", b"JEFF": "JPA particles", b"GXBPACK": "Galaxy-Box game pack",
     b"\0\0\0\x20Is\0\0": "Wii WAD", b"\0\0\0\x20ib\0\0": "Wii WAD", b"\0\x20\xaf\x30": "TPL texture",
 }
 MAGIC_AT = [(0x18, b"\x5d\x1c\x9e\xa3", "Wii disc image"), (0x1C, b"\xc2\x33\x9f\x3d", "GameCube disc image"),

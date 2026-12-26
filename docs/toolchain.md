@@ -88,7 +88,8 @@ Things that cost time:
   inside functions are built without a lock (`-fno-threadsafe-statics`), as on the Wii.
 - `-Wl,-S` keeps debug sections out of the XBE, `.buildid` too. `--build-id=none` alone doesn't.
 - The EXE is the same every time and in any folder. The XBE isn't: `imagebld` writes the time at 0x114 and 0x17C, signs the header, and stores
-  the full path of the EXE, which can contain your user name. F06 needs to deal with all three.
+  the full path of the EXE, which can contain your user name. `plain_header()` in `tools/package.py` takes all three out of the XBE of a
+  release. The one in `build-xbox` still has them, so **don't give that one to anybody**.
 - SDK headers come in with `-isystem`, which hides their own warnings.
 - `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
   [performance.md](performance.md). The tool has its own pin, `port/pgo/tool.json`, and its own mirror release, `pgo-1`: `python3 tools/pgo.py --make-mirror`
@@ -346,7 +347,7 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 | file | runs on | does |
 |---|---|---|
 | `ci.yml` | pushes to `dev` and `main` not marked `[skip ci]`; also Mac and Windows when build files changed since the last green run | two Linux jobs side by side: `linux` has checks, host build, debug and ThinLTO XBE, and the game's start; `tests` has the parts on models of the chips. Then prep tool tests. Uploads XBE and map for 14 days |
-| `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
+| `release.yml` | tag `v*` | `tools/package.py`, then a draft release that a person publishes: [release.md](release.md) |
 | `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
 
 `ubuntu-24.04`, no Visual Studio, toolchain in `actions/cache` keyed by the pin file. Model the release and
