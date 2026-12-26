@@ -4,6 +4,7 @@ compared with plain loops that follow GX's rules.
 
     python3 tests/fx/run.py                     needs clang++ (or CXX=...) and tools/petari.py sync
     python3 tests/fx/run.py --only bloom        some tests; the names are at the end of test_*.cpp
+    python3 tests/fx/water/run.py               only the water, which has a program of its own
     python3 tests/fx/run.py --pictures DIR      also writes what was drawn, as PNG
 
 Prints what each effect costs the chip in passes, pixels and texture reads, and an estimate of its time from those. No game data.
@@ -93,6 +94,10 @@ def main():
                 png.convert(ppm, args.pictures / f"{ppm.stem}.png")
         if failed:
             sys.exit("tests/fx failed")
+    if not args.only:
+        water = [sys.executable, str(HERE / "water/run.py"), *(["--pictures", str(args.pictures)] if args.pictures else [])]
+        if subprocess.run(water).returncode:
+            sys.exit(1)
     print("all passed")
 
 

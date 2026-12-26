@@ -11,19 +11,19 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
  
  namespace {
      const f32 sPointNumInPart = 0.0f;
-@@ -67,6 +70,52 @@ OceanRingPartDrawer::OceanRingPartDrawer(const OceanRing* pRing, int a3, int a4,
+@@ -67,6 +70,51 @@ OceanRingPartDrawer::OceanRingPartDrawer(const OceanRing* pRing, int a3, int a4,
      mPosition.scale(1.0f / a4);
  }
  
 +#ifdef GXB_PORT
-+// Of the whole ring's points, for the bloom
++// For the bloom, which loads one part's points at a time
 +void OceanRingPartDrawer::initDisplayList(f32*, f32*, f32*) {
 +    const u32 stride = mOceanRing->mStride;
 +    const u32 room = gxb_water_words(_14 - 1, (_14 - 1) * stride * 2);
 +    unsigned int* pWords = new unsigned int[room];
 +    GxbWaterStrips strips;
 +    gxb_water_strips(&strips, pWords, room);
-+    for (u32 i = _10; i < static_cast< u32 >(_10 + _14 - 1); i++) {
++    for (u32 i = 0; i < static_cast< u32 >(_14 - 1); i++) {
 +        gxb_water_strip(&strips);
 +        for (u32 j = 0; j < stride; j++) {
 +            gxb_water_index(&strips, i * stride + j);
@@ -34,15 +34,14 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
 +    mDispListLength = gxb_water_end(&strips);
 +}
 +
-+bool OceanRingDrawer::loadPoints() const {
-+    const s32 columns = mRing->mSegCount + (MR::isLoopRail(mRing) ? 1 : 0);
++bool OceanRingDrawer::loadPoints(s32 first, s32 columns) const {
 +    GxbWaterPoint* pTo = gxb_water_points(columns * mRing->mStride);
 +    if (pTo == nullptr) {
 +        return false;
 +    }
 +
-+    WaterPoint** ppPoint = mRing->mWaterPoints;
-+    for (s32 i = 0; i < columns; i++) {
++    WaterPoint** ppPoint = mRing->mWaterPoints + first * mRing->mStride;
++    for (s32 i = first; i < first + columns; i++) {
 +        if (i == mRing->mSegCount) {
 +            ppPoint = mRing->mWaterPoints;
 +        }
@@ -64,7 +63,7 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
  void OceanRingPartDrawer::initDisplayList(f32* pTexCoordU0, f32* pTexCoordU1, f32* pTexCoordU2) {
      MR::ProhibitSchedulerAndInterrupts prohibit(false);
  
-@@ -82,6 +131,7 @@ void OceanRingPartDrawer::initDisplayList(f32* pTexCoordU0, f32* pTexCoordU1, f3
+@@ -82,6 +130,7 @@ void OceanRingPartDrawer::initDisplayList(f32* pTexCoordU0, f32* pTexCoordU1, f3
      mDispListLength = obj.ptr - obj.start;
      DCStoreRange(mDispList, size);
  }
@@ -72,7 +71,7 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
  
  void OceanRingPartDrawer::draw() const {
      if (mPosition.distance(*MR::getPlayerPos()) < ::sDistancePartDL) {
-@@ -335,6 +385,35 @@ void OceanRingDrawer::update() {
+@@ -335,6 +384,35 @@ void OceanRingDrawer::update() {
  void OceanRingDrawer::draw() const {
      loadMaterial();
  
@@ -80,14 +79,14 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
 +    gxb_water_coord(0, 0, 0.05f, 0.05f, _C, _10);
 +    gxb_water_coord(1, 1, 0.05f, 0.05f, _14, _18);
 +    gxb_water_coord(2, 2, 0.1f, 0.1f, _1C, _20);
++    const s32 columns = mRing->mSegCount + (MR::isLoopRail(mRing) ? 1 : 0);
 +    if (!mRing->mIsClipped) {
-+        if (loadPoints()) {
++        if (loadPoints(0, columns)) {
 +            gxb_water_draw(GXB_WATER_COLOR, mStrips, mStripsNum);
 +        }
 +        return;
 +    }
 +
-+    const s32 columns = mRing->mSegCount + (MR::isLoopRail(mRing) ? 1 : 0);
 +    GxbWaterPoint* pTo = gxb_water_points(columns * 2);
 +    if (pTo == nullptr) {
 +        return;
@@ -108,7 +107,7 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
      if (mRing->mIsClipped) {
          GXCallDisplayList(mDispList, mDispListLength);
      } else {
-@@ -342,6 +421,7 @@ void OceanRingDrawer::draw() const {
+@@ -342,6 +420,7 @@ void OceanRingDrawer::draw() const {
              getDrawer(i)->draw();
          }
      }
@@ -116,30 +115,30 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
  }
  
  void OceanRingDrawer::drawBloom() const {
-@@ -351,12 +431,22 @@ void OceanRingDrawer::drawBloom() const {
+@@ -351,12 +430,22 @@ void OceanRingDrawer::drawBloom() const {
      TVec3f camPos = MR::getCamPos();
      zDir.add(camPos);
  
 +#ifdef GXB_PORT
 +    gxb_water_coord(0, 0, 0.05f, 0.05f, _C, _10);
 +    gxb_water_coord(1, 1, 0.05f, 0.05f, _14, _18);
-+    if (!mRing->mIsClipped && loadPoints()) {
-+#else
-     if (!mRing->mIsClipped) {
 +#endif
+     if (!mRing->mIsClipped) {
          for (s32 i = 0; i < mDrawerCount; i++) {
              OceanRingPartDrawer* drwr = getDrawer(i);
  
              if (drwr->mPosition.distance(zDir) < ::sDistancePartDrawBloom) {
 +#ifdef GXB_PORT
-+                gxb_water_draw(GXB_WATER_PLAIN, reinterpret_cast< const unsigned int* >(drwr->mDispList), drwr->mDispListLength);
++                if (loadPoints(drwr->_10, drwr->_14)) {
++                    gxb_water_draw(GXB_WATER_PLAIN, reinterpret_cast< const unsigned int* >(drwr->mDispList), drwr->mDispListLength);
++                }
 +#else
                  drwr->drawDynamicBloom();
 +#endif
              }
          }
      }
-@@ -388,6 +478,17 @@ void OceanRingDrawer::initParts() {
+@@ -388,6 +477,17 @@ void OceanRingDrawer::initParts() {
      mPartDrawers[last] = new OceanRingPartDrawer(mRing, w, v, flag, &a, &b, &c);
  }
  
@@ -157,7 +156,7 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
  void OceanRingDrawer::initDisplayList() {
      MR::ProhibitSchedulerAndInterrupts prohibit(false);
  
-@@ -409,6 +510,7 @@ void OceanRingDrawer::initDisplayList() {
+@@ -409,6 +509,7 @@ void OceanRingDrawer::initDisplayList() {
      mDispListLength = obj.ptr - obj.start;
      DCStoreRange(mDispList, length);
  }

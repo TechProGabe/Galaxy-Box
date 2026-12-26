@@ -130,6 +130,10 @@ double instructions() {
     return 0;
 }
 
+// The contour is where a sum is equal to a number. That needs the chip's 8 bits; the picture's fractions are never equal
+template <class S> auto eight_bits(S& s, int) -> decltype(s.rounding = NvRounding::kNearest, void()) { s.rounding = NvRounding::kNearest; }
+template <class S> void eight_bits(S&, long) {}
+
 struct Picture { std::vector<uint8_t> rgb, edge; };
 void keep(const std::string& name, const Picture& p) {
     std::ofstream f(folder + "/" + name, std::ios::binary);
@@ -152,7 +156,8 @@ Picture seen(Machine& m) {
     }
     return p;
 }
-void difference(const Picture& got, const Picture& want, const char* what) {
+// The contours are a pixel wide and may lie a pixel apart, so a few pixels may differ a lot: `apart` in a thousand by more than 32
+void difference(const Picture& got, const Picture& want, const char* what, unsigned apart) {
     unsigned over8 = 0, over32 = 0, edges = 0, worst = 0;
     double mean = 0;
     for (size_t i = 0; i < want.edge.size(); i++) {
@@ -162,6 +167,7 @@ void difference(const Picture& got, const Picture& want, const char* what) {
         over8 += off > 8, over32 += off > 32, worst = std::max(worst, off), mean += off;
     }
     printf("  %-26s mean %.3f, worst %u, over 8: %u, over 32: %u (%u at edges)\n", what, mean / (640 * 480), worst, over8, over32, edges);
+    CHECK(over32 * 1000 <= apart * want.edge.size() && mean / (640 * 480) < (apart ? 1.5 : 0.5) && (apart || worst <= 3));
 }
 
 void backdrop(bool wide) {
@@ -178,6 +184,7 @@ void backdrop(bool wide) {
 void run(const Scene& s) {
     printf("%s\n", s.name);
     Machine m(s.wide);
+    eight_bits(m.screen, 0);
     if (blind) m.c.m.on_draw = [](const rec::Nv&, const rec::DrawCall&) {}, m.c.on_immediate = [](chip::Chip&) {};
     m.c.m.regions.push_back({art->pixels.gpu, art->pixels.memory.data(), (uint32_t)art->pixels.memory.size()});
     memset(&w_scene, 0, sizeof w_scene);
@@ -228,14 +235,14 @@ void run(const Scene& s) {
         real.edge = wii::it.edge;
         keep(name + ".wii", real);
         if (!pictures.empty()) wii::it.save(pictures + "/" + name + "_wii.ppm");
-        difference(got, real, "the game's calls and GX");
+        difference(got, real, "the game's calls and GX", 20);
 #endif
         return;
     }
     Picture want;
     CHECK(kept(name + ".chip", &want));
-    difference(got, want, "ours and the game's calls");
-    if (kept(name + ".wii", &want)) difference(got, want, "ours and GX");
+    difference(got, want, "ours and the game's calls", 0);
+    if (kept(name + ".wii", &want)) difference(got, want, "ours and GX", 20);
 }
 }  // namespace
 
