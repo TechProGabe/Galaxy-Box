@@ -14,6 +14,7 @@
 #include "chip.h"
 #include "gxb/query.h"
 #include "nv2a/gfx_test.h"
+#include "nv2a/gfx_test_ways.h"
 #include "picture.h"
 
 extern "C" void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
@@ -210,6 +211,8 @@ void decoder() {
     CHECK(!wrong(0x0344, 0x302) && wrong(0x0344, 4));
     CHECK(!wrong(0x030C, 1) && wrong(0x030C, 2));
     CHECK(!wrong(0x0208, 0x128) && wrong(0x0208, 0x028) && wrong(0x0208, 0x12B));
+    CHECK(wrong(0x0208, 0x09090223) && !wrong(0x0208, 0x09090213) && !wrong(0x0208, 0x09090228) && wrong(0x0208, 0x09090218) && wrong(0x0208, 0x09090219));
+    CHECK(!wrong(0x0208, 0x123) && !wrong(0x0208, 0x129));               /* linear ones may differ: the console draws into these */
     CHECK(!wrong(0x1760, 0x1032) && wrong(0x1760, 0x1033));
     CHECK(!wrong(0x1B04, 0x00011229) && wrong(0x1B44, 0x0001F229));
     CHECK(wrong(0x0394, 0x7FC00000) && wrong(0x0110, 1));
@@ -377,9 +380,23 @@ void copies() {
                         if (fabs(got[i] - sum[i]) > off[i]) printf("format %x half %d at %d %d: wanted %g, got %g\n", f.format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
                 }
         }
+    /* No console has shown yet that it draws into a swizzled surface. Until then no copy is one, whatever is said of it */
+    {
+        CHECK(nv2a::bend_copy == nv2a::BEND_LINEAR);
+        gx::Copy c = {};
+        c.dest = names + 3, c.w = 90, c.h = 40, c.format = 4;
+        nv2a::copy_bends(names + 3, true), nv2a::copy_texture(c);
+        const GxbTexture* const r = find(names + 3);
+        CHECK(r && r->flags & GXB_TEX_LINEAR && !nv2a::copy_bent_far(r->rt_gpu_address));
+        nv2a::copy_texture(c);
+        CHECK(find(names + 3)->flags & GXB_TEX_LINEAR);
+    }
     /* one that a draw bends by more than 8 pixels: from the next copy on it is swizzled. Where the power of two costs no more memory, as it
      * is with its edge repeated, else in half the columns */
+    for (const nv2a::BendCopy as : {nv2a::BEND_565, nv2a::BEND_8888})
     for (int tight = 0; tight < 2; tight++) {
+        nv2a::bend_copy = as;
+        const int bytes = as == nv2a::BEND_565 ? 2 : 4;
         nv2a::start(chip::config(t.c, copy_memory, ROOM));
         const int wide = tight ? 90 : 126, tall = tight ? 40 : 64;
         gx::Copy c = {};
@@ -391,7 +408,7 @@ void copies() {
         r = find(names + 1);
         const int across = tight ? 64 : 128;
         CHECK(r && !(r->flags & GXB_TEX_LINEAR) && r->flags & GXB_TEX_PADDED && !nv2a::copy_bent_far(r->rt_gpu_address));
-        CHECK((r->nv_format >> 20 & 15) == (tight ? 6u : 7u) && (r->nv_format >> 24 & 15) == 6 && r->pixel_size == (uint32_t)across * 64 * 2);
+        CHECK((r->nv_format >> 20 & 15) == (tight ? 6u : 7u) && (r->nv_format >> 24 & 15) == 6 && r->pixel_size == (uint32_t)(across * 64 * bytes) && (r->nv_format >> 8 & 0xFF) == (bytes == 2 ? 5u : 6u));
         /* what coordinates of 0..1 are multiplied by: the game believes in 10 pixels more than the screen had */
         CHECK(fabsf((float)r->src_width / r->width - (tight ? 100.0f / 90 : 136.0f / 128)) < 1e-6f && r->src_height == tall && r->height == 64);
         for (int y = 0; y < 64; y++)
@@ -418,6 +435,7 @@ void copies() {
         CHECK(!linear(true) && !linear(true) && linear(false) && linear(false));
         CHECK(nv2a::copy_bent_far(find(names + 2)->rt_gpu_address) && !linear(false) && !linear(false) && !linear(true) && linear(false));
     }
+    nv2a::bend_copy = nv2a::BEND_LINEAR;
     nv2a::start(chip::config(t.c, copy_memory, ROOM));
     CHECK(t.c.reg(0x0210) == t.c.back && t.c.reg(0x0214) == chip::DEPTH && t.c.reg(0x020C) == (2560 | 2560 << 16) && t.c.reg(0x0200) == 640u << 16);
     /* many: old ones make room, and no two overlap */
@@ -554,6 +572,66 @@ void counts() {
     for (uint32_t s = seed; s < seed + 3; s++) CHECK(asked(200, s) == asked(4, s));
 }
 
+/* Which side of a triangle GX calls the front, by the game's own ShadowVolumeBox::drawShape: its two passes only mark what lies inside
+ * the box if GX_CULL_BACK leaves the near faces (GX_GEQUAL, first GX_CULL_FRONT added, then GX_CULL_BACK taken away). Its corners in its
+ * order, side = x, up = y, front = z, and the depth in the middle of the picture says which face is there. */
+void closed() {
+    static const int kPoints[8][3] = {{1, 1, 1}, {1, 1, -1}, {1, -1, 1}, {1, -1, -1}, {-1, 1, 1}, {-1, 1, -1}, {-1, -1, 1}, {-1, -1, -1}};
+    static const int kStrip[10] = {0, 1, 2, 3, 6, 7, 4, 5, 0, 1}, kFront[6] = {0, 0, 2, 6, 4, 0}, kBehind[6] = {1, 1, 5, 7, 3, 1};     /* 12 and 13 are 0 and 1 without a way down */
+    uint32_t got[3];
+    for (int cull = 0; cull < 3; cull++) {
+        Setup t;
+        t.c.m.on_draw = nullptr;
+        picture::Screen screen;
+        screen.attach(t.c);
+        std::fill(screen.depth.begin(), screen.depth.end(), 0xFF);
+        GXInit(t.fifo, 0x80000);
+        const float n = 10, f = 1000, m[4][4] = {{1.5f, 0, 0, 0}, {0, 2, 0, 0}, {0, 0, -n / (f - n), -f * n / (f - n)}, {0, 0, -1, 0}};
+        const float c = 0.8f, s = 0.6f, at[3][4] = {{c, 0, s, 0}, {0, 1, 0, 0}, {-s, 0, c, -200}};
+        GXSetProjection(m, static_cast<GXProjectionType>(GX_PERSPECTIVE));
+        GXSetViewport(0, 0, 640, 480, 0, 1), GXSetScissor(0, 0, 640, 480);
+        GXLoadPosMtxImm(at, GX_PNMTX0), GXSetCurrentMtx(GX_PNMTX0);
+        GXSetZMode(1, GX_ALWAYS, 1), GXSetNumChans(0);                       /* so that what isn't culled is seen, in the order drawn */
+        GXSetCullMode(static_cast<GXCullMode>(cull == 0 ? GX_CULL_BACK : cull == 1 ? GX_CULL_FRONT : GX_CULL_NONE));
+        if (cull == 2) GXSetZMode(1, GX_LEQUAL, 1);
+        GXClearVtxDesc(), GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        const auto send = [](GXPrimitive kind, const int* list, int count) {
+            GXBegin(kind, GX_VTXFMT0, (u16)count);
+            for (int i = 0; i < count; i++) GXPosition3f32((float)kPoints[list[i]][0] * 40, (float)kPoints[list[i]][1] * 40, (float)kPoints[list[i]][2] * 40);
+        };
+        send(static_cast<GXPrimitive>(GX_TRIANGLESTRIP), kStrip, 10), send(static_cast<GXPrimitive>(GX_TRIANGLEFAN), kFront, 6), send(static_cast<GXPrimitive>(GX_TRIANGLEFAN), kBehind, 6);
+        GXFlush(), t.c.finish();
+        uint32_t word;
+        memcpy(&word, &screen.depth[(240 * 640 + 320) * 4], 4);
+        got[cull] = word >> 8;
+    }
+    printf("  the depth in the middle of the shadow box: %u with GX_CULL_BACK, %u with GX_CULL_FRONT, %u for the nearest\n", got[0], got[1], got[2]);
+    CHECK(got[0] == got[2] && got[1] > got[0]);
+}
+
+/* Page 12's ways on a console that stops */
+void bend_ways() {
+    using nv2a::TestWays;
+    TestWays w;
+    char file[TestWays::HEAD + TestWays::COUNT];
+    CHECK(!w.begin(nullptr, 0) && w.now == 0);
+    w.is[0] = TestWays::TRYING, w.file(file);
+    CHECK(w.begin(file, sizeof file) && w.now == 1 && w.is[0] == TestWays::STOPPED && w.is[1] == TestWays::NEW);      /* it stopped at the first */
+    w.next();
+    CHECK(w.now == 2);
+    w.next();
+    CHECK(w.now == 1);                                                      /* the first never again */
+    w.is[1] = TestWays::PASSED, w.file(file);
+    CHECK(!w.begin(file, sizeof file) && w.now == 1 && w.is[1] == TestWays::PASSED);
+    w.is[1] = TestWays::TRYING, w.file(file);
+    CHECK(w.begin(file, sizeof file) && w.now == 2);
+    w.is[2] = TestWays::TRYING, w.file(file);
+    CHECK(w.begin(file, sizeof file) && w.now == 2 && w.is[2] == TestWays::STOPPED);       /* there is no other */
+    file[0] = 'x';
+    CHECK(!w.begin(file, sizeof file) && w.now == 0 && !w.begin(file, 3));
+}
+
 /* The owner's test pages, drawn by the model: both halves of every cell must agree */
 void pages() {
     static std::vector<uint8_t> memory(nv2a::kTestMemory);
@@ -566,16 +644,22 @@ void pages() {
     CHECK(nv2a::test_load({memory.data(), chip::TEST_MEMORY, (uint32_t)memory.size()}, fifo, sizeof fifo));
     t.c.check_twice = false;                             /* the copies send everything again */
     const auto unknown = gx::gx_note_count("tex_unknown");
-    int bad = 0, halves = 0, fog = 0;
+    int bad = 0, halves = 0, fog = 0, cut = 0;
+    std::vector<uint8_t> culled;
     nv2a::test_draw(0, 0, "");                           /* its clear makes the first clean picture */
     t.c.finish();
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
     for (unsigned page = 0, way = 0; page < nv2a::test_pages(); page++) {
         /* the GPU starts in the middle of a picture at each count. That is drawn four times, the second time as before G17 */
         const bool counting = !strcmp(nv2a::test_name(page), "VISIBILITY COUNTS");
+        /* the screen's copy that is bent, in the three ways the console may take. The last cuts the bend, so one cell is wrong there */
+        const bool bent = page == nv2a::test_bent_page();
+        static const nv2a::BendCopy bends[3] = {nv2a::BEND_565, nv2a::BEND_8888, nv2a::BEND_LINEAR};
+        nv2a::bend_copy = bent ? bends[way] : nv2a::BEND_565;
+        if (bent) nv2a::test_way = nv2a::kTestWays[way], nv2a::test_way_states = "1 NEW, 2 NEW, 3 NEW";
         static const uint8_t guards[4] = {gx::RING_BREAK | gx::RING_GAP, 0, gx::RING_BREAK, gx::RING_GAP};
         const float seconds = 1.3f;
-        gx::gx_ring_guard = guards[way];
+        gx::gx_ring_guard = guards[counting ? way : 0];
         t.c.eager = t.c.m.caches = true, t.c.m.stale = 0;
         const int bad_before = bad;
         screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
@@ -584,7 +668,15 @@ void pages() {
         /* the picture is complete, and the clear after it went into the other buffer */
         const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
         t.c.finish();
-        if (!pictures.empty()) screen.save(shown, pictures + "/page" + std::to_string(page) + ".ppm");
+        if (!pictures.empty()) screen.save(shown, pictures + "/page" + std::to_string(page) + (way ? "_" + std::to_string(way + 1) : "") + ".ppm");
+        if (screen.both_sides) {                             /* the same again with nothing culled: on a closed shape the near side hides the rest */
+            int off = 0;
+            for (size_t i = 0; i < culled.size(); i += 4) off += abs(culled[i] - screen.color[(shown - chip::COLOR_A) + i]) + abs(culled[i + 1] - screen.color[(shown - chip::COLOR_A) + i + 1]) > 40;
+            printf("  %s: %d pixels are others without culling\n", nv2a::test_name(page), off);
+            CHECK(off < 60);
+            screen.both_sides = false;
+            continue;
+        }
         unsigned n;
         const nv2a::TestCell* cells = nv2a::test_cells(&n);
         for (unsigned i = 0; i < n; i++) {
@@ -600,6 +692,7 @@ void pages() {
             /* a pixel on an edge may fall to either side */
             if (wrong <= c.w * c.h / 500) continue;
             if (upside_down && !strncmp(c.label, "FOG ", 4)) { fog++; continue; }
+            if (bent && way == 2 && !strcmp(c.label, "SCREEN BENT")) { cut++; continue; }
             bad++;
             printf("  %s, %s: %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, worst, c.tolerance);
         }
@@ -609,8 +702,14 @@ void pages() {
             if (++way < 4) { CHECK(!t.c.m.stale); page--; continue; }
             way = 0;
         }
+        if (bent && ++way < 3) { page--; continue; }
+        if (bent) CHECK(cut == 1), way = 0, nv2a::test_way = nv2a::test_way_states = nullptr;
         CHECK(!t.c.m.stale);
         printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
+        if (!page || !strcmp(nv2a::test_name(page), "SKINNED MESH")) {
+            culled.assign(screen.color.begin() + (shown - chip::COLOR_A), screen.color.begin() + (shown - chip::COLOR_A) + 640 * 480 * 4);
+            screen.both_sides = true, page--;
+        }
     }
     /* and while the vertices drift through the whole ring: 120 pictures are more than eight rounds of it */
     t.c.m.on_draw = [&](const rec::Nv& nv, const rec::DrawCall& d) { for (const uint32_t i : d.index) picture::Screen::fetch(t.c, nv, i); };
@@ -631,7 +730,7 @@ void pages() {
 
 const struct { const char* name; void (*f)(); } kTests[] = {
     {"decoder", decoder}, {"random", random_draws}, {"fences", fences}, {"frames", frames}, {"full", full}, {"hang", hang},
-    {"tiles", tiles}, {"copies", copies}, {"counts", counts}, {"pages", pages}};
+    {"tiles", tiles}, {"copies", copies}, {"counts", counts}, {"closed", closed}, {"ways", bend_ways}, {"pages", pages}};
 
 } /* namespace */
 

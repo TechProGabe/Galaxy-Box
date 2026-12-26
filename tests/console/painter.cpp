@@ -734,7 +734,8 @@ bool Painter::ready(Pipe& p) {
     p.format = surface & 15;
     const bool by_sides = (surface & 0xF00) == 0x200;  // tests/nv2a/picture.h
     p.across = by_sides ? 1u << (surface >> 16 & 15) : 0, p.down = by_sides ? 1u << (surface >> 24 & 15) : 0;
-    if ((surface & 0xFF0) != (by_sides ? 0x220u : 0x120u) || (p.format != 3 && (p.format < 8 || p.format > 10))) {
+    const u32 deep = by_sides && bytes_of(p.format) == 2 ? 2 : 4;  // bytes of depth
+    if ((surface & 0xFF0) != ((by_sides ? 0x200u : 0x100u) | (deep == 2 ? 0x10u : 0x20u)) || (p.format != 3 && (p.format < 8 || p.format > 10))) {
         char words[60];
         snprintf(words, sizeof words, "a surface format that the model doesn't know: %08x", surface);
         note(words);
@@ -753,7 +754,7 @@ bool Painter::ready(Pipe& p) {
     }
     p.color = by_sides ? memory(reg(0x0210), p.across * p.down * bytes_of(p.format)) : memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
     if (!p.color) return false;
-    if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * 4 || p.color_pitch % 64) {
+    if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * deep || p.color_pitch % 64) {
         note("a surface pitch that stops the console");  // tests/nv2a/picture.h
     }
     p.depth_test = reg(0x030C) != 0, p.depth_write = p.depth_test && reg(0x035C), p.depth_func = reg(0x0354);

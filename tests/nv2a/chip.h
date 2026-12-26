@@ -65,6 +65,12 @@ struct Methods {
             if (v & ~m.mask) return "bits outside its fields";
             for (const auto& x : m.fields)
                 if (!x.values.empty() && !among(x.values, (v & x.mask) / (x.mask & (0u - x.mask)))) return "a field without such a value";
+            if (m.at == 0x0208 && (v & 0xF00) == 0x200) {
+                /* 09090223 stopped a console. Direct3D (RXDK-Libs): as many bits for depth as for color, also where there is no depth, and only
+                 * colors of 16 and 32 bits, G8B8 not */
+                if ((v & 15) > 8) return "a color that a swizzled surface can't have";
+                if ((v & 0xF0) != ((v & 15) < 4 ? 0x10u : 0x20u)) return "a swizzled surface with other bits for depth than for color";
+            }
         }
         return nullptr;
     }

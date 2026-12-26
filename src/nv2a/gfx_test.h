@@ -39,6 +39,12 @@ const TestCell* test_cells(unsigned* count);
 void test_run(int (*next)());
 extern char test_where[40];  /* "PAGE 6 TEXTURE FORMATS" */
 
+/* Page 12's screen copy, which has more than one way: gfx_test_ways.h */
+unsigned test_bent_page();
+extern const char* const kTestWays[3];    /* by BendCopy's order of trying */
+extern const char* test_way;              /* what page 12 says in large letters, NULL for nothing */
+extern const char* test_way_states;       /* and below it */
+
 } /* namespace nv2a */
 } /* namespace gxb */
 #endif
