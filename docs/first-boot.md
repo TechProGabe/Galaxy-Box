@@ -182,12 +182,14 @@ Only after the first boot worked. Use the newest normal build; it needs no game 
 
 ## Later: the game's start (S06)
 
-Only after the first boot and the made-up pack (S05) worked. The screen stays black: this shows how far the game's own code gets.
+Only after the first boot and the made-up pack (S05) worked. The pack has made-up shapes instead of the game's, so the pictures will look
+odd: this shows how far the game's own code gets. In our simulation it gets to the file select.
 
 1. Build it: `GXB_START_GAME=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_START_GAME=1; py tools/build.py`, and
    afterwards `Remove-Item Env:GXB_START_GAME`.
 2. Copy `default.xbe` and the made-up `GALAXY.GXP` from S05's test into the same folder, and start it.
-3. Wait 90 seconds. Until the 3D models work (G06), it should end in an error at the first model.
+3. Make the made-up pack again if it is older than this build. Wait 30 seconds, press **A + B** together for the title screen, and wait another
+   60 seconds. Take a photo of anything on the screen. There is no sound yet.
 4. Send back the whole folder `E:\UDATA\47580001\` and `default.map`. Good signs in `boot.log`: a `[dvd]` line with the number of files,
    many `[load]` lines, and `frame: the game's first picture`.
 5. Build again without the option before the next test.

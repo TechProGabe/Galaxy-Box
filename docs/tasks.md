@@ -40,7 +40,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **P07** | The page: drop, check, pick, progress, done. WASM and workers inside one HTML file | `prep/web/` | P01, P02 | Playwright run from `file://` with zero network requests |
 | ☐ | **P08** | Writing 2 GB and more in Chrome and Edge; split downloads for Safari and Firefox; test on a default-settings Mac and PC. **OWNER** confirms. Turn on the Xbox ISO choice (`prep/core/src/xiso/`). Downloads hold the whole pack in memory now | `prep/web/src/save/` | P07 | No security prompt on either system; memory stays under 1 GB |
 | ☐ | **P09** | `census` report. Also the list of files the prep tool leaves out on purpose (HOME menu, Mii faces), so a real disc doesn't stop on them | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report. *Built; waiting for the owner: `gxprep census <dump> census.md`* |
-| ☐ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
+| ☑ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
 | ☑ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
 
 ## S. System layer
@@ -97,8 +97,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md` |
 | ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not. Sound memory addresses are offsets below `0x04000000`, never 0. Check that sound transfers see the CPU's cache. Delete `cSilentUntilA02` in `AudSystemWrapper.cpp`: the compiler then shows the six places. `DSPSendCommands2` must call its callback at once, or the sound thread spins forever. `MR::getRemixMelodyNoteNum` needs a real note count | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
-| ☐ | **A03** | Streams | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
-| ☐ | **A04** | Sample cache per scene, 5 MB. The `audio` ledger line is all inside the game's arenas: make room for DirectSound buffers | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
+| ☐ | **A03** | Streams. Blocks as in [audio-format.md](audio-format.md): 2,048-byte borders, stride 10,240 x channels, loops on whole blocks | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
+| ☐ | **A04** | Sample cache per scene, 5 MB. The `audio` ledger line is all inside the game's arenas: make room for DirectSound buffers. All samples at once need about 14 MB and `audio.aram` has 2,551,040 bytes for them: load per scene | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
 | ☐ | **A05** | Reverb, Remote-speaker sounds, stuck-chip message | `src/hw/audio_fx.cpp` | A02 | As in the audio doc |
 
 ## I. Input
