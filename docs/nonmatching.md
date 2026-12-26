@@ -1,0 +1,1337 @@
+# Objects that don't match on the USA disc
+
+Petari marks an object as matching when it compiles to the same bytes as the original. The ones below are not proven, so
+they are the first suspects when the game behaves wrong.
+
+## Summary
+
+- **587 of 2,196 objects don't match on USA (RMGE01).** That is exactly the number in the plan. Petari is at `91e1a3a7`.
+- 508 are code we compile: 461 game, 41 JSystem, 6 nw4r. The other 79 are Wii SDK, Metrowerks or Mii code: 41 get replaced or
+  stubbed, 38 are in libraries we [drop](toolchain.md).
+- 222 of the 587 do match on the Korean disc, 187 of them with every function the same size on USA. Those are probably right already.
+- 363 match on no version. That is where the risk is.
+- 30 objects were read in full. 6 had nothing to report. The rest are [below](#the-30-read-by-hand).
+
+"Matches" only proves the PowerPC build. The worst problems found are in code that matches and still breaks on x86.
+
+| | what | effect if ignored |
+|---|---|---|
+| 1 | [Math helpers with empty bodies outside Metrowerks](#math-helpers-with-no-body), including `TVec3<f32>::operator=` | Compiles quietly. Copying a vector does nothing |
+| 2 | [Bitfields also read as whole words](#bitfields-read-as-whole-words) | Wrong hit damage type, wrong audio bus and pan, wrong player flags, wrong collision filter |
+| 3 | `KCollision.cpp:91` tells "already set up" from the top bit of a pointer | Second object using the same collision file corrupts it, if the heap is below `0x80000000` |
+| 4 | `StarPointerFunction::forceOutsideScreenEdge` has no body | USA build does not link |
+| 5 | `JKRDvdRipper.cpp:237` tests a function's address instead of calling it | A failed disc read retries forever |
+
+### How sure is each finding
+
+- **Proven**: follows from the source alone.
+- **Suspicion**: looks wrong, but the original may do the same. We have no original binary to compare with. Test before changing it.
+
+## Problems that hit many files
+
+### Math helpers with no body
+
+These functions hold only Metrowerks assembly under `#ifdef __MWERKS__`, with nothing for any other compiler. **Proven**, by a script
+that looked at every such block in the engine and game.
+
+The worst is `TVec3<f32>::operator=` (`JGeometry/TVec.hpp:409`): **outside Metrowerks, copying a vector does nothing.** It returns `void`,
+so clang gives no warning at all.
+
+| file | functions |
+|---|---|
+| `JGeometry/TVec.hpp:409,645` | `TVec3<f32>::operator=`, `TVec3<f32>::dot` |
+| `JMath/JMath.hpp:12-124` | `JMAFastSqrt`, `JMAHermiteInterpolation`, `gekko_ps_copy3`, `copy6`, `copy12`, `copy16` |
+| `JMath/JMath.cpp:20-75` | `JMAQuatLerp` (its dot product is never set), `JMAVECScaleAdd`, `JMAVECLerp` |
+| `Util/MathUtil.cpp:1157-1206` | `PSVECKillElement`, `MR::vecScaleAdd`, `MR::PSvecBlend` |
+| `J3DAnimation.cpp:518` | Hermite interpolation of `s16` keys |
+| `J3DStruct.hpp:67`, `J3DStruct.cpp:17` | `J3DTextureSRTInfo::operator=`, `J3DTexMtxInfo::setEffectMtx` |
+| `J3DMtxBuffer.hpp:87`, `J3DDrawBuffer.hpp:11` | `setNrmMtx`, `J3DCalcZValue` |
+| `J3DShapeMtx.cpp:526,551` | `J3DPSMtx33Copy`, `J3DPSMtx33CopyFrom34` |
+| `J3DTransform.cpp:75-405` | `J3DPSCalcInverseTranspose`, `J3DScaleNrmMtx`, `J3DScaleNrmMtx33`, `J3DMtxProjConcat`, `J3DPSMtxArrayConcat` |
+
+`MR::fastSqrtf` (`MathUtil.hpp:660`) is declared but has no body, so that one at least fails at link. It must return its input when
+that is zero or negative, because callers rely on it (`MarioWalk.cpp:393`). A plain `sqrtss` gives NaN there.
+
+Fix (D04, but `TVec.hpp` and `JGeometry` are not in its file list): C versions for all of them, plus a host test that calls each one. `-Werror=return-type` catches only the ones that return a value.
+
+### Bitfields read as whole words
+
+Metrowerks puts the first bitfield in the *highest* bit. Clang on x86 puts it in the *lowest*. Code that uses only the
+field names is fine. Code that mixes names with a mask, a shift or a byte pointer picks a different field. **Proven.**
+
+| type | mixed use | what goes wrong |
+|---|---|---|
+| `RushEndInfo` (`RushEndInfo.hpp:17`) | `PlayerUtil.cpp:501-630` sets bits by mask and `mDamageType` by name; `MarioActorRush.cpp:227-305` reads by shift | Damage type (fire, electric and so on) reads as 0 |
+| `JASChannel::MixConfig` (`JASChannel.hpp:74`) | `whole = 0x150` in `JASChannel.cpp:23-28`, then `.upper`, `.lower0`, `.lower1` | Every voice goes to the wrong bus with the wrong pan rule |
+| `Binder::_1EC` (`Binder.hpp:67`) | Named in `Binder.cpp:96,158,166`; by byte mask in `LiveActorUtil.cpp:1167-1170, 2405, 2409` | "Ignore moving collision" and extra collision parts never switch |
+| `Mario` state words (`Mario.hpp:624-655`) | `MarioActor.cpp:2215`, `MarioJump.cpp:1180, 2331` | Reads or sets another flag: `_28` for `_37`, `_14` for `_B`, `_D` for `_12` |
+| `J3DModelX::Flags` | `J3DModelX.cpp:208` and `MarioAnimator.cpp:1136, 1155` by mask; `MarioActorDraw.cpp`, `MarioShadow.cpp` by name | Wrong extra display lists drawn on Mario |
+| `JAUAudibleParam`, `JAUAudible` | `JAUAudibleParam.hpp:7`, `JAUAudible.hpp:71` read by byte and shift | Doppler and distance volume settings |
+| `JAUSoundInfo` flags (`JAUSoundAnimator.hpp:101`) | Loaded from a file | Swapping the bytes is not enough, the bit order flips too |
+
+Fix (D07 fits, but most of these never come from disc): list the fields in reverse order inside each storage unit under
+`_XBOX`. The names, masks and shifts then all agree and no `.cpp` changes. Add a host test that sets each field and checks the mask.
+
+Same family, bytes instead of bits: `MarioEffect.cpp:27,45` and `MarioSound.cpp:14` view a `u32` table entry as four bytes, and
+`SpinDriverPathDrawer.cpp:15` builds a color byte by byte then passes it as a `u32`. Both need the byte order reversed.
+
+### Undefined behavior that clang uses
+
+| where | what |
+|---|---|
+| `JGeometry/TVec.hpp:468`, `MapObj/Swinger.cpp:7-8` | Index past the end of a matrix row (`(*mtx)[7]` on `f32[4]`) |
+| Everywhere | `reinterpret_cast` between `Vec` and `TVec3f`, and `f32` read as `u32` |
+| `MathUtil.cpp` `acosEx` | Float to table index with no NaN check. PowerPC gives index 0, x86 gives `0x80000000` and reads outside the table |
+| `JASTrack.cpp:488` | Float to `u32`. PowerPC clamps, x86 does not |
+
+Suggested flags: `-fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks`. **Never `-ffast-math`**: `MR::isNan`,
+`setNan` and `isNearZero` are used for real decisions.
+
+`MR::vecBlendSphere` (`MathUtil.cpp:1251`, matches) returns false **without writing its output** when the two directions are
+exactly opposite. Two callers below ignore that. The cheapest guard is to write the first input to the output before returning false.
+
+## The 30 read by hand
+
+Chosen by how likely a bug is (matches nowhere, large, regional code) times how much play depends on it. Each was
+read once in full, by Claude, against the source only. `Game/` and `JSystem/` paths are under `third_party/petari/src`.
+
+### Player
+
+**Player/MarioActor.cpp** (27,488 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 2215 | Proven. Tests 2D mode as bit 8 of a state word | Reads another flag on x86 | `mMovementStates._37`, or the bitfield fix above |
+| 1864-1886 | Suspicion. The first-time help switch orders modes 1 to 7 as Bee, Boo, Spring, Fire, Ice, Flying, Rainbow. The enum and the switch at 1807 say 4, 6, 5, 2, 3, 7, 1 | Wrong help text on the first power-up | Get a Bee Mushroom on a new save and read the text |
+| 2257-2274 | Proven. `vec5` is not set when the cross product is zero, then used as a rotation axis | NaN pose in Bee form at a rare angle. The angle is 0, so any unit vector is safe | Start it as the up vector |
+| 1594-1604 | Suspicion. Loops until health equals the maximum, but the step functions can return early | Hang if max life changes while invincible | Cap the loop |
+| 2317-2320 | Suspicion. Friction uses "Stop" by default and "Move" when standing still | Slides too much or too little | Compare stopping distance with the game |
+| 1389-1411 | Proven. `case` jumps over an initialized variable | Clang stops with an error | Add braces |
+
+**Player/Mario.cpp** (23,320 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 1184-1199 | Proven. `blendedFront` stays unset when `vecBlendSphere` returns false | Mario faces a random direction, or NaN, when front is parallel to head and the target is exactly opposite | Guard above |
+| 2193-2194 | Suspicion. The sink offset is assigned twice, the first value is lost | Sinking depth in sand or swamp. One line may be `+=` | Sink on a slope and compare |
+| 2037 | Suspicion. `isStatusActive(Climb)` result is thrown away | A lost condition while climbing | Watch climbing |
+| constructor | Suspicion. A text search finds no first write for `_500`, `mRelativeWallPos`, `_980`, `_55C`, `_560`, `_978` | Heap memory is not zero. `MarioCollision.cpp:461`, `MarioEnforce.cpp:299` and `MarioState.cpp:157` read some of them | Zero the object before construction |
+
+**Player/MarioSwim.cpp** (34,892 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 1931-1932 | Suspicion. With only the head in water, the surface normal and position come from the body's empty record; depth uses the head's | Splash at the world origin, buoyancy along world Y | Use `headWaterInfo`. Test on a water sphere, upside down |
+| 2827-2829 | Proven dead. `headAngle <= 2.618` and then `>= 2 * PI` | A wall-turn case never runs | Limit is probably smaller. Swim into walls at many angles |
+| 2176-2190 | Proven dead. The same timers are checked twice, so the missed-spin path never runs | Spin timing under water | Mash spin and compare |
+| 1954-1959 | Suspicion. Both branches choose "slide" | One is probably "jump" when leaving water | Leave a pool at a steep edge |
+| 930 | Suspicion. Stick pitch only applies while the action lock timer is not 0 | May be inverted | Pitch control right after a stroke |
+
+The names `mSurfacePos` and `mSurfaceNorm` in this class are swapped everywhere, consistently. It is not a bug, but don't trust them.
+
+**Player/MarioMove.cpp** (10,792 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 622 | Proven. `vec2` is unset when drift and facing are exactly opposite, then becomes the velocity. Lines 547 and 578 do check | Random launch on ice | Guard above, or copy the check |
+| 890 | Suspicion. Dot product result thrown away | Lost condition | None yet |
+
+**Player/MarioWalk.cpp** (8,860 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 586-610 | Proven. `_730` is used before the null check at 610 | Clang may delete the check. Null here crashes under a low ceiling | Null-check flag above, and check first |
+| 393 | Proven. `fastSqrtf` can get a negative number | NaN speed with a plain square root | Keep the "return the input" rule |
+
+**Player/MarioWall.cpp** (9,328 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 505-511 | Proven dead. Side 1 is changed to 0 just before the switch, so `case 1` never runs | No slow slide when holding toward the wall | Time a wall slide, stick in and stick neutral |
+| 154 | Suspicion. Dot product result thrown away | Lost condition | None yet |
+
+**Player/MarioModule.cpp** (4,576 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 392-399 | Suspicion. Strengths 1 and 2 both call the weak shake | One is probably another strength | Compare shakes |
+| 251-259 | Proven. If the transform list is null, writes to a small address | Crash, where the Wii wrote harmlessly to low memory | Return early |
+
+**Player/MarioStep.cpp** (1,944 bytes): lines 81 and 86, suspicion. A dot product, never above 1, is compared with angles in radians.
+The second test is always true, and the dot product is then used as the rotation angle. Test: walk along low steps at a slant.
+
+**Player/MarioActorGravity.cpp** (4,680 bytes): lines 351-372, suspicion. `checkBeeCeilStick` returns false even after it starts
+the ceiling walk; its siblings return true. Test: Bee Mario on a honeycomb ceiling.
+
+**Player/MarioDamage.cpp** (12,756 bytes): read, nothing found.
+
+**Player/MarioActorSensor.cpp** (4,312 bytes): read, nothing found. It compares Shift-JIS names, so source encoding matters.
+
+**Player/MarioStick.cpp** (2,140 bytes): read, nothing found.
+
+### Collision, gravity, math
+
+**Map/KCollision.cpp** (11,120 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 47-54, 91 | Proven. Offsets become pointers in place, and "done already" is the top bit of the first word. Wii pointers have it. Xbox pointers have it only in contiguous memory | The second object that shares a file adds the base again | Use a flag in the header, or convert in prep |
+| 566-770 | Suspicion. In "collect all" mode the best distance resets per cell, and one triangle can be listed twice | The returned triangle may not be the nearest | Test a long ray through several cells |
+| 1293 | Suspicion. The third edge test compares with 0, not with the triangle height | Wrong edge number, so a wrong slide direction at one edge | Host test with one triangle |
+| 1422-1443 | Proven. Shifts by -1 before the special case for tiny files | Undefined, though the result is replaced | Check first, then shift |
+
+The file is big-endian and holds 16-bit lists after a 32-bit tree, so prep must swap each part by its own size.
+
+**Gravity/CubeGravity.cpp** (3,236 bytes): read, nothing found. The odd edge test is commented in Petari and harmless.
+
+**Util/MtxUtil.cpp** (9,528 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 867-869 | Suspicion. Rotation order 4 uses Z twice and never Y | Only orders 0 and 5 are called today, so nothing breaks yet | Third should be Y |
+| 837-880 | Proven. No default, so an order above 5 uses unset pointers | Same: not reached today | Add a default |
+| 42-55 | Proven. Degrees cast straight to `s16` | Undefined for angles past 180, where the game relies on wrapping | Cast to `s32` first |
+
+**Util/LiveActorUtil.cpp** (27,948 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 1167-1170, 2405, 2409 | Proven. Binder flags by byte mask | See bitfields above | Use `_0` and `_2` by name |
+| 1102 | Suspicion. The Bva branch of `setAllAnimFrameAtEnd` sets the Brk frame | Wrong animation moves, or a null control if there is no Brk | `setBvaFrame` |
+| 1018-1019 | Suspicion. `tryStartBckAndBtp` starts the Btp named after the Bck | Wrong or missing texture animation when the names differ | Use `pBtpName` |
+
+**Map/BezierRail.cpp** (4,496 bytes): read, nothing found. A rail with one point would read before its array, which looks original.
+
+### Camera
+
+**Camera/CameraDirector.cpp** (9,156 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 741-742 | Suspicion. Removing the last queued event clears the whole queue, not one entry | The other event camera never ends, so the camera sticks | `mEventNum--` |
+| 361-367 | Proven. No limit on a queue of 2 | A third request overwrites the count behind it | Assert in debug |
+
+**Camera/CameraHeightArrange.cpp** (4,828 bytes): nothing that is clearly wrong. Suspicion at 366-377: `chase` works out an eased
+rate, then uses it only to reset a timer. If vertical camera follow feels abrupt, look here.
+
+### Heap, disc, scenes, save
+
+**JKernel/JKRHeap.cpp** (2,460 bytes): line 77, proven. `initArena` reads Wii boot info at physical address 0. S03 must replace it.
+`copyMemory` rounds the size up to 4, so buffers need the slack.
+
+**JKernel/JKRDvdRipper.cpp** (3,112 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 237 | Proven. `isErrorRetry` without `()`; line 263 has it | Endless loop on a bad read instead of an error | Add `()` |
+| 285 | Proven. Yaz0 length read as big-endian | Garbage size | Swap, or ship files unpacked |
+| 84-88 | Suspicion. Goes on with a null buffer if a temporary allocation fails and the caller owns the target | Crash when memory is short | Return null |
+
+**System/GameSystemSceneController.cpp** (5,372 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 326-341 | Suspicion. "Wait for draw done" waits for nothing itself | The GPU may still read the old scene when `destroyScene` frees it on another thread | Wait for the GPU before 141 |
+| 117 | Fact, not a bug: the file cache heap is `0x1040400` bytes, 17 MB | A quarter of our memory | Memory budget |
+| 144-146 | USA deletes the scene before clearing the pointer | Fine while only the Normal state uses it | None |
+
+**System/GameDataFunction.cpp** (5,104 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 147-152 | Proven. `restoreGalaxyCometStatus` never writes `pPastSecond`, and `GalaxyCometScheduler.cpp:339-342` uses it | Comet timer starts from whatever is on the stack | Start the struct at 0 |
+| 490 | Suspicion. `i <` where the loop at 510 has `i <=` | Debug "complete save" only | None |
+
+**System/GameDataGalaxyStorage.cpp** (2,624 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 184 | Proven. Uses the looked-up pointer without a null check | A damaged save crashes the game. The other fields are checked | Return the error code |
+| 141, 153 | Proven. An unknown galaxy name indexes entry -1 | Crash on a bad name | Assert in debug |
+
+Numbers are written in native order. That is fine for our own saves, and rules out reading Wii ones.
+
+### Pointer
+
+**Screen/StarPointerDirector.cpp** (3,472 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| none | Proven. `forceOutsideScreenEdge` is declared at `StarPointerDirector.hpp:86` and called at `StarPointerController.cpp:134`, USA path only | Link error. It is 508 bytes on the disc | Write it: move the point to 20 pixels outside the edge, along its travel |
+| 17, 44 | Proven. `_18` is read before anything sets it | A counter starts at random | Set to 0 |
+| 52 | Proven. The projection is used before the first draw fills it | Garbage pointer position on the first frame | Zero it |
+| 161-169 | `GXPeekZ` per pointer per frame | No cheap depth read on Xbox | Replace with a ray test |
+
+**Util/StarPointerUtil.cpp** (11,064 bytes): read, nothing found. It matches on Korea. Its 8 functions that differ on USA all go through
+`isInScreen`, which has a USA version in `StarPointerController.hpp:37`.
+
+### Animation
+
+**Animation/XanimeCore.cpp** (9,040 bytes): no logic problem found. It casts `Vec` to `TVec3f` in every blend, so it needs
+`-fno-strict-aliasing`. Scales use the `fres` estimate on Wii and a real division here, so tiny differences are expected.
+
+### Sound
+
+**JAudio2/JASTrack.cpp** (10,128 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 488-496 | Proven. A zero tempo or timebase makes infinity, then `u32`. PowerPC gives the largest number, x86 something else | A held note ends at once, or the other way round | Clamp before the cast |
+
+**JAudio2/JASChannel.cpp** (5,020 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 23-28, 232-247, 363-450 | Proven. `MixConfig` bit order | All sound routing | Bitfield fix above |
+| 370-404 | Proven. `scale` is unset for pan mode 4 | Random volume, and clang may assume it never happens | Start at 1.0 |
+
+**AudioLib/AudSystem.cpp** (16,236 bytes)
+
+| line | what | why it matters | fix or test |
+|---|---|---|---|
+| 112-137 | Proven. `maxSeqDataSize` is unset if the sequence archive is missing | Random heap use, only with a broken pack | Start at 0 |
+| 389 | Suspicion. A dummy statement marks a branch Petari has not solved | Timer beeps may play or mute at the wrong volume set | Listen to a timed race |
+
+## Seen outside the 30
+
+- `MapObj/Sandstorm.cpp:232` and `MapObj/MapPartsRailPosture.cpp:63` name a member function without `()`. Clang rejects both. Petari notes that
+  the original game really does this in Sandstorm, where the test is always true. Write `true`, don't add the call.
+- `System/DrawSyncManager.cpp:81` and `System/Overwrite.cpp:1053` also use the top bit of an address to decide what it is.
+
+## What clang says
+
+From a tool, not a read. A scratch copy of all 508 game and engine objects went through Apple clang 21, i686 target, syntax only, with stand-in headers.
+495 needed no source change. 13 did:
+
+- `case` jumps over an initialized variable: `MarioWarp.cpp:555,566`, `MarioActor.cpp:1389-1411`, `XanimeResource.cpp:236`.
+- Function named without a call: `Sandstorm.cpp:232`, `MapPartsRailPosture.cpp:63`.
+- Address of a temporary: `MorphItemObjNeo.hpp:161,181,202`.
+- Stricter C++ rules: `MarioWarp.cpp:14`, `LayoutUtil.cpp:32,220`, `ResourceHolderManager.cpp:89,94`, `Overwrite.cpp:171`, `GameSystem.cpp:48`,
+  `GalaxyMapController.cpp:107`, `IntermissionScene.cpp:31`, `NPCActor.cpp:431`, `MapPartsBreaker.cpp:58`, `JMATrigonometric.cpp`, `J3DTevs.cpp`.
+
+"May be used uninitialized", worth a look when that object acts up:
+
+- Game: `Dodoryu.cpp:812,833`, `LavaStrangeRock.cpp:138`, `NormalMapBase.cpp:430,880`, `Rock.cpp:606`, `Shellfish.cpp:317`, `SpiderThread.cpp:237`,
+  `StarPieceMother.cpp:148`, `TreasureBoxCracked.cpp:358`, `J3DModelX.cpp:245`, `MarioActorParts.cpp:184`, `MarioEffect.cpp:467`, `MarioSwim.cpp:1026`,
+  `StaffRoll.cpp:209,445`, `HomeButtonMenuWrapper.cpp:45`, `FurShader.cpp:84,92,176`, `ModelUtil.cpp:29,440`, `MtxUtil.cpp:878`.
+- JSystem: `JASAramStream.cpp:665`, `JASChannel.cpp:397`, `JKRCompArchive.cpp:185`, `JKRDecomp.cpp:145,218`, `JKRDvdAramRipper.cpp:131`.
+
+`&` inside `|` without brackets, so the order may not be what was meant: `SpinDriverPathStorage.cpp:53,138`, `ModelUtil.cpp:20`.
+Deletes through a class with no virtual destructor: `MarioActor.cpp:296`, `JAISeMgr.cpp:44`.
+
+## Limits
+
+- No original binary, no console, and no build with our own compiler. Nothing here has been seen to fail in play.
+- The scripted notes read text only. They cannot tell a wrong function from a right one that merely compiles differently.
+- "Same size" means the same number of bytes per function. A wrong constant or operand order would not show.
+
+## Every object, from the script
+
+**Nobody has read an object because it is in this table.** `tools/nonmatching.py` wrote every note from `configure.py`, the symbol lists and
+a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's pin moves; `check` fails when it is out of date.
+
+| risk word | rule |
+|---|---|
+| look | A function has no body or far less source than machine code, or its size differs by region with no switch in the .cpp, or it is large and has TODOs |
+| unknown | Matches on no version, and no signal either way |
+| low | Matches on the Korean disc |
+| replaced | Wii SDK or Metrowerks runtime. Our own layer or a stub takes its place |
+| irrelevant | Library we drop from the build |
+
+<!-- nonmatching.py: begin -->
+587 of 2196 objects. By risk word: 26 look, 332 unknown, 150 low, 41 replaced, 38 irrelevant.
+
+### MapObj (134)
+
+`Game/MapObj/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| ElectricRailMoving.cpp | look | 7,244 | matches no version; much less source than machine code: `updatePointPos` |
+| StarPiece.cpp | unknown | 15,184 | matches no version |
+| NormalMapBase.cpp | unknown | 13,796 | matches no version |
+| SuperSpinDriver.cpp | unknown | 12,540 | matches no version |
+| Rock.cpp | unknown | 10,264 | matches no version |
+| JetTurtle.cpp | unknown | 10,036 | matches no version |
+| CocoNut.cpp | unknown | 10,000 | matches no version |
+| GCapture.cpp | unknown | 8,976 | matches no version |
+| MorphItemObjNeo.cpp | unknown | 7,808 | matches no version |
+| ElectricRail.cpp | unknown | 7,728 | matches no version |
+| MarioLauncher.cpp | unknown | 7,440 | matches no version; 2 functions differ between USA and KOR; 5 version switches |
+| PunchingKinoko.cpp | unknown | 7,240 | matches no version |
+| Sandstorm.cpp | unknown | 6,640 | matches no version |
+| SpinningBox.cpp | unknown | 6,328 | matches no version |
+| SpiderThread.cpp | unknown | 5,712 | matches no version |
+| BrightObj.cpp | unknown | 5,444 | matches no version |
+| ItemBubble.cpp | unknown | 4,356 | matches no version |
+| RailMoveObj.cpp | unknown | 4,092 | matches no version |
+| AstroMapObj.cpp | unknown | 3,988 | matches no version |
+| FirePressureRadiate.cpp | unknown | 3,944 | matches no version |
+| MapPartsSeesaw1AxisRotator.cpp | unknown | 3,916 | matches no version |
+| ChipBase.cpp | unknown | 3,640 | matches no version |
+| GCaptureTarget.cpp | unknown | 3,544 | matches no version |
+| SimpleBreakableObj.cpp | unknown | 3,416 | matches no version |
+| StarPieceFollowGroup.cpp | unknown | 3,244 | matches no version |
+| ElectricBall.cpp | unknown | 3,120 | matches no version |
+| JumpStand.cpp | unknown | 3,096 | matches no version |
+| AnmModelObj.cpp | unknown | 2,992 | matches no version |
+| WoodBox.cpp | unknown | 2,972 | matches no version |
+| LavaProminenceTriple.cpp | unknown | 2,876 | matches no version |
+| SimpleMapObj.cpp | unknown | 2,744 | matches no version |
+| AstroDomeOrbit.cpp | unknown | 2,724 | matches no version |
+| MagicBell.cpp | unknown | 2,724 | matches no version |
+| DesertLandMoveSwitch.cpp | unknown | 2,696 | matches no version |
+| AstroDomeSky.cpp | unknown | 2,576 | matches no version |
+| ChipGroup.cpp | unknown | 2,548 | matches no version |
+| DesertMovingLand.cpp | unknown | 2,540 | matches no version |
+| PhantomTorch.cpp | unknown | 2,484 | matches no version |
+| DummyDisplayModel.cpp | unknown | 2,368 | matches no version |
+| CoinHolder.cpp | unknown | 2,296 | matches no version |
+| SpiderCoin.cpp | unknown | 2,244 | matches no version |
+| SnowMan.cpp | unknown | 2,224 | matches no version |
+| SandCapsulePressGround.cpp | unknown | 2,156 | matches no version |
+| FlexibleSphere.cpp | unknown | 2,120 | matches no version |
+| PrizeRing.cpp | unknown | 2,072 | matches no version |
+| ChooChooTrain.cpp | unknown | 1,992 | matches no version |
+| SwitchBox.cpp | unknown | 1,864 | matches no version |
+| LavaFloater.cpp | unknown | 1,852 | matches no version |
+| MercatorRailMoveParts.cpp | unknown | 1,752 | matches no version |
+| ClipAreaMovable.cpp | unknown | 1,720 | matches no version |
+| FountainBig.cpp | unknown | 1,716 | matches no version |
+| ClipFieldFillDraw.cpp | unknown | 1,684 | matches no version |
+| RockCreator.cpp | unknown | 1,656 | matches no version |
+| MiniatureGalaxyHolder.cpp | unknown | 1,648 | matches no version |
+| LotusLeaf.cpp | unknown | 1,560 | matches no version |
+| SpinLeverSwitch.cpp | unknown | 1,468 | matches no version |
+| SpinDriverCamera.cpp | unknown | 1,460 | matches no version |
+| RotateMoveObj.cpp | unknown | 1,440 | matches no version |
+| SubmarineVolcanoBigColumn.cpp | unknown | 1,328 | matches no version |
+| PicketSwitch.cpp | unknown | 1,088 | matches no version |
+| RosettaChair.cpp | unknown | 1,088 | matches no version |
+| LavaHomeSeesaw.cpp | unknown | 1,080 | matches no version |
+| ReverseGravityRoomPlanet.cpp | unknown | 1,020 | matches no version |
+| Swinger.cpp | unknown | 1,012 | matches no version |
+| MapPartsRailPosture.cpp | unknown | 1,000 | matches no version |
+| MapParts.cpp | unknown | 916 | matches no version |
+| MercatorRotateParts.cpp | unknown | 916 | matches no version |
+| StarPieceSpot.cpp | unknown | 828 | matches no version |
+| LavaBreakColumn.cpp | unknown | 820 | matches no version |
+| RevolvingWay.cpp | unknown | 800 | matches no version |
+| SimpleFloaterObj.cpp | unknown | 764 | matches no version |
+| PeachCastleGardenPlanet.cpp | unknown | 736 | matches no version |
+| SnowCapsulePlanet.cpp | unknown | 668 | matches no version |
+| BenefitItemLifeUp.cpp | unknown | 660 | matches no version |
+| FirePressure.cpp | unknown | 660 | matches no version |
+| FloaterFloatingForce.cpp | unknown | 644 | matches no version |
+| PhantomShipHandle.cpp | unknown | 604 | matches no version |
+| SimpleClipPartsObj.cpp | unknown | 600 | matches no version |
+| MapPartsBreaker.cpp | unknown | 596 | matches no version; 1 TODO/FIXME |
+| PurpleCoinStarter.cpp | unknown | 448 | matches no version |
+| SnowFloor.cpp | low | 8,832 | identical on KOR, and every USA function has the same size |
+| SpiderThreadPart.cpp | low | 8,608 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| SnowFloorTile.cpp | low | 6,792 | identical on KOR, and every USA function has the same size |
+| StarPieceDirector.cpp | low | 5,876 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| NoteFairy.cpp | low | 5,268 | identical on KOR, and every USA function has the same size |
+| MapPartsRailMover.cpp | low | 5,084 | identical on KOR, and every USA function has the same size |
+| TreasureBoxCracked.cpp | low | 4,956 | identical on KOR, and every USA function has the same size |
+| RainCloud.cpp | low | 4,420 | identical on KOR, and every USA function has the same size |
+| LavaProminence.cpp | low | 4,412 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| PressureBase.cpp | low | 4,392 | identical on KOR, and every USA function has the same size |
+| MarblePlanet.cpp | low | 4,256 | identical on KOR, and every USA function has the same size |
+| Shellfish.cpp | low | 4,052 | identical on KOR, and every USA function has the same size |
+| BreakableCage.cpp | low | 3,904 | identical on KOR, and every USA function has the same size |
+| WaterPressureBullet.cpp | low | 3,304 | identical on KOR, and every USA function has the same size |
+| CrystalCageMoving.cpp | low | 2,956 | identical on KOR, and every USA function has the same size |
+| GreenCaterpillarBig.cpp | low | 2,956 | identical on KOR, and every USA function has the same size |
+| StarPieceMother.cpp | low | 2,644 | identical on KOR, and every USA function has the same size |
+| AstroDomeCameraController.cpp | low | 2,572 | identical on KOR, and every USA function has the same size |
+| HipDropTimerSwitch.cpp | low | 2,556 | identical on KOR, and every USA function has the same size |
+| KeySwitch.cpp | low | 2,256 | identical on KOR, and every USA function has the same size |
+| HipDropSwitch.cpp | low | 2,100 | identical on KOR, and every USA function has the same size |
+| FloaterFloatingForceTypeSpring.cpp | low | 2,008 | identical on KOR, and every USA function has the same size |
+| HitWallTimerSwitch.cpp | low | 1,984 | identical on KOR, and every USA function has the same size |
+| MapPartsSeesaw2AxisRotator.cpp | low | 1,960 | identical on KOR, and every USA function has the same size |
+| BigBubbleGenerator.cpp | low | 1,928 | identical on KOR, and every USA function has the same size |
+| GCaptureRibbon.cpp | low | 1,916 | identical on KOR, and every USA function has the same size |
+| Fountain.cpp | low | 1,832 | identical on KOR, and every USA function has the same size |
+| ShockWaveGenerator.cpp | low | 1,824 | identical on KOR; 2 functions differ on USA, the .cpp has 3 version switches; also JPN |
+| PhantomShipBoxFloater.cpp | low | 1,740 | identical on KOR, and every USA function has the same size |
+| HipDropMoveObj.cpp | low | 1,736 | identical on KOR, and every USA function has the same size |
+| HipDropRock.cpp | low | 1,712 | identical on KOR, and every USA function has the same size |
+| BigBubbleHolder.cpp | low | 1,708 | identical on KOR, and every USA function has the same size |
+| PTimerSwitch.cpp | low | 1,660 | identical on KOR, and every USA function has the same size |
+| SpiderThreadMainPoint.cpp | low | 1,640 | identical on KOR, and every USA function has the same size |
+| Banekiti.cpp | low | 1,612 | identical on KOR, and every USA function has the same size |
+| MapObjActorInitInfo.cpp | low | 1,548 | identical on KOR, and every USA function has the same size |
+| LavaStrangeRock.cpp | low | 1,520 | identical on KOR, and every USA function has the same size |
+| BigBubbleMoveLimitter.cpp | low | 1,496 | identical on KOR, and every USA function has the same size |
+| SpiderThreadPoint.cpp | low | 1,496 | identical on KOR, and every USA function has the same size |
+| SpaceShipStep.cpp | low | 1,492 | identical on KOR, and every USA function has the same size |
+| BigBubbleDrawer.cpp | low | 1,464 | identical on KOR, and every USA function has the same size |
+| ClipAreaDropLaser.cpp | low | 1,288 | identical on KOR, and every USA function has the same size |
+| TreasureSpot.cpp | low | 1,148 | identical on KOR, and every USA function has the same size |
+| LavaGalaxyParts.cpp | low | 1,092 | identical on KOR, and every USA function has the same size; 2 TODO/FIXME |
+| TimerMoveWall.cpp | low | 1,056 | identical on KOR, and every USA function has the same size |
+| LavaHomeVolcanoFlow.cpp | low | 1,000 | identical on KOR, and every USA function has the same size |
+| LavaJamboSunPlanet.cpp | low | 988 | identical on KOR, and every USA function has the same size |
+| HatchWaterPlanet.cpp | low | 936 | identical on KOR, and every USA function has the same size |
+| AirBubbleGenerator.cpp | low | 908 | identical on KOR, and every USA function has the same size |
+| BattleShipElevator.cpp | low | 804 | identical on KOR, and every USA function has the same size |
+| SandCapsuleInsidePlanet.cpp | low | 672 | identical on KOR, and every USA function has the same size |
+| TransparentWall.cpp | low | 624 | identical on KOR, and every USA function has the same size |
+| WaterPressure.cpp | low | 608 | identical on KOR, and every USA function has the same size |
+| AirBubbleHolder.cpp | low | 572 | identical on KOR, and every USA function has the same size |
+
+### Player (67)
+
+`Game/Player/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| MarioActor.cpp | look | 27,488 | matches no version; 5 TODO/FIXME; links a decomp.me scratch |
+| MarioActorTakeMsg.cpp | look | 4,536 | matches no version; 1 TODO/FIXME |
+| MarioSwim.cpp | unknown | 34,892 | matches no version |
+| Mario.cpp | unknown | 23,320 | matches no version |
+| MarioDamage.cpp | unknown | 12,756 | matches no version |
+| MarioActorSpecialDraw.cpp | unknown | 12,340 | matches no version |
+| MarioAnimator.cpp | unknown | 11,928 | matches no version |
+| MarioMove.cpp | unknown | 10,792 | matches no version |
+| MarioEffect.cpp | unknown | 10,672 | matches no version |
+| MarioAccess.cpp | unknown | 9,584 | matches no version |
+| MarioActorDraw.cpp | unknown | 9,400 | matches no version |
+| MarioWall.cpp | unknown | 9,328 | matches no version |
+| MarioHang.cpp | unknown | 9,300 | matches no version |
+| MarioWalk.cpp | unknown | 8,860 | matches no version |
+| GhostPlayer.cpp | unknown | 8,612 | matches no version |
+| J3DModelX.cpp | unknown | 7,420 | matches no version |
+| MarioActorParts.cpp | unknown | 6,292 | matches no version |
+| MarioActorShadow.cpp | unknown | 6,144 | matches no version |
+| MarioActorDefensiveMsg.cpp | unknown | 6,072 | matches no version |
+| MarioWarp.cpp | unknown | 5,520 | matches no version; 1 version switch |
+| MarioSlip.cpp | unknown | 5,280 | matches no version |
+| MarioActorGravity.cpp | unknown | 4,680 | matches no version |
+| MarioModule.cpp | unknown | 4,576 | matches no version |
+| MarioActorSensor.cpp | unknown | 4,312 | matches no version; 2 version switches |
+| MarioSearchLight.cpp | unknown | 3,780 | matches no version |
+| MarioRecovery.cpp | unknown | 3,776 | matches no version |
+| MarioRabbit.cpp | unknown | 3,748 | matches no version |
+| MarioSpecial.cpp | unknown | 3,712 | matches no version |
+| MarioTask.cpp | unknown | 3,500 | matches no version |
+| MarioMove2D.cpp | unknown | 3,228 | matches no version |
+| MarioSkate.cpp | unknown | 3,184 | matches no version |
+| MarioFlip.cpp | unknown | 3,056 | matches no version; 1 TODO/FIXME |
+| MarioWait.cpp | unknown | 2,960 | matches no version |
+| MarioSlider.cpp | unknown | 2,916 | matches no version |
+| MarioBee.cpp | unknown | 2,736 | matches no version |
+| MarioActorPunch.cpp | unknown | 2,656 | matches no version; 1 TODO/FIXME |
+| MarioActorMorph.cpp | unknown | 2,600 | matches no version |
+| MarioSideStep.cpp | unknown | 2,428 | matches no version |
+| MarioStick.cpp | unknown | 2,140 | matches no version |
+| MarioSlope.cpp | unknown | 2,060 | matches no version |
+| MarioActorGameOver.cpp | unknown | 2,040 | matches no version |
+| MarioAnimationEfx.cpp | unknown | 2,000 | matches no version |
+| MarioStep.cpp | unknown | 1,944 | matches no version; 1 function differs between USA and KOR; 1 version switch |
+| MarioBlown.cpp | unknown | 1,920 | matches no version |
+| MarioActorHand.cpp | unknown | 1,916 | matches no version |
+| MarioFaint.cpp | unknown | 1,736 | matches no version |
+| MarioDamageFreeze.cpp | unknown | 1,660 | matches no version |
+| MarioFrontStep.cpp | unknown | 1,508 | matches no version |
+| MarioSpin.cpp | unknown | 1,412 | matches no version |
+| MarioBump.cpp | unknown | 1,408 | matches no version |
+| MarioFpView.cpp | unknown | 1,392 | matches no version |
+| MarioFlow.cpp | unknown | 1,348 | matches no version |
+| MarioDamageParalyze.cpp | unknown | 1,244 | matches no version |
+| MarioState.cpp | unknown | 1,172 | matches no version |
+| MarioSukekiyo.cpp | unknown | 1,036 | matches no version |
+| PlayerEventRaceDown.cpp | unknown | 988 | matches no version |
+| MarioMagic.cpp | unknown | 936 | matches no version |
+| MarioTalk.cpp | unknown | 832 | matches no version |
+| PlayerEventGhostRaceDown.cpp | unknown | 780 | matches no version |
+| PlayerEventDown.cpp | unknown | 756 | matches no version |
+| PlayerEventFireDown.cpp | unknown | 752 | matches no version |
+| MarioClimb.cpp | unknown | 700 | matches no version |
+| MarioNullBck.cpp | unknown | 680 | matches no version |
+| PlayerEventAbyss.cpp | unknown | 660 | matches no version |
+| MarioActorOffensiveMsg.cpp | low | 6,808 | identical on KOR, and every USA function has the same size |
+| MarioActorBlackHole.cpp | low | 1,336 | identical on KOR, and every USA function has the same size |
+| GhostPacket.cpp | low | 356 | identical on KOR, and every USA function has the same size |
+
+### Screen (45)
+
+`Game/Screen/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
+| StarPointerDirector.cpp | look | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 function with no body found: `forceOutsideScreenEdge`; 1 version switch |
+| CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
+| LayoutManager.cpp | unknown | 8,336 | matches no version |
+| MiiSelect.cpp | unknown | 5,480 | matches no version |
+| MoviePlayingSequence.cpp | unknown | 3,720 | matches no version |
+| WaterCameraFilter.cpp | unknown | 2,980 | matches no version |
+| StarPointerBlur.cpp | unknown | 2,468 | matches no version |
+| ImageEffectDirector.cpp | unknown | 2,456 | matches no version |
+| GalaxyInfoLayoutSetter.cpp | unknown | 2,388 | matches no version |
+| GalaxyMapDomeIcon.cpp | unknown | 2,280 | matches no version |
+| GalaxyNamePlateDrawer.cpp | unknown | 2,208 | matches no version |
+| FileSelectNumber.cpp | unknown | 2,020 | matches no version |
+| WipeFade.cpp | unknown | 1,144 | matches no version |
+| SceneWipeHolder.cpp | unknown | 1,136 | matches no version |
+| GalaxyMap.cpp | low | 10,000 | identical on KOR; 8 functions differ on USA, the .cpp has 8 version switches; also JPN |
+| StarPointerLayout.cpp | low | 9,680 | identical on KOR; 3 functions differ on USA, the .cpp has 7 version switches; also JPN; 1 TODO/FIXME |
+| ScenarioSelectLayout.cpp | low | 8,672 | identical on KOR; 2 functions differ on USA, the .cpp has 2 version switches; also JPN |
+| PowerStarList.cpp | low | 8,316 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN |
+| GalaxyMapController.cpp | low | 7,484 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| StaffRoll.cpp | low | 7,304 | identical on KOR; 3 functions differ on USA, the .cpp has 4 version switches; also JPN |
+| MeterLayout.cpp | low | 4,560 | identical on KOR, and every USA function has the same size; links a decomp.me scratch |
+| StarPieceCounter.cpp | low | 2,976 | identical on KOR, and every USA function has the same size |
+| ImageEffectLocalUtil.cpp | low | 2,952 | identical on KOR, and every USA function has the same size |
+| SuddenDeathMeter.cpp | low | 2,868 | identical on KOR, and every USA function has the same size |
+| TitleSequenceProduct.cpp | low | 2,476 | identical on KOR, and every USA function has the same size; also JPN; 1 TODO/FIXME |
+| StarPointerTarget.cpp | low | 2,432 | identical on KOR, and every USA function has the same size |
+| ScreenBlurEffect.cpp | low | 1,992 | identical on KOR, and every USA function has the same size |
+| GalaxyNamePlate.cpp | low | 1,784 | identical on KOR, and every USA function has the same size; also JPN |
+| CometRetryButton.cpp | low | 1,676 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| StarPointerController.cpp | low | 1,552 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN; 1 TODO/FIXME |
+| FullnessMeter.cpp | low | 1,424 | identical on KOR, and every USA function has the same size |
+| PlayerLeft.cpp | low | 1,420 | identical on KOR, and every USA function has the same size |
+| SubMeterLayout.cpp | low | 1,352 | identical on KOR, and every USA function has the same size |
+| GalaxyMapGalaxyDetail.cpp | low | 1,344 | identical on KOR, and every USA function has the same size |
+| LayoutActor.cpp | low | 1,296 | identical on KOR, and every USA function has the same size |
+| PlayerMissLeft.cpp | low | 1,216 | identical on KOR, and every USA function has the same size |
+| LayoutCoreUtil.cpp | low | 1,208 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch |
+| HeatHazeEffect.cpp | low | 1,168 | identical on KOR, and every USA function has the same size |
+| StarCounter.cpp | low | 1,156 | identical on KOR, and every USA function has the same size |
+| PurpleCoinCounter.cpp | low | 1,104 | identical on KOR, and every USA function has the same size |
+| ProloguePictureBook.cpp | low | 1,080 | identical on KOR, and every USA function has the same size |
+| CenterScreenBlur.cpp | low | 928 | identical on KOR, and every USA function has the same size |
+| CountUpPaneRumbler.cpp | low | 380 | identical on KOR, and every USA function has the same size |
+| IsbnManager.cpp | low | 0 | no address range on the USA disc, so it may not be linked there; identical on KOR |
+
+### NPC (38)
+
+`Game/NPC/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| PenguinRacer.cpp | look | 5,912 | matches no version; 1 TODO/FIXME |
+| PenguinSkater.cpp | look | 5,440 | matches no version; 1 TODO/FIXME |
+| TicoFat.cpp | unknown | 11,064 | matches no version |
+| Syati.cpp | unknown | 9,424 | matches no version |
+| NPCActor.cpp | unknown | 7,384 | matches no version |
+| TalkDirector.cpp | unknown | 6,364 | matches no version |
+| Rabbit.cpp | unknown | 6,208 | matches no version |
+| CareTaker.cpp | unknown | 5,864 | matches no version |
+| Tico.cpp | unknown | 5,480 | matches no version |
+| TrickRabbitSnow.cpp | unknown | 4,904 | matches no version; 1 function differs between USA and KOR; 1 version switch |
+| StrayTico.cpp | unknown | 4,512 | matches no version |
+| TrickRabbitSnowCollect.cpp | unknown | 4,036 | matches no version |
+| TalkMessageCtrl.cpp | unknown | 3,928 | matches no version; 2 functions differ between USA and KOR; 2 version switches |
+| TicoComet.cpp | unknown | 3,892 | matches no version |
+| PenguinCoach.cpp | unknown | 3,880 | matches no version |
+| RosettaDemoAstroDome.cpp | unknown | 3,608 | matches no version; 1 TODO/FIXME |
+| Penguin.cpp | unknown | 3,568 | matches no version |
+| MiiFacePartsHolder.cpp | unknown | 3,436 | matches no version |
+| Rosetta.cpp | unknown | 3,204 | matches no version |
+| TalkState.cpp | unknown | 3,196 | matches no version; 1 TODO/FIXME |
+| RosettaDemoHeavensDoor.cpp | unknown | 3,032 | matches no version |
+| KinopioAstro.cpp | unknown | 2,976 | matches no version; 2 functions differ between USA and KOR; 3 version switches |
+| HoneyBee.cpp | unknown | 2,688 | matches no version |
+| ButlerMap.cpp | unknown | 2,508 | matches no version |
+| TicoShop.cpp | unknown | 1,792 | matches no version |
+| TicoDemoGetPower.cpp | unknown | 996 | matches no version |
+| RosettaDemoEpilogue.cpp | unknown | 636 | matches no version |
+| ButlerStateStarPieceReaction.cpp | unknown | 460 | matches no version |
+| LuigiNPC.cpp | low | 4,664 | identical on KOR, and every USA function has the same size |
+| RunawayTico.cpp | low | 3,784 | identical on KOR, and every USA function has the same size |
+| TeresaRacer.cpp | low | 3,704 | identical on KOR, and every USA function has the same size |
+| TicoRail.cpp | low | 3,692 | identical on KOR, and every USA function has the same size |
+| PenguinStudent.cpp | low | 2,416 | identical on KOR, and every USA function has the same size |
+| PenguinRacerLeader.cpp | low | 2,020 | identical on KOR, and every USA function has the same size |
+| TalkTextFormer.cpp | low | 1,508 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| RosettaReading.cpp | low | 1,392 | identical on KOR, and every USA function has the same size |
+| TicoDomeLecture.cpp | low | 1,192 | identical on KOR, and every USA function has the same size |
+| SignBoard.cpp | low | 656 | identical on KOR, and every USA function has the same size |
+
+### Boss (35)
+
+`Game/Boss/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| TripodBoss.cpp | look | 12,932 | matches no version; 1 TODO/FIXME |
+| SkeletalFishGuard.cpp | look | 9,392 | matches no version; 2 TODO/FIXME |
+| TombSpiderFunction.cpp | look | 4,696 | matches no version; 1 TODO/FIXME |
+| OtaKing.cpp | unknown | 14,708 | matches no version |
+| SkeletalFishBoss.cpp | unknown | 14,032 | matches no version; 1 function differs between USA and KOR; 2 version switches |
+| Dodoryu.cpp | unknown | 12,032 | matches no version |
+| DodoryuStateLv2.cpp | unknown | 11,564 | matches no version |
+| BossBegoman.cpp | unknown | 11,184 | matches no version |
+| TripodBossLeg.cpp | unknown | 9,132 | matches no version |
+| DinoPackun.cpp | unknown | 7,280 | matches no version |
+| DodoryuStateLv1.cpp | unknown | 5,156 | matches no version |
+| BossStinkBug.cpp | unknown | 5,028 | matches no version |
+| DinoPackunBattleVs2Lv1.cpp | unknown | 4,624 | matches no version |
+| SkeletalFishBaby.cpp | unknown | 4,092 | matches no version |
+| KoopaFunction.cpp | unknown | 3,988 | matches no version; 1 TODO/FIXME |
+| BossKameck.cpp | unknown | 3,892 | matches no version |
+| TombSpiderActionBase.cpp | unknown | 3,544 | matches no version |
+| Polta.cpp | unknown | 3,488 | matches no version |
+| TripodBossKillerGenerater.cpp | unknown | 3,460 | matches no version |
+| TombSpiderDemo.cpp | unknown | 3,048 | matches no version |
+| TripodBossGuardWall.cpp | unknown | 2,520 | matches no version |
+| TombSpiderSensorCtrl.cpp | unknown | 2,176 | matches no version |
+| TripodBossCore.cpp | unknown | 2,088 | matches no version |
+| TripodBossMovableArea.cpp | unknown | 1,996 | matches no version |
+| DinoPackunFire.cpp | unknown | 1,704 | matches no version |
+| DinoPackunBattleEggVs2.cpp | unknown | 1,568 | matches no version |
+| DinoPackunBattleEgg.cpp | unknown | 1,564 | matches no version |
+| TombSpiderAcid.cpp | unknown | 1,400 | matches no version |
+| DinoPackunTailPart.cpp | unknown | 1,244 | matches no version |
+| TripodBossRotateParts.cpp | unknown | 720 | matches no version |
+| BossKameckBattleDemo.cpp | low | 4,268 | identical on KOR, and every USA function has the same size |
+| KoopaBattleStairsVs1.cpp | low | 3,280 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| KoopaStateAttackHipDrop.cpp | low | 2,848 | identical on KOR, and every USA function has the same size |
+| TripodBossBreakMovement.cpp | low | 1,496 | identical on KOR, and every USA function has the same size |
+| KoopaBattleStairsVs3.cpp | low | 1,196 | identical on KOR, and every USA function has the same size |
+
+### Map (30)
+
+`Game/Map/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| RaceManager.cpp | look | 8,764 | matches no version; 1 TODO/FIXME |
+| WaterPlant.cpp | look | 4,804 | matches no version; 1 TODO/FIXME |
+| FileSelector.cpp | unknown | 17,176 | matches no version; 3 functions differ between USA and KOR; 3 version switches |
+| OceanSphere.cpp | unknown | 12,476 | matches no version |
+| WaterRoad.cpp | unknown | 11,644 | matches no version; links a decomp.me scratch |
+| KCollision.cpp | unknown | 11,120 | matches no version |
+| OceanRingDrawer.cpp | unknown | 7,756 | matches no version |
+| Flag.cpp | unknown | 6,708 | matches no version |
+| OceanRing.cpp | unknown | 6,540 | matches no version |
+| BezierRail.cpp | unknown | 4,496 | matches no version |
+| PlanetMapCreator.cpp | unknown | 3,776 | matches no version; 1 TODO/FIXME |
+| WhirlPoolAccelerator.cpp | unknown | 3,708 | matches no version |
+| LightFunction.cpp | unknown | 3,464 | matches no version |
+| ScenarioSelectStar.cpp | unknown | 3,092 | matches no version; 1 TODO/FIXME |
+| OceanRingPipeOutside.cpp | unknown | 2,736 | matches no version |
+| CollisionCode.cpp | unknown | 2,720 | matches no version |
+| OceanRingPipeInside.cpp | unknown | 2,488 | matches no version |
+| PlanetMap.cpp | unknown | 2,440 | matches no version |
+| OceanRingPipe.cpp | unknown | 2,372 | matches no version; 1 TODO/FIXME |
+| RaceRail.cpp | unknown | 1,884 | matches no version; 1 TODO/FIXME |
+| LightPointCtrl.cpp | unknown | 1,440 | matches no version |
+| SleepControllerHolder.cpp | unknown | 1,368 | matches no version |
+| RailPart.cpp | unknown | 900 | matches no version |
+| FileSelectSky.cpp | unknown | 820 | matches no version |
+| LightDataHolder.cpp | unknown | 360 | matches no version |
+| SphereSelectorHandle.cpp | low | 4,580 | identical on KOR, and every USA function has the same size |
+| KoopaBattleMapStair.cpp | low | 2,852 | identical on KOR, and every USA function has the same size |
+| Halo.cpp | low | 2,188 | identical on KOR, and every USA function has the same size |
+| HitInfo.cpp | low | 1,772 | identical on KOR, and every USA function has the same size |
+| CollisionDirector.cpp | low | 436 | identical on KOR, and every USA function has the same size |
+
+### System (26)
+
+`Game/System/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| Overwrite.cpp | look | 11,996 | matches no version; 2 TODO/FIXME |
+| GameDataFunction.cpp | look | 5,104 | matches no version; 1 function differs between USA and KOR; 1 TODO/FIXME; 2 version switches |
+| StorySequenceExecutor.cpp | unknown | 6,832 | matches no version |
+| GameSystemSceneController.cpp | unknown | 5,372 | matches no version; 1 function differs between USA and KOR; 2 version switches |
+| MainLoopFramework.cpp | unknown | 5,124 | matches no version |
+| ScenarioDataParser.cpp | unknown | 4,624 | matches no version |
+| SpinDriverPathStorage.cpp | unknown | 3,696 | matches no version |
+| GameSystem.cpp | unknown | 2,840 | matches no version |
+| GameDataGalaxyStorage.cpp | unknown | 2,624 | matches no version; links a decomp.me scratch |
+| ResourceHolderManager.cpp | unknown | 2,252 | matches no version |
+| DrawBufferGroup.cpp | unknown | 1,952 | matches no version |
+| WPadAcceleration.cpp | unknown | 1,916 | matches no version |
+| GameSystemObjHolder.cpp | unknown | 1,804 | matches no version |
+| FindingLuigiEventScheduler.cpp | unknown | 1,792 | matches no version |
+| LayoutHolder.cpp | unknown | 1,728 | identical on JPN; 2 version switches |
+| DrawBufferHolder.cpp | unknown | 1,384 | matches no version; 1 TODO/FIXME |
+| GameSequenceDirector.cpp | unknown | 784 | matches no version |
+| HomeButtonMenuWrapper.cpp | unknown | 396 | matches no version |
+| StarPointerOnOffController.cpp | low | 4,516 | identical on KOR, and every USA function has the same size; also JPN |
+| GameSequenceFunction.cpp | low | 3,044 | identical on KOR, and every USA function has the same size |
+| GameSystemResetAndPowerProcess.cpp | low | 2,380 | identical on KOR, and every USA function has the same size |
+| DrawSyncManager.cpp | low | 1,780 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| AudSystemWrapper.cpp | low | 1,364 | identical on KOR, and every USA function has the same size |
+| GameSystemFontHolder.cpp | low | 932 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| RenderMode.cpp | low | 468 | identical on KOR, and every USA function has the same size |
+| StationedFileInfo.cpp | low | 12 | identical on KOR, and every USA function has the same size |
+
+### Util (24)
+
+`Game/Util/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| LiveActorUtil.cpp | look | 27,948 | matches no version; 1 function differs between USA and KOR, **no version switch in the .cpp** |
+| LayoutUtil.cpp | look | 12,832 | matches no version; 1 function differs between USA and KOR, **no version switch in the .cpp** |
+| StarPointerUtil.cpp | look | 11,064 | identical on KOR; 8 functions differ on USA, **but the .cpp has no version switch** (a header may); also JPN |
+| CameraUtil.cpp | look | 8,608 | matches no version; 2 TODO/FIXME |
+| EventUtil.cpp | look | 6,204 | identical on KOR; 3 functions differ on USA, **but the .cpp has no version switch** (a header may) |
+| JMapUtil.cpp | look | 4,816 | matches no version; 1 TODO/FIXME |
+| MtxUtil.cpp | unknown | 9,528 | matches no version |
+| ModelUtil.cpp | unknown | 7,364 | matches no version |
+| PlayerUtil.cpp | unknown | 5,872 | matches no version |
+| DrawUtil.cpp | unknown | 5,748 | matches no version |
+| DemoUtil.cpp | unknown | 5,460 | matches no version |
+| ActorShadowLocalUtil.cpp | unknown | 4,452 | matches no version |
+| FurDrawer.cpp | unknown | 3,540 | matches no version |
+| FootPrint.cpp | unknown | 1,940 | matches no version |
+| SystemUtil.cpp | unknown | 1,148 | matches no version |
+| LingcodPatch.c | unknown | 0 | no address range on the USA disc, so it may not be linked there; identical on SHIELD |
+| OctahedronBezierSurface.cpp | low | 4,380 | identical on KOR, and every USA function has the same size |
+| FurShader.cpp | low | 3,036 | identical on KOR, and every USA function has the same size |
+| FileUtil.cpp | low | 2,796 | identical on KOR; 3 functions differ on USA, the .cpp has 1 version switch; also JPN |
+| FurMulti.cpp | low | 2,244 | identical on KOR, and every USA function has the same size |
+| MessageUtil.cpp | low | 1,852 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| FixedPosition.cpp | low | 1,148 | identical on KOR, and every USA function has the same size |
+| ValueControl.cpp | low | 500 | identical on KOR, and every USA function has the same size |
+| TriangleFilter.cpp | low | 244 | identical on KOR, and every USA function has the same size |
+
+### Enemy (19)
+
+`Game/Enemy/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| IceMerameraKing.cpp | look | 11,920 | matches no version; 1 TODO/FIXME |
+| BegomanBase.cpp | unknown | 13,048 | matches no version |
+| DharmaSambo.cpp | unknown | 11,252 | matches no version |
+| Unizo.cpp | unknown | 10,016 | matches no version |
+| Petari.cpp | unknown | 9,652 | matches no version |
+| KoopaJrShip.cpp | unknown | 9,184 | matches no version |
+| BasaBasa.cpp | unknown | 9,156 | matches no version |
+| BegomanSpring.cpp | unknown | 8,872 | matches no version |
+| JumpGuarder.cpp | unknown | 6,968 | matches no version |
+| Mogucchi.cpp | unknown | 5,788 | matches no version |
+| EyeBeamer.cpp | unknown | 4,872 | matches no version |
+| RingBeam.cpp | unknown | 4,872 | matches no version |
+| FireBubble.cpp | unknown | 4,504 | matches no version |
+| KameckBeam.cpp | unknown | 4,384 | matches no version |
+| KirairaChain.cpp | unknown | 3,916 | matches no version |
+| KoopaJrShipCannonShell.cpp | unknown | 3,540 | matches no version |
+| MoguStone.cpp | unknown | 3,504 | matches no version |
+| StinkBugBase.cpp | unknown | 1,596 | matches no version |
+| BegomanSpike.cpp | low | 7,420 | identical on KOR, and every USA function has the same size; also JPN |
+
+### JAudio2 (12)
+
+`JSystem/JAudio2/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| JASTrack.cpp | unknown | 10,128 | matches no version |
+| JAUSectionHeap.cpp | unknown | 7,716 | matches no version |
+| JASAramStream.cpp | unknown | 5,516 | matches no version |
+| JASChannel.cpp | unknown | 5,020 | matches no version |
+| JAISeMgr.cpp | unknown | 4,156 | matches no version |
+| JAUSoundAnimator.cpp | unknown | 1,812 | matches no version |
+| JASDSPInterface.cpp | unknown | 1,600 | matches no version |
+| JAUSoundTable.cpp | unknown | 1,288 | matches no version |
+| JASBasicInst.cpp | unknown | 1,116 | matches no version |
+| JAISeq.cpp | low | 3,044 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| JAIStream.cpp | low | 2,404 | identical on KOR, and every USA function has the same size |
+| JASBasicWaveBank.cpp | low | 1,904 | identical on KOR, and every USA function has the same size |
+
+### Camera (11)
+
+`Game/Camera/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| CameraInwardSphere.cpp | look | 2,328 | identical on KOR; 1 function differs on USA, **but the .cpp has no version switch** (a header may) |
+| CameraDirector.cpp | unknown | 9,156 | matches no version |
+| CameraHeightArrange.cpp | unknown | 4,828 | matches no version |
+| CameraParamChunk.cpp | unknown | 3,492 | matches no version |
+| CameraDPD.cpp | unknown | 2,912 | matches no version |
+| CameraContext.cpp | unknown | 1,812 | matches no version |
+| CameraCalc.cpp | unknown | 1,704 | matches no version |
+| CamKarikariEffector.cpp | unknown | 1,188 | matches no version |
+| CameraRotChecker.cpp | unknown | 516 | matches no version |
+| CameraFollow.cpp | low | 5,080 | identical on KOR; 3 functions differ on USA, the .cpp has 1 version switch; also JPN; 1 TODO/FIXME |
+| CameraFixedPoint.cpp | low | 1,184 | identical on KOR, and every USA function has the same size |
+
+### JKernel (10)
+
+`JSystem/JKernel/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| JKRDvdRipper.cpp | unknown | 3,112 | matches no version |
+| JKRDvdArchive.cpp | unknown | 2,884 | matches no version |
+| JKRHeap.cpp | unknown | 2,460 | matches no version |
+| JKRThread.cpp | unknown | 1,564 | matches no version |
+| JKRDvdFile.cpp | unknown | 1,460 | matches no version |
+| JKRDvdAramRipper.cpp | low | 3,428 | identical on KOR, and every USA function has the same size |
+| JKRCompArchive.cpp | low | 3,264 | identical on KOR, and every USA function has the same size |
+| JKRUnitHeap.cpp | low | 3,012 | identical on KOR, and every USA function has the same size |
+| JKRSolidHeap.cpp | low | 1,904 | identical on KOR, and every USA function has the same size |
+| JKRDecomp.cpp | low | 1,764 | identical on KOR, and every USA function has the same size |
+
+### LiveActor (7)
+
+`Game/LiveActor/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| ModelManager.cpp | unknown | 3,356 | matches no version |
+| ShadowSurfaceBox.cpp | unknown | 1,360 | matches no version |
+| ShadowVolumeCylinder.cpp | unknown | 532 | matches no version |
+| LodCtrl.cpp | low | 3,064 | identical on KOR, and every USA function has the same size |
+| ShadowSurfaceOval.cpp | low | 804 | identical on KOR, and every USA function has the same size |
+| ShadowSurfaceDrawer.cpp | low | 488 | identical on KOR, and every USA function has the same size |
+| ShadowSurfaceCircle.cpp | low | 484 | identical on KOR, and every USA function has the same size |
+
+### JParticle (6)
+
+`JSystem/JParticle/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| JPABaseShape.cpp | unknown | 8,132 | matches no version |
+| JPAParticle.cpp | unknown | 4,152 | matches no version |
+| JPAFieldBlock.cpp | unknown | 2,988 | matches no version; links a decomp.me scratch |
+| JPAMath.cpp | unknown | 1,228 | matches no version |
+| JPAResource.cpp | low | 10,584 | identical on KOR, and every USA function has the same size |
+| JPADynamicsBlock.cpp | low | 3,060 | identical on KOR, and every USA function has the same size |
+
+### Animation (5)
+
+`Game/Animation/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| XanimeCore.cpp | unknown | 9,040 | matches no version |
+| AnmPlayer.cpp | unknown | 5,880 | matches no version |
+| XanimePlayer.cpp | unknown | 5,004 | matches no version |
+| XanimeResource.cpp | unknown | 3,540 | matches no version |
+| BckCtrl.cpp | unknown | 1,924 | matches no version |
+
+### AreaObj (4)
+
+`Game/AreaObj/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| CollisionArea.cpp | unknown | 5,636 | matches no version |
+| MercatorTransformCube.cpp | unknown | 4,636 | matches no version |
+| AreaForm.cpp | unknown | 3,764 | matches no version |
+| AreaObj.cpp | unknown | 1,984 | matches no version |
+
+### J3DGraphBase (4)
+
+`JSystem/J3DGraphBase/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| J3DMatBlock.cpp | unknown | 28,680 | matches no version |
+| J3DMaterial.cpp | unknown | 7,080 | matches no version |
+| J3DPacket.cpp | unknown | 2,788 | matches no version |
+| J3DTevs.cpp | low | 3,856 | identical on KOR, and every USA function has the same size |
+
+### libnw4r_lyt (4)
+
+`nw4r/lyt/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| lyt_animation.cpp | look | 3,620 | identical on KOR; 1 function differs on USA, **but the .cpp has no version switch** (a header may); also JPN |
+| lyt_layout.cpp | look | 3,232 | identical on KOR; 1 function differs on USA, **but the .cpp has no version switch** (a header may); also JPN |
+| lyt_textBox.cpp | low | 3,588 | identical on KOR; 3 functions differ on USA, the .cpp has 2 version switches; also JPN |
+| lyt_init.cpp | low | 84 | identical on KOR, and every USA function has the same size; also JPN |
+
+### AudioLib (3)
+
+`Game/AudioLib/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| AudSystem.cpp | look | 16,236 | matches no version; 2 TODO/FIXME |
+| OverwriteJAudio.cpp | low | 1,864 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| AudParams.cpp | low | 0 | no address range on the USA disc, so it may not be linked there; identical on KOR; also JPN |
+
+### Effect (3)
+
+`Game/Effect/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| MultiEmitter.cpp | unknown | 4,536 | matches no version |
+| MultiEmitterCallBack.cpp | unknown | 3,676 | matches no version |
+| AutoEffectInfo.cpp | unknown | 1,532 | matches no version |
+
+### J2DGraph (3)
+
+`JSystem/J2DGraph/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| J2DPicture.cpp | unknown | 10,804 | matches no version |
+| J2DPane.cpp | unknown | 4,932 | matches no version |
+| J2DGrafContext.cpp | unknown | 2,336 | matches no version |
+
+### J3DGraphAnimator (3)
+
+`JSystem/J3DGraphAnimator/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| J3DAnimation.cpp | look | 15,432 | matches no version; 1 function with no body found: `OSf32tos16`; 1 inline assembly |
+| J3DCluster.cpp | unknown | 2,524 | matches no version |
+| J3DMtxBuffer.cpp | low | 3,384 | identical on KOR, and every USA function has the same size; 4 inline assembly |
+
+### Scene (3)
+
+`Game/Scene/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| PlacementInfoOrdered.cpp | unknown | 2,152 | matches no version |
+| IntermissionScene.cpp | unknown | 740 | matches no version |
+| LogoScene.cpp | low | 1,844 | identical on KOR; 19 functions differ on USA, the .cpp has 14 version switches; also JPN |
+
+### Demo (2)
+
+`Game/Demo/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| GrandStarReturnDemoStarter.cpp | unknown | 3,424 | matches no version |
+| DemoCastGroup.cpp | unknown | 616 | matches no version |
+
+### RhythmLib (2)
+
+`Game/RhythmLib/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| AudRhythmSeqParser.cpp | unknown | 3,800 | matches no version; 3 TODO/FIXME |
+| AudMeSeqReader.cpp | unknown | 356 | matches no version |
+
+### Gravity (1)
+
+`Game/Gravity/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| CubeGravity.cpp | unknown | 3,236 | matches no version |
+
+### J3DGraphLoader (1)
+
+`JSystem/J3DGraphLoader/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| J3DAnmLoader.cpp | low | 6,252 | identical on KOR, and every USA function has the same size |
+
+### JMath (1)
+
+`JSystem/JMath/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| JMATrigonometric.cpp | unknown | 1,036 | matches no version |
+
+### JSupport (1)
+
+`JSystem/JSupport/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| JSUInputStream.cpp | unknown | 424 | matches no version |
+
+### NameObj (1)
+
+`Game/NameObj/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| NameObjFactory.cpp | unknown | 36,248 | matches no version; 1 version switch |
+
+### Ride (1)
+
+`Game/Ride/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| Plant.cpp | unknown | 8,468 | matches no version |
+
+### libnw4r_db (1)
+
+`nw4r/db/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| db_assert.cpp | low | 732 | identical on KOR, and every USA function has the same size; also JPN; 1 inline assembly |
+
+### libnw4r_math (1)
+
+`nw4r/math/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| math_triangular.cpp | low | 200 | identical on KOR, and every USA function has the same size; also JPN |
+
+### bte (16), dropped from the build
+
+`RVL_SDK/bte/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| btm_sec.c | irrelevant | 12,228 | identical on KOR, and every USA function has the same size |
+| l2c_utils.c | irrelevant | 7,876 | identical on KOR, and every USA function has the same size |
+| bta_hh_act.c | irrelevant | 5,960 | identical on KOR, and every USA function has the same size |
+| rfc_ts_frames.c | irrelevant | 5,704 | identical on KOR, and every USA function has the same size |
+| l2c_csm.c | irrelevant | 5,340 | identical on KOR, and every USA function has the same size |
+| port_rfc.c | irrelevant | 5,116 | identical on KOR, and every USA function has the same size |
+| rfc_port_fsm.c | irrelevant | 4,512 | identical on KOR, and every USA function has the same size |
+| l2c_link.c | irrelevant | 4,492 | identical on KOR, and every USA function has the same size; 2 TODO/FIXME |
+| l2c_main.c | irrelevant | 4,144 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| rfc_mx_fsm.c | irrelevant | 3,140 | identical on KOR, and every USA function has the same size |
+| l2c_api.c | irrelevant | 3,020 | identical on KOR, and every USA function has the same size |
+| rfc_l2cap_if.c | irrelevant | 2,356 | identical on KOR, and every USA function has the same size |
+| rfc_utils.c | irrelevant | 2,016 | identical on KOR, and every USA function has the same size |
+| port_utils.c | irrelevant | 1,496 | identical on KOR, and every USA function has the same size |
+| rfc_port_if.c | irrelevant | 1,324 | identical on KOR, and every USA function has the same size |
+| port_api.c | irrelevant | 80 | identical on KOR, and every USA function has the same size |
+
+### vf (13), dropped from the build
+
+`RVL_SDK/vf/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| pf_file.c | irrelevant | 14,004 | identical on KOR, and every USA function has the same size |
+| pf_path.c | irrelevant | 10,352 | identical on KOR, and every USA function has the same size; 1 TODO/FIXME |
+| pf_entry_iterator.c | irrelevant | 8,132 | identical on KOR, and every USA function has the same size |
+| pf_entry.c | irrelevant | 6,996 | identical on KOR, and every USA function has the same size |
+| pf_volume.c | irrelevant | 6,104 | identical on KOR, and every USA function has the same size |
+| pf_driver.c | irrelevant | 2,792 | identical on KOR, and every USA function has the same size |
+| d_hash.c | irrelevant | 1,664 | identical on KOR, and every USA function has the same size |
+| pf_str.c | irrelevant | 1,332 | identical on KOR, and every USA function has the same size |
+| pf_cluster.c | irrelevant | 1,184 | identical on KOR, and every USA function has the same size |
+| pdm_dskmng.c | irrelevant | 548 | identical on KOR, and every USA function has the same size |
+| pf_fopen.c | irrelevant | 180 | identical on KOR, and every USA function has the same size |
+| pf_attach.c | irrelevant | 148 | identical on KOR, and every USA function has the same size |
+| pf_remove.c | irrelevant | 80 | identical on KOR, and every USA function has the same size |
+
+### os (10)
+
+`RVL_SDK/os/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| OSExec.c | replaced | 8,756 | identical on KOR; 7 functions differ on USA, the .cpp has 30 version switches; 1 inline assembly |
+| OSThread.c | replaced | 5,984 | identical on KOR, and every USA function has the same size |
+| OSFatal.c | replaced | 3,108 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| OSContext.c | replaced | 2,484 | identical on KOR, and every USA function has the same size; 13 inline assembly |
+| OSPlayTime.c | replaced | 2,200 | identical on KOR, and every USA function has the same size |
+| OSStateTM.c | replaced | 1,672 | identical on KOR; 1 function differs on USA, the .cpp has 10 version switches |
+| OSTime.c | replaced | 1,044 | identical on KOR, and every USA function has the same size; 2 inline assembly |
+| OSUtf.c | replaced | 568 | identical on KOR, and every USA function has the same size |
+| OSNet.c | replaced | 180 | identical on KOR, and every USA function has the same size |
+| OSLaunch.c | replaced | 0 | no address range on the USA disc, so it may not be linked there; identical on KOR |
+
+### dvd (5)
+
+`RVL_SDK/dvd/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| dvd.c | replaced | 19,728 | identical on KOR, and every USA function has the same size; 1 function with no body found: `StampCommand` |
+| dvdfs.c | replaced | 3,444 | identical on KOR, and every USA function has the same size |
+| dvdDeviceError.c | replaced | 664 | identical on KOR, and every USA function has the same size |
+| dvdqueue.c | replaced | 600 | identical on KOR, and every USA function has the same size |
+| dvdFatal.c | replaced | 344 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+
+### RVLFaceLib (4), dropped from the build
+
+`RVLFaceLib/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| RFL_Model.c | irrelevant | 8,104 | identical on KOR, and every USA function has the same size |
+| RFL_NANDAccess.c | irrelevant | 7,092 | identical on KOR, and every USA function has the same size |
+| RFL_System.c | irrelevant | 2,492 | identical on KOR, and every USA function has the same size |
+| RFL_Icon.c | irrelevant | 1,508 | identical on KOR, and every USA function has the same size |
+
+### syn (4)
+
+`RVL_SDK/syn/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| synctrl.c | replaced | 1,736 | matches no version; **no source file** |
+| syn.c | replaced | 948 | matches no version; **no source file** |
+| synvoice.c | replaced | 20 | matches no version; **no source file** |
+| synmix.c | replaced | 0 | no address range on the USA disc, so it may not be linked there; matches no version; **no source file** |
+
+### MSL_C (3)
+
+`MSL_C/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| extras.c | replaced | 336 | identical on KOR; 1 function differs on USA, **but the .cpp has no version switch** (a header may) |
+| locale.c | replaced | 0 | no address range on the USA disc, so it may not be linked there; matches no version |
+| wctype.c | replaced | 0 | no address range on the USA disc, so it may not be linked there; identical on KOR |
+
+### mem (3)
+
+`RVL_SDK/mem/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| mem_heapCommon.c | replaced | 1,132 | identical on KOR, and every USA function has the same size |
+| mem_list.c | replaced | 276 | identical on KOR, and every USA function has the same size |
+| mem_allocator.c | replaced | 84 | identical on KOR, and every USA function has the same size |
+
+### Runtime.PPCEABI.H (2)
+
+`Runtime/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| NMWException.cpp | replaced | 944 | identical on KOR, and every USA function has the same size |
+| __init_cpp_exceptions.cpp | replaced | 112 | identical on KOR, and every USA function has the same size; 1 inline assembly |
+
+### gx (2)
+
+`RVL_SDK/gx/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| GXFifo.c | replaced | 3,240 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
+| GXDisplayList.c | replaced | 464 | identical on KOR; 2 functions differ on USA, the .cpp has 2 version switches; also JPN |
+
+### nwc24 (2), dropped from the build
+
+`RVL_SDK/nwc24/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| NWC24Manage.c | irrelevant | 912 | identical on KOR, and every USA function has the same size |
+| NWC24Ipc.c | irrelevant | 372 | identical on KOR, and every USA function has the same size |
+
+### sc (2)
+
+`RVL_SDK/sc/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| scsystem.c | replaced | 6,500 | identical on KOR, and every USA function has the same size |
+| scapi_prdinfo.c | replaced | 628 | identical on KOR, and every USA function has the same size |
+
+### NDEV (1), dropped from the build
+
+`NDEV/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| DebuggerDriver.c | irrelevant | 820 | identical on KOR, and every USA function has the same size |
+
+### arc (1)
+
+`RVL_SDK/arc/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| arc.c | replaced | 2,424 | identical on KOR, and every USA function has the same size |
+
+### ax (1)
+
+`RVL_SDK/ax/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| AXAlloc.c | replaced | 412 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch |
+
+### axfx (1)
+
+`RVL_SDK/axfx/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| AXFXReverbHiExp.c | replaced | 3,548 | matches no version |
+
+### dsp (1)
+
+`RVL_SDK/dsp/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| dsp_task.c | replaced | 964 | identical on KOR, and every USA function has the same size |
+
+### kpad (1)
+
+`RVL_SDK/kpad/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| KPAD.c | replaced | 12,864 | identical on KOR; 6 functions differ on USA, the .cpp has 2 version switches; also JPN, PAL; links a decomp.me scratch |
+
+### mix (1)
+
+`RVL_SDK/mix/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| mix.c | replaced | 24 | matches no version; **no source file** |
+
+### mtx (1)
+
+`RVL_SDK/mtx/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| mtx.c | replaced | 2,400 | matches no version; 13 inline assembly |
+
+### net (1), dropped from the build
+
+`RVL_SDK/net/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| NETVersion.c | irrelevant | 0 | no address range on the USA disc, so it may not be linked there; matches no version |
+
+### seq (1)
+
+`RVL_SDK/seq/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| seq.c | replaced | 1,176 | matches no version; **no source file** |
+
+### si (1)
+
+`RVL_SDK/si/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| SIBios.c | replaced | 4,104 | matches no version |
+
+### vi (1)
+
+`RVL_SDK/vi/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| vi3in1.c | replaced | 5,828 | matches no version |
+
+### wpad (1), dropped from the build
+
+`RVL_SDK/wpad/`
+
+| object | risk | USA code, bytes | script's note |
+|---|---|---|---|
+| WPAD.c | irrelevant | 30,696 | identical on KOR, and every USA function has the same size; also PAL |
+
+<!-- nonmatching.py: end -->
