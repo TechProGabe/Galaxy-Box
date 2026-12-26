@@ -337,7 +337,7 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 
 | file | runs on | does |
 |---|---|---|
-| `ci.yml` | pushes to `dev` and `main` not marked `[skip ci]`; also Mac and Windows when build files changed since the last green run | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
+| `ci.yml` | pushes to `dev` and `main` not marked `[skip ci]`; also Mac and Windows when build files changed since the last green run | two Linux jobs side by side: `linux` has checks, host build, debug and ThinLTO XBE, and the game's start; `tests` has the parts on models of the chips. Then prep tool tests. Uploads XBE and map for 14 days |
 | `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
 | `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
 

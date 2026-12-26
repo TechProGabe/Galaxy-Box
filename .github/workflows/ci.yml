@@ -17,7 +17,7 @@ concurrency:
 # Tools come only from this repo's own mirror release, never from upstream (--mirror-only).
 
 jobs:
-  # Runs on every push. New checks and tests go here as steps.
+  # Runs on every push. New checks go here as steps.
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -109,6 +109,89 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/mem/test_mem.py
 
+      - name: Tests of the checks
+        run: python3 -m unittest discover -s tools/checks/tests
+
+      - name: A changed hash must fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - "$RUNNER_TEMP/tampered.json" <<'EOF'
+          import json, sys
+          pins = json.load(open("tools/pins.json"))
+          pins["tools"]["ninja"]["assets"]["linux-x64"]["sha256"] = "0" * 64
+          json.dump(pins, open(sys.argv[1], "w"))
+          EOF
+          code=0
+          python3 tools/setup.py --mirror-only --only ninja --pins "$RUNNER_TEMP/tampered.json" || code=$?
+          # 3 means "hash mismatch". Any other failure would prove nothing.
+          test "$code" -eq 3
+
+      - name: Build and check the debug XBE
+        run: python3 tools/build.py --debug && python3 tools/checks/run.py binary
+
+      - name: The game's start and file loading on a made-up console
+        run: |
+          GXB_START_GAME=1 python3 tools/build.py
+          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
+          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py
+
+      # Last, because the later steps and the upload take whichever build ran last.
+      - name: Build the XBE
+        run: python3 tools/build.py
+
+      - name: Binary checks
+        run: python3 tools/checks/run.py binary
+
+      - name: Clock tests
+        run: python3 tests/clock/test_clock.py --need-build
+
+      - name: Crash report tests
+        run: python3 tests/crash/test_crash.py
+
+      - name: Memory ledger
+        run: python3 tools/ledger.py check
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: galaxy-box-xbe
+          path: |
+            build-xbox/default.xbe
+            build-xbox/default.map
+          if-no-files-found: error
+          retention-days: 14
+
+  # The port's parts and the game's own code on models of the chips. Beside `linux`, because both together take over half an hour.
+  # New tests that don't need the XBE go here as steps.
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/galaxy-box/petari-*.git
+          key: petari-${{ hashFiles('tools/petari.py') }}
+
+      - name: Get Petari
+        run: python3 tools/petari.py sync
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/galaxy-box/tools
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.json', 'src/host/sysroot.json') }}
+
+      - name: Set up the toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/setup.py --mirror-only
+
+      - name: Install Rust 1.96.0
+        run: rustup toolchain install 1.96.0 --profile minimal
+
       - name: GX layer tests
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/gx/run.py --need-petari
@@ -165,62 +248,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/math/test_math.py
 
-      - name: Tests of the checks
-        run: python3 -m unittest discover -s tools/checks/tests
-
-      - name: A changed hash must fail
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - "$RUNNER_TEMP/tampered.json" <<'EOF'
-          import json, sys
-          pins = json.load(open("tools/pins.json"))
-          pins["tools"]["ninja"]["assets"]["linux-x64"]["sha256"] = "0" * 64
-          json.dump(pins, open(sys.argv[1], "w"))
-          EOF
-          code=0
-          python3 tools/setup.py --mirror-only --only ninja --pins "$RUNNER_TEMP/tampered.json" || code=$?
-          # 3 means "hash mismatch". Any other failure would prove nothing.
-          test "$code" -eq 3
-
-      - name: Build and check the debug XBE
-        run: python3 tools/build.py --debug && python3 tools/checks/run.py binary
-
-      - name: The game's start and file loading on a made-up console
-        run: |
-          GXB_START_GAME=1 python3 tools/build.py
-          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
-          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py
-
-      # Last, because the later steps and the upload take whichever build ran last.
-      - name: Build the XBE
-        run: python3 tools/build.py
-
-      - name: Binary checks
-        run: python3 tools/checks/run.py binary
-
-      - name: Clock tests
-        run: python3 tests/clock/test_clock.py --need-build
-
-      - name: Crash report tests
-        run: python3 tests/crash/test_crash.py
-
-      - name: Memory ledger
-        run: python3 tools/ledger.py check
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: galaxy-box-xbe
-          path: |
-            build-xbox/default.xbe
-            build-xbox/default.map
-          if-no-files-found: error
-          retention-days: 14
-
   # Windows and Mac minutes cost more, so these run only when Linux passed and the tools or build files
   # changed (or by hand). Not on main: it only receives commits that already passed on dev.
   hosts:
-    needs: linux
+    needs: [linux, tests]
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.ref == 'refs/heads/dev' && needs.linux.outputs.build_files_changed == 'true')
@@ -256,7 +287,7 @@ jobs:
 
   # The golden hashes in these tests prove that a pack has the same bytes whichever system made it.
   prep:
-    needs: linux
+    needs: [linux, tests]
     if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/dev' && needs.linux.outputs.prep_changed == 'true')
     strategy:
       fail-fast: false
