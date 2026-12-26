@@ -36,11 +36,14 @@ everyone sees that snapshot. Only gamepads are asked for, so memory units and he
 | Pressure buttons | down from 48 of 255, up below 32. Triggers 64 and 40 |
 | Dead zone | 24% (7,849 of 32,767), round. The speed starts at zero at its edge |
 | A stick's full push | learned from the pad: 95% of the furthest it went in each of the four directions, at first 22,000. So the first push after plugging in runs a little early, and a worn stick still reaches full speed. Forgotten when unplugged |
-| Rumble | both motors alike, times the strength setting. Sent only when it changes and the last send is done, sent again if it failed; after ten failures the pad has no motors |
+| Rumble | both motors alike, times the strength setting. Sent only when it changes and the last send is done, sent again if it failed. By the interrupt pipe first; after 100 ms without an answer or ten failures by the control pipe, and after ten more once a second |
 | Rumble stops | when the game says so (its pause does), when unplugged, when quitting, and after a crash or hang, by the watchdog |
 | L + R + Back + Black | on one pad, for a third of a second |
 
-Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late.
+Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late. The same goes for the one change to the control pipe.
+
+`GXB_PAD_TEST=1 python3 tools/build.py` makes a build whose first screen shows what became of the last send while **X** is held (`INT` or `CTL`: which pipe,
+then its number, the result, the error and the time). **Y** changes the pipe. `boot.log` then has every send, and what the pad says about itself.
 
 ## The Remote the game sees
 

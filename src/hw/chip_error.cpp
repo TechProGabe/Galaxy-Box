@@ -115,7 +115,8 @@ void say_chip() {
 
 }  // namespace gxb::hw
 
-// The kernel's DbgPrint gets everything else. After an error of the chip, this does the caller's `add esp, n` and goes on behind its int3.
+// After an error of the chip, this does the caller's `add esp, n` and goes on behind its int3. Any other text ends here: with --wrap there is
+// no way on to the kernel's DbgPrint. __real_DbgPrint is not known to LTO, and the linker makes an __imp__DbgPrint that points to this.
 __asm__(
     ".globl ___wrap_DbgPrint\n"
     "___wrap_DbgPrint:\n"
@@ -124,7 +125,7 @@ __asm__(
     "    addl $4, %esp\n"
     "    testl %eax, %eax\n"
     "    jne 1f\n"
-    "    jmp *__imp__DbgPrint\n"  // __real_DbgPrint is not known to LTO
+    "    ret\n"  // eax is 0: a success
     "1:\n"
     "    popl %edx\n"
     "    movzbl 2(%edx), %ecx\n"

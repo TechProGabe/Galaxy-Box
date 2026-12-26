@@ -2,6 +2,7 @@
  *
  * G13: what bends, shines, mirrors or has fur, against wii.h. run.py builds and runs this; tests can be named on the command line. */
 #include "../model/machine.h"
+#include <algorithm>
 #include <stdarg.h>
 
 #include <set>

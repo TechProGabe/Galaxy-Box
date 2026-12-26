@@ -638,6 +638,13 @@ static bool logged(const char* text) { return sim::log.find(text) != std::string
 
 static void test_boot(const Parts& good) {
     sim::reset();
+    // A check takes seconds here, so the longer times are asked for one by one.
+    for (unsigned left : {0u, 3u, 80u, 599u, 600u, 5999u, 6000u, 0xFFFFFFFFu}) {
+        char text[96];
+        progress_text(left, text, sizeof text);
+        const char* const second = strchr(text, '\n');
+        CHECK(second && second - text <= 33 && strlen(second + 1) <= 33 && !strchr(second + 1, '\n'), "too long for the screen: %s", text);
+    }
     auto nothing = [] { return 0u; };
     auto then = [](unsigned button) { return [button, n = 0]() mutable { return ++n > 20 ? button : 0u; }; };
     // A program without the game: a line in the log, no screen, and on it goes.

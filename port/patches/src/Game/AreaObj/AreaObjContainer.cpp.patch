@@ -1,0 +1,40 @@
+diff --git a/src/Game/AreaObj/AreaObjContainer.cpp b/src/Game/AreaObj/AreaObjContainer.cpp
+--- a/src/Game/AreaObj/AreaObjContainer.cpp
++++ b/src/Game/AreaObj/AreaObjContainer.cpp
+@@ -9,6 +9,7 @@
+ #include "Game/Scene/SceneObjHolder.hpp"
+ #include <algorithm>
+ #include <cstring>
++#include <gxb/names.h>
+ 
+ namespace {
+     struct IsManagerName : std::binary_function< AreaObjMgr*, const char*, bool > {
+@@ -23,7 +24,7 @@ namespace {
+         return new T(numMax, pName);
+     }
+ 
+-    const Name2CreateManagerFunc cCreateTable[] = {
++    constexpr Name2CreateManagerFunc cCreateTable[] = {
+         {
+             "SwitchArea",
+             0x40,
+@@ -360,6 +361,10 @@ namespace {
+             createManager< AreaObjMgr >,
+         },
+     };
++
++    // The managers are in the table's order and have its names
++    constexpr gxb::PrefixIndex< ARRAY_SIZE(cCreateTable) > cIndex(cCreateTable);
++    static_assert(cIndex.long_enough, "names of fewer than four letters");
+ };  // namespace
+ 
+ AreaObjContainer::AreaObjContainer(const char* pName) : NameObj(pName) {
+@@ -378,7 +383,7 @@ void AreaObjContainer::init(const JMapInfoIter& rIter) {
+ }
+ 
+ AreaObjMgr* AreaObjContainer::getManager(const char* pName) const {
+-    return *std::find_if(mManagerArray, mManagerArray + mNumManagers, std::binder2nd< IsManagerName, const char* >(IsManagerName(), pName));
++    return mManagerArray[::cIndex.find(::cCreateTable, mNumManagers, pName)];
+ }
+ 
+ AreaObj* AreaObjContainer::getAreaObj(const char* pName, const TVec3f& rVec) const {

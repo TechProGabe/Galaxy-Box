@@ -213,7 +213,8 @@ void test_show(const char* text, int progress) {
             used = used || pad->held || pad->lx != 0 || pad->ly != 0 || pad->rx != 0 || pad->ry != 0;
             gxb_pad_rumble(i, pad->held & GXB_PAD_X ? 100 : 0);
         }
-        if ((held & ~seen) && logged < 100) {
+        const uint32_t pressed = held & ~seen;
+        if (pressed && logged < 100) {
             ++logged;
             gxb_log("pad %s", text);
         }
@@ -223,6 +224,17 @@ void test_show(const char* text, int progress) {
         } else if (!used) {
             snprintf(text, sizeof text, "PRESS ANY BUTTON. BACK: OPTIONS\nX RUMBLES, L+R+BACK+BLACK QUITS");
         }
+#if GXB_PAD_TEST
+        // Two lines: what is held, and what became of the last send.
+        for (int i = 0; i < GXB_PADS; ++i) {
+            if (!gxb_pad_get(i)->connected) continue;
+            if (pressed & gxb_pad_get(i)->held & GXB_PAD_Y) gxb_log("pad %d: Y, the other pipe: %s", i + 1, gxb_pad_rumble_other_pipe(i) ? "open" : "no");
+            char send[40];
+            gxb_pad_rumble_text(i, send, sizeof send);
+            snprintf(text, sizeof text, "%s\n%s", held & GXB_PAD_X ? "X HELD. DOES IT RUMBLE?" : "HOLD X: RUMBLE. Y: OTHER PIPE", send);
+            break;
+        }
+#endif
         uint32_t passed = time_ms() - start;
         screen.progress = static_cast<int32_t>(passed % 10000 / 10);
         uint32_t took = show_screen();
@@ -242,6 +254,7 @@ void test_show(const char* text, int progress) {
 void gxbGameMain();
 extern "C" void gxb_run_game_ctors();
 extern "C" void gxb_options_install_game();  // src/port/options/game.cpp
+extern "C" void gxb_string_test();  // src/hw/string_test.cpp
 extern "C" void gxb_os_init();  // src/sdk/os/: this becomes the game's main thread
 
 static void run(void*) {
@@ -299,6 +312,7 @@ static void run(void*) {
     if (GXB_CACHE_TEST) {
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
         gxb_mem_cache_test(device, gxb_time_ns);
+        gxb_string_test();
         gxb_watchdog_loading(0);
     }
     if (GXB_GFX_TEST) {  // after the cache test, which borrows the memory of the vertex ring

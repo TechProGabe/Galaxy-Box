@@ -1,7 +1,57 @@
 diff --git a/src/Game/AudioLib/AudSoundNameConverter.cpp b/src/Game/AudioLib/AudSoundNameConverter.cpp
 --- a/src/Game/AudioLib/AudSoundNameConverter.cpp
 +++ b/src/Game/AudioLib/AudSoundNameConverter.cpp
-@@ -74,6 +74,11 @@ void AudSoundNameConverter::init() {
+@@ -48,6 +48,23 @@ JAISoundID AudSoundNameConverter::getSoundID(const char* pName, u32 hash) const
+         isSE = false;
+     }
+ 
++#ifdef GXB_PORT  // the same answer without a walk over all names behind the kind's first. No such kind: no sound
++    const s32 category = isSE ? getSeSoundCategory(pName) : getOtherSoundCategory(pName);
++    if (category < 0) {
++        return -1;
++    }
++    if (mNextOfHash != nullptr) {
++        const u32 from = mGroupItemOffsets[category];
++        for (u32 i = mFirstOfHash[hash & 0xFF]; i != 0xFFFF; i = mNextOfHash[i]) {
++            const AudSoundNameData& data = mSoundNameData[i];
++            if (hash == data.mHash && i >= from && strcmp(pName, data.mName) == 0) {
++                return data.mID;
++            }
++        }
++        return -1;
++    }
++#endif
++
+     s32 startingOffset;
+     if (isSE) {
+         startingOffset = mGroupItemOffsets[getSeSoundCategory(pName)];
+@@ -70,10 +87,37 @@ void AudSoundNameConverter::init() {
+     addSectionInfo(table, 0);
+     addSectionInfo(table, 1);
+     addSectionInfo(table, 2);
++#ifdef GXB_PORT
++    makeChains();
++#endif
++}
++
++#ifdef GXB_PORT
++void AudSoundNameConverter::makeChains() {
++    mFirstOfHash = mNextOfHash = nullptr;
++    if (mNumNameDatas >= 0xFFFF) {
++        return;
++    }
++    mFirstOfHash = new u16[256];
++    mNextOfHash = new u16[mNumNameDatas];
++    for (s32 i = 0; i < 256; i++) {
++        mFirstOfHash[i] = 0xFFFF;
++    }
++    for (s32 i = mNumNameDatas - 1; i >= 0; i--) {  // from the end: the first of two equal names is met first
++        u16& first = mFirstOfHash[mSoundNameData[i].mHash & 0xFF];
++        mNextOfHash[i] = first;
++        first = i;
++    }
+ }
++#endif
  
  void AudSoundNameConverter::initDataTable(const JAUSoundNameTable* pTable) {
      mGroupItemOffsets = new u32[17];

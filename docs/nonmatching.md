@@ -119,7 +119,6 @@ Read and left for the card that owns the file:
 | `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | not called any more: `FurCtrl` makes a stream instead (G13) |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | done: `gxb_texels_tiled`, `gxb_texels_swap_gb` (G13) |
 | `MarioActorSpecialDraw.cpp:477,866` | Write the dots of the shade on a wall and of the dark at a game over into 8 x 8 textures, IA4 in GX's tiles, and read them again in the next step | done: `gxb_texels_beside` keeps a copy for the GPU (G13) |
-| `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
 
@@ -436,7 +435,7 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | file | what | why |
 |---|---|---|
 | `JASDSPInterface` | Boot, render, master volume and waves go to `src/sdk/ax/voices.cpp`. The channel's bus volumes are declared as the array they are, 8 rows and not 1. A filter number of 12 or more is 0 | The mixer is the sound chip. The old declaration was read past its end |
-| `JASAiCtrl` | No mixing in memory. A movie's samples are taken and dropped until G15 | There is no buffer to mix into |
+| `JASAiCtrl` | No mixing in memory. A movie has voices of its own (`src/sdk/thp/sound.cpp`) | There is no buffer to mix into |
 | `JASAudioThread` | A round does all steps that are due by the clock | The Wii's was woken by the DAC |
 | `JASWSParser`, `JASBNKParser` | A bank or wave table is checked before it is read | A damaged pack must end in an error |
 | `JASSeqCtrl`, `JASSeqParser` | Every read checks that the address is in memory. Unknown commands, numbers of things that don't exist, and 16,384 commands without a wait end the track, with a line in the log | The same |
@@ -459,6 +458,7 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | `SpkSpeakerCtrl` | No alarm: the audio thread asks for the samples. Pads that were there before the sound are connected at once | `src/sdk/ax/remote.cpp` |
 | `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
 | `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |
+| `AudSoundNameConverter::getSoundID` | A name of no known kind (`SE_XX_…`, or none of the four others) gives -1, "not found" | Its kind is -1, and the place to start was read from in front of the table (O14) |
 | `SoundUtil`, `getRemixMelodyNoteNum` | The real number of notes. Without sound data 1 | `NoteFairy` divides by it. The player would collect one note where there were several |
 | `AudSystemWrapper` | If one of the six sound files is missing, it says which, and nothing waits for the sound | A pack without sound still starts |
 
@@ -503,6 +503,16 @@ Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, 
 checked first. `CharWriter` hands its glyphs to `gxb_glyph`, and the text writer flushes them. Nothing is laid out differently; see [renderer.md](renderer.md).
 
 Left alone: `TextWriterBase::CalcLineRectImpl` fetches the character after the last one before it looks for the end. It doesn't use it.
+
+### Movies
+
+Patched by G15 ([audio.md](audio.md#movies-g15)).
+
+| file | what | why |
+|---|---|---|
+| `THPSimplePlayerWrapper` | Not compiled. `src/sdk/thp/game.cpp` has the class, written anew | Its decoder is the Wii's hardware and SDK, and it trusts the sizes in the file |
+| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end | The Wii panicked or waited forever, and stopping waited for the drive |
+| `MoviePlayingSequence` | Subtitles and rumble go through every picture number since the last step, once each. A movie that can't be played goes on to the wipe and the end | They were compared with the number that is shown, and a number that is left out was missed |
 
 ## What clang says
 
@@ -773,7 +783,7 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | PowerStarList.cpp | look | 8,316 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN; 5 functions with no body found: `drawForMessageBoardCapture`, `exeCaptureStart` |
-| THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
+| THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 34 functions with no body found: `dvdCallBackFunc`, `quit`; 2 TODO/FIXME; 12 version switches |
 | MiiSelect.cpp | look | 5,480 | matches no version; much less source than machine code: `collectValidMiiIndex` |
 | CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
 | LayoutManager.cpp | unknown | 8,336 | matches no version |

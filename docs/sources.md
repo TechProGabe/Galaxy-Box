@@ -35,7 +35,7 @@ The org has 193 repos. The rest were looked at by name and description and skipp
 | GX state, vertices, textures, copies | Prime-X `xbox/src/sdk/gx/` |
 | Vertex programs, combiners, fog | Prime-X `xbox/src/hw/nv2a_vp.c`, `nv2a_rc.c`, `nv2a_fog.c` |
 | Their tests | Prime-X and Melee-X `tools/xbox/test_*.py`, `tests/xbox/` |
-| THP movie decoding | Prime-X's SDK layer |
+| THP movie decoding | our own, from the JPEG standard and Petari's headers |
 | Options behavior | Prime-X `xbox/src/port/port_menu.cpp`, `xbox/src/hw/xhw_menu.c` |
 | Settings file | Prime-X `settings.c` |
 | Release workflow and packaging | Prime-X `.github/workflows/build.yml`, `tools/xbox/package_release.py` |

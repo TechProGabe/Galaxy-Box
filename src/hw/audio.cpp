@@ -218,7 +218,7 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     return 1;
 }
 
-int gxb_audio_is_open(void) { return is_open; }
+GXB_WHOLE int gxb_audio_is_open(void) { return is_open; }
 
 void gxb_audio_close(void) {
     if (is_open) voices.stop_all();

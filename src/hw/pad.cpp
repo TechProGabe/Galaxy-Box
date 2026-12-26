@@ -3,7 +3,7 @@
 //
 // Checked in RXDK's libxapi.lib: XGetDevices, XInputGetState and XInputSetState only raise the IRQL and copy, so they never
 // wait. XInputOpen and XInputClose do wait for the pad's answer, once per plug or unplug. Open pads come from the four that
-// XInitDevices sets aside. Only gamepads are asked for, so memory units and headsets take no memory and never show up here.
+// XInitDevices sets aside. XInputClose cancels a send that has no answer yet, so the memory is ours again when it returns. Only gamepads are asked for, so memory units and headsets take no memory and never show up here.
 //
 // Memory: about 1 KB of statics (`xbe`), and the library's four pads, from the kernel's pool.
 #include <stdio.h>
@@ -19,6 +19,10 @@
 #include "gxb/watchdog.h"
 #include "gxb/pad_core.h"
 
+#ifndef GXB_PAD_TEST
+#define GXB_PAD_TEST 0
+#endif
+
 namespace {
 
 using gxb::core::RawPad;
@@ -27,7 +31,7 @@ struct Usb {
     HANDLE handle[GXB_PADS];
     // The library writes here when the pad has answered, so it stays where it is, and one is never sent twice at a time.
     XINPUT_FEEDBACK feedback[GXB_PADS];
-    unsigned noted;
+    unsigned noted, motor_noted;
 
     uint32_t ports() {
 #if GXB_DEVELOPER
@@ -37,12 +41,49 @@ struct Usb {
         return XGetDevices(XDEVICE_TYPE_GAMEPAD);
     }
 
-    bool open(int port) {
-        handle[port] = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, nullptr);
+    // Without parameters the library reads every 8 ms and sends by the control pipe.
+    bool open(int port, bool control, bool again) {
+        XINPUT_POLLING_PARAMETERS polling = {};
+        polling.fAutoPoll = 1;
+        polling.fInterruptOut = !control;
+        polling.bInputInterval = 8;
+        polling.bOutputInterval = control ? 0 : 8;
+        handle[port] = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, &polling);
+        const DWORD error = handle[port] ? 0 : GetLastError();
+        if (handle[port] && !again) say_what(port);
+        if (noted < 100 && error != ERROR_DEVICE_NOT_CONNECTED) {
+            ++noted;
+            gxb_log("pad %d: opened%s to rumble by the %s pipe, reads every %u ms, sends every %u ms: error %lu", port + 1, again ? " again" : "",
+                    control ? "control" : "interrupt", polling.bInputInterval, polling.bOutputInterval, error);
+        }
 #if GXB_DEVELOPER
         if (scripted && port == 0) return true;
 #endif
         return handle[port] != nullptr;
+    }
+
+    // Asks the pad, which takes some milliseconds.
+    void say_what(int port) {
+        if (noted >= 100) return;
+        XINPUT_DEVICE_DESCRIPTION about = {};
+        DWORD error = XInputGetDeviceDescription(handle[port], &about);
+        gxb_log("pad %d: vendor %04x, product %04x, version %x.%02x, error %lu", port + 1, about.wVendorID, about.wProductID,
+                about.wVersion >> 8, about.wVersion & 0xFFu, error);
+#if GXB_PAD_TEST
+        // Straight from the library's own notes (XID_OPEN_DEVICE and XID_DEVICE_NODE in SDK 1.3.21), only in this test.
+        const BYTE* const opened = static_cast<const BYTE*>(handle[port]);
+        const BYTE* const node = *reinterpret_cast<const BYTE* const*>(opened);
+        const void* const out = *reinterpret_cast<void* const*>(opened + 0x10);
+        if (node) {
+            gxb_log("pad %d: translated kind %u (0: an Xbox pad), subtype %02x, in %02x of %u bytes, out %02x of %u bytes, reports %u and %u, interrupt pipe %s",
+                    port + 1, node[4] >> 4, node[11], node[8], node[6], node[9], node[7], node[12], node[13], out ? "open" : "not there");
+        }
+        // Not in other builds: the library waits for this answer without an end.
+        XINPUT_CAPABILITIES can = {};
+        error = XInputGetCapabilities(handle[port], &can);
+        gxb_log("pad %d: says it can do: buttons %04x, motors %04x %04x, subtype %02x, error %lu", port + 1, can.In.Gamepad.wButtons,
+                can.Out.Rumble.wLeftMotorSpeed, can.Out.Rumble.wRightMotorSpeed, can.SubType, error);
+#endif
     }
 
     // Waits until the library is done with the pad, so `feedback` is free again afterwards.
@@ -89,10 +130,10 @@ struct Usb {
     bool motors_busy(int port) {
         return *const_cast<volatile DWORD*>(&feedback[port].Header.dwStatus) == ERROR_IO_PENDING;
     }
-    bool motors_failed(int port) { return feedback[port].Header.dwStatus != ERROR_SUCCESS; }
+    uint32_t motor_error(int port) { return feedback[port].Header.dwStatus; }
 
     void send(int port, uint16_t speed) {
-        if (!handle[port]) return;
+        if (!handle[port]) return;  // a script's pad
         feedback[port].Header.hEvent = nullptr;
         feedback[port].Rumble.wLeftMotorSpeed = speed;
         feedback[port].Rumble.wRightMotorSpeed = speed;
@@ -105,6 +146,15 @@ struct Usb {
     void note(int port, const char* what) {
         if (noted < 100) ++noted, gxb_log("pad %d: %s", port + 1, what);
     }
+
+    void motor_note(int port, const gxb::core::Motors& m, const char* what, bool news) {
+        said[port] = what;
+        if ((!news && !GXB_PAD_TEST) || motor_noted >= 200) return;
+        ++motor_noted;
+        gxb_log("pad %d: rumble %lu, speed %d by the %s pipe: %s, error %lu, %lu ms", port + 1, static_cast<ULONG>(m.sends), m.sent,
+                m.control ? "control" : "interrupt", what, static_cast<ULONG>(m.error), static_cast<ULONG>(m.took));
+    }
+    const char* said[GXB_PADS];
 };
 
 static_assert(XINPUT_GAMEPAD_BACK == GXB_PAD_BACK && XINPUT_GAMEPAD_RIGHT_THUMB == GXB_PAD_RSTICK, "gxb/pad.h");
@@ -167,6 +217,15 @@ int gxb_pad_describe(char* out, unsigned int size) {
             static_cast<int>(pad.rx * 100), static_cast<int>(pad.ry * 100));
     }
     return count;
+}
+
+int gxb_pad_rumble_other_pipe(int port) { return pads.other_way(port); }
+
+void gxb_pad_rumble_text(int port, char* out, unsigned int size) {
+    const gxb::core::Motors& m = pads.motors_of(port);
+    snprintf(out, size, "%s %lu: %s E%lu %luMS", m.control ? "CTL" : "INT", static_cast<ULONG>(m.sends),
+             m.waiting && !m.late ? "SENT" : m.late ? "NO ANSWER" : m.none ? "NO MOTORS" : m.error ? "FAILED" : m.good ? "OK" : "NOTHING",
+             static_cast<ULONG>(m.error), static_cast<ULONG>(m.took));
 }
 
 int gxb_pad_after_crash() {

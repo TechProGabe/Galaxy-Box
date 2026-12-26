@@ -28,7 +28,7 @@ set(GXB_START_GAME 0)
 if("$ENV{GXB_START_GAME}")
   set(GXB_START_GAME 1)
 endif()
-# The same for the cache-mode test (docs/first-boot.md): GXB_CACHE_TEST=1 python3 tools/build.py
+# The same for the cache-mode test and the times of src/hw/string.c (docs/first-boot.md): GXB_CACHE_TEST=1 python3 tools/build.py
 set(GXB_CACHE_TEST 0)
 if("$ENV{GXB_CACHE_TEST}")
   set(GXB_CACHE_TEST 1)
@@ -42,6 +42,11 @@ endif()
 set(GXB_SOUND_TEST 0)
 if("$ENV{GXB_SOUND_TEST}")
   set(GXB_SOUND_TEST 1)
+endif()
+# And for the rumble test on the first screen (docs/controls-and-ui.md): GXB_PAD_TEST=1 python3 tools/build.py
+set(GXB_PAD_TEST 0)
+if("$ENV{GXB_PAD_TEST}")
+  set(GXB_PAD_TEST 1)
 endif()
 # And for scripted input, the stage select and the state hash (docs/testing.md, "Developer builds"). Starts the game too:
 #   GXB_DEVELOPER=1 python3 tools/build.py
@@ -108,6 +113,9 @@ list(REMOVE_ITEM GXB_WITH_LTO ${GXB_NO_LTO} "")
 
 add_library(gxb_nolto OBJECT ${GXB_NO_LTO} cmake/cxxabi.cpp cmake/ctors.cpp)
 target_link_libraries(gxb_nolto PRIVATE gxb_port)
+# Direct3D and DirectSound call these too and don't expect SSE's or the FPU's registers to change. -fno-builtin is for this
+# file only: without it the compiler makes a call of memcpy out of the loop in memcpy.
+set_property(SOURCE src/hw/string.c APPEND PROPERTY COMPILE_OPTIONS -fno-builtin -mno-sse -mno-mmx -mno-80387)
 
 add_executable(galaxybox ${GXB_WITH_LTO})
 target_compile_options(galaxybox PRIVATE ${GXB_LTO})
@@ -118,6 +126,7 @@ set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_STAR
 set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS GXB_GFX_TEST=${GXB_GFX_TEST})
 target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")  # src/hw/chip_error.cpp
+set_property(SOURCE src/hw/main.cpp src/hw/pad.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_PAD_TEST=${GXB_PAD_TEST})
 # The only files that differ in a developer build
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp

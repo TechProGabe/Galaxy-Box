@@ -1,0 +1,13 @@
+diff --git a/include/Game/AudioLib/AudSoundNameConverter.hpp b/include/Game/AudioLib/AudSoundNameConverter.hpp
+--- a/include/Game/AudioLib/AudSoundNameConverter.hpp
++++ b/include/Game/AudioLib/AudSoundNameConverter.hpp
+@@ -36,4 +36,9 @@ public:
+     /* 0x10 */ s32 mNumItemsSection1;
+     /* 0x14 */ s32 mNumItemsSection2;
+     /* 0x18 */ AudSoundNameData* mSoundNameData;
++#ifdef GXB_PORT  // names whose hashes end in the same byte are a chain, in the table's order. 0xFFFF ends it. Null: too many names
++    u16* mFirstOfHash;
++    u16* mNextOfHash;
++    void makeChains();
++#endif
+ };
