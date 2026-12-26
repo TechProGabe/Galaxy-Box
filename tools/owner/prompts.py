@@ -6,9 +6,11 @@
   prompts.txt         the picture font's characters with their sizes, which texts and layouts use which of them, and the layouts' pictures
   picture-font.png    every character of the picture font at three times its size, with its number below
   layouts-1.png ...   the layouts' pictures, with their numbers as in prompts.txt
+  texts.txt           only with --texts 51 49: the game's own words around these characters of the picture font, to see what a Remote is for there
 
 Somebody has to look at the pictures: which of them show a Remote, a Nunchuk or a button is in no table. ALL OF IT IS FROM YOUR DISC: names,
-and in the pictures the game's art. For looking and telling, never for the repository. The pack is only read. No text is written out.
+and in the pictures the game's art. For looking and telling, never for the repository. The pack is only read. Without --texts
+no text of the game is written out.
 The two kinds of numbers: a tag's number in a text is the character's minus 48. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
@@ -169,7 +171,25 @@ def tell_font(font, uses, out):
     return say
 
 
-def tell_texts(pack, uses):
+def words_in(data, at, wanted):
+    """A text on one line, with the wanted pictures as [51.1], [51.2] and so on, and other tags left out"""
+    said, seen = "", collections.Counter()
+    while True:
+        c, = struct.unpack_from("<H", data, at)
+        if not c:
+            return said
+        if c == 0x1A:
+            size, group, number = struct.unpack_from("<BBH", data, at + 2)
+            if group == 3 and number + 48 in wanted:
+                seen[number + 48] += 1
+                said += f"[{number + 48}.{seen[number + 48]}]"
+            at += max(size, 6)
+            continue
+        said += " / " if c == 10 else chr(c)
+        at += 2
+
+
+def tell_texts(pack, uses, wanted, words):
     say = []
     for path in sorted(pack.files):
         if not path.endswith(".bmg"):
@@ -192,6 +212,8 @@ def tell_texts(pack, uses):
             start, = struct.unpack_from("<I", data, parts["INF1"] + 16 + i * size)
             found, lines = pictures_in(data, parts["DAT1"] + 8 + start)
             if found:
+                if any(n + 48 in wanted for n, _, _ in found):
+                    words.append(f"{path.split('/')[0]} {names.get(i, i)}: {words_in(data, parts['DAT1'] + 8 + start, wanted)}")
                 uses["texts"].update(n + 48 for n, _, _ in found)
                 say.append(f"{path.split('/')[0]} {names.get(i, i)}: " + ", ".join(f"{n + 48} in line {line} after {before}" for n, line, before in found)
                            + f"; lines of {'/'.join(map(str, lines))}")
@@ -290,10 +312,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pack", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--texts", type=int, nargs="+", default=[], metavar="NUMBER")
     options = parser.parse_args()
+    words = []
     pack, uses = Pack(options.pack), {"texts": collections.Counter(), "layouts": collections.Counter()}
     options.out.mkdir(parents=True, exist_ok=True)
-    messages = tell_texts(pack, uses)
+    messages = tell_texts(pack, uses, options.texts, words)
+    if words:
+        (options.out / "texts.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
     in_layouts, pictures = tell_layouts(pack, uses, options.out)
     font = Font(pack.read(*pack.files[FONT][1:]), pack.read(*pack.files[FONT + "/pixels"][1:]))
     lines = [*tell_font(font, uses, options.out), "", f"{len(messages)} texts with pictures", *messages, "",
