@@ -220,7 +220,7 @@ FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
 
 # The list, a stage, out of it, the list, the title, the file select, and back to the dashboard
 THE_WHOLE_WAY = ("title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + LEAVE +
-                 "list2+1 tap B\nlist2+9 press A B\nlist2+10 release A B\nlist2+16 press L R BACK BLACK\n")
+                 "list2+1 tap B\nlist2+9 press A B\nlist2+10 release A B\nfile-select+1 tap X Y\nlist2+16 press L R BACK BLACK\n")
 
 
 def owners_save(run, pack):
@@ -246,6 +246,8 @@ def owners_save(run, pack):
         for place in ("list1", "visit1", "list2", "quit"):
             if place not in second.points:
                 problems.append(f"with a save on E:, the run doesn't get to {place}")
+        if "list3" in second.points:
+            problems.append("X and Y open the list of stages in the file select, not only at the title")
         changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
         if changed:
             problems.append(f"after stages from the list, these files on E: are others than before: {changed}")
@@ -278,6 +280,12 @@ def stage_list(run, loud, quiet):
                           script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
                           "list2+1 tap B\nlist2+9 press X Y\n")
     problems += owners_save(run, quiet)
+
+    # Somebody opens the list and goes away. It still takes buttons after that
+    result, _, took = run(0, "hand=1", "watch=1", until="visit1+0.2", pack=quiet, script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+300 tap R\nlist1+301 tap A\n")
+    if "visit1" not in result.points or result.points["visit1"] < 300:
+        problems.append("after five minutes with the list open, no stage starts")
+    print(f"the list open for five minutes, and the watchdog content, in {took:.1f} s")
     log = "\n".join(result.log)
     for words in ("EggStarGalaxy:1 over: title", "[save] left out", "[stages] the list is closed"):
         if words not in log:

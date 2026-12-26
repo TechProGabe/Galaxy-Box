@@ -296,6 +296,10 @@ arena as it is.
 | 117 | Fact, not a bug: the file cache heap is `0x1040400` bytes, 17 MB | A quarter of our memory | Memory budget |
 | 144-146 | USA deletes the scene before clearing the pointer | Fine while only the Normal state uses it | None |
 
+**System/GameSequenceProgress.cpp**: changed by H08, in developer builds only. `requestGalaxyMove`, through which every change of scene goes, first
+asks the list of stages (`src/port/stage_list.h`): a stage that came from it goes back to it, whether by a miss, a star, the end of the lives or the pause
+menu. After a reset the game goes on to the title as always. Nothing wrong was found in the file.
+
 **System/GameDataFunction.cpp** (5,104 bytes)
 
 | line | what | why it matters | fix or test |

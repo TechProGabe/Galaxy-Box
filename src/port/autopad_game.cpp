@@ -95,14 +95,16 @@ void gxb_autopad_step() {
         gxb_autopad_place(wanted);
         wanted[0] = 0;
     }
+    if (!running) gxb_autopad_begins(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
     if (!running) gxb_stage_list_scene(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
     running = true;
     if (!MR::isStageFileSelect()) return gxb_stage_list_step(0);
     if (!select) select = find_select();
     if (!select) return;
-    const bool title = select->mTitle && !MR::isDead(select->mTitle->mPressStartLayout);
+    // "Press A and B" itself is never put away: the game goes on to the files before the title's last step
+    const bool title = select->mTitle && select->mTitle->isActive() && !MR::isDead(select->mTitle->mPressStartLayout);
     if (title) gxb_autopad_place("title");
-    gxb_stage_list_step(title);
+    gxb_stage_list_step(title ? 1 : 2);
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd))) gxb_autopad_place("title-end");
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvFileSelect))) gxb_autopad_place("file-select");
 }

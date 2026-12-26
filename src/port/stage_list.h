@@ -57,18 +57,21 @@ struct StageListWords {     // of the row under the cursor
     char scenario[34];
     unsigned lacks_kb;      // what the stage needs beyond a console's memory, as measured; 0: it fits, or nobody knows
     bool back;              // after a stage: B goes to the title
+    bool saves_off;         // a stage was started from the list before
 };
 
 // Into 640x480 XRGB pixels; `pitch` is in bytes.
 void stage_list_draw(uint32_t* pixels, uint32_t pitch, const StageList& list, const StageListWords& words);
-void stage_list_hint(uint32_t* pixels, uint32_t pitch, bool saves_off);  // one small line, over the title
+// One small line over the title. With the saves off it says so, also over the file select, where there's no list
+void stage_list_hint(uint32_t* pixels, uint32_t pitch, bool title, bool saves_off);
 
 }  // namespace gxb
 
 extern "C" {
 
 // --- the port's part, called by the game's ---
-void gxb_stage_list_step(int title);  // the game's next step begins. `title`: it waits for A and B there
+// The game's next step begins. 1: the title waits for A and B; 2: the rest of the title and of the file select; 0: anywhere else
+void gxb_stage_list_step(int where);
 // The game's scene runs since this step
 void gxb_stage_list_scene(const char* stage, int scenario);
 

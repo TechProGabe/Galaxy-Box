@@ -75,7 +75,8 @@ file-select+1 stick left 0 1     # -1 to 1; up and right are positive. Stays the
 When: seconds since the start, a place, or seconds after a place; `title+30f` is 30 steps after it. A second is 60 reads of the controller, and the
 game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
 told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
-lines wait with it. Buttons:
+lines wait with it. From the `title` it needs no buttons, and `title-end` never comes then: what is held until there stays held in the stage, and
+the log says so. A `tap` lets go of a held button first. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
 
 ### Developer builds
@@ -89,6 +90,12 @@ file, the program is like a normal one with a list of stages.
 - **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
 - **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
 - **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+
+**`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
+minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
+its nerve, the velocity as numbers and in hex before and after the nerve, the state of the floating point unit, the stage, its step and the
+stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on. A normal
+build has neither. `[bind] the most steps so far` shows how far real movements stay below that limit.
 
 #### The list of stages
 
@@ -107,7 +114,8 @@ stage of the disc's own table, by name, with the disc's title and star names for
   title is loaded in between. A way from one stage into another works as in the game. When the lives are gone or the stage is left, the game may still
   ask whether to save; the answer doesn't matter.
 - **The game's saves are not written** from the first stage on, until the program is started again. The game is told that they were, and
-  reading goes on. That holds for the title too, so for playing in earnest restart first. The options are saved as always.
+  reading goes on. That holds for the title and the player's own save too, so for playing in earnest restart first. The list, the title and the file
+  select say so in yellow. The options are saved as always.
 - **"Needs more memory"** and a size: when measured, the stage needed that much more than a console has, and will probably end in the crash screen. The table is
   `src/port/stage_needs.inc`, made by `tools/owner/stage_needs.py` from the `numbers.csv` of `tools/owner/measure.py` and the sizes in `port/ledger.toml`. Run it again when either changes. The peaks are from
   the made-up console, not from a real one. A stage that isn't marked fits, or was never measured.

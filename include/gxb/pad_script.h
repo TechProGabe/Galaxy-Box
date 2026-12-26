@@ -61,7 +61,7 @@ struct Line {
 
 template <int kLines>
 struct Script {
-    static constexpr int kTap = 6;  // steps
+    static constexpr int kTap = 6, kUp = 2;  // steps
     Line lines[kLines];
     int count = 0;
     int bad = 0;                // the number of the first line that can't be understood
@@ -69,6 +69,7 @@ struct Script {
     bool read(const char* text) {
         count = bad = 0;
         pad_ = Pad();
+        memset(from_, 0, sizeof from_);
         memset(tapped_, 0, sizeof tapped_);
         for (int number = 1; *text; ++number) {
             char line[160];
@@ -121,19 +122,23 @@ struct Script {
             if (l.what == Line::RELEASE) pad_.buttons &= ~l.buttons;
             if (l.what == Line::STICK) pad_.stick[l.which][0] = l.x, pad_.stick[l.which][1] = l.y;
             for (int bit = 0; bit < 24 && l.what == Line::TAP; ++bit) {
-                if (l.buttons >> bit & 1) tapped_[bit] = now + kTap;
+                if (!(l.buttons >> bit & 1)) continue;
+                const bool held = pad_.buttons >> bit & 1;  // then it is let go first, or the game wouldn't see a new press
+                pad_.buttons &= ~(1u << bit);
+                from_[bit] = now + (held ? kUp : 0);
+                tapped_[bit] = from_[bit] + kTap;
             }
         }
         Pad pad = pad_;
         for (int bit = 0; bit < 24; ++bit) {
-            if (now < tapped_[bit]) pad.buttons |= 1u << bit;
+            if (now >= from_[bit] && now < tapped_[bit]) pad.buttons |= 1u << bit;
         }
         return pad;
     }
 
   private:
     Pad pad_;                   // without the taps
-    int tapped_[24] = {};       // until when
+    int from_[24] = {}, tapped_[24] = {};  // from when, until when
 
     static bool number(const char* text, float& to) {
         char* end;
