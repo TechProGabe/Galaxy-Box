@@ -20,6 +20,7 @@ use std::sync::{Mutex, MutexGuard};
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
     convert_with, skip, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
+    LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
 use crate::pack::format::{canonical_path, path_hash, Kind, FLAG_GPU};
@@ -27,8 +28,8 @@ use crate::pack::{SceneList, SceneListError};
 
 pub use report::SCENE_BUDGET;
 
-/// A placeholder for a file that failed, so that the archive around it still converts. No real output has kind 0.
-const FAILED: Kind = Kind(0);
+/// A placeholder for a file that failed, so that the archive around it still converts. No real output has this kind.
+const FAILED: Kind = Kind(u16::MAX);
 /// Archives listed as the largest.
 const LARGEST: usize = 25;
 
@@ -97,12 +98,28 @@ struct Log {
     folders: BTreeMap<String, Sum>,
     /// File type, converter and message to the paths.
     errors: BTreeMap<(String, String, String), Vec<String>>,
+    /// Files left out of their archives: the rule and why, to the paths and their bytes.
+    unused: BTreeMap<(&'static str, &'static str), (Vec<String>, u64)>,
 }
 
 impl Log {
     fn error(&mut self, path: &str, converter: &str, message: &str) {
         let key = (file_type(path), converter.into(), scrub(message));
         self.errors.entry(key).or_default().push(path.into());
+    }
+
+    fn unused(&mut self, path: &str, bytes: u64) {
+        let Some(rule) = skip::find_unused(path) else {
+            self.error(
+                path,
+                "unused",
+                "left out without a rule, a bug in this tool",
+            );
+            return;
+        };
+        let line = self.unused.entry((rule.path, rule.reason)).or_default();
+        line.0.push(path.into());
+        line.1 += bytes;
     }
 
     fn source(&mut self, path: &str, bytes: u64) {
@@ -219,6 +236,11 @@ impl Converter for Watch<'_> {
                 Some(format!("claimed by two converters, and {}", second.name())),
             ),
         };
+        if matches!(outputs.as_slice(), [o] if o.kind == LEFT_OUT && o.path == input.path)
+            && converter != "yaz0"
+        {
+            lock(self.log).unused(input.path, input.data.len() as u64);
+        }
         if let Some(message) = failed {
             lock(self.log).error(input.path, converter, &message);
             outputs = vec![Output {
@@ -358,6 +380,9 @@ impl Census {
         for paths in census.log.errors.values_mut() {
             paths.sort();
         }
+        for (paths, _) in census.log.unused.values_mut() {
+            paths.sort();
+        }
         Ok(census)
     }
 
@@ -378,7 +403,7 @@ impl Census {
     }
 
     fn output(&mut self, log: &Mutex<Log>, o: Output, scene: u32) {
-        if o.kind == FAILED {
+        if o.kind == FAILED || o.kind == LEFT_OUT {
             return;
         }
         self.check_path(log, &o.path);
@@ -498,6 +523,11 @@ impl Census {
 
     pub fn skipped(&self) -> usize {
         self.skipped.len()
+    }
+
+    /// Files left out of their archives.
+    pub fn unused(&self) -> usize {
+        self.log.unused.values().map(|(paths, _)| paths.len()).sum()
     }
 
     /// The report, as Markdown.

@@ -8,7 +8,7 @@ use super::{Census, Checked, Split};
 
 /// "Current scene" in `docs/memory.md`.
 pub const SCENE_BUDGET: u64 = 23 << 20;
-/// Paths listed under one error. The rest are counted.
+/// Paths listed under one error or rule. The rest are counted.
 const PATHS: usize = 500;
 
 /// A path in a code span. Nothing in it may end the span or the table cell.
@@ -30,6 +30,16 @@ fn table(out: &mut String, head: &[&str], rows: impl IntoIterator<Item = Vec<Str
     let _ = writeln!(out, "|{}", "---|".repeat(head.len()));
     for row in rows {
         let _ = writeln!(out, "| {} |", row.join(" | "));
+    }
+    out.push('\n');
+}
+
+fn list(out: &mut String, paths: &[String]) {
+    for p in paths.iter().take(PATHS) {
+        let _ = writeln!(out, "- {}", path(p));
+    }
+    if paths.len() > PATHS {
+        let _ = writeln!(out, "- and {} more", paths.len() - PATHS);
     }
     out.push('\n');
 }
@@ -169,6 +179,7 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
                 c.skipped.len().to_string(),
             ],
             vec!["bytes skipped on purpose".into(), skipped.to_string()],
+            vec!["files left out of archives".into(), c.unused().to_string()],
             vec!["errors".into(), c.errors().to_string()],
         ],
     );
@@ -308,6 +319,25 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         .map(|(p, bytes, why)| vec![path(p), bytes.to_string(), (*why).into()]);
     table(out, &["file", "bytes", "why"], rows);
 
+    let _ = writeln!(out, "## Left out of archives\n");
+    let _ = writeln!(
+        out,
+        "Files inside archives that the game never asks for. `*` stands for any part of a name.\n"
+    );
+    let rows = c.log.unused.iter().map(|((rule, why), (paths, bytes))| {
+        let mut row = vec![path(rule), paths.len().to_string(), bytes.to_string()];
+        row.push((*why).into());
+        row
+    });
+    table(out, &["rule", "files", "bytes", "why"], rows);
+    for ((rule, _), (paths, _)) in &c.log.unused {
+        // The rule itself says it for one file.
+        if rule.contains('*') {
+            let _ = writeln!(out, "### {} (paths: {})\n", path(rule), paths.len());
+            list(out, paths);
+        }
+    }
+
     let _ = writeln!(out, "## Errors\n");
     let _ = writeln!(out, "By file type and message. `#` stands for a number.\n");
     if c.log.errors.is_empty() {
@@ -320,13 +350,7 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         };
         let head = format!("{}, {by}{message} (paths: {})", path(kind), paths.len());
         let _ = writeln!(out, "### {head}\n");
-        for p in paths.iter().take(PATHS) {
-            let _ = writeln!(out, "- {}", path(p));
-        }
-        if paths.len() > PATHS {
-            let _ = writeln!(out, "- and {} more", paths.len() - PATHS);
-        }
-        out.push('\n');
+        list(out, paths);
     }
     s
 }

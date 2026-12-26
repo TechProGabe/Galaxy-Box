@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{be, convert, ConvertError, Converter, Emit, Input, Output};
+use super::{be, convert, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
 
 pub const LIST_MAGIC: [u8; 4] = *b"GXAR";
@@ -54,19 +54,32 @@ impl Converter for Archive {
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
         let bad = |reason: String| input.bad(self.name(), reason);
-        let source = Source::parse(input.data).map_err(bad)?;
-        let paths = source.paths(input.path).map_err(bad)?;
+        let mut source = Source::parse(input.data).map_err(bad)?;
+        let mut paths = source.paths(input.path).map_err(bad)?;
 
         let mut held: Vec<Output> = Vec::new();
         let mut held_bytes = 0;
         let mut converted = Vec::new();
+        // Which entries stay on the list.
+        let mut stays = Vec::new();
+        let mut left_out = Vec::new();
         for (entry, path) in source.entries.iter().zip(&paths) {
+            stays.push(true);
             if entry.folder.is_some() {
                 converted.push(Vec::new());
                 continue;
             }
             let mut outputs = Vec::new();
             convert(&input.nested(path, entry.data)?, &mut |o| {
+                if o.kind == LEFT_OUT {
+                    // It may also be a file of an archive in here, whose list knows about it already.
+                    if o.path == *path {
+                        stays.pop();
+                        stays.push(false);
+                    }
+                    left_out.push(o);
+                    return Ok(());
+                }
                 held_bytes += o.data.len() + o.path.len() + 64;
                 if held_bytes > MAX_HELD {
                     return Err(bad("holds over 128 MiB".into()));
@@ -77,6 +90,13 @@ impl Converter for Archive {
             })?;
             converted.push(outputs);
         }
+        if stays.contains(&false) {
+            source.keep(&stays);
+            let mut n = stays.iter();
+            paths.retain(|_| *n.next().unwrap_or(&true));
+            let mut n = stays.iter();
+            converted.retain(|_| *n.next().unwrap_or(&true));
+        }
 
         let list = source.list(&paths, &converted).map_err(bad)?;
         emit(Output {
@@ -85,7 +105,7 @@ impl Converter for Archive {
             flags: 0,
             data: list,
         })?;
-        held.into_iter().try_for_each(emit)
+        held.into_iter().chain(left_out).try_for_each(emit)
     }
 }
 
@@ -276,6 +296,21 @@ impl<'a> Source<'a> {
             folders: folders.collect(),
             entries,
         })
+    }
+
+    /// Takes files off the list, as if they had never been in the archive. File IDs stay what they are.
+    fn keep(&mut self, stays: &[bool]) {
+        let mut moved = vec![0];
+        for (i, stays) in stays.iter().enumerate() {
+            moved.push(moved[i] + usize::from(*stays));
+        }
+        for f in &mut self.folders {
+            let count = moved[f.first + f.count] - moved[f.first];
+            f.wii_count -= (f.count - count) as u16;
+            (f.first, f.count) = (moved[f.first], count);
+        }
+        let mut n = stays.iter();
+        self.entries.retain(|_| *n.next().unwrap_or(&true));
     }
 
     /// Where each entry goes in the pack: the archive's path, then the folders, then the name. The root folder's own
@@ -923,6 +958,93 @@ mod tests {
             File(b"packed.bin", compress_yay0(&[3; 400])),
             File(b"last.bin", b"last".to_vec()),
         ])
+    }
+
+    /// Leaves out every `.gone`, as [`skip::Unused`](super::super::skip::Unused) does by its rules.
+    struct Gone;
+    impl Converter for Gone {
+        fn name(&self) -> &'static str {
+            "gone"
+        }
+        fn matches(&self, input: &Input) -> bool {
+            input.has_extension(&["gone"])
+        }
+        fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
+            emit(Output {
+                path: input.path.into(),
+                kind: LEFT_OUT,
+                flags: 0,
+                data: Vec::new(),
+            })
+        }
+    }
+
+    /// The list is the one of an archive that never had the files, but for the IDs, and each file is named once.
+    #[test]
+    fn files_can_be_left_out() {
+        let archive = |with: bool| {
+            let gone = |name: &'static [u8], mut rest: Vec<Node>, at: usize| {
+                if with {
+                    rest.insert(at, File(name, b"text".to_vec()));
+                }
+                rest
+            };
+            let inner = rarc(&gone(b"in.gone", vec![File(b"deep.bin", vec![1; 9])], 0));
+            let folder = vec![
+                File(b"a.bin", vec![2; 50]),
+                File(b"m.two", (0..100).collect()),
+            ];
+            let nodes = vec![
+                Dir(b"first", gone(b"x.gone", folder, 1)),
+                Dir(b"only", gone(b"y.gone", vec![], 0)),
+                File(b"inner.arc", inner),
+                File(b"b.tex", vec![3; 5000]),
+            ];
+            rarc(&gone(b"z.gone", nodes, 2))
+        };
+        let run = |data: &[u8]| {
+            let mut out = Vec::new();
+            let list = [LIST, &[&Gone as &dyn Converter]].concat();
+            let input = Input::new("a.arc", data);
+            convert_with(&list, &input, &mut |o| {
+                out.push(o);
+                Ok(())
+            })
+            .unwrap();
+            out
+        };
+        let (mut with, without) = (run(&archive(true)), run(&archive(false)));
+        // In the order of the archive's table: the root folder comes first.
+        let gone: Vec<_> = with
+            .extract_if(.., |o| o.kind == LEFT_OUT)
+            .map(|o| o.path)
+            .collect();
+        assert_eq!(
+            gone,
+            [
+                "a.arc/z.gone",
+                "a.arc/inner.arc/in.gone",
+                "a.arc/first/x.gone",
+                "a.arc/only/y.gone",
+            ]
+        );
+        assert_eq!(with.len(), without.len());
+        // IDs count the files on the disc, so they differ.
+        let no_ids = |o: &Output| {
+            let mut data = o.data.clone();
+            if o.kind == Kind::ARCHIVE {
+                let word = |at: usize| usize::from(u16::from_le_bytes([data[at], data[at + 1]]));
+                let first = LIST_HEADER + word(6) * LIST_FOLDER;
+                for i in 0..word(8) {
+                    let id = first + i * LIST_ENTRY + 16;
+                    data[id..id + 2].fill(0);
+                }
+            }
+            (o.path.clone(), o.kind, o.flags, data)
+        };
+        for (a, b) in with.iter().zip(&without) {
+            assert_eq!(no_ids(a), no_ids(b));
+        }
     }
 
     #[test]

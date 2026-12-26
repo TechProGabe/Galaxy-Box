@@ -75,9 +75,10 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<(), Error> {
     writeln!(out, "wrote {}", states_to.display())?;
     writeln!(
         out,
-        "{} errors, {} files skipped on purpose; both are listed in the report",
+        "{} errors, {} files skipped on purpose and {} left out of archives; all are listed in the report",
         census.errors(),
-        census.skipped()
+        census.skipped(),
+        census.unused()
     )?;
     Ok(())
 }

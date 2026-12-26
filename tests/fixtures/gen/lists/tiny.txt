@@ -40,6 +40,13 @@ archives ObjectData Floor
   table $.pa camera_id:i8 Sound_code:i7 Floor_code:i6 Wall_code:i4 Camera_through:i1
     | 0 1 0 0 0
     | 1 2 3 4 1
+  leftover CollisionVersion
+
+archives ObjectData Furry
+  settings Fur_v.fur.txt $.nrm.txt
+
+archives ObjectData GhostDataMade
+  ghost Made MadeLuigi
 
 archives ObjectData Pictures packing=yay0
   texture flat format=all width=16 height=16

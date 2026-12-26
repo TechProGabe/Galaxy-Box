@@ -196,6 +196,39 @@ fn errors_inside_archives_are_all_found() {
     );
 }
 
+/// The archive itself is tested in `rarc.rs`.
+#[test]
+fn files_left_out_of_archives_are_counted_and_named() {
+    let mut disc = disc(&[("ObjectData/a.arc", b"MARKER"), ("b.unknown", b"x")]);
+    struct One;
+    impl Converter for One {
+        fn name(&self) -> &'static str {
+            "one"
+        }
+        fn matches(&self, input: &Input) -> bool {
+            input.has_extension(&["arc"])
+        }
+        fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
+            let path = "objectdata/a.arc/collisionversion";
+            crate::conv::convert(&input.nested(path, input.data)?, emit)
+        }
+    }
+    let mut converters = CONVERTERS.to_vec();
+    converters.push(&One);
+    let scenes = SceneList::default();
+    let census = Census::take_with(&converters, &mut disc, &scenes, &mut |_, _| {}).unwrap();
+    let report = census.report(CHECKED);
+    // `b.unknown` and the made-up program.
+    assert_eq!((census.unused(), census.errors()), (1, 2), "{report}");
+    for wanted in [
+        "| files left out of archives | 1 |",
+        "| `objectdata/*.arc/collisionversion` | 1 | 6 |",
+        "- `objectdata/a.arc/collisionversion`",
+    ] {
+        assert!(report.contains(wanted), "{wanted} not in {report}");
+    }
+}
+
 /// The sound of the made-up packs: one bank with two files. `disc` makes folders one deep only.
 #[test]
 fn samples_of_banks_and_stages() {
