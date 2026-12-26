@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // What the game's own save classes ask beyond NAND* (port/patches/src/Game/System/). The disc's messages about errors
-// speak of the Wii, so the words are ours: text.cpp.
+// speak of the Wii, so the words are ours: text.cpp. The patch of NANDErrorSequence.hpp declares the same two.
 #pragma once
 
 // Our text for one of the game's message names, with "_Yes" or "_No" for a button, in the console's language. Null when the

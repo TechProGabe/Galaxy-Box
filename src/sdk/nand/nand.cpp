@@ -160,6 +160,7 @@ s32 NANDCheck(u32, u32, u32* answer) {
         *answer = NAND_CHECK_HOME_INSSPACE;
         return NAND_RESULT_OK;
     }
+    if (status == Status::kDamaged) return NAND_RESULT_OK;  // not about room. Reading says so
     return code(status);
 }
 

@@ -1,0 +1,100 @@
+diff --git a/src/Game/System/SaveDataHandleSequence.cpp b/src/Game/System/SaveDataHandleSequence.cpp
+--- a/src/Game/System/SaveDataHandleSequence.cpp
++++ b/src/Game/System/SaveDataHandleSequence.cpp
+@@ -457,18 +457,29 @@ void SaveDataHandleSequence::exePreLoad() {
+     } else if (resultCode.isNoExistFile()) {
+         setNerve(GET_NERVE_ANON(SaveDataHandleSequenceCheckEnableToCreate));
+     } else if (resultCode.isSaveDataCorrupted()) {
++#ifdef GXB_PORT
++        mNerveForError = GET_NERVE_ANON(SaveDataHandleSequencePreLoad);
++#else
+         mNerveForError = GET_NERVE_ANON(SaveDataHandleSequenceNoOperation);
++#endif
+ 
+         mNANDErrorSequence->startRemoveFile();
+         setNerve(GET_NERVE_ANON(SaveDataHandleSequenceErrorHandling));
+     } else if (tryNANDErrorSequence(resultCode.getCode())) {
++#ifdef GXB_PORT
++        mNerveForError = GET_NERVE_ANON(SaveDataHandleSequencePreLoad);
++#endif
+         return;
+     }
+ }
+ 
+ void SaveDataHandleSequence::exePreLoadDone() {
+     if (!mSaveDataHandler->requestVerifyAfterLoadGameDataFile()) {
++#ifdef GXB_PORT
++        mNerveForError = GET_NERVE_ANON(SaveDataHandleSequencePreLoad);
++#else
+         mNerveForError = GET_NERVE_ANON(SaveDataHandleSequenceNoOperation);
++#endif
+         mNANDErrorSequence->startRemoveFile();
+ 
+         setNerve(GET_NERVE_ANON(SaveDataHandleSequenceErrorHandling));
+@@ -476,6 +487,16 @@ void SaveDataHandleSequence::exePreLoadDone() {
+         restoreSysConfigFile(mSysConfigFile);
+         _24 = 2;
+ 
++#ifdef GXB_PORT
++        if (gxb_save_is_older()) {
++            mNerveForError = GET_NERVE_ANON(SaveDataHandleSequenceNoOperation);
++            mNANDErrorSequence->startNotice("GXB_Older");
++
++            setNerve(GET_NERVE_ANON(SaveDataHandleSequenceErrorHandling));
++            return;
++        }
++#endif
++
+         setNerve(GET_NERVE_ANON(SaveDataHandleSequenceNoOperation));
+     }
+ }
+@@ -504,6 +525,18 @@ void SaveDataHandleSequence::exeErrorHandling() {
+     }
+ 
+     syncNoSaveFlagsFromErrorSequence();
++#ifdef GXB_PORT
++    if (mNerveForError == GET_NERVE_ANON(SaveDataHandleSequencePreLoad)) {
++        if (_2B || _2C) {
++            mNerveForError = GET_NERVE_ANON(SaveDataHandleSequenceNoOperation);
++            _24 = 2;
++        }
++    } else if (_2C) {
++        // The drive worked at the start, so only this save is skipped. The next one tries again.
++        _2C = false;
++        _2B = true;
++    }
++#endif
+     setNerve(mNerveForError);
+ 
+     mNerveForError = nullptr;
+@@ -562,6 +595,9 @@ bool SaveDataHandleSequence::trySave() {
+     if (MR::isFirstStep(this)) {
+         mSaveDataHandler->requestSaveSaveData();
+         mSysInfoWindowSave->appear("System_Save01", SysInfoWindow::Type_Blocking, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
++#ifdef GXB_PORT
++        MR::setTextBoxMessageRecursive(mSysInfoWindowSave, "InfoWindowM", gxb_save_text("System_Save01"));
++#endif
+     }
+ 
+     if (MR::isDead(mSaveIcon) && mSysInfoWindowSave->isWait()) {
+@@ -689,6 +725,12 @@ bool SaveDataHandleSequence::executeSaveFinish(bool* pIsErr, const Nerve* pNerve
+         return true;
+     }
+ 
++#ifdef GXB_PORT
++    // The last save is still whole. Try again right away, without the question whether to save.
++    mNerveForError = pNerveForError == GET_NERVE_ANON(SaveDataHandleSequenceSaveConfirm) ? GET_NERVE_ANON(SaveDataHandleSequenceSave) : pNerveForError;
++
++    mNANDErrorSequence->startTryAgain("GXB_Save");
++#else
+     if (tryNANDErrorSequence(resultCode.getCode())) {
+         return true;
+     }
+@@ -696,6 +738,7 @@ bool SaveDataHandleSequence::executeSaveFinish(bool* pIsErr, const Nerve* pNerve
+     mNerveForError = GET_NERVE_ANON(SaveDataHandleSequenceNoOperation);
+ 
+     mNANDErrorSequence->startErrorToWiiMenu("NAND_11_2");
++#endif
+     setNerve(GET_NERVE_ANON(SaveDataHandleSequenceErrorHandling));
+ 
+     return true;

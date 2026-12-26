@@ -1,0 +1,167 @@
+diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSequence.cpp
+--- a/src/Game/System/NANDErrorSequence.cpp
++++ b/src/Game/System/NANDErrorSequence.cpp
+@@ -8,8 +8,25 @@
+ #include "Game/Util/LayoutUtil.hpp"
+ #include "Game/Util/NerveUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
++#include <cstdio>
+ 
+ namespace {
++#ifdef GXB_PORT
++    // Our own words instead of the disc's, which are about the Wii. NAND_07 is on the disc with both buttons.
++    void appearWindow(SysInfoWindow* pWindow, const char* pMessageId, SysInfoWindow::SysInfoType type) {
++        pWindow->appear("NAND_07", type, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
++        MR::setTextBoxMessageRecursive(pWindow, "InfoWindow", gxb_save_text(pMessageId));
++
++        if (type == SysInfoWindow::Type_YesNo) {
++            char buttonId[48];
++            snprintf(buttonId, sizeof(buttonId), "%s_Yes", pMessageId);
++            MR::setTextBoxMessageRecursive(pWindow, "Right", gxb_save_text(buttonId));
++            snprintf(buttonId, sizeof(buttonId), "%s_No", pMessageId);
++            MR::setTextBoxMessageRecursive(pWindow, "Left", gxb_save_text(buttonId));
++        }
++    }
++#endif
++
+     NEW_NERVE(NANDErrorSequenceIdle, NANDErrorSequence, Idle);
+     NEW_NERVE(NANDErrorSequenceError, NANDErrorSequence, Error);
+     NEW_NERVE(NANDErrorSequenceErrorToFreeze, NANDErrorSequence, ErrorToFreeze);
+@@ -58,6 +75,19 @@ void NANDErrorSequence::startRemoveFile() {
+     setNerve(GET_NERVE_ANON(NANDErrorSequenceRemoveConfirm));
+ }
+ 
++#ifdef GXB_PORT
++// Yes ends the sequence, and the caller tries again. No asks whether to go on without saving.
++void NANDErrorSequence::startTryAgain(const char* pMessageId) {
++    startErrorToFreeze(pMessageId);
++    _15 = true;
++}
++
++// Something to read, then on as before.
++void NANDErrorSequence::startNotice(const char* pMessageId) {
++    startErrorToWiiMenu(pMessageId);
++}
++#endif
++
+ void NANDErrorSequence::startCheckEnableToCreate() {
+     appear();
+     resetParam();
+@@ -94,6 +124,15 @@ bool NANDErrorSequence::tryLessBlockOrInode(u32 answer) {
+ bool NANDErrorSequence::tryNoRecoverErroSequence(s32 code) {
+     NANDResultCode resultCode(code);
+ 
++#ifdef GXB_PORT
++    if (resultCode.isSuccess() || resultCode.isSaveDataCorrupted() || resultCode.isNoExistFile()) {
++        return false;
++    }
++
++    startTryAgain(code == NAND_RESULT_ACCESS ? "GXB_Newer" : "GXB_Drive");
++    return true;
++#endif
++
+     if (resultCode.isUnknown()) {
+         startErrorToFreeze("NAND_11_2");
+         return true;
+@@ -123,6 +162,9 @@ bool NANDErrorSequence::tryNoRecoverErroSequence(s32 code) {
+ }
+ 
+ bool NANDErrorSequence::isPermitToReset() const {
++#ifdef GXB_PORT
++    return true;  // nothing freezes
++#endif
+     return !isNerve(GET_NERVE_ANON(NANDErrorSequenceErrorToFreeze));
+ }
+ 
+@@ -137,6 +179,12 @@ bool NANDErrorSequence::isPreparedReset() const {
+         return true;
+     }
+ 
++#ifdef GXB_PORT
++    if (isNerve(GET_NERVE_ANON(NANDErrorSequenceErrorToFreeze))) {
++        return true;
++    }
++#endif
++
+     if (isNerve(GET_NERVE_ANON(NANDErrorSequenceIdle)) || isNerve(GET_NERVE_ANON(NANDErrorSequenceError)) ||
+         isNerve(GET_NERVE_ANON(NANDErrorSequenceRemoveConfirm)) || isNerve(GET_NERVE_ANON(NANDErrorSequenceRemoveDoneKeyWait)) ||
+         isNerve(GET_NERVE_ANON(NANDErrorSequenceNoSaveConfirmBeforeRemove)) ||
+@@ -159,6 +207,13 @@ void NANDErrorSequence::exeIdle() {
+ }
+ 
+ void NANDErrorSequence::exeError() {
++#ifdef GXB_PORT
++    if (tryProcessDoneKeyWait(mSystemMessageId)) {
++        kill();
++    }
++
++    return;
++#endif
+     if (MR::isFirstStep(this)) {
+         mSysInfoWindow->appear(mSystemMessageId, SysInfoWindow::Type_Key, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
+         GameSystemFunction::setResetOperationReturnToMenu();
+@@ -170,6 +225,21 @@ void NANDErrorSequence::exeError() {
+ }
+ 
+ void NANDErrorSequence::exeErrorToFreeze() {
++#ifdef GXB_PORT
++    bool isTryAgain = false;
++
++    if (!tryConfirm(mSystemMessageId, &isTryAgain)) {
++        return;
++    }
++
++    if (isTryAgain) {
++        mResult = 1;
++
++        kill();
++    } else {
++        setNerve(GET_NERVE_ANON(NANDErrorSequenceNoSaveConfirmLessBlockOrInode));
++    }
++#else
+     if (MR::isFirstStep(this)) {
+         mSysInfoWindow->appear(mSystemMessageId, SysInfoWindow::Type_Blocking, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
+     }
+@@ -180,6 +250,7 @@ void NANDErrorSequence::exeErrorToFreeze() {
+ 
+     for (;;) {
+     }
++#endif
+ }
+ 
+ void NANDErrorSequence::exeRemoveConfirm() {
+@@ -247,6 +318,10 @@ void NANDErrorSequence::exeNoSaveConfirmLessBlockOrInode() {
+         mResult = 2;
+ 
+         kill();
++#ifdef GXB_PORT
++    } else if (_15) {
++        setNerve(GET_NERVE_ANON(NANDErrorSequenceErrorToFreeze));
++#endif
+     } else {
+         setNerve(GET_NERVE_ANON(NANDErrorSequenceLessBlockOrInodeConfirm));
+     }
+@@ -330,7 +405,11 @@ void NANDErrorSequence::resetParam() {
+ 
+ bool NANDErrorSequence::tryConfirm(const char* pSystemMessageId, bool* pIsSelectedYes) {
+     if (MR::isFirstStep(this)) {
++#ifdef GXB_PORT
++        appearWindow(mSysInfoWindow, pSystemMessageId, SysInfoWindow::Type_YesNo);
++#else
+         mSysInfoWindow->appear(pSystemMessageId, SysInfoWindow::Type_YesNo, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
++#endif
+         MR::startSystemSE("SE_SY_SAVE_CONFIRM_INFO");
+     }
+ 
+@@ -345,7 +424,11 @@ bool NANDErrorSequence::tryConfirm(const char* pSystemMessageId, bool* pIsSelect
+ 
+ bool NANDErrorSequence::tryProcessDoneKeyWait(const char* pSystemMessageId) {
+     if (MR::isFirstStep(this)) {
++#ifdef GXB_PORT
++        appearWindow(mSysInfoWindow, pSystemMessageId, SysInfoWindow::Type_Key);
++#else
+         mSysInfoWindow->appear(pSystemMessageId, SysInfoWindow::Type_Key, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
++#endif
+     }
+ 
+     if (MR::isDead(mSysInfoWindow)) {

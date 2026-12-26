@@ -6,6 +6,10 @@
 
 #include "sdk/nand/disk.h"
 
+// The build gives src/sdk/ no title ID; tests/nand compares this one with CMakeLists.txt.
+#ifndef GXB_TITLE_ID_TEXT
+#define GXB_TITLE_ID_TEXT "47580001"
+#endif
 #define GXB_SAVE_TITLE "E:\\UDATA\\" GXB_TITLE_ID_TEXT
 // XAPI's hash of kSaveName, which is how XFindFirstSaveGame and XDeleteSaveGame find a save. tests/nand checks it.
 #define GXB_SAVE_FOLDER GXB_SAVE_TITLE "\\42E8D9C1B38C"
@@ -27,7 +31,8 @@ constexpr unsigned kSlotBytes = 64 * 1024;  // four of FATX's clusters
 constexpr unsigned kMostBytes = kSlotBytes - kPage;
 constexpr unsigned kRoomBytes = 19 * 16 * 1024;  // three copies with a folder each, their folder, its name and picture, one spare
 
-constexpr char16_t kSaveName[] = u"Galaxy-Box";
+constexpr wchar_t kSaveName[] = L"Galaxy-Box";  // 16 bits a letter, as on the drive
+static_assert(sizeof(wchar_t) == 2, "-fshort-wchar");
 
 // The first sector of a slot, little-endian. All zeros: never used, or deleted. The first eight fields and `crc` stay where
 // they are for good, so any version can tell which copy is the newest. The rest of the first page is for later cards: zeros

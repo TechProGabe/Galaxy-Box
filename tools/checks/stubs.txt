@@ -26,17 +26,6 @@ DVDReadAsyncPrio
 DVDReadDir
 DVDReadPrio
 
-# S07: saves
-NANDCheck
-NANDClose
-NANDCreate
-NANDDelete
-NANDGetLength
-NANDMove
-NANDOpen
-NANDRead
-NANDWrite
-
 # G15: movies
 THPAudioDecode
 THPInit

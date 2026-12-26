@@ -45,10 +45,11 @@ bool read_page(File file, unsigned at, void* to, unsigned bytes) {
     return false;
 }
 
-Disk put_name(const char* path, const char16_t* tag) {
-    char16_t text[40] = u"\xFEFF";
+Disk put_name(const char* path, const wchar_t* tag) {
+    wchar_t text[40] = L"\xFEFF";
     unsigned length = 1;
-    for (const char16_t* part : {tag, kSaveName, u"\r\n"}) {
+    const wchar_t* const parts[] = {tag, kSaveName, L"\r\n"};
+    for (const wchar_t* part : parts) {
         while (*part) text[length++] = *part++;
     }
     return disk_put(path, text, length * 2);
@@ -204,7 +205,8 @@ Status Store::prepare() {
     unsigned room = 0;
     Disk result = disk_room(room);
     if (result == Disk::kOk && room < (first ? kRoomBytes : missing * kSlotRoom)) result = Disk::kFull;
-    for (const char* folder : {"E:\\UDATA", GXB_SAVE_TITLE, GXB_SAVE_FOLDER}) {
+    static const char* const folders[] = {"E:\\UDATA", GXB_SAVE_TITLE, GXB_SAVE_FOLDER};
+    for (const char* folder : folders) {
         if (result == Disk::kOk) result = disk_folder(folder);
     }
     unsigned made = 0;
@@ -231,9 +233,9 @@ Status Store::prepare() {
         return ready ? Status::kOk : status_of(result);
     }
     // For the dashboard. A save works without them. The name comes last, see find().
-    if (!exists(kTitleFile, 1)) put_name(kTitleFile, u"TitleName=");  // XAPI has usually made it at start
+    if (!exists(kTitleFile, 1)) put_name(kTitleFile, L"TitleName=");  // XAPI has usually made it at start
     put_picture();
-    made_ = put_name(kNameFile, u"Name=") == Disk::kOk;
+    made_ = put_name(kNameFile, L"Name=") == Disk::kOk;
     return Status::kOk;
 }
 

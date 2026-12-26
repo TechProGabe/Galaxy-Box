@@ -1,0 +1,26 @@
+diff --git a/include/Game/System/NANDErrorSequence.hpp b/include/Game/System/NANDErrorSequence.hpp
+--- a/include/Game/System/NANDErrorSequence.hpp
++++ b/include/Game/System/NANDErrorSequence.hpp
+@@ -2,6 +2,11 @@
+ 
+ #include "Game/LiveActor/ActorStateBase.hpp"
+ 
++#ifdef GXB_PORT
++extern "C" const wchar_t* gxb_save_text(const char* name);  // src/sdk/nand/save.h
++extern "C" bool gxb_save_is_older(void);
++#endif
++
+ class SaveDataHandleSequence;
+ class SysInfoWindow;
+ 
+@@ -14,6 +19,10 @@ public:
+     void startErrorToWiiMenu(const char*);
+     void startErrorToFreeze(const char*);
+     void startRemoveFile();
++#ifdef GXB_PORT
++    void startTryAgain(const char*);
++    void startNotice(const char*);
++#endif
+     void startCheckEnableToCreate();
+     bool tryLessBlockOrInode(u32);
+     bool tryNoRecoverErroSequence(s32);
