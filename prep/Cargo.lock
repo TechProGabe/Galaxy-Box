@@ -68,6 +68,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gxfixture"
+version = "0.1.0"
+dependencies = [
+ "gxprep-core",
+]
+
+[[package]]
 name = "gxprep"
 version = "0.1.0"
 dependencies = [

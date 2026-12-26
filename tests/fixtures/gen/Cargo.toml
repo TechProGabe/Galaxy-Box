@@ -1,0 +1,12 @@
+[package]
+name = "gxfixture"
+description = "Makes a game disc and pack out of nothing, so that code can be tested without game data."
+workspace = "../../../prep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gxprep-core = { path = "../../../prep/core" }

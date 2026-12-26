@@ -1,0 +1,73 @@
+# Made-up game packs
+
+Makes a disc and a pack out of nothing, so that console and host code can be tested without game data. File names are
+those the code looks up. What is in the files is invented: boxes for models, squares for pictures, dots for letters.
+
+```
+cd prep
+cargo run -p gxfixture -- <out folder>                  # tiny
+cargo run -p gxfixture -- --size stage <out folder>
+```
+
+This writes `GALAXY.GXP` and `manifest.txt`, which has a line for every file in the pack: scene, type, size, the
+converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, the disc that the pack was made from.
+
+| Size | What for |
+|---|---|
+| `tiny` | One of everything the converters know. About 300 KB. |
+| `stage` | What the game loads for the strap screen, its stationed files, and the title screen and file select. About 4 MB. |
+
+The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
+go through the disc reader, the converters and the pack writer that a player's disc goes through. One check is left
+out: the hash of `main.dol`, which a made-up program can't have. So whatever checks for the real program refuses `disc.rvz`.
+
+## The lists
+
+`lists/tiny.txt` and `lists/stage.txt` say what is on the disc. Indented lines belong to the line above them.
+
+- `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
+- `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
+- `scene <number>`: the scene of everything after it.
+- `let <name> <words>`: `@<name>` stands for these words from here on.
+- `a{b,c}` is `ab ac`.
+
+| In an archive | Makes |
+|---|---|
+| `model <name>... [joints=a,b:a] [materials=] [texture=<format>\|none] [kind=bdl4\|bdl3\|bmd3\|bmd2\|bmt3] [size=] [skinned]` | A box for each material. `b:a` hangs `b` on `a`. |
+| `bck`, `bca`, `btk`, `brk`, `bpk`, `bpa`, `btp`, `bva`, `blk`, `bla`, `bxk`, `bxa` `<name>... [frames=] [for=]` | Animations of the model above, or of the joints or materials after `for=`. |
+| `sounds <name>` | `.bas` |
+| `texture <name>... [format=<format>,...\|all] [width=] [height=] [levels=] [tpl]` | `.bti`, or one `.tpl` with all formats |
+| `layout <name> [panes=] [bounds=] [buttons=outside:inside] [pictures=] [windows=] [texts=] [groups=name:a+b] [font=]` | A layout. `a/b` puts `b` into `a`, `a:x` gives `a` the user data `x`. |
+| `move <name>... [panes=] [frames=] [everything]` | Animations of the layout above |
+| `font <name>... [ways] [letters=few]` | A font; `ways` uses all ways to map characters |
+| `table <name> <column>:<type>...`, then rows `\| cell cell` | A table. Types are in `src/wii/table.rs`. `-` is empty, `..` repeats the last cell to the end. |
+| `camera`, `path` | Same as `table` |
+| `shot <name> [keys] [frames=]` | `.canm` |
+| `collision <name>... [size=]` | `.kcl` |
+| `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. |
+| `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv` |
+| `movie <name>... [sound] [frames=]` | `.thp` |
+| `folder <path>`, `archive <path>...` | An empty folder, an archive inside |
+
+Archives take `packing=yaz0|yay0|none`. An animation with `Wait` or `Loop` in its name starts over at its end; all
+others play once, because the game waits for them.
+
+## A new converter
+
+`cargo test -p gxfixture` fails when a converter or a pack type has no file in `tiny`. Then:
+
+1. Write the source format in `src/wii/`, from the layout the converter reads. Whole numbers and simple float math only:
+   the bytes must be the same on every system.
+2. Add a word for it to `Folder::item` in `src/list.rs`.
+3. Use it in `lists/tiny.txt`, and take the type off `WAITING` in `tests/packs.rs`.
+4. Put the new hashes into `GOLDEN` there. They also change when a converter's results change on purpose.
+
+## What `stage` doesn't have
+
+- Files no converter takes yet: `HomeButton2/SpeakerSe.arc`, `home.csv` and `config.txt`, the two files in
+  `ModuleData/`, `MiiFaceDatabase.arc` (`RFL_Res.dat`), and all sound (card P10).
+- The column of the story table that has a Japanese name.
+- `HomeButton.arc` is only a layout with that name; the home menu's own files aren't known here.
+- Scenes after file select, and Mario's movements as anything but a turning box.
+
+The names come from reading Petari's source. No game code has run with this pack so far, so some will be missing.

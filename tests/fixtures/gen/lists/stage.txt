@@ -1,0 +1,506 @@
+# What the game loads up to its title screen, worked out from Petari's source (see ../README.md for the format and for
+# what is missing). Names are those the code looks up; what they stand for is made up.
+
+# The joints of the player that game code asks for.
+let body All_Root,Center:All_Root,Hip:Center,Spine1:Center,Spine2:Spine1,ShoulderL:Spine2,ShoulderR:Spine2,ArmL1:ShoulderL,ArmR1:ShoulderR,ArmR2:ArmR1,HandL:ArmL1,HandR:ArmR2,HandL0:HandL,HandR0:HandR,Head:Spine2,Face0:Head,CapPosition:Head,Cap0:Head,FootL:Hip,FootR:Hip,DummyItem:HandR,PartsControl:All_Root
+# The six animations of a button (`ButtonPaneController`).
+let button ButtonAppear ButtonWait ButtonDecide ButtonSelectIn ButtonSelectOut ButtonEnd
+# What every placed object has (`JMapUtil`).
+let object name:s l_id:i Obj_arg{0,1,2,3,4,5,6,7}:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f CommonPath_ID:h SW_{A,B,APPEAR,DEAD,SLEEP}:i CameraSetId:i ViewGroupId:h MessageId:i CastId:i DemoGroupId:h GroupId:h ClippingGroupId:h FollowId:h ShapeModelNo:h
+
+# ---- Inside the program ----
+
+program
+  # `GameDataHolder` and `GameDataConst`. The first also has a column with a Japanese name, which is left out.
+  table storyprogresstable.bcsv progress:i MissPointForLetter:i
+    | 0 0
+    | 1 0
+  table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i MapPaneName:s
+    | EggStarGalaxy 7 1 Galaxy1
+    | HoneyBeeKingdomGalaxy 6 1 Galaxy2
+  # What `GameSystemErrorWatcher` can show before anything is loaded.
+  archive ErrorMessageArchive.arc
+    archive UsEnglish/MessageData/System.arc
+      messages
+        > DISC_01 Test text: please insert the disc.
+        > DISC_{02,03,04}
+        > CONT_{01,10,10_2}
+        > System_Save{00,01,02,04,05,07}
+        > System_Save00_{Yes,No}
+    archive LayoutData/ErrorMessageWindow.arc
+      layout $ pictures=PicDummy texts=ErrorTextHalf,ErrorMessage
+      move Appear Wait End
+    archive LayoutData/EmbeddedFont.arc
+      font MessageFont26
+
+# ---- The strap screen ----
+
+scene 1
+archives LayoutData WiiRemoteStrap
+  layout $ pictures=PicStrap texts=TxtStrap
+  move Strap frames=60
+
+# ---- Stationed files (`StationedFileInfo`) ----
+
+scene 0
+archives ObjectData MarioAnime
+  bck for=@body AirControl AppearGhost BallIdle BallRun BallSquat BallWalk BallWalkSoft BattleWait
+  bck for=@body BeeCreepLand BeeCreepWait BeeCreepWalk BeeCreepWallWalk BeeFly BeeFlyWait BeeHipDrop
+  bck for=@body BeeHipDropLand BeeHipDropStart BeeJump BeeLand BeeSpin BeeSpinGround BeeWait BeeWallJump
+  bck for=@body Bounce Brake Bury BuryStandEnd BuryStandWait CannonFlyLand CarryAirStart CarryStart
+  bck for=@body CarryStartShort CarryWait CoinGet DamageBit DamageElectric DamageElectricEnd DamageFire
+  bck for=@body DamageFlick DamageFlickEnd DamageMiddleBack DamageMiddleBackAir DamageMiddleBackLand
+  bck for=@body DamageMiddleFront DamageMiddleFrontAir DamageMiddleFrontLand DamageNumb DamageNumbEnd
+  bck for=@body DamageSmallBack DamageSmallFront DamageStart DamageWait DamageWeakFront DamageWeakFrontAir
+  bck for=@body DamageWeakFrontLand DemoGetPower DieBlackHole DieBury DieElectric DieEvent DieFall DieFire
+  bck for=@body DieOver DieSit DieSwimEvent DieUnder Dive DiveBack DiveWait ElementGet ElementGetGround Fall
+  bck for=@body FireRun FireRunStart FireSpin FlickAir FooEnd FooFly FooFlyStart FooSpin FooStart FooWait
+  bck for=@body Freeze GoThrough GravityChange HangSlipUp HangSlipUpStart HangStart HangStartUnder HangUp
+  bck for=@body HangWait HipDrop HipDropHoming HipDropHomingLand HipDropHomingStart HipDropLand HipDropStart
+  bck for=@body HopperJumpA HopperJumpB HopperMarioHipDrop HopperMarioHipDropStart HopperRunA HopperRunB
+  bck for=@body HopperWaitA HopperWaitB HopperWallJump IceFlick IceJump IceJump2 IceJump3 IceJumpLand
+  bck for=@body IceJumpStopLand IceSkateSpin IceSpin IceSpinAir Jump Jump2 Jump2Land JumpBack JumpBackLand
+  bck for=@body JumpBroad JumpBroadLand JumpPress2nd JumpPress3rd JumpRoll JumpRollLand JumpTurn JumpTurnLand
+  bck for=@body JumpTwin Kick Land LandRotation LandScenarioStart LandSlope LandStiffen LandWater
+  bck for=@body LandWaterDive LuigiJump LuigiJumpBack LuigiJumpRoll LuigiRun LuigiRunEnd LuigiSpaceFlyShort
+  bck for=@body LuigiSpin LuigiSpinGround LuigiWait LuigiWaitSlopeD LuigiWaitSlopeL LuigiWaitSlopeR
+  bck for=@body LuigiWaitSlopeU Press PressRecover PullBack PullBackLand PullOut PullOutWait Push RaceStart
+  bck for=@body RaceStartCrouch RaceStartGhost Rise Rolling Run RunDash RunEnd RunSlope SkateBackL SkateBackR
+  bck for=@body SkateL SkateR SkateSwitchL SkateSwitchR SkateTurn Sleep SleepLie SlideHipBackward SlideHipEnd
+  bck for=@body SlideHipForWard SlideHipLeft SlideHipRecover SlideHipRight SlideStmach SlideStmachEnd
+  bck for=@body SlideStomachRecover SlipUp SpaceFlyShort Spin Spin2nd SpinGround SpinLow SquatEnd SquatStart
+  bck for=@body SquatWait SquatWalk StageStartGround Stagger SurfFall SurfFallL SurfFallR SurfJump
+  bck for=@body SurfJumpHigh SurfLand SurfRide SurfRideDash SurfRideDashL SurfRideDashLoop SurfRideDashLoopL
+  bck for=@body SurfRideDashLoopR SurfRideDashR SurfRideL SurfRideLoop SurfRideLoopL SurfRideLoopR SurfRideR
+  bck for=@body SwimBreast SwimBreastSurface SwimDamageMiddle SwimDamageMiddleSurface
+  bck for=@body SwimDamageMiddleSurfaceLand SwimDamageSmall SwimDashRing SwimDashRingStart SwimDie SwimDive
+  bck for=@body SwimDrift SwimFlutter SwimFlutterboard SwimFlutterBoardDamageSmall SwimFlutterBoardDashRing
+  bck for=@body SwimFlutterBoardDashRingStart SwimFlutterboardStart SwimFlutterboardThrow SwimFlutterboardTurn
+  bck for=@body SwimFlutterSurface SwimGetUp SwimJump SwimRise SwimSpin SwimSpinAttack SwimSpinAttackSurface
+  bck for=@body SwimSpinSurface SwimStartSurface SwimTurnForward SwimTurnL SwimTurnR SwimWait SwimWallHit
+  bck for=@body Swing SwingThrow TennisRun TennisShotAir TennisShotL TennisShotM TennisShotR TennisWait Throw
+  bck for=@body ThrowBoth Turn Wait WaitHold WaitSlopeD WaitSlopeL WaitSlopeR WaitSlopeU Walk WalkBury
+  bck for=@body WalkBuryJumpHi WalkBuryJumpLow WalkBuryJumpLow2 WalkSoft WallHit WallHitLand WallJump WallKeep
+  bck for=@body WallSlide WallWait WallWalkL WallWalkR WarpPodEnd WarpPodStart Watch WinGhost
+archives ObjectData BoneMario BoneLuigi
+  model $ joints=@body
+archives ObjectData Mario
+  model mario joints=@body materials=Face0,EyeLid_v,HandL0,HandR0,Body_v
+  brk InvincibleMario
+  btp ElementEnd
+  bck Wait
+  texture Footprint format=ia8
+archives ObjectData Luigi
+  model luigi joints=@body materials=Face0,EyeLid_v,HandL0,HandR0,Body_v
+  brk InvincibleMario
+  btp ElementEnd
+  bck Wait
+  texture Footprint format=ia8
+archives ObjectData MarioFace MarioShadow LuigiFace LuigiShadow
+  model $ joints=@body
+archives ObjectData MarioTornado LuigiTornado
+  model $
+  bck MarioTornadoStart MarioTornadoLoop MarioTornadoEnd
+  btk MarioTornadoLoop
+archives ObjectData MarioHandL MarioHandR
+  model $ joints=@body materials=HandL0,HandR0
+archives ObjectData MarioDummyItem
+  model $ joints=DummyItem,DummyPoly
+  bck PickUpBall
+archives ObjectData MarioFreezeIce
+  model $
+  bck Break
+  bva Normal Break
+archives ObjectData SpinTico
+  model $ joints=Center,Body
+  bck Fly Wait FlyWait FlyFall SpinTimer
+  btk Fly
+  brk ColorChange
+archives ObjectData MarioFireBall
+  model $
+  bck Roll
+  btk Roll
+  brk Roll
+archives ObjectData IceStep
+  model $
+  bck Start End
+  bpk TimeOutLong TimeOutShort Start End
+archives ObjectData Coin
+  model $
+  bck Move
+archives ObjectData StarPiece
+  model $ materials=StarPiece1_v
+  bck Land
+  btk Gift
+archives ObjectData PowerStar GrandStar
+  model $ materials=GrandStarEmpty,FooMat
+  bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet
+  brk Recover
+  bva PowerStarGet
+archives ObjectData Koura
+  model $
+  bck Wait SwimFlutterboard CarryWait BulletWater Bullet BulletSearch Drop YRotation
+  btk KouraShine
+archives ObjectData SuperSpinDriver SuperSpinDriverEmpty
+  model $ joints=Root,Outside
+  bck NonActive Appear Wait SuperSpinDriverCapture SuperSpinDriverStart SuperSpinDriverShoot
+  brk Yellow Green Pink
+archives ObjectData SpinDriverPath
+  texture NormalColor Green Pink Mask
+archives ObjectData Butler
+  model $ joints=Root,Body
+  bck Wait Talk
+archives ObjectData Butterfly
+  model $ joints=buttBody
+  bck Wait
+archives ObjectData TicoLow TicoMiddle Tico
+  model $ joints=Root,Body
+  bck Wait Talk Fly Spin Turn Reaction Appear Metamorphosis CoreWait
+  brk ColorChange
+archives ObjectData TicoFat TicoComet
+  model $ joints=Center,Body,Mouth,Spine1
+  bck Wait Talk Fly Metamorphosis Excite
+  brk Normal FatRed
+  bva Small0 Big0 Big1 Big2
+archives ObjectData Kinopio KinopioLow KinopioMiddle
+  model $ joints=Center,Body
+  bck Wait Talk Walk SpinWait1 SwimWait Sleep Joy Notice
+  brk ColorChange
+archives ObjectData RosettaLow RosettaMiddle
+  model $ joints=Root,Head
+  bck WaitA TalkA
+  brk Normal
+archives ObjectData LuigiNPCLow LuigiNPCMiddle
+  model $ joints=Root,Center
+  bck Wait SquatStart Squat SquatEnd Talk
+archives ObjectData CutBush
+  model $
+  bck Wait HintShake Shake
+archives ObjectData CrystalBox PowerupFoo
+  model $
+  bck Move Appear
+archives ObjectData CrystalBoxBreak WoodBoxBreak
+  model $
+  bck Break
+archives ObjectData WarpPod
+  model $
+  bck Wait Active
+  brk Wait Active
+archives ObjectData MiniatureGalaxySelect
+  model $
+  btk $
+  brk Appear Disappear
+archives ObjectData GCaptureTarget
+  model $
+  bck Appear Wait React
+  brk Switch
+archives ObjectData AstroDomeComet AstroDomeCometBloom
+  model $ joints=Root,CometIcon
+archives ObjectData StarPointerBlur
+  texture Blur format=ia8
+archives ObjectData GCaptureRibbon
+  texture $
+archives ObjectData GalaxyInfoTexture
+  texture EggStarGalaxy HoneyBeeKingdomGalaxy
+archives ObjectData ErrorMessageImage
+  texture FreeStyleUnplagged
+archives ObjectData SaveIconBanner
+  texture SaveBanner width=192 height=64
+  texture SaveIcon{00,01,02,03} width=48 height=48
+archives ObjectData LightData
+  # `LightFunction`: four kinds of actors, two lights each.
+  table LightData.bcsv AreaLightName:s Interpolate:i Fix:b {Player,Strong,Weak,Planet}Light{0,1}{ColorR,ColorG,ColorB,ColorA}:b {Player,Strong,Weak,Planet}Light{0,1}{PosX,PosY,PosZ}:f {Player,Strong,Weak,Planet}Light{0,1}FollowCamera:b {Player,Strong,Weak,Planet}Alpha2:b {Player,Strong,Weak,Planet}Ambient{R,G,B,A}:b
+    | Default 30 0 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 0 5000 5000 0 5000 5000 0 5000 5000 0 5000 5000 0 5000 5000 0 5000 5000 0 5000 5000 0 5000 5000 1 1 1 1 1 1 1 1 255 255 255 255 64 64 64 255 64 64 64 255 64 64 64 255 64 64 64 255
+  table LightFileSelect.bcsv LightID:i AreaLightName:s
+    | 0 Default
+archives ObjectData NPCData
+  # `NPCFunction`: what characters hold. No rows: nothing.
+  table CaretakerItem.bcsv GoodsArchive0:s GoodsArchive1:s
+archives ObjectData PlanetMapDataTable
+  table $.bcsv PlanetName:s {WaterFlag,BloomFlag}:i
+archives ObjectData AstroNamePlateData
+  table $.bcsv ModelName:s
+archives ObjectData DemoSheet
+  # `DemoFunction`: one short scene in which nothing happens.
+  table DemoTestTime.bcsv PartName:s TotalStep:i SuspendFlag:i
+    | Part1 60 0
+  table DemoTestPlayer.bcsv PartName:s PosName:s BckName:s
+  table DemoTestCamera.bcsv PartName:s CameraTargetName:s CameraTargetCastID:i AnimCameraName:s AnimCameraStartFrame:i AnimCameraEndFrame:i IsContinuous:i
+  table DemoTestSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
+  table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
+  table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
+# The rest: only a model with the archive's name.
+archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn WoodBox TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar GlareGlow GlareLine LensFlare Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
+  model $
+archives ObjectData AstroDecorateParts{A,GearA} AstroRotateStep{A,B} AstroParking AstroBase{CenterTop,Kitchen,CenterA,CenterB,C} AstroLibrary AstroDomeEntrance{Machine,BedRoom,Observatory,Kitchen} AstroChildRoom
+  model $ size=500
+  bck Revival Open AliveWait
+  collision $
+
+archives LayoutData BackButton
+  layout $ buttons=Back:BoxButton
+  move @button panes=Back
+archives LayoutData ScenarioSelect
+  layout $ panes=ScenarioFrame,StarTop,StarDown,BestScore,BestTime,Mario,CometAppear pictures=New,NewStarGreen texts=Scenario,Galaxy,ShaCoinNum,ShaTime,ShaMario,ShaMarioNum,TextComet
+  move Appear Wait StarPositionTop StarPositionDown SelectIn SelectOut End CometAppear CometWait CometEnd New NewStarGreen NewWait
+archives LayoutData MapTicoIcon
+  layout $ pictures=PicTico
+  move Appear Wait TicoMeter SelectIn Blink
+archives LayoutData GalaxyNamePlate
+  layout $ pictures=PicBeak,PicBeakU,ShaBeak,ShaBeakU texts=GalaxyName,GalaxyNameU,TxtGalaxyName,TxtGalaxyNameU
+  move OneLine Unknown Appear Wait
+archives LayoutData IconComet
+  layout $ pictures=PicComet
+  move Wait Color
+archives LayoutData MapTitle
+  layout $ panes=MapTitle,Guidance texts=TextTitle
+  move TitleWait TitleAppear TitleEnd
+archives LayoutData GalaxyDetail
+  layout $ panes=GalaxyDetail texts=ShaCoinNum
+  move Appear Wait End
+archives LayoutData ResultWindow
+  layout $ pictures=PicResult texts=Result
+  move Appear Line Flash End
+archives LayoutData MapGalaxyIcon
+  layout $ pictures=GalaxyIcon
+  move Status NewBlink NewWait @button
+archives LayoutData IconMario
+  layout $ pictures=PicMario
+  move Luigi Wait
+archives LayoutData MapButton
+  layout $ buttons=MapList:BoxLButton
+  move @button panes=MapList
+archives LayoutData MapDomeIcon
+  layout $ pictures=AstroDome,Galaxy{1,2,3,4,5}
+  move MapDomeIcon DomeColor AstroDome Status SelectIn Blink Wait
+archives LayoutData AllStarList
+  layout $ panes=PicBG,List1,List2,Belt,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
+  move List1 List2 PicBG Belt Appear End2 End @button
+archives LayoutData PauseMenu
+  layout $ panes=BG,Counter,Stars,Coin,Piece pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
+  move Appear BG PicStagebase PicStagebase1 Stars Counter End Star @button
+archives LayoutData MapGalaxyBG
+  layout $ pictures=PicBg
+  move Wait
+archives LayoutData MapGrandGalaxy
+  layout $ panes=AButtonPosition,Mario{1,2,3,4,5,6,7},Dome{1,2,3,4,5,6} texts=Star
+  move DomeIn DomeOut
+archives LayoutData StarPieceTargetMeter
+  layout $ panes=TargetMeter pictures=PicFrameShine texts=NumberMax,Number
+  move Count Shine Flash End Appear
+archives LayoutData GalaxyInfo
+  layout $ pictures=PicGalaxy
+  move Appear
+archives LayoutData GalaxySelect
+  layout $ buttons=StartButton:BoxStartButton
+  move @button panes=StartButton
+archives LayoutData HitPointMeter AirMeter FlyMeter SuddenDeathMeter
+  layout $ panes=HitPointMeter,Font,HPMeter,MoveMeterW,Count pictures=PicBase,HitPointW texts=HitPointNumber
+  move FontPosition2to1 FontPosition1to2 ShowHide Danger Danger1 Danger2 Damage1 Damage2 Flash Break Count RecoveryCount MoveMeter Appear Wait End
+archives LayoutData BatteryInfo
+  layout $ panes=BatteryLayout pictures=WinBattery{1,2}
+  move Appear{Low,Critical,None} Wait{Low,Critical,None} End{Low,Critical,None}
+archives LayoutData BlueChipCounter YellowChipCounter
+  layout $ panes=Counter pictures=PicChip{1,2,3,4,5}
+  move ChipGet ShowHide Appear Wait End Complete
+archives LayoutData CameraInfo
+  layout $ panes=Forbid pictures=Line{D,U,L,R}
+  move Appear Camera FirstPerson End Forbid
+archives LayoutData CinemaFrame
+  layout $ pictures=PicUp,PicDown
+  move End Wait Open Appear Close
+archives LayoutData CinemaSuper
+  layout $ texts=TxtSubtitle font=CinemaFont26
+archives LayoutData CoinCounter
+  layout $ panes=$,Position{001,010,100} texts=Counter font=NumberFont
+  move Flash Wait
+archives LayoutData PurpleCoinCounter StarCounter
+  layout $ texts=Counter font=NumberFont
+  move Flash Wait
+archives LayoutData CollectCounter
+  layout $ texts=CollectCounter
+  move Appear
+archives LayoutData CometScreenFilter
+  layout $ pictures=PicFilter
+archives LayoutData CommandStream
+  layout $ panes=CommandStream,Arrow pictures=PicRibbon,PicArrow
+  move Wait
+# `StarPointerLayout`. The pointers are above everything else, so they show first.
+archives LayoutData DPDPointer DPDPointerSub
+  layout $ panes=StarPointer,HandPointer pictures=StarFrame,Star,PicNozzle,HandArrow groups=GroupRing:StarFrame+Star
+  move Wait Grip Touch Hold Release End Blink Transparency HandType StarPointer
+archives LayoutData DPDPointerNumber
+  layout $ pictures=PicPlayer{1,2}
+  move Position Wait End
+archives LayoutData GetStar
+  layout $ texts=GetStar
+  move GetStar
+archives LayoutData IconAButton
+  layout $ pictures=PicPlate texts=IconAButton
+  move Appear Press End
+archives LayoutData IconSave
+  layout $ panes=SaveIconPosition pictures=SaveIcon
+  move Rotate
+archives LayoutData InformationWindow
+  layout $ panes=AButtonPosC,AButtonPosU,InfoWindowUp,InfoWindowCenter pictures=InfConfirmC,InfConfirmU texts=InfoWindowUp/TxtUp,InfoWindowCenter/TxtCenter
+  move Appear Line Wait End
+archives LayoutData OneUp
+  layout $ texts=OneUp
+  move Appear
+archives LayoutData PlayerLeft
+  layout $ panes=CenterPlayerLeft pictures=PlayerLeft texts=Counter,CenterPlayerLeft/TxtLeft
+  move Luigi Wait Flash
+archives LayoutData PointerGuidance
+  layout $ panes=NPointerGuide pictures=PointerFrame{1,2} texts=NPointerGuide/TxtGuide
+  move {Appear,End}{TwoLine,OneLine} Wait
+archives LayoutData RetryButton
+  layout $ buttons=NBackUp:BoxButton1,NBackDown:BoxButton2
+  move @button
+archives LayoutData SelectButton
+  layout $ panes=Left,Right texts=Left/TxtLeft,Right/TxtRight
+  move @button
+archives LayoutData StageTitle
+  layout $ texts=Galaxy,Scenario
+  move Appear End
+archives LayoutData StarPieceCounter
+  layout $ panes=TSPieceCounter,StarPieceCounter pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
+  move Flash Wait
+archives LayoutData SysInfoWindow
+  layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
+  move Appear Wait End @button
+archives LayoutData SysInfoWindowMini
+  layout $ windows=InfoWindowM,WinInfoWindowM panes=Left,Right texts=InfoWindowM/TxtInfo,Left/TxtLeft,Right/TxtRight
+  move Appear Wait End @button
+archives LayoutData TalkBalloonEvent TalkBalloonStretch TalkBalloonLetter SignBoardBalloon
+  layout $ panes=Balloon,AButtonPosition pictures=PicBeak,ShaBeak texts=TxtText,Text00
+  move Appear Beak End OneLine TwoLine Wait
+archives LayoutData TooBad
+  layout $ pictures=PicBad
+  move Appear
+archives LayoutData WipeKoopa
+  layout $ pictures=PicKoopa
+  move out
+archives LayoutData WipeRing
+  layout $ pictures=Ring
+  move In Out
+archives LayoutData TimeLimit TimeUp
+  layout $ panes=TimeLimit texts=Number font=NumberFont
+  move Appear TimeSignal TimeLimit
+archives LayoutData GameOver
+  layout $ pictures=PicOver
+  move GameOver
+archives LayoutData HomeButton
+  layout $ pictures=PicHome
+  move Appear Wait End
+# `GameSystemFontHolder`.
+archives LayoutData Font
+  font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
+
+archives ParticleData Effect
+  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch
+  # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
+  table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
+    | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightB - - TitleLogo TitleLogoLightB - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightC - - TitleLogo TitleLogoLightC - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightD - - TitleLogo TitleLogoLightD - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightE - - TitleLogo TitleLogoLightE - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightF - - TitleLogo TitleLogoLightF - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+archives StageData ObjNameTable
+  table ObjNameTable.tbl en_name:s jp_name:s
+    | Coin Coin
+    | FileSelector FileSelector
+    | Mario Mario
+    | StarPiece StarPiece
+archives UsEnglish/MessageData Message
+  messages
+    > System_FileSelect_Icon{000,001,002,003,004}
+    > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}
+    > System_Date000
+    > System_Time{000,001,002}
+    > System_Save{00,01,02,04,05,07}
+    > System_Save00_{Yes,No}
+    > System_Result{000,001,003,004,005,006,007,008,009}
+    > RFL_{01,02}
+    > 2PGuidance{000,001,002}
+    > 2PGuidanceTitle{000,001,002}
+    > Layout_System{Talk,Read,Next,Term,Decide,Turn}
+    > PauseMenu_Button{EndGame,BackAstroDome}
+    > PlayerLeft
+    > Left
+    > Right
+    > GetStar_{PowerStar,GrandStar}
+    > GalaxyName_EggStarGalaxy Test Galaxy
+    > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
+
+# ---- Title screen and file select: scene Game, stage FileSelect ----
+
+scene 2
+archives StageData/FileSelect FileSelectScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 0 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | FileSelect
+archives StageData FileSelect
+  folder arc
+  folder jmp/{MapParts,GeneralPos,ChildObj}/Common
+  table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f
+    | Mario 0 0 0 0 0 0 0 0 1 1 1
+  table jmp/Placement/Common/ObjInfo @object
+    | FileSelector -1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/Common/AreaObjInfo @object
+  table jmp/Placement/Common/CameraCubeInfo @object
+  table jmp/Placement/Common/PlanetObjInfo @object
+  table jmp/Placement/Common/DemoObjInfo @object
+  table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
+  table jmp/List/ChangeSceneListInfo @object
+  table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+  table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
+archives ObjectData CometNearOrbitSky
+  model $ size=2000
+  bck $
+  btk $
+archives ObjectData FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet}
+  # `FileSelectModel` starts all animations of a name at once; which types there are is a guess.
+  model $
+  bck normal blink close open
+  btp normal blink close open
+archives LayoutData TitleLogo
+  layout $ pictures=TitleLogo
+  move Appear Wait Decide
+archives LayoutData PressStart
+  layout $ panes=ReactionA,ReactionB texts=TxtPress
+  move Appear Wait End ButtonReaction
+archives LayoutData SysPALInfo
+  layout $ texts=TxtInfo
+  move Appear Wait End
+archives LayoutData FileSelect
+  layout $ panes=2PGuidanceIcon,P2Button buttons=CopyButton:PicCopy,MiiButton:PicMii,DeleteButton:PicDelete,StartButton:BoxStartButton,P2ManualButton:BoxP2
+  move @button panes={Copy,Mii,Delete,Start,P2Manual}Button
+archives LayoutData FileInfo
+  layout $ panes=Complete{1,2} pictures=BrosIcon texts=FileNumber,FileName,Star,StarPiece,TxtDay,TxtTime,MissCounter,TxtMario,TxtLuigi
+  move Appear ButtonAppear ButtonEnd MarioWait MariottoLuigi LuigiWait LuigitoMario
+archives LayoutData FileNumber
+  layout $ texts=FileNumber
+  move Appear End SelectOut SelectIn
+archives LayoutData BrosButton
+  layout $ buttons=BrosButton:BoxBButton
+  move @button panes=BrosButton
+archives LayoutData MiiSelect
+  layout $ pictures=PicArrowL,PicArrowR texts=TxtName,TxtPage font=MiiFont26
+  move Appear Wait PreviousMii NextMii End
+archives LayoutData MiiIcon
+  layout $ pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
+  move Character Hide @button
+archives LayoutData MiiConfirmIcon
+  layout $ pictures=ShaMiiDummy,PicMiiDummy texts=MiiName
+  move ButtonAppear ButtonWait ButtonEnd
+archives LayoutData P2Manual
+  layout $ pictures=PicPage buttons=LeftButton:PicLButton,RightButton:PicRButton texts=Text,Title,PageNumber
+  move Picture Appear Wait PageOut PageIn End ButtonOff @button
+archives LayoutData MiiFont
+  font MiiFont26

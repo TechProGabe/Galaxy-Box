@@ -1,0 +1,124 @@
+use std::collections::BTreeSet;
+
+use gxfixture::{disc_image, make, Made, Size};
+use gxprep_core::conv::CONVERTERS;
+use gxprep_core::pack::format::Kind;
+use gxprep_core::pack::sha1::{hex, sha1};
+use gxprep_core::pack::{MemoryParts, Pack};
+
+/// Types that no converter makes yet, and who will. When one is there, take it off this list and put a file of that
+/// type into `lists/tiny.txt`.
+const WAITING: [(Kind, &str); 4] = [
+    (Kind::RAW, "nobody: only for packs made with --raw"),
+    (Kind::SOUND_BANK, "P10"),
+    (Kind::SEQUENCE, "P10"),
+    (Kind::STREAM, "P10"),
+];
+
+/// SHA-1 of the disc image, and the root hash of the pack. The first changes when the lists or this crate change, the
+/// second also when a converter's results do. If that was on purpose, put the new numbers here.
+const GOLDEN: [(Size, &str, &str); 2] = [
+    (
+        Size::Tiny,
+        "d1c6f573142d9c6c6adc2d90fff47bc48e4ac6b9",
+        "dd00cdecd55fc001e52b083011f518c30b48588f",
+    ),
+    (
+        Size::Stage,
+        "e61032f704b1f7438c23fbc50e60c20b6f813338",
+        "dda863c419a72aa433c0d31250043c391f0a1c4e",
+    ),
+];
+
+fn made(size: Size) -> (Made, MemoryParts) {
+    make(size, MemoryParts::default()).unwrap_or_else(|e| panic!("{}: {e}", size.name()))
+}
+
+#[test]
+fn tiny_has_a_file_for_every_converter_and_every_type() {
+    let (tiny, _) = made(Size::Tiny);
+    for c in CONVERTERS {
+        let name = c.name();
+        assert!(
+            tiny.converters.contains(name),
+            "nothing in lists/tiny.txt goes through the converter '{name}': add a file for it (README.md says how)"
+        );
+    }
+    let there: BTreeSet<u16> = tiny.entries.iter().map(|e| e.kind.0).collect();
+    for kind in (0..=u16::MAX).map(Kind) {
+        let Some(name) = kind.name() else { continue };
+        let waiting = WAITING.iter().find(|w| w.0 == kind);
+        match (there.contains(&kind.0), waiting) {
+            (false, None) => panic!(
+                "no file in lists/tiny.txt becomes type '{name}': add one (README.md says how)"
+            ),
+            (true, Some((_, who))) => {
+                panic!("type '{name}' is there now: it no longer waits for {who}")
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn the_same_everywhere() {
+    for (size, disc, root) in GOLDEN {
+        let name = size.name();
+        let image = disc_image(size).unwrap();
+        let got = hex(&sha1(&image));
+        let (made, _) = made(size);
+        let root_now = hex(&made.summary.root);
+        assert_eq!(
+            (got.as_str(), root_now.as_str()),
+            (disc, root),
+            "{name}: other bytes than before"
+        );
+    }
+}
+
+#[test]
+fn packs_are_whole_and_the_manifest_lists_them() {
+    for size in Size::ALL {
+        let (made, parts) = made(size);
+        let mut pack = Pack::open(parts).unwrap();
+        assert!(pack.verify(&mut |_| {}).unwrap().is_empty());
+        assert_eq!(pack.root(), &made.summary.root);
+        let manifest = made.manifest(size);
+        let lines: Vec<&str> = manifest.lines().filter(|l| !l.starts_with('#')).collect();
+        let files: Vec<&str> = pack.files_in_data_order().map(|(path, _)| path).collect();
+        assert_eq!(lines.len(), files.len());
+        for (line, path) in lines.iter().zip(files) {
+            let cells: Vec<&str> = line.split('\t').collect();
+            assert_eq!((cells.len(), cells[4]), (6, path));
+            assert!(!cells[3].is_empty() && !cells[5].is_empty(), "{line}");
+        }
+    }
+}
+
+#[test]
+fn tiny_stays_small() {
+    let (made, _) = made(Size::Tiny);
+    let size = made.summary.bytes;
+    assert!(size < 600 * 1024, "{size} bytes");
+}
+
+/// What the game opens before its first scene, whatever the scene.
+#[test]
+fn stage_boots() {
+    let (stage, _) = made(Size::Stage);
+    let there: BTreeSet<&str> = stage.entries.iter().map(|e| e.path.as_str()).collect();
+    for path in [
+        "programdata/errormessagearchive.arc/usenglish/messagedata/system.arc/messageid.tbl",
+        "programdata/errormessagearchive.arc/layoutdata/embeddedfont.arc/messagefont26.brfnt",
+        "layoutdata/wiiremotestrap.arc/anim/strap.brlan",
+        "layoutdata/font.arc/numberfont.brfnt",
+        "particledata/effect.arc/particles.jpc",
+        "objectdata/mario.arc/mario.bdl",
+        "objectdata/marioanime.arc/wait.bck",
+        "stagedata/fileselect/fileselectscenario.arc/zonelist.bcsv",
+        "stagedata/fileselect.arc/jmp/placement/common/objinfo",
+        "layoutdata/titlelogo.arc/blyt/titlelogo.brlyt",
+    ] {
+        assert!(there.contains(path), "{path}");
+    }
+}

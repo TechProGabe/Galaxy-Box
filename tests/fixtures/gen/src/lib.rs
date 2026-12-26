@@ -1,0 +1,218 @@
+//! Makes a pack without any game data: a list of invented files, a disc image with them, and then the same readers and
+//! converters that a player's disc goes through. `README.md` says how to use it and how to add to it.
+
+pub mod list;
+pub mod wii;
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
+
+use gxprep_core::conv::{self, dol, ConvertError, Converter, Emit, CONVERTERS};
+use gxprep_core::disc::{self, validate, Target};
+use gxprep_core::pack::format::{canonical_path, Kind};
+use gxprep_core::pack::sha1::hex;
+use gxprep_core::pack::{FileMeta, PackWriter, PartSink, SceneList, Summary, WriterOptions};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    /// One of everything the converters know. Small enough for CI.
+    Tiny,
+    /// What the game loads up to its title screen.
+    Stage,
+}
+
+impl Size {
+    pub const ALL: [Size; 2] = [Size::Tiny, Size::Stage];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Size::Tiny => "tiny",
+            Size::Stage => "stage",
+        }
+    }
+
+    pub fn list(self) -> &'static str {
+        match self {
+            Size::Tiny => include_str!("../lists/tiny.txt"),
+            Size::Stage => include_str!("../lists/stage.txt"),
+        }
+    }
+}
+
+/// One file of the pack.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub path: String,
+    pub scene: u32,
+    pub kind: Kind,
+    pub bytes: usize,
+    /// Which converter made it.
+    pub converter: &'static str,
+    pub about: String,
+}
+
+pub struct Made {
+    pub summary: Summary,
+    pub entries: Vec<Entry>,
+    /// Every converter that had a file to convert, by name.
+    pub converters: BTreeSet<&'static str>,
+}
+
+impl Made {
+    /// A line for each file, in the order they lie in the pack.
+    pub fn manifest(&self, size: Size) -> String {
+        let mut out = format!(
+            "# Galaxy-Box test pack '{}', made by tests/fixtures/gen. No game data.\n# root {}\n# scene\tkind\tbytes\tconverter\tpath\twhat it is\n",
+            size.name(),
+            hex(&self.summary.root)
+        );
+        for e in &self.entries {
+            let kind = e.kind.name().unwrap_or("?");
+            out += &format!(
+                "{}\t{kind}\t{}\t{}\t{}\t{}\n",
+                e.scene, e.bytes, e.converter, e.path, e.about
+            );
+        }
+        out
+    }
+}
+
+/// The made-up program can't have the hash of the real one, so only that check is left out here.
+struct MadeUpProgram;
+
+impl Converter for MadeUpProgram {
+    fn name(&self) -> &'static str {
+        dol::Program.name()
+    }
+    fn matches(&self, input: &conv::Input) -> bool {
+        dol::Program.matches(input)
+    }
+    fn convert(&self, input: &conv::Input, emit: &mut Emit) -> Result<(), ConvertError> {
+        dol::extract(input, &dol::ITEMS, emit)
+    }
+}
+
+/// Passes everything on and notes which converter got which file.
+struct Witness<'a> {
+    inner: &'a dyn Converter,
+    seen: &'a Mutex<BTreeMap<String, &'static str>>,
+}
+
+impl Converter for Witness<'_> {
+    fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+    fn matches(&self, input: &conv::Input) -> bool {
+        self.inner.matches(input)
+    }
+    fn by_signature(&self) -> bool {
+        self.inner.by_signature()
+    }
+    fn convert(&self, input: &conv::Input, emit: &mut Emit) -> Result<(), ConvertError> {
+        self.inner.convert(input, emit)?;
+        // What is compressed keeps its path, and what is inside was noted before: that one made the file.
+        let mut seen = self.seen.lock().expect("nothing panics while it is locked");
+        seen.entry(input.path.into()).or_insert(self.name());
+        seen.insert(format!("converter {}", self.name()), self.name());
+        Ok(())
+    }
+}
+
+/// The disc image alone.
+pub fn disc_image(size: Size) -> Result<Vec<u8>, String> {
+    let source = list::read(size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
+    Ok(wii::disc::rvz(&source.files, &source.dol))
+}
+
+/// Writes the pack to `sink`.
+pub fn make<S: PartSink>(size: Size, sink: S) -> Result<(Made, S), String> {
+    let source = list::read(size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
+    let image = wii::disc::rvz(&source.files, &source.dol);
+    pack(&source, image, sink)
+}
+
+fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(Made, S), String> {
+    let text = |e: &dyn std::fmt::Display| e.to_string();
+    let target = Target {
+        disc_id: "RMGE01".into(),
+        main_dol: None,
+        image: None,
+        manifest: None,
+    };
+    let input = disc::Input::Image(Box::new(image));
+    let (mut disc, _) = validate(input, None, &target, &mut |_| {}).map_err(|e| text(&e))?;
+
+    let program: &dyn Converter = &MadeUpProgram;
+    let seen = Mutex::new(BTreeMap::new());
+    let known = CONVERTERS.iter().map(|c| match c.name() {
+        n if n == program.name() => program,
+        _ => *c,
+    });
+    let witnesses: Vec<Witness> = known.map(|inner| Witness { inner, seen: &seen }).collect();
+    let converters: Vec<&dyn Converter> = witnesses.iter().map(|w| w as &dyn Converter).collect();
+
+    let mut writer = PackWriter::new(sink, &WriterOptions::default()).map_err(|e| text(&e))?;
+    let entries = RefCell::new(Vec::new());
+    let mut convert = |path: &str, data: &[u8], scene: u32| {
+        conv::convert_with(&converters, &conv::Input::new(path, data), &mut |o| {
+            let meta = FileMeta {
+                path: &o.path,
+                scene,
+                kind: o.kind,
+                flags: o.flags,
+            };
+            let added = writer.add(&meta, &mut o.data.as_slice());
+            added.map_err(|e| ConvertError::Output(e.to_string()))?;
+            entries.borrow_mut().push(Entry {
+                path: o.path,
+                scene,
+                kind: o.kind,
+                bytes: o.data.len(),
+                converter: "",
+                about: String::new(),
+            });
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
+    };
+    // Boot needs it before anything on the disc.
+    convert("main.dol", &disc.main_dol().map_err(|e| text(&e))?, 0)?;
+    let files = disc.files().to_vec();
+    let paths: Option<Vec<String>> = files.iter().map(|f| canonical_path(&f.path)).collect();
+    let paths = paths.ok_or("a path that can't be stored in a pack")?;
+    let scenes = SceneList::parse(&source.scenes).map_err(|e| text(&e))?;
+    for (scene, i) in scenes.plan(&paths).map_err(|e| text(&e))? {
+        let mut data = vec![0; files[i].size as usize];
+        disc.read_file(i, 0, &mut data).map_err(|e| text(&e))?;
+        convert(&paths[i], &data, scene)?;
+    }
+    let (summary, sink) = writer.finish().map_err(|e| text(&e))?;
+
+    let seen = seen.into_inner().map_err(|e| text(&e))?;
+    let mut entries = entries.into_inner();
+    for e in &mut entries {
+        // A file's side files have its path and more.
+        let mut path = e.path.as_str();
+        while !seen.contains_key(path) || !source.about.contains_key(path) {
+            path = path
+                .rsplit_once('/')
+                .ok_or(format!("{}: from nowhere", e.path))?
+                .0;
+        }
+        e.converter = seen[path];
+        let part = if path == e.path { "" } else { "for the GPU: " };
+        e.about = format!("{part}{}", source.about[path]);
+    }
+    let converters = seen
+        .iter()
+        .filter(|(k, _)| k.starts_with("converter "))
+        .map(|(_, v)| *v)
+        .collect();
+    let made = Made {
+        summary,
+        entries,
+        converters,
+    };
+    Ok((made, sink))
+}

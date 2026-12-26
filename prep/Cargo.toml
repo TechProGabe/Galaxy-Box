@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["core", "cli"]
+members = [
+    "core",
+    "cli",
+    "../tests/fixtures/gen",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +20,10 @@ lto = "thin"
 
 # Tests hash a lot; unoptimized SHA-1 makes the corruption sweeps slow.
 [profile.dev.package.gxprep-core]
+opt-level = 2
+
+# Hashes and compresses a whole made-up disc in its tests.
+[profile.dev.package.gxfixture]
 opt-level = 2
 
 # The disc tests decompress and hash a lot, mostly inside these crates.
