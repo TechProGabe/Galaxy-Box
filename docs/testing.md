@@ -81,3 +81,11 @@ the log may say `[stack] thread "main" has used all of its stack`. If the file s
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
 
 Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 tests/os/test_os.py`.
+
+## Tests that pass on a Mac and fail on Linux
+
+- **Missing includes.** macOS's C++ headers include each other, Linux's often don't. Check with
+  `clang++ -D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES` (through `CXX=`, with a small script that adds the flag).
+- **Petari's intrinsics.** `revolution/types.h` declares `__fabs`, `__fabsf` and `__abs`, and Linux's `math.h` does too, in another way. A file
+  that includes both doesn't compile. `tests/nand/run.py` gives our own files a copy of `types.h` without them.
+- **Timing.** The runners on GitHub have few processors. A test of threads has to pass with every processor busy.

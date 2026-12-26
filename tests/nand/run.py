@@ -99,18 +99,25 @@ def game(cxx, folder, quick):
     if changed.count("int s32;") != 1 or changed.count("int u32;") != 1:
         sys.exit("types.h has changed")
     (folder / "types.h").write_text(changed, encoding="utf-8")
+    # Linux's math.h declares some of the intrinsics too, in another way. Our files don't use them.
+    ours, count = re.subn(r"^\w+ __(?:frsqrte|cntlzw|abs|fabsf|fabs)\(.*\);\n", "", changed, flags=re.M)
+    if count != 5:
+        sys.exit("types.h has changed")
+    (folder / "types_ours.h").write_text(ours, encoding="utf-8")
     (folder / "size_t.h").write_text("#pragma once\ntypedef __SIZE_TYPE__ size_t;\n", encoding="utf-8")
     replaced = {types: "types.h", PETARI / "libs/MSL_C/include/size_t.h": "size_t.h", PETARI / "libs/MSL_C/include/__internal/__size_t.h": "size_t.h"}
-    roots = [{"type": "file", "name": str(path), "external-contents": str(folder / name)} for path, name in replaced.items()]
-    (folder / "overlay.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
-    overlay = ["-ivfsoverlay", folder / "overlay.json"]
-    host = [*OURS, *overlay, "--system-header-prefix=revolution/", f"-I{SDK}"]
+    overlays = {}
+    for who, files in (("game", replaced), ("ours", {**replaced, types: "types_ours.h"})):
+        roots = [{"type": "file", "name": str(path), "external-contents": str(folder / name)} for path, name in files.items()]
+        (folder / f"{who}.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
+        overlays[who] = ["-ivfsoverlay", folder / f"{who}.json"]
+    host = [*OURS, *overlays["ours"], "--system-header-prefix=revolution/", f"-I{SDK}"]
     like_game = [HERE / "game_parts.cpp", *(PETARI / name for name in GAME), *(ROOT / f"src/sdk/nand/{name}.cpp" for name in ("nand", "store", "text"))]
     like_host = [HERE / "test_game.cpp", HERE / "fatx.cpp", *(ROOT / f"src/sdk/os/{name}.cpp" for name in ("sched", "sync", "alarm", "time", "kernel_posix"))]
     jobs, objects = [], {}
     for kind, extra in KINDS.items():
         objects[kind] = []
-        for base, sources in ((["-x", "c++", *flags, *overlay], like_game), (host, like_host)):
+        for base, sources in ((["-x", "c++", *flags, *overlays["game"]], like_game), (host, like_host)):
             for source in sources:
                 objects[kind].append(folder / f"{kind}_{source.stem}.o")
                 jobs.append(([cxx, *base, *extra, "-c", source], objects[kind][-1]))
