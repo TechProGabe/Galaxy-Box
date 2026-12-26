@@ -17,8 +17,8 @@ they are the first suspects when the game behaves wrong.
 | | what | effect if ignored |
 |---|---|---|
 | 1 | [Math helpers with empty bodies outside Metrowerks](#math-helpers-with-no-body), including `TVec3<f32>::operator=` | Compiles quietly. Copying a vector does nothing |
-| 2 | [Bitfields also read as whole words](#bitfields-read-as-whole-words) | Wrong hit damage type, wrong audio bus and pan, wrong player flags, wrong collision filter |
-| 3 | `KCollision.cpp:91` tells "already set up" from the top bit of a pointer | Second object using the same collision file corrupts it, if the heap is below `0x80000000` |
+| 2 | [Bitfields also read as whole words](#bitfields-read-as-whole-words) | Wrong hit damage type, wrong audio bus and pan, wrong player flags, wrong collision filter. Fixed by D07 |
+| 3 | `KCollision.cpp:91` tells "already set up" from the top bit of a pointer | Second object using the same collision file corrupts it, if the heap is below `0x80000000`. Fixed by D07 |
 | 4 | `StarPointerFunction::forceOutsideScreenEdge` has no body | USA build does not link |
 | 5 | `JKRDvdRipper.cpp:237` tests a function's address instead of calling it | A failed disc read retries forever |
 
@@ -57,23 +57,50 @@ Fix (D04, but `TVec.hpp` and `JGeometry` are not in its file list): C versions f
 ### Bitfields read as whole words
 
 Metrowerks puts the first bitfield in the *highest* bit. Clang on x86 puts it in the *lowest*. Code that uses only the
-field names is fine. Code that mixes names with a mask, a shift or a byte pointer picks a different field. **Proven.**
+field names is fine. Code that mixes names with a mask, a shift or a byte pointer picks a different field.
 
-| type | mixed use | what goes wrong |
+**Fixed by D07**, except where the table says otherwise. [`src/port/layout_asserts.cpp`](../src/port/layout_asserts.cpp) proves the rows marked
+\*, so a change that breaks one fails the build. The others are small enough to read.
+
+| type | read as a whole by | fix |
 |---|---|---|
-| `RushEndInfo` (`RushEndInfo.hpp:17`) | `PlayerUtil.cpp:501-630` sets bits by mask and `mDamageType` by name; `MarioActorRush.cpp:227-305` reads by shift | Damage type (fire, electric and so on) reads as 0 |
-| `JASChannel::MixConfig` (`JASChannel.hpp:74`) | `whole = 0x150` in `JASChannel.cpp:23-28`, then `.upper`, `.lower0`, `.lower1` | Every voice goes to the wrong bus with the wrong pan rule |
-| `Binder::_1EC` (`Binder.hpp:67`) | Named in `Binder.cpp:96,158,166`; by byte mask in `LiveActorUtil.cpp:1167-1170, 2405, 2409` | "Ignore moving collision" and extra collision parts never switch |
-| `Mario` state words (`Mario.hpp:624-655`) | `MarioActor.cpp:2215`, `MarioJump.cpp:1180, 2331` | Reads or sets another flag: `_28` for `_37`, `_14` for `_B`, `_D` for `_12` |
-| `J3DModelX::Flags` | `J3DModelX.cpp:208` and `MarioAnimator.cpp:1136, 1155` by mask; `MarioActorDraw.cpp`, `MarioShadow.cpp` by name | Wrong extra display lists drawn on Mario |
-| `JAUAudibleParam`, `JAUAudible` | `JAUAudibleParam.hpp:7`, `JAUAudible.hpp:71` read by byte and shift | Doppler and distance volume settings |
-| `JAUSoundInfo` flags (`JAUSoundAnimator.hpp:101`) | Loaded from a file | Swapping the bytes is not enough, the bit order flips too |
+| `RushEndInfo` \* | masks in `PlayerUtil.cpp`, shifts in `MarioActorRush.cpp` | Fields reversed: 3 lines instead of 12 uses |
+| `JASChannel::MixConfig` \* | `whole = 0x150` in `JASChannel.cpp` | Fields reversed: the words also come from sequences |
+| `Binder::_1EC` \* | byte masks in `LiveActorUtil.cpp` | Fields reversed, with 2 spare bits below them |
+| `JAISoundID` \* | Every sound ID is a number, 0xSSGGWWWW, taken apart by name. Not found by the first review | Bytes reversed. Without this no sound starts |
+| `Mario` state words | 1 shift, 2 masks | Names used instead: `_37`, `_B`, `mIsUnderwater`. Whole-word copies are fine |
+| `J3DModelX::Flags` | `MarioAnimator.cpp`, twice | Name used instead: `_1F` |
+| | `J3DModelX.cpp:208` | **Open**, in a file D04 has: `mFlags` must be tested with `0x80000000 >> i` |
+| `JAUAudibleParam` \* | `calcDoppler`; `getDopplerPower` in the other type of that name | Reads the 16-bit half by name |
+| `nw4r::lyt::TextBox` | `mBitsu8 >> 5` in `lyt_textBox.cpp` | Name used instead |
+| `JAUSoundAnimationSound` | Loaded from a file | Nothing to do: only `mFlags` with masks is ever used, never the names. Swap it as one `u32` |
+| `StarPiece`, `MarioActor::mEffectFlags`, `JAISoundStatus_`, `JAISoundActivity`, `JASTrack`, nw4r's `DrawInfo`, `TexMap`, `BitGXNums` | Nothing but 0 or a copy | Nothing to do |
 
-Fix (D07 fits, but most of these never come from disc): list the fields in reverse order inside each storage unit under
-`_XBOX`. The names, masks and shifts then all agree and no `.cpp` changes. Add a host test that sets each field and checks the mask.
+**Layout rule**: Microsoft's, which is this target's default. `-mno-ms-bitfields` was tried on all 7,759 types in the game's files: only Metrowerks'
+`FILE` changes, which we don't use. None of the 388 types that RXDK's main headers bring in changes either. So `cmake/abi_flags.txt` stays as it is.
 
-Same family, bytes instead of bits: `MarioEffect.cpp:27,45` and `MarioSound.cpp:14` view a `u32` table entry as four bytes, and
-`SpinDriverPathDrawer.cpp:15` builds a color byte by byte then passes it as a `u32`. Both need the byte order reversed.
+Same family, bytes instead of bits, also fixed:
+
+- **Colors are bytes r, g, b, a in memory, and 0xRRGGBBAA as a number.** `JUtility::TColor`, `nw4r::ut::Color` and `Color8` \* swap when a number goes in or
+  out. `GXColor1u32` must take the number the same way (G05). A color in a file is bytes; layout colors that were declared `u32` are now `GXColor`.
+- `MarioEffect.cpp`, `MarioSound.cpp`: a `u32` table entry read as four bytes. `SpinDriverPathDrawer.cpp`: a color built byte by byte.
+  `CamTranslatorSpiral.cpp`: two 16-bit times in one table column. `JAUSoundTable.hpp`: the type in the top byte of an offset.
+- **Sequences stay big-endian**, as on the disc: \* `JASSeqReader` and `AudMeSeqReader` put numbers together byte by byte. `AudMeSeqReader` already did
+  for half of them, operands have no alignment, and swapping them on the PC would mean following every jump. P10 must copy them unchanged.
+- `JMapInfo`'s `bool*` getter reads the column's own width \*.
+
+Read and left for the card that owns the file:
+
+| where | what | who |
+|---|---|---|
+| `J3DJointFactory.hpp:10,27` | `mScaleCompensate` is a `bool`, but files may hold 0xFF, which `J3DJointFactory.cpp:23` turns into 0. x86 clang may take any `bool` for 0 or 1 and drop that test. Make it `u8` | D04 or G06 |
+| `J3DTevs.hpp:185`, `J3DTevs.cpp:256-264`, `J3DMatBlock.cpp:11-18` | Four bytes sent as one GPU command word | G05, G06 |
+| `J3DShapeDraw.cpp:16,42`, `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G06, G10 |
+| `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |
+| `JASSeqParser.cpp`, `cmdEnvSet` | Points an oscillator at an envelope inside a sequence, so big-endian, while those from banks are swapped | A02 |
+| `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
+
+A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
 
 ### Undefined behavior that clang uses
 
@@ -101,7 +128,7 @@ read once in full, by Claude, against the source only. `Game/` and `JSystem/` pa
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 2215 | Proven. Tests 2D mode as bit 8 of a state word | Reads another flag on x86 | `mMovementStates._37`, or the bitfield fix above |
+| 2215 | Proven. Tests 2D mode as bit 8 of a state word | Reads another flag on x86 | Fixed: `mMovementStates._37` |
 | 1864-1886 | Suspicion. The first-time help switch orders modes 1 to 7 as Bee, Boo, Spring, Fire, Ice, Flying, Rainbow. The enum and the switch at 1807 say 4, 6, 5, 2, 3, 7, 1 | Wrong help text on the first power-up | Get a Bee Mushroom on a new save and read the text |
 | 2257-2274 | Proven. `vec5` is not set when the cross product is zero, then used as a rotation axis | NaN pose in Bee form at a rare angle. The angle is 0, so any unit vector is safe | Start it as the up vector |
 | 1594-1604 | Suspicion. Loops until health equals the maximum, but the step functions can return early | Hang if max life changes while invincible | Cap the loop |
@@ -175,7 +202,7 @@ the ceiling walk; its siblings return true. Test: Bee Mario on a honeycomb ceili
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 47-54, 91 | Proven. Offsets become pointers in place, and "done already" is the top bit of the first word. Wii pointers have it. Xbox pointers have it only in contiguous memory | The second object that shares a file adds the base again | Use a flag in the header, or convert in prep |
+| 47-54, 91 | Proven. Offsets become pointers in place, and "done already" is the top bit of the first word. Wii pointers have it. Xbox pointers have it only in contiguous memory | The second object that shares a file adds the base again | Fixed by D07: the prep tool sets bit 0 of the first offset, and a word without it is a pointer |
 | 566-770 | Suspicion. In "collect all" mode the best distance resets per cell, and one triangle can be listed twice | The returned triangle may not be the nearest | Test a long ray through several cells |
 | 1293 | Suspicion. The third edge test compares with 0, not with the triangle height | Wrong edge number, so a wrong slide direction at one edge | Host test with one triangle |
 | 1422-1443 | Proven. Shifts by -1 before the special case for tiny files | Undefined, though the result is replaced | Check first, then shift |
@@ -196,7 +223,7 @@ The file is big-endian and holds 16-bit lists after a 32-bit tree, so prep must 
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 1167-1170, 2405, 2409 | Proven. Binder flags by byte mask | See bitfields above | Use `_0` and `_2` by name |
+| 1167-1170, 2405, 2409 | Proven. Binder flags by byte mask | See bitfields above | Fixed there |
 | 1102 | Suspicion. The Bva branch of `setAllAnimFrameAtEnd` sets the Brk frame | Wrong animation moves, or a null control if there is no Brk | `setBvaFrame` |
 | 1018-1019 | Suspicion. `tryStartBckAndBtp` starts the Btp named after the Bck | Wrong or missing texture animation when the names differ | Use `pBtpName` |
 
@@ -282,7 +309,7 @@ Numbers are written in native order. That is fine for our own saves, and rules o
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 23-28, 232-247, 363-450 | Proven. `MixConfig` bit order | All sound routing | Bitfield fix above |
+| 23-28, 232-247, 363-450 | Proven. `MixConfig` bit order | All sound routing | Fixed, see bitfields above |
 | 370-404 | Proven. `scale` is unset for pan mode 4 | Random volume, and clang may assume it never happens | Start at 1.0 |
 
 **AudioLib/AudSystem.cpp** (16,236 bytes)

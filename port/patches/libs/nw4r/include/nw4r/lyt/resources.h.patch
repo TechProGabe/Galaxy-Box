@@ -1,0 +1,39 @@
+diff --git a/libs/nw4r/include/nw4r/lyt/resources.h b/libs/nw4r/include/nw4r/lyt/resources.h
+--- a/libs/nw4r/include/nw4r/lyt/resources.h
++++ b/libs/nw4r/include/nw4r/lyt/resources.h
+@@ -160,7 +160,11 @@ namespace nw4r {
+             };
+ 
+             struct Picture : Pane {
++#ifdef GXB_PORT  // the file has bytes r, g, b, a
++                GXColor vtxCols[4];
++#else
+                 u32 vtxCols[4];
++#endif
+                 u16 materialIdx;
+                 u8 texCoordNum;
+                 u8 padding[1];
+@@ -175,7 +179,11 @@ namespace nw4r {
+                 u8 textAlignment;
+                 u8 padding[2];
+                 u32 textStrOffset;
++#ifdef GXB_PORT  // bytes, as vtxCols
++                GXColor textCols[2];
++#else
+                 u32 textCols[2];
++#endif
+                 Size fontSize;
+                 f32 charSpace;
+                 f32 lineSpace;
+@@ -188,7 +196,11 @@ namespace nw4r {
+             };
+ 
+             struct WindowContent {
++#ifdef GXB_PORT  // the file has bytes r, g, b, a
++                GXColor vtxCols[4];
++#else
+                 u32 vtxCols[4];
++#endif
+                 u16 materialIdx;
+                 u8 texCoordNum;
+                 u8 padding[1];

@@ -1,0 +1,14 @@
+diff --git a/src/JSystem/JParticle/JPAResourceLoader.cpp b/src/JSystem/JParticle/JPAResourceLoader.cpp
+--- a/src/JSystem/JParticle/JPAResourceLoader.cpp
++++ b/src/JSystem/JParticle/JPAResourceLoader.cpp
+@@ -24,6 +24,10 @@ struct JPAResourceHeader {
+     /* 0x6 */ u8 mTDB1Num;
+ };
+ 
++#ifdef GXB_PORT
++static_assert(sizeof(JPAResourceHeader) == 8);
++#endif
++
+ void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
+     JKRHeap* heap = mgr->mpHeap;
+     mgr->mResMax = *(u16*)(data + 8);

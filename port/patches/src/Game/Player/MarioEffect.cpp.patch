@@ -1,0 +1,39 @@
+diff --git a/src/Game/Player/MarioEffect.cpp b/src/Game/Player/MarioEffect.cpp
+--- a/src/Game/Player/MarioEffect.cpp
++++ b/src/Game/Player/MarioEffect.cpp
+@@ -27,10 +27,17 @@ struct MaterialEffectEntry {
+     union FlagWord {
+         u32 mWord;
+         struct {
++#ifdef GXB_PORT  // byte 0 is the top one
++            u8 mByte3;
++            u8 mByte2;
++            u8 mByte1;
++            u8 mByte0;
++#else
+             u8 mByte0;
+             u8 mByte1;
+             u8 mByte2;
+             u8 mByte3;
++#endif
+         };
+     };
+ 
+@@ -45,10 +52,17 @@ struct SmokeEffectEntry {
+     union FlagWord {
+         u32 mWord;
+         struct {
++#ifdef GXB_PORT  // byte 0 is the top one
++            u8 mByte3;
++            u8 mByte2;
++            u8 mByte1;
++            u8 mByte0;
++#else
+             u8 mByte0;
+             u8 mByte1;
+             u8 mByte2;
+             u8 mByte3;
++#endif
+         };
+     };
+ 

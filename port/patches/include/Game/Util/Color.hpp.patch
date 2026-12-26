@@ -1,0 +1,27 @@
+diff --git a/include/Game/Util/Color.hpp b/include/Game/Util/Color.hpp
+--- a/include/Game/Util/Color.hpp
++++ b/include/Game/Util/Color.hpp
+@@ -17,7 +17,11 @@ public:
+     }
+ 
+     Color8(u32 color) {
++#ifdef GXB_PORT  // the number is RRGGBBAA, the bytes stay r, g, b, a
++        mColor = __builtin_bswap32(color);
++#else
+         mColor = color;
++#endif
+     }
+ 
+     inline operator GXColor() const {
+@@ -25,7 +29,11 @@ public:
+     }
+ 
+     inline operator u32() const {
++#ifdef GXB_PORT
++        return __builtin_bswap32(mColor);
++#else
+         return mColor;
++#endif
+     }
+ 
+     inline const Color8& operator=(const GXColor& rOther) {

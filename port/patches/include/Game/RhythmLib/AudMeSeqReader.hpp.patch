@@ -1,0 +1,32 @@
+diff --git a/include/Game/RhythmLib/AudMeSeqReader.hpp b/include/Game/RhythmLib/AudMeSeqReader.hpp
+--- a/include/Game/RhythmLib/AudMeSeqReader.hpp
++++ b/include/Game/RhythmLib/AudMeSeqReader.hpp
+@@ -39,15 +39,28 @@ public:
+     }
+ 
+     u16 get16(u32 addr) const {
++#ifdef GXB_PORT  // see get24
++        return __builtin_bswap16(*(u16*)(mSeqBuff + addr));
++#else
+         return *(u16*)(mSeqBuff + addr);
++#endif
+     }
+ 
+     u32 get24(u32 addr) const {
++#ifdef GXB_PORT  // sequences stay big-endian, as on the disc
++        const u8* data = mSeqBuff + addr;
++        return data[0] << 16 | data[1] << 8 | data[2];
++#else
+         return (*(u32*)(mSeqBuff + addr - 1)) & 0xffffff;
++#endif
+     }
+ 
+     u32 get32(u32 addr) const {
++#ifdef GXB_PORT  // see get24
++        return __builtin_bswap32(*(u32*)(mSeqBuff + addr));
++#else
+         return *(u32*)(mSeqBuff + addr);
++#endif
+     }
+ 
+     u8* getCur() {

@@ -1,0 +1,27 @@
+diff --git a/src/Game/Map/KCollision.cpp b/src/Game/Map/KCollision.cpp
+--- a/src/Game/Map/KCollision.cpp
++++ b/src/Game/Map/KCollision.cpp
+@@ -47,7 +47,11 @@ void KCollisionServer::setData(void* pData) {
+     mFile = reinterpret_cast< KCLFile* >(pData);
+ 
+     if (!isBinaryInitialized(pData)) {
++#ifdef GXB_PORT  // see isBinaryInitialized
++        mFile->mPos = reinterpret_cast< TVec3f* >(reinterpret_cast< u8* >(mFile) + mFile->mPosOffset - 1);
++#else
+         mFile->mPos = reinterpret_cast< TVec3f* >(reinterpret_cast< u8* >(mFile) + mFile->mPosOffset);
++#endif
+         mFile->mNorms = reinterpret_cast< TVec3f* >(reinterpret_cast< u8* >(mFile) + mFile->mNormOffset);
+         mFile->mPrisms = reinterpret_cast< KC_PrismData* >(reinterpret_cast< u8* >(mFile) + mFile->mPrismOffset);
+         mFile->mOctree = reinterpret_cast< void* >(reinterpret_cast< u8* >(mFile) + mFile->mOctreeOffset);
+@@ -89,7 +93,11 @@ bool KCollisionServer::calcFarthestVertexDistance() {
+ }
+ 
+ bool KCollisionServer::isBinaryInitialized(const void* pData) NO_INLINE {
++#ifdef GXB_PORT  // the prep tool sets bit 0 of the offset; Xbox pointers have no top bit
++    return !(reinterpret_cast< const u32* >(pData)[0] & 1);
++#else
+     return reinterpret_cast< const s32* >(pData)[0] < 0;
++#endif
+ }
+ 
+ KC_PrismData* KCollisionServer::checkPoint(Fxyz* pPoint, f32 param, f32* pDist) {

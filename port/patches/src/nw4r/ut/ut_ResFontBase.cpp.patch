@@ -1,0 +1,13 @@
+diff --git a/src/nw4r/ut/ut_ResFontBase.cpp b/src/nw4r/ut/ut_ResFontBase.cpp
+--- a/src/nw4r/ut/ut_ResFontBase.cpp
++++ b/src/nw4r/ut/ut_ResFontBase.cpp
+@@ -146,6 +146,9 @@ namespace nw4r {
+                         u16 num;                  // at 0x0
+                         CMapScanEntry entries[];  // at 0x2
+                     };
++#ifdef GXB_PORT
++                    static_assert(sizeof(CMapScanEntry) == 4 && __builtin_offsetof(CMapInfoScan, entries) == 2);
++#endif
+ 
+                     const CMapInfoScan* pInfo = reinterpret_cast< const CMapInfoScan* >(pMap->mapInfo);
+ 

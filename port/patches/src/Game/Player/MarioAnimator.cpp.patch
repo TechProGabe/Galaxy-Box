@@ -1,0 +1,23 @@
+diff --git a/src/Game/Player/MarioAnimator.cpp b/src/Game/Player/MarioAnimator.cpp
+--- a/src/Game/Player/MarioAnimator.cpp
++++ b/src/Game/Player/MarioAnimator.cpp
+@@ -1133,8 +1133,7 @@ void MarioAnimator::switchMirrorMode() {
+     f32 scale = 1.0f;
+     J3DModelX* model = static_cast< J3DModelX* >(MR::getJ3DModel(mActor));
+     if (isMirrorAnimation()) {
+-        u32* modelFlags = (u32*)&model->mFlags;
+-        *modelFlags |= 1;
++        model->mFlags._1F = true;
+         XjointTransform* jt = mXanimePlayer->mCore->getJointTransform(0);
+         TVec3f mirrorScale;
+         mirrorScale.x = scale;
+@@ -1152,8 +1151,7 @@ void MarioAnimator::switchMirrorMode() {
+ 
+         jt->_6C = _DC;
+     } else {
+-        u32* modelFlags = (u32*)&model->mFlags;
+-        *modelFlags &= ~1;
++        model->mFlags._1F = false;
+         XjointTransform* jt = mXanimePlayer->mCore->getJointTransform(0);
+         TVec3f normalScale;
+         normalScale.x = scale;

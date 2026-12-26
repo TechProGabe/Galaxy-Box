@@ -1,0 +1,19 @@
+diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqParser.cpp
+--- a/src/JSystem/JAudio2/JASSeqParser.cpp
++++ b/src/JSystem/JAudio2/JASSeqParser.cpp
+@@ -560,7 +560,15 @@ s32 JASSeqParser::cmdNop(JASTrack* track, u32* args) {
+ }
+ 
+ s32 JASSeqParser::cmdFIRSet(JASTrack* track, u32* args) {
++#ifdef GXB_PORT  // the sequence is big-endian
++    s16 filter[8];
++    for (u32 i = 0; i < 8; i++) {
++        filter[i] = track->getSeqCtrl()->get16(args[0] + i * 2);
++    }
++    track->setFIR(filter);
++#else
+     track->setFIR((s16*)track->getSeqCtrl()->getAddr(args[0]));
++#endif
+     return 0;
+ }
+ 

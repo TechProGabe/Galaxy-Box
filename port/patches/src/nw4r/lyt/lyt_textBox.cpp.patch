@@ -1,0 +1,12 @@
+diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
+--- a/src/nw4r/lyt/lyt_textBox.cpp
++++ b/src/nw4r/lyt/lyt_textBox.cpp
+@@ -325,7 +325,7 @@ namespace nw4r {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+         u32 TextBox::MakeDrawFlag() const {
+             u32 flag = 0;
+-            switch (mBitsu8 >> 5 & 0x3) {
++            switch (mBits.textAlignment) {
+             case 0:
+             default:
+                 switch (GetTextPositionH()) {
