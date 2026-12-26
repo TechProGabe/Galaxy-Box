@@ -580,6 +580,25 @@ def state_hash(s):
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
 
 
+@step("beside", developer=True)
+def scene_heaps(s):
+    """scene.napa and scene.gddr, each much too small in turn: the other takes the rest, the game is the same, and nothing stays behind."""
+    whole, _ = s.state("heaps=1")
+    for name, other in (("scene.napa", "scene.gddr"), ("scene.gddr", "scene.napa")):
+        needs = next(n["peak"] for scene, heap, n in whole.heaps if (scene, heap) == ("now", name))  # the stage, which runs until the end
+        less = f"less={name}:{needs // 2}"
+        small, difference = s.state("heaps=1", less)
+        said = [line for line in small.log if line.startswith(f"[mem] {name} is full")]
+        peaks = [next(n["peak"] for scene, heap, n in run.heaps if (scene, heap) == ("now", other)) for run in (whole, small)]
+        s.say(f"with {needs // 2} bytes of the {needs} that the stage puts into {name}, {other} takes {peaks[1] - peaks[0]} more; {difference or 'the same game'}")
+        if difference or not said or peaks[1] - peaks[0] < needs // 3:
+            s.fail(f"{other} should have taken the rest, with the same game: {difference}, {said}")
+        result, _, _ = s.run(0, "heaps=1", less, until="visit5+0.2", script=FROM_THE_LIST, pack="stage")
+        free = dict(match.groups() for line in result.log if (match := re.match(r"\[stages\] (\d+) free: (.*)", line)))
+        if len(free) != 5 or free["3"] != free["5"] or free["2"] != free["4"]:
+            s.fail(f"with a small {name}, a stage doesn't find the same memory every time: {free}")
+
+
 @step("sampled", developer=True)
 def sampled_stage(s):
     """The profiler in the stage."""

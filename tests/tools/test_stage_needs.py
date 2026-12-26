@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "tools" / "owner"))
 import stage_needs  # noqa: E402
 
 HEAD = "target,more_room,scene,kind,name,has,peak,peak_files,used,largest_free,count\n"
-BUDGET = {"stationed.napa": 5000, "scene.napa": 3000, "scene.files": 8000, "scene.gddr": 1000}
+BUDGET = {"stationed.napa": 5000, "stationed.gddr": 7000, "scene.napa": 3000, "scene.files": 8000, "scene.gddr": 1000}
 
 
 class Needs(unittest.TestCase):
@@ -26,13 +26,14 @@ class Needs(unittest.TestCase):
         found = self.read("title,1,now,heap,scene.napa,1,99999,0,0,0,1\n" +
                           row("FileSelect", "scene.napa", 99999, 0) +  # before the stage
                           row("now", "stationed.napa", 5000, 4000) +   # leaves 1,000
+                          row("now", "stationed.gddr", 7000, 6800) +   # leaves 200
                           row("now", "scene.napa", 6049, 0) + row("BigGalaxy", "scene.napa", 10, 0) +
-                          row("now", "scene.files", 7990, 0) + row("now", "scene.gddr", 1020, 0) +
+                          row("now", "scene.files", 8030, 0) + row("now", "scene.gddr", 1180, 0) +
                           "BigGalaxy:2,1,now,pool,actors,10,20,,,,1\n"
                           "SmallGalaxy:1,1,now,heap,stationed.napa,1,5000,0,4000,0,1\n"
-                          "SmallGalaxy:1,1,now,heap,scene.napa,1,4000,0,0,0,1\n"
-                          "SmallGalaxy:1,1,now,heap,scene.files,1,9000,0,0,0,1\n")  # the last part goes to scene.gddr
-        self.assertEqual(found, {("BigGalaxy", 2): 2049 + 10, ("SmallGalaxy", 1): 0})
+                          "SmallGalaxy:1,1,now,heap,scene.napa,1,4300,0,0,0,1\n"     # 300 of it go to scene.gddr
+                          "SmallGalaxy:1,1,now,heap,scene.files,1,8700,0,0,0,1\n")   # and 700 of this
+        self.assertEqual(found, {("BigGalaxy", 2): 2049 + 30 - 20, ("SmallGalaxy", 1): 0})
         self.assertEqual(stage_needs.text(found), stage_needs.HEAD + '{"BigGalaxy", 2, 3},\n')
 
     def test_later_file(self):
