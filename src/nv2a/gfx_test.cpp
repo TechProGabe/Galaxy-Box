@@ -1622,6 +1622,54 @@ template <class Each> void round(float x0, float y0, Each each) {
             each(unit({static_cast<float>(i) / 4 - 1, static_cast<float>(k) / 4 - 1, 0.6f}));
         }
 }
+// The light on a character: two lights and a far one for the color, and for the alpha only one at the camera, whose factor has a sign.
+// So the alpha says how much a face looks at the camera. 64 faces with a normal each; the camera is at 0, 0, 0
+constexpr Rgba kCharacter = {64, 76, 84, 110}, kSun = {250, 156, 130, 0}, kFill = {44, 60, 90, 0};
+constexpr int kEyeLight = 184;
+constexpr V3 kSunAt = {19000, 99000, 99000}, kFillAt = {-19000, -99000, 25000};
+V3 face(int i) { return unit({static_cast<float>(i & 7) / 4 - 0.875f, 0.875f - static_cast<float>(i >> 3) / 4, 0.4f}); }
+void character_lights() {
+    const auto load_light = [](int id, V3 at, GXColor color, float square) {
+        GXLightObj o;
+        memset(&o, 0, sizeof o);
+        GXInitLightPos(&o, at.x, at.y, at.z), GXInitLightColor(&o, color), GXInitLightAttn(&o, 1, 0, 0, 1, 0, square);
+        GXLoadLightObjImm(&o, id);
+    };
+    load_light(1 << 0, kSunAt, gx_color(kSun), 0);
+    load_light(1 << 1, kFillAt, gx_color(kFill), 0);
+    load_light(1 << 2, {0, 0, 0}, GXColor{0, 0, 0, kEyeLight}, 0);
+    load_light(1 << 4, {220, -1960, -4300}, GXColor{0, 0, 0, 255}, 0.00023f);
+    GXSetChanAmbColor(GX_COLOR0A0, gx_color(kCharacter)), GXSetChanMatColor(GX_COLOR0A0, gx_color(kWhite));
+    GXSetChanCtrl(GX_COLOR0, GX_TRUE, GX_SRC_REG, GX_SRC_VTX, 1 << 0 | 1 << 1 | 1 << 4, GX_DF_CLAMP, GX_AF_SPOT);
+    GXSetChanCtrl(GX_ALPHA0, GX_TRUE, GX_SRC_REG, GX_SRC_REG, 1 << 2, GX_DF_SIGN, GX_AF_SPOT);
+}
+Rgba character_lit(Place p, int i) {
+    const V3 n = face(i), at = {p.x + static_cast<float>(i & 7) * 8 + 4 - 320, 240 - p.y - static_cast<float>(i >> 3) * 8 - 4, -kEye};
+    const float sun = dot(n, unit(minus(kSunAt, at))), fill = dot(n, unit(minus(kFillAt, at))), eye = dot(n, unit(minus({0, 0, 0}, at)));
+    const auto one = [&](int base, int a, int b) {
+        return clamp8(static_cast<float>(base) + static_cast<float>(a) * (sun > 0 ? sun : 0) + static_cast<float>(b) * (fill > 0 ? fill : 0));
+    };
+    return {one(kCharacter.r, kSun.r, kFill.r), one(kCharacter.g, kSun.g, kFill.g), one(kCharacter.b, kSun.b, kFill.b),
+            clamp8(static_cast<float>(kCharacter.a) + static_cast<float>(kEyeLight) * eye)};
+}
+// Each face with a texel of its own
+void character(Place p) {
+    perspective();
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT), GXSetVtxDesc(GX_VA_NRM, GX_DIRECT), GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT), GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    character_lights();
+    static const int ring[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int i = 0; i < 64; i++)
+        for (const auto& r : ring) {
+            const V3 n = face(i);
+            GXPosition3f32(p.x + static_cast<float>(((i & 7) + r[0]) * 8) - 320, 240 - p.y - static_cast<float>(((i >> 3) + r[1]) * 8), -kEye);
+            GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 255, 255, 255);
+            GXTexCoord2f32((static_cast<float>(i & 7) + 0.5f) / 8, (static_cast<float>(i >> 3) + 0.5f) / 8);
+        }
+    plain(), ortho();
+}
+
 void page_second(float) {
     const Rgba first = {90, 60, 30, 255};
     Place p = cell("COLOR 2", 2);
@@ -1693,6 +1741,54 @@ void page_second(float) {
     round(p.x, p.y, [](V3) { GXNormal3f32(0, 0, 1), GXColor4u8(255, 0, 255, 255); });
     plain();
     box(p.right(), p.y, kHalf, kHigh, {130, 70, 40, 255});
+
+    p = cell("EYE LIGHT", 4);              // the alpha as gray: bright where a face looks at the camera
+    stage(0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASA, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    character(p);
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) {
+        const uint8_t a = character_lit(p, i).a;
+        want[i] = {a, a, a, 255};
+    }
+    answer(p, want);
+
+    p = cell("SUN LIGHT", 3);
+    character(p);
+    for (int i = 0; i < 64; i++) want[i] = character_lit(p, i);
+    answer(p, want);
+
+    // All of a character's material: a rim where the texture's alpha has one, less the more a face looks at the camera, then
+    // twice what texture and rim make of the light
+    for (int k = 0; k < 2; k++) {
+        const int less = k ? 104 : 54, times_more = k ? 4 : 2;
+        p = cell(k ? "RIM X4" : "RIM X2", 14);
+        textured(), use(0, textures[T_8888]);
+        GXSetNumTevStages(3);
+        for (int s = 1; s < 3; s++) GXSetTevDirect(s), GXSetTevSwapMode(s, GX_TEV_SWAP0, GX_TEV_SWAP0), GXSetTevOrder(s, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+        GXSetTevColorS10(GX_TEVREG0, GXColorS10{0, 0, 0, static_cast<s16>(-less)}), GXSetTevColorS10(GX_TEVREG1, GXColorS10{0, 0, 0, 200});
+        GXSetTevKAlphaSel(0, GX_TEV_KASEL_1_8), GXSetTevKAlphaSel(1, GX_TEV_KASEL_1);
+        GXSetTevColorIn(0, GX_CC_ZERO, GX_CC_C0, GX_CC_RASC, GX_CC_C0);
+        GXSetTevColorOp(0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(0, GX_CA_TEXA, GX_CA_KONST, GX_CA_RASA, GX_CA_A0);
+        GXSetTevAlphaOp(0, GX_TEV_ADD, GX_TB_ZERO, k ? GX_CS_SCALE_4 : GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+        GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_RASC, GX_CC_APREV, GX_CC_CPREV);
+        GXSetTevColorOp(1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_KONST, GX_CA_KONST, GX_CA_ZERO);
+        GXSetTevAlphaOp(1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVPREV);
+        GXSetTevColorIn(2, GX_CC_C1, GX_CC_TEXC, GX_CC_RASC, GX_CC_CPREV);
+        GXSetTevColorOp(2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        GXSetTevAlphaOp(2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVPREV);
+        character(p);
+        for (int i = 0; i < 64; i++) {
+            const Rgba lit = character_lit(p, i), t = textures[T_8888].want[i];
+            const float eye = static_cast<float>(lit.a) / 255;
+            const float rim = clamp8((static_cast<float>(t.a) * (1 - eye) + 32 * eye - static_cast<float>(less)) * static_cast<float>(times_more));
+            const auto one = [&](int light, int texel) { return clamp8(static_cast<float>(light) * (static_cast<float>(texel) + rim) * 2 / 255); };
+            want[i] = {one(lit.r, t.r), one(lit.g, t.g), one(lit.b, t.b), 255};
+        }
+        answer(p, want);
+    }
 
     p = cell("TEXTURE X2", 4);
     textured(), use(0, textures[T_8888]);

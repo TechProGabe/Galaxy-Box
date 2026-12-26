@@ -654,7 +654,8 @@ void smaller(Setup& t, picture::Screen& screen) {
                 }
             cells_seen++;
             /* These compare with what is right for a square of 64 pixels only: the smaller level of a texture, two pixels made one, a count */
-            static const char* const other[] = {"MIPMAPS", "LOD BIAS +1", "MAX LOD 2", "TEX MATRIX", "COPY HALF", "I8 HALF", "COUNT PIXELS"};
+            static const char* const other[] = {"MIPMAPS", "LOD BIAS +1", "MAX LOD 2", "TEX MATRIX", "COPY HALF", "I8 HALF", "COUNT PIXELS",
+                                              "EYE LIGHT", "RIM X4"};     /* faces of 7.5 pixels */
             bool skip = false;
             for (const char* o : other) skip |= !strcmp(c.label, o);
             if (skip || wrong <= w * h / 20) continue;

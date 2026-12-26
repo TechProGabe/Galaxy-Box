@@ -160,10 +160,10 @@ struct Console : Machine {
         s.t.name = "main";
         s.t.cpu.fcw = 0x027F;  // gxb_float_mode_set
         s.call("gxb_mem_hold");
+        s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
         if (has("gxb_autopad_start")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
         if (files.count("prof.txt")) s.call("gxb_prof_start");
-        s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);
         store<u32>(screen, function([this](Script& t) {
