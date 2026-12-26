@@ -19,6 +19,9 @@
 //! | 1, 1, 1, 1 | weights of the animation's tracks | 0x0040, 0x0080, 0x0100, 0x0200 |
 //! | 1 | speed of the animation | 0x1000 |
 //!
+//! The game never asks for 0x4000 and 0x8000, which the disc's races have. It goes on by the packet's size, so bytes that belong to them
+//! are never read and stay as they are.
+//!
 //! The game looks at the number behind each packet. If that isn't the next one, it stays where it is for good.
 
 use super::{ConvertError, Converter, Emit, Input, Output};
@@ -113,9 +116,6 @@ fn swap(packet: &[u8]) -> Result<Vec<u8>, String> {
     let bits = u16::from_be_bytes([packet[2], packet[3]]);
     out[2..4].reverse();
     let known = FIELDS.iter().fold(0, |all, (bit, _)| all | bit);
-    if bits & !known != 0 {
-        return Err(format!("unknown bits {:#x}", bits & !known));
-    }
     let mut at = HEAD;
     for (bit, field) in FIELDS {
         if bits & bit == 0 {
@@ -138,6 +138,7 @@ fn swap(packet: &[u8]) -> Result<Vec<u8>, String> {
     }
     match packet.len() - at {
         0 => Ok(out),
+        _ if bits & !known != 0 => Ok(out),
         n => Err(format!("{n} bytes behind its last field")),
     }
 }
@@ -230,6 +231,14 @@ mod tests {
     }
 
     #[test]
+    fn bits_the_game_ignores() {
+        let data = packet(1, 0xC001, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        let new = to_little_endian(&data).unwrap();
+        assert_eq!(new[..12], [1, 12, 0x01, 0xC0, 2, 1, 4, 3, 6, 5, 7, 8]);
+        assert!(to_little_endian(&packet(1, 0x8000, &[])).is_ok());
+    }
+
+    #[test]
     fn mistakes_are_named() {
         let error = |data: &[u8], wanted: &str| {
             let e = to_little_endian(data).unwrap_err();
@@ -239,7 +248,6 @@ mod tests {
         error(&[0; 32], "no packets");
         error(&[1, 3, 0, 0], "packet 0 has 3 bytes");
         error(&[1, 9, 0, 0], "packet 0 has 9 bytes");
-        error(&packet(1, 0x4000, &[]), "packet 0: unknown bits 0x4000");
         error(&packet(1, 0x0001, &[1, 2]), "field 0x1 is cut short");
         error(&packet(1, 0x0010, b"Run"), "an endless name");
         error(&packet(1, 0x0002, &[1, 2]), "1 bytes behind its last field");
