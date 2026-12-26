@@ -18,6 +18,8 @@ extern "C" void GXFlush(void);
 namespace gxb {
 namespace nv2a {
 
+bool tiled;
+
 namespace {
 
 constexpr uint32_t kPushBytes = 1024 * 1024, kKickBytes = 32 * 1024;
@@ -25,18 +27,6 @@ constexpr uint32_t kRingBytes = gx::kRingSize;
 constexpr uint32_t kPhysical = 0x0FFFFFFF;   // the kernel maps all memory at 0x80000000, and again write-combined
 
 uint32_t read_register(uint32_t offset) { return *reinterpret_cast<volatile uint32_t*>(0xFD000000u + offset); }
-
-// The one place where the driver gets memory. SEAM S03: becomes a call of include/gxb/mem.h, with the same line names.
-uint8_t* take(const char* line, uint32_t bytes, void (*log)(const char*)) {
-    // GXB_POOL("frame.ring", kRingBytes)
-    // GXB_POOL("copies", 1740 * 1024): at most; device_start's caller decides
-    void* p = MmAllocateContiguousMemoryEx(bytes, 0, 0x03FFFFFF, 0x4000, PAGE_READWRITE | PAGE_WRITECOMBINE);
-    if (!p) {
-        config.log = log;
-        log_line("gpu: no memory for %s, %u bytes", line, static_cast<unsigned>(bytes));
-    }
-    return static_cast<uint8_t*>(p);
-}
 
 // --- Gpu ---------------------------------------------------------------------------------------------
 uint32_t* begin(uint32_t words) { return reinterpret_cast<uint32_t*>(D3DDevice_BeginPush(words)); }
@@ -103,6 +93,16 @@ void set_tiles(const Surfaces& s) {
 
 }  // namespace
 
+// SEAM S03: becomes a call of include/gxb/mem.h, with the same line names.
+uint8_t* device_memory(const char* what, uint32_t bytes, uint32_t* gpu) {
+    // GXB_POOL("frame.ring", 512 * 1024)
+    // GXB_POOL("copies", 1740 * 1024): at most; device_start's caller decides
+    void* const p = MmAllocateContiguousMemoryEx(bytes, 0, 0x03FFFFFF, 0x4000, PAGE_READWRITE | PAGE_WRITECOMBINE);
+    if (!p) return log_line("gpu: no memory for %s, %u bytes", what, static_cast<unsigned>(bytes)), nullptr;
+    *gpu = MmGetPhysicalAddress(p);
+    return static_cast<uint8_t*>(p);
+}
+
 void device_wanted(D3DPRESENT_PARAMETERS* want) {
     // GXB_POOL("push", 1024 * 1024)
     Direct3D_SetPushBufferSize(kPushBytes, kKickBytes);
@@ -124,23 +124,22 @@ bool device_start(void (*log)(const char* line), uint32_t copies_bytes) {
     surface_address(back), depth_address = surface_address(depth);
 
     c.ring_bytes = kRingBytes;
-    c.ring = take("the vertex ring", c.ring_bytes, log);
+    c.ring = device_memory("the vertex ring", c.ring_bytes, &c.ring_gpu);
     if (!c.ring) return false;
-    c.ring_gpu = MmGetPhysicalAddress(c.ring);
     if (copies_bytes > kCopiesMost) copies_bytes = kCopiesMost;
-    if (copies_bytes && (c.copies = take("screen copies", copies_bytes, log)) != nullptr) {
-        c.copies_bytes = copies_bytes;
-        c.copies_gpu = MmGetPhysicalAddress(c.copies);
-    }
+    if (copies_bytes) c.copies = device_memory("screen copies", copies_bytes, &c.copies_gpu);
+    if (c.copies) c.copies_bytes = copies_bytes;
 
     Surfaces s;
     surfaces(&s);
     log_line("gpu: %u x %u, push buffer %u bytes, ring %u at %08x, copies %u", s.width, s.height, static_cast<unsigned>(kPushBytes),
              static_cast<unsigned>(c.ring_bytes), static_cast<unsigned>(c.ring_gpu), static_cast<unsigned>(c.copies_bytes));
-    if (!check_tiles(read_register, s)) {
+    tiled = check_tiles(read_register, s);
+    if (!tiled) {
         log_line("gpu: setting the tiles again");
         set_tiles(s);
-        if (!check_tiles(read_register, s)) log_line("gpu: going on without; expect a lower frame rate");
+        tiled = check_tiles(read_register, s);
+        if (!tiled) log_line("gpu: going on without; expect a lower frame rate");
     }
 
     // Direct3D allocates the memory for the answers with the first test, so that happens here and not in play

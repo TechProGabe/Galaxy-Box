@@ -21,6 +21,9 @@ void device_wanted(D3DPRESENT_PARAMETERS* want);
  * copies, or 0. False: no memory; then nothing was started and Direct3D is as it was. */
 bool device_start(void (*log)(const char* line), uint32_t copies_bytes);
 
+/* Contiguous, write-combined memory that is never given back. The one place where the driver gets any. NULL is logged. */
+uint8_t* device_memory(const char* what, uint32_t bytes, uint32_t* gpu);
+
 }  // namespace nv2a
 }  // namespace gxb
 #endif

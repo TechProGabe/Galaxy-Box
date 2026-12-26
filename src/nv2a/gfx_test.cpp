@@ -1,0 +1,1116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The pages of the graphics test. See gfx_test.h.
+#include "nv2a/gfx_test.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "gxb/mesh.h"
+#include "gxb/texture.h"
+#include "nv2a/gfx_test_font.h"
+#include "sdk/gx/backend.h"
+#include "sdk/gx/gx_calls.h"
+
+namespace gxb {
+namespace nv2a {
+
+namespace {
+
+// --- memory and textures ------------------------------------------------------------------------------
+TestMemory memory;
+uint32_t used;
+bool full;
+
+uint8_t* take(uint32_t bytes, uint32_t* gpu) {
+    used = (used + 63) & ~63u;
+    if (used + bytes > memory.bytes) return full = true, nullptr;
+    *gpu = memory.gpu + used;
+    uint8_t* const p = memory.at + used;
+    used += bytes;
+    return p;
+}
+
+struct Rgba {
+    uint8_t r, g, b, a;
+};
+constexpr Rgba kWhite = {255, 255, 255, 255}, kGray = {96, 96, 96, 255}, kBlack = {0, 0, 0, 255};
+GXColor gx_color(Rgba c) { return GXColor{c.r, c.g, c.b, c.a}; }
+uint8_t clamp8(float v) { return static_cast<uint8_t>(v <= 0 ? 0 : v >= 255 ? 255 : v + 0.5f); }
+Rgba mix(Rgba a, Rgba b, float t) {
+    const auto m = [t](uint8_t x, uint8_t y) { return clamp8(static_cast<float>(x) + static_cast<float>(y - x) * t); };
+    return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), 255};
+}
+
+// Where texel x, y of a swizzled texture is: the bits of x and y in turn, x first, until the smaller side has no more.
+uint32_t swizzled(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    uint32_t at = 0, to = 1;
+    for (uint32_t bit = 1; bit < w || bit < h; bit <<= 1) {
+        if (bit < w) at |= x & bit ? to : 0, to <<= 1;
+        if (bit < h) at |= y & bit ? to : 0, to <<= 1;
+    }
+    return at;
+}
+uint32_t log2_of(uint32_t v) {
+    uint32_t n = 0;
+    while (v > 1) v >>= 1, n++;
+    return n;
+}
+
+enum Format { AY8 = 0x01, A1R5G5B5 = 0x02, A4R4G4B4 = 0x04, R5G6B5 = 0x05, A8R8G8B8 = 0x06, DXT1 = 0x0C, DXT5 = 0x0F, A8Y8 = 0x1A,
+              LIN_R5G6B5 = 0x11, LIN_A8R8G8B8 = 0x12, LIN_AY8 = 0x1B };
+uint32_t bytes_of(int f) { return f == AY8 || f == LIN_AY8 ? 1 : f == A8R8G8B8 || f == LIN_A8R8G8B8 ? 4 : 2; }
+
+// A color as the format holds it, and what the texture unit makes of that. GX repeats the top bits as this does.
+uint32_t pack(int f, Rgba c, Rgba* back) {
+    const auto n = [](uint32_t v, int bits) { return (v * ((1u << bits) - 1) + 127) / 255; };
+    const auto w = [](uint32_t v, int bits) { return static_cast<uint8_t>((v * 255 + ((1u << bits) - 1) / 2) / ((1u << bits) - 1)); };
+    uint32_t r, g, b, a;
+    switch (f) {
+    case AY8: case LIN_AY8: *back = {c.r, c.r, c.r, c.r}; return c.r;
+    case A8Y8: *back = {c.r, c.r, c.r, c.a}; return static_cast<uint32_t>(c.r | c.a << 8);
+    case R5G6B5: case LIN_R5G6B5:
+        r = n(c.r, 5), g = n(c.g, 6), b = n(c.b, 5);
+        *back = {w(r, 5), w(g, 6), w(b, 5), 255};
+        return r << 11 | g << 5 | b;
+    case A1R5G5B5:
+        r = n(c.r, 5), g = n(c.g, 5), b = n(c.b, 5), a = c.a >> 7;
+        *back = {w(r, 5), w(g, 5), w(b, 5), static_cast<uint8_t>(a * 255)};
+        return a << 15 | r << 10 | g << 5 | b;
+    case A4R4G4B4:
+        r = n(c.r, 4), g = n(c.g, 4), b = n(c.b, 4), a = n(c.a, 4);
+        *back = {w(r, 4), w(g, 4), w(b, 4), w(a, 4)};
+        return a << 12 | r << 8 | g << 4 | b;
+    }
+    *back = c;
+    return static_cast<uint32_t>(c.a) << 24 | static_cast<uint32_t>(c.r) << 16 | static_cast<uint32_t>(c.g) << 8 | c.b;
+}
+
+struct Texture {
+    GxbTexture record;
+    Rgba want[64];            // level 0 of an 8 x 8 texture, as the texture unit should return it
+};
+
+void describe(GxbTexture* t, int format, uint32_t w, uint32_t h, uint32_t levels, uint32_t gpu) {
+    const bool linear = format >= LIN_R5G6B5 && format != A8Y8;
+    *t = GxbTexture{};
+    t->magic = GXB_TEX_MAGIC, t->version = GXB_TEX_VERSION, t->levels = static_cast<uint8_t>(levels);
+    t->flags = linear ? GXB_TEX_LINEAR : 0;
+    t->nv_format = 0x29u | static_cast<uint32_t>(format) << 8 | levels << 16 | (linear ? 0 : log2_of(w) << 20 | log2_of(h) << 24);
+    if (linear) t->nv_control1 = ((w * bytes_of(format) + 63) & ~63u) << 16, t->nv_image_rect = w << 16 | h;
+    t->rt_gpu_address = gpu;
+    t->src_width = t->width = static_cast<uint16_t>(w), t->src_height = t->height = static_cast<uint16_t>(h);
+    t->gx_palette = 0xFF;
+}
+
+void put_texel(uint8_t* p, uint32_t v, uint32_t bytes) {
+    for (uint32_t i = 0; i < bytes; i++) p[i] = static_cast<uint8_t>(v >> i * 8);
+}
+
+// An uncompressed texture of one level
+void make(Texture* t, int format, uint32_t w, uint32_t h, Rgba (*color)(uint32_t x, uint32_t y)) {
+    const bool linear = format >= LIN_R5G6B5 && format != A8Y8;
+    const uint32_t bytes = bytes_of(format), pitch = linear ? (w * bytes + 63) & ~63u : w * bytes;
+    uint32_t gpu;
+    uint8_t* const p = take(pitch * h, &gpu);
+    if (!p) return;
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++) {
+            Rgba back;
+            const uint32_t v = pack(format, color(x, y), &back);
+            put_texel(p + (linear ? y * pitch + x * bytes : swizzled(x, y, w, h) * bytes), v, bytes);
+            if (w == 8 && h == 8) t->want[y * 8 + x] = back;
+        }
+    describe(&t->record, format, w, h, 1, gpu);
+}
+
+Rgba patches(uint32_t x, uint32_t y) {      // every channel differs from texel to texel
+    return {static_cast<uint8_t>(x * 36), static_cast<uint8_t>(y * 36), static_cast<uint8_t>((x ^ y) * 36), static_cast<uint8_t>(255 - (x + y) * 14)};
+}
+
+// 8 x 8 texels in 4 blocks. All four codes of a DXT1 block and all eight alphas of a DXT5 block come up.
+void make_dxt(Texture* t, bool with_alpha, bool gray) {
+    uint32_t gpu;
+    const uint32_t size = with_alpha ? 16 : 8;
+    uint8_t* const p = take(4 * size, &gpu);
+    if (!p) return;
+    static const Rgba ends[4][2] = {{{255, 0, 0, 255}, {0, 0, 255, 255}}, {{255, 255, 0, 255}, {0, 130, 0, 255}},
+                                    {{255, 255, 255, 255}, {0, 0, 0, 255}}, {{255, 130, 0, 255}, {66, 0, 132, 255}}};
+    for (uint32_t block = 0; block < 4; block++) {
+        Rgba c[4], a = ends[block][0], b = ends[block][1];
+        if (gray) a.r = a.g = a.b = static_cast<uint8_t>(255 - block * 40), b.r = b.g = b.b = static_cast<uint8_t>(block * 20);
+        const uint32_t v0 = pack(R5G6B5, a, &c[0]), v1 = pack(R5G6B5, b, &c[1]);   // v0 > v1: four colors
+        c[2] = mix(c[0], c[1], 1 / 3.0f), c[3] = mix(c[0], c[1], 2 / 3.0f);
+        uint32_t codes = 0;
+        uint64_t alphas = 0;
+        for (uint32_t i = 0; i < 16; i++) {
+            const uint32_t x = i & 3, y = i >> 2, code = (x + y) & 3, acode = (x + y * 2) & 7;
+            codes |= code << i * 2;
+            alphas |= static_cast<uint64_t>(acode) << i * 3;
+            Rgba& w = t->want[((block >> 1) * 4 + y) * 8 + (block & 1) * 4 + x];
+            w = c[code];
+            // alpha ends 255 and 31: code 0, 1, then six steps between
+            if (with_alpha) w.a = clamp8(acode < 2 ? (acode ? 31.0f : 255.0f) : (255.0f * static_cast<float>(8 - acode) + 31.0f * static_cast<float>(acode - 1)) / 7);
+            if (gray) w.a = w.b;
+        }
+        uint8_t* q = p + block * size;
+        if (with_alpha) {
+            put_texel(q, 255 | 31 << 8, 2);
+            for (uint32_t i = 0; i < 6; i++) q[2 + i] = static_cast<uint8_t>(alphas >> i * 8);
+            q += 8;
+        }
+        put_texel(q, v0 | v1 << 16, 4);
+        put_texel(q + 4, codes, 4);
+    }
+    describe(&t->record, with_alpha ? DXT5 : DXT1, 8, 8, 1, gpu);
+    if (gray) t->record.flags |= GXB_TEX_ALPHA_FROM_BLUE;
+}
+
+constexpr Rgba kLevel[6] = {{230, 40, 40, 255}, {230, 200, 40, 255}, {40, 200, 60, 255}, {40, 200, 220, 255}, {60, 60, 230, 255}, {220, 60, 220, 255}};
+
+// 32 x 32, six levels, each of one color
+void make_levels(Texture* t) {
+    uint32_t gpu, bytes = 0;
+    for (uint32_t s = 32; s; s >>= 1) bytes += s * s * 4;
+    uint8_t* p = take(bytes, &gpu);
+    if (!p) return;
+    for (uint32_t level = 0; level < 6; level++) {
+        Rgba back;
+        const uint32_t v = pack(A8R8G8B8, kLevel[level], &back);
+        for (uint32_t i = 0; i < (32u >> level) * (32u >> level); i++, p += 4) put_texel(p, v, 4);
+    }
+    describe(&t->record, A8R8G8B8, 32, 32, 6, gpu);
+}
+
+enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS,
+       T_STEPS, T_BRICKS, T_ADD, TEXTURES };
+Texture textures[TEXTURES];
+
+// --- drawing ------------------------------------------------------------------------------------------
+constexpr int kLeft = 32, kTop = 24;        // what every television shows
+constexpr int kHalf = 64, kHigh = 64;       // half of a cell's picture
+
+enum { PLAIN, TEXTURED, LIT };              // vertex formats
+
+void ortho() {
+    const f32 m[4][4] = {{2 / 640.0f, 0, 0, -1}, {0, -2 / 480.0f, 0, 1}, {0, 0, -1, -1}, {0, 0, 0, 1}};
+    GXSetProjection(m, GX_ORTHOGRAPHIC);
+}
+constexpr float kEye = 480, kNear = 1, kFar = 1000;      // pixels a unit is wide at distance 1
+void perspective() {
+    const f32 m[4][4] = {{kEye / 320, 0, 0, 0}, {0, kEye / 240, 0, 0}, {0, 0, -kNear / (kFar - kNear), -kFar * kNear / (kFar - kNear)}, {0, 0, -1, 0}};
+    GXSetProjection(m, GX_PERSPECTIVE);
+}
+
+void vertices(int kind) {
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    if (kind == LIT) GXSetVtxDesc(GX_VA_NRM, GX_DIRECT);
+    GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    if (kind == TEXTURED) GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+}
+
+// One stage that shows the vertex color, no tests, no blending
+void plain() {
+    vertices(PLAIN);
+    GXSetNumTevStages(1), GXSetNumTexGens(0), GXSetNumChans(1), GXSetNumIndStages(0);
+    GXSetTevDirect(GX_TEVSTAGE0);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_VTX, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+    GXSetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_COPY);
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    GXSetColorUpdate(GX_TRUE), GXSetAlphaUpdate(GX_TRUE);
+    GXSetCullMode(GX_CULL_NONE);
+    GXSetFog(GX_FOG_NONE, 0, 1, kNear, kFar, GXColor{0, 0, 0, 0});
+    GXSetScissor(0, 0, 640, 480);
+}
+
+void corner(float x, float y, float depth, Rgba c) {
+    GXPosition3f32(x, y, -depth);
+    GXColor4u8(c.r, c.g, c.b, c.a);
+}
+// Colors of the left and the right edge
+void slope(float x, float y, float w, float h, Rgba l, Rgba r, float depth = 0) {
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    corner(x, y, depth, l), corner(x + w, y, depth, r), corner(x + w, y + h, depth, r), corner(x, y + h, depth, l);
+}
+void box(float x, float y, float w, float h, Rgba c, float depth = 0) { slope(x, y, w, h, c, c, depth); }
+
+void use(int map, const Texture& t, int wrap_s, int wrap_t, int min, int mag, float bias = 0, float max_lod = 10) {
+    GXTexObj o;
+    GXInitTexObj(&o, const_cast<GxbTexture*>(&t.record), t.record.src_width, t.record.src_height, GX_TF_RGBA8, wrap_s, wrap_t, min >= GX_NEAR_MIP_NEAR);
+    GXInitTexObjLOD(&o, min, mag, 0, max_lod, bias, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&o, map);
+}
+void use(int map, const Texture& t) { use(map, t, GX_CLAMP, GX_CLAMP, GX_NEAR, GX_NEAR); }
+
+// Texture 0 as it is, or times the vertex color
+void textured(int op = GX_REPLACE) {
+    vertices(TEXTURED);
+    GXSetNumTexGens(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOp(GX_TEVSTAGE0, op);
+}
+void picture(float x, float y, float w, float h, float s0, float t0, float s1, float t1, Rgba c = kWhite) {
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    corner(x, y, 0, c), GXTexCoord2f32(s0, t0);
+    corner(x + w, y, 0, c), GXTexCoord2f32(s1, t0);
+    corner(x + w, y + h, 0, c), GXTexCoord2f32(s1, t1);
+    corner(x, y + h, 0, c), GXTexCoord2f32(s0, t1);
+}
+void blended() { GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_COPY); }
+
+void text(float x, float y, const char* line, Rgba c = kWhite) {
+    plain();
+    textured(GX_MODULATE);
+    blended();
+    use(0, textures[T_FONT]);
+    unsigned n = 0;
+    while (line[n] && n < 60) n++;
+    if (!n) return;
+    GXBegin(GX_QUADS, GX_VTXFMT0, static_cast<u16>(n * 4));
+    for (unsigned i = 0; i < n; i++) {
+        char ch = line[i];
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+        const unsigned g = ch >= 0x20 && ch <= 0x5F ? static_cast<unsigned>(ch - 0x20) : 31;
+        const float s = static_cast<float>(g & 15) / 16, t = static_cast<float>(g >> 4) / 4, l = x + static_cast<float>(i) * 12;
+        corner(l, y, 0, c), GXTexCoord2f32(s, t);
+        corner(l + 12, y, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t);
+        corner(l + 12, y + 16, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t + 0.25f);
+        corner(l, y + 16, 0, c), GXTexCoord2f32(s, t + 0.25f);
+    }
+}
+
+// --- cells ---------------------------------------------------------------------------------------------
+enum { CELLS = 16 };
+TestCell cells[CELLS];
+unsigned ncells;
+
+struct Place {
+    float x, y;               // of the left half
+    float right() const { return x + kHalf; }
+};
+Place cell(const char* label, int tolerance) {
+    const unsigned i = ncells < CELLS ? ncells++ : CELLS - 1;
+    const int x = kLeft + static_cast<int>(i & 3) * 144, y = kTop + 20 + static_cast<int>(i >> 2) * 84;
+    text(static_cast<float>(x), static_cast<float>(y), label);
+    cells[i] = {label, x, y + 17, kHalf, kHigh, tolerance};
+    plain();
+    return {static_cast<float>(x), static_cast<float>(y + 17)};
+}
+// The right half from an 8 x 8 picture, over what is there
+void answer(Place p, const Rgba* want, const Rgba* over = nullptr) {
+    for (int i = 0; i < 64; i++) {
+        const Rgba c = over ? mix(*over, want[i], static_cast<float>(want[i].a) / 255) : want[i];
+        box(p.right() + static_cast<float>(i & 7) * 8, p.y + static_cast<float>(i >> 3) * 8, 8, 8, {c.r, c.g, c.b, 255});
+    }
+}
+
+// --- page: blend factors --------------------------------------------------------------------------------
+constexpr Rgba kBand[4] = {{200, 60, 40, 255}, {40, 160, 220, 128}, {30, 30, 30, 0}, {120, 220, 90, 200}};
+constexpr Rgba kSource = {180, 220, 90, 160};
+
+void bands(float x, float y) {
+    for (int i = 0; i < 4; i++) box(x, y + static_cast<float>(i) * 16, kHalf, 16, kBand[i]);
+}
+void answer_bands(Place p, Rgba (*f)(Rgba s, Rgba d, int which), int which) {
+    plain();
+    for (int i = 0; i < 4; i++) {
+        Rgba c = f(kSource, kBand[i], which);
+        c.a = 255;
+        box(p.right(), p.y + static_cast<float>(i) * 16, kHalf, 16, c);
+    }
+}
+float factor(int f, int s, int d, int sa, int da, bool of_source) {
+    const float other = static_cast<float>(of_source ? d : s) / 255, a = static_cast<float>(sa) / 255, b = static_cast<float>(da) / 255;
+    switch (f) {
+    case GX_BL_ZERO: return 0;
+    case GX_BL_ONE: return 1;
+    case GX_BL_SRCCLR: return other;        // for the source factor GX calls this one DSTCLR
+    case GX_BL_INVSRCCLR: return 1 - other;
+    case GX_BL_SRCALPHA: return a;
+    case GX_BL_INVSRCALPHA: return 1 - a;
+    case GX_BL_DSTALPHA: return b;
+    }
+    return 1 - b;
+}
+Rgba blend(Rgba s, Rgba d, int which) {
+    const int sf = which >> 4, df = which & 15;
+    const auto one = [&](uint8_t x, uint8_t y) {
+        return clamp8(static_cast<float>(x) * factor(sf, x, y, s.a, d.a, true) + static_cast<float>(y) * factor(df, x, y, s.a, d.a, false));
+    };
+    return {one(s.r, d.r), one(s.g, d.g), one(s.b, d.b), 255};
+}
+void blend_cell(const char* label, int sf, int df) {
+    const Place p = cell(label, 3);
+    bands(p.x, p.y);
+    GXSetBlendMode(GX_BM_BLEND, sf, df, GX_LO_COPY);
+    box(p.x, p.y, kHalf, kHigh, kSource);
+    answer_bands(p, blend, sf << 4 | df);
+}
+void page_blend(float) {
+    static const char* const src[8] = {"S*ZERO", "S*ONE", "S*DSTCLR", "S*INVDSTC", "S*SRCA", "S*INVSRCA", "S*DSTA", "S*INVDSTA"};
+    static const char* const dst[8] = {"D*ZERO", "D*ONE", "D*SRCCLR", "D*INVSRCC", "D*SRCA", "D*INVSRCA", "D*DSTA", "D*INVDSTA"};
+    for (int i = 0; i < 8; i++) blend_cell(src[i], i, i ? GX_BL_ZERO : GX_BL_ONE);
+    for (int i = 0; i < 8; i++) blend_cell(dst[i], i ? GX_BL_ZERO : GX_BL_ONE, i);
+}
+
+// --- page: logic operations -----------------------------------------------------------------------------
+Rgba logic(Rgba s, Rgba d, int op) {
+    const auto one = [op](unsigned x, unsigned y) {
+        unsigned v = 0;
+        // GX numbers them so that bit 0 is the answer for 1,1, bit 1 for 1,0, bit 2 for 0,1 and bit 3 for 0,0
+        for (unsigned bit = 0; bit < 8; bit++) {
+            const unsigned a = x >> bit & 1, b = y >> bit & 1;
+            v |= (static_cast<unsigned>(op) >> (a ? (b ? 0 : 1) : (b ? 2 : 3)) & 1) << bit;
+        }
+        return static_cast<uint8_t>(v);
+    };
+    return {one(s.r, d.r), one(s.g, d.g), one(s.b, d.b), 255};
+}
+void page_logic(float) {
+    static const char* const names[16] = {"CLEAR", "AND", "REVAND", "COPY", "INVAND", "NOOP", "XOR", "OR",
+                                          "NOR", "EQUIV", "INV", "REVOR", "INVCOPY", "INVOR", "NAND", "SET"};
+    for (int i = 0; i < 16; i++) {
+        const Place p = cell(names[i], 1);
+        bands(p.x, p.y);
+        GXSetBlendMode(GX_BM_LOGIC, GX_BL_ONE, GX_BL_ZERO, i);
+        box(p.x, p.y, kHalf, kHigh, kSource);
+        answer_bands(p, logic, i);
+    }
+}
+
+// --- page: alpha compare --------------------------------------------------------------------------------
+bool compares(int f, int a, int ref) {
+    switch (f) {
+    case GX_NEVER: return false;
+    case GX_LESS: return a < ref;
+    case GX_EQUAL: return a == ref;
+    case GX_LEQUAL: return a <= ref;
+    case GX_GREATER: return a > ref;
+    case GX_NEQUAL: return a != ref;
+    case GX_GEQUAL: return a >= ref;
+    }
+    return true;
+}
+void alpha_cell(const char* label, int f0, int r0, int op, int f1, int r1) {
+    const Place p = cell(label, 1);
+    const Rgba back = {30, 50, 150, 255};
+    box(p.x, p.y, kHalf * 2, kHigh, back);
+    GXSetAlphaCompare(f0, static_cast<u8>(r0), op, f1, static_cast<u8>(r1));
+    for (int i = 0; i < 16; i++) box(p.x + static_cast<float>(i) * 4, p.y, 4, kHigh, {250, 220, 120, static_cast<uint8_t>(i * 17)});
+    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    for (int i = 0; i < 16; i++) {
+        const bool a = compares(f0, i * 17, r0), b = compares(f1, i * 17, r1);
+        const bool pass = op == GX_AOP_AND ? a && b : op == GX_AOP_OR ? a || b : op == GX_AOP_XOR ? a != b : a == b;
+        if (pass) box(p.right() + static_cast<float>(i) * 4, p.y, 4, kHigh, {250, 220, 120, 255});
+    }
+}
+Rgba subtract(Rgba s, Rgba d, int) {
+    const auto one = [](int x, int y) { return static_cast<uint8_t>(y > x ? y - x : 0); };
+    return {one(s.r, d.r), one(s.g, d.g), one(s.b, d.b), 255};
+}
+Rgba replace(Rgba s, Rgba, int) { return s; }
+void page_alpha(float) {
+    static const char* const names[8] = {"NEVER", "LESS", "EQUAL", "LEQUAL", "GREATER", "NEQUAL", "GEQUAL", "ALWAYS"};
+    for (int i = 0; i < 8; i++) alpha_cell(names[i], i, 136, GX_AOP_AND, GX_ALWAYS, 0);
+    alpha_cell("AND", GX_GEQUAL, 68, GX_AOP_AND, GX_GREATER, 136);
+    alpha_cell("OR", GX_LESS, 68, GX_AOP_OR, GX_LEQUAL, 136);
+    alpha_cell("XOR", GX_GREATER, 136, GX_AOP_XOR, GX_ALWAYS, 0);
+    alpha_cell("XNOR", GX_GREATER, 136, GX_AOP_XNOR, GX_NEVER, 0);
+    Place p = cell("SUBTRACT", 1);
+    bands(p.x, p.y);
+    GXSetBlendMode(GX_BM_SUBTRACT, GX_BL_ONE, GX_BL_ZERO, GX_LO_COPY);
+    box(p.x, p.y, kHalf, kHigh, kSource);
+    answer_bands(p, subtract, 0);
+    p = cell("NO BLEND", 1);
+    bands(p.x, p.y);
+    box(p.x, p.y, kHalf, kHigh, kSource);
+    answer_bands(p, replace, 0);
+    p = cell("COLOR OFF", 1);
+    bands(p.x, p.y);
+    GXSetColorUpdate(GX_FALSE);
+    box(p.x, p.y, kHalf, kHigh, kSource);
+    GXSetColorUpdate(GX_TRUE);
+    bands(p.right(), p.y);
+    p = cell("ALPHA OFF", 3);              // the bands' own alpha must still be there
+    bands(p.x, p.y);
+    GXSetAlphaUpdate(GX_FALSE);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    GXSetAlphaUpdate(GX_TRUE);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_DSTALPHA, GX_BL_ZERO, GX_LO_COPY);
+    box(p.x, p.y, kHalf, kHigh, kWhite);
+    plain();
+    for (int i = 0; i < 4; i++) box(p.right(), p.y + static_cast<float>(i) * 16, kHalf, 16, {kBand[i].a, kBand[i].a, kBand[i].a, 255});
+}
+
+// --- page: fog and light ---------------------------------------------------------------------------------
+float fog_amount(int type, float t) {
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    switch (type) {
+    case 4: return 1 - exp2f(-8 * t);
+    case 5: return 1 - exp2f(-8 * t * t);
+    case 6: return exp2f(-8 * (1 - t));
+    case 7: return exp2f(-8 * (1 - t) * (1 - t));
+    }
+    return t;
+}
+void fog_cell(const char* label, int type) {
+    const Place p = cell(label, 5);
+    const Rgba near = {250, 230, 60, 255}, fog = {40, 60, 160, 255};
+    const float start = 10, end = 60;
+    perspective();
+    GXSetFog(type, start, end, kNear, kFar, gx_color(fog));
+    for (int i = 0; i < 8; i++) {          // 8 strips, each farther away, drawn larger so that all have the same size here
+        const float d = 5 + static_cast<float>(i) * 8, k = d / kEye;
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+        const float l = (p.x + static_cast<float>(i) * 8 - 320) * k, r = l + 8 * k, t = (240 - p.y) * k, b = t - kHigh * k;
+        corner(l, t, d, near), corner(r, t, d, near), corner(r, b, d, near), corner(l, b, d, near);
+    }
+    plain();
+    ortho();
+    for (int i = 0; i < 8; i++) {
+        const float d = 5 + static_cast<float>(i) * 8;
+        box(p.right() + static_cast<float>(i) * 8, p.y, 8, kHigh, mix(near, fog, fog_amount(type, (d - start) / (end - start))));
+    }
+}
+
+struct V3 {
+    float x, y, z;
+};
+V3 minus(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 unit(V3 a) {
+    const float k = 1 / sqrtf(dot(a, a));
+    return {a.x * k, a.y * k, a.z * k};
+}
+
+struct Lamp {
+    V3 at;
+    Rgba color;
+    float a[3], k[3];         // GX's angle and distance curves
+    V3 aim;
+};
+// GX's sum for one vertex: material * (ambient + lights)
+Rgba lit(const Lamp* lamps, int n, bool curves, Rgba mat, Rgba amb, V3 at, V3 normal) {
+    float sum[3] = {static_cast<float>(amb.r), static_cast<float>(amb.g), static_cast<float>(amb.b)};
+    for (int i = 0; i < n; i++) {
+        const Lamp& l = lamps[i];
+        const V3 to = minus(l.at, at), dir = unit(to);
+        float k = dot(dir, normal);
+        if (k < 0) k = 0;
+        if (curves) {
+            const float d = sqrtf(dot(to, to)), c = dot(dir, l.aim), cosine = c > 0 ? c : 0;
+            const float angle = l.a[0] + l.a[1] * cosine + l.a[2] * cosine * cosine;
+            k *= (angle > 0 ? angle : 0) / (l.k[0] + l.k[1] * d + l.k[2] * d * d);
+        }
+        sum[0] += static_cast<float>(l.color.r) * k, sum[1] += static_cast<float>(l.color.g) * k, sum[2] += static_cast<float>(l.color.b) * k;
+    }
+    const auto one = [](float s, uint8_t m) { return clamp8((s > 255 ? 255 : s) * static_cast<float>(m) / 255); };
+    return {one(sum[0], mat.r), one(sum[1], mat.g), one(sum[2], mat.b), 255};
+}
+void load_lamps(const Lamp* lamps, int n, bool curves, Rgba mat, Rgba amb) {
+    for (int i = 0; i < n; i++) {
+        const Lamp& l = lamps[i];
+        GXLightObj o;
+        memset(&o, 0, sizeof o);
+        GXInitLightPos(&o, l.at.x, l.at.y, l.at.z);
+        GXInitLightDir(&o, -l.aim.x, -l.aim.y, -l.aim.z);
+        GXInitLightColor(&o, gx_color(l.color));
+        GXInitLightAttn(&o, l.a[0], l.a[1], l.a[2], l.k[0], l.k[1], l.k[2]);
+        GXLoadLightObjImm(&o, 1 << i);
+    }
+    GXSetChanAmbColor(GX_COLOR0A0, gx_color(amb));
+    GXSetChanMatColor(GX_COLOR0A0, gx_color(mat));
+    GXSetChanCtrl(GX_COLOR0A0, GX_TRUE, GX_SRC_REG, GX_SRC_REG, static_cast<u32>((1 << n) - 1), GX_DF_CLAMP, curves ? GX_AF_SPOT : GX_AF_NONE);
+    GXSetChanCtrl(GX_ALPHA0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+}
+// A ball as an 8 x 8 grid of quads. The right one has its corners' colors from lit().
+void ball(Place p, const Lamp* lamps, int n, bool curves) {
+    const Rgba mat = {240, 230, 220, 255}, amb = {24, 24, 32, 255};
+    const auto at = [&](int i, int k, V3* pos, V3* normal) {
+        const float u = static_cast<float>(i) / 4 - 1, v = static_cast<float>(k) / 4 - 1;
+        *normal = unit({u, v, 0.6f});
+        *pos = {p.x + static_cast<float>(i) * 8, p.y + static_cast<float>(k) * 8, 0};
+    };
+    static const int ring[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    load_lamps(lamps, n, curves, mat, amb);
+    vertices(LIT);
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int q = 0; q < 64; q++)
+        for (const auto& r : ring) {
+            V3 a, m;
+            at((q & 7) + r[0], (q >> 3) + r[1], &a, &m);
+            GXPosition3f32(a.x, a.y, a.z), GXNormal3f32(m.x, m.y, m.z), GXColor4u8(255, 0, 255, 255);
+        }
+    plain();
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int q = 0; q < 64; q++)
+        for (const auto& r : ring) {
+            V3 a, m;
+            at((q & 7) + r[0], (q >> 3) + r[1], &a, &m);
+            corner(a.x + kHalf, a.y, 0, lit(lamps, n, curves, mat, amb, a, m));
+        }
+}
+void page_light(float) {
+    fog_cell("FOG LINEAR", GX_FOG_PERSP_LIN);
+    fog_cell("FOG EXP", GX_FOG_PERSP_EXP);
+    fog_cell("FOG EXP2", 5);
+    fog_cell("FOG REVEXP", 6);
+    fog_cell("FOG REVEXP2", 7);
+    const auto lamp = [](Place p, float x, float y, float z, Rgba c) {
+        return Lamp{{p.x + 32 + x, p.y + 32 + y, z}, c, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}};
+    };
+    Place p = cell("1 LIGHT", 4);
+    Lamp l[3] = {lamp(p, -4000, -4000, 4000, kWhite)};
+    ball(p, l, 1, false);
+    p = cell("3 LIGHTS", 4);
+    l[0] = lamp(p, -4000, -3000, 1500, {255, 40, 40, 255});
+    l[1] = lamp(p, 4000, -3000, 1500, {40, 255, 40, 255});
+    l[2] = lamp(p, 0, 5000, 1500, {60, 60, 255, 255});
+    ball(p, l, 3, false);
+    p = cell("NEAR LIGHT", 4);
+    l[0] = lamp(p, 10, -8, 24, kWhite);
+    l[0].k[2] = 1 / 900.0f;                // half as bright 30 pixels away
+    ball(p, l, 1, true);
+    p = cell("SPOT LIGHT", 5);
+    l[0] = lamp(p, 0, 0, 40, {255, 240, 180, 255});
+    l[0].a[0] = -4, l[0].a[1] = 5;         // full in the middle, dark from cosine 0.8 outward
+    ball(p, l, 1, true);
+    p = cell("COLOR MAT", 2);              // no lights: the color register, not the vertices' colors
+    GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetChanMatColor(GX_COLOR0A0, GXColor{90, 200, 120, 255});
+    box(p.x, p.y, kHalf, kHigh, {255, 0, 255, 255});
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, {90, 200, 120, 255});
+}
+
+// --- page: texture formats --------------------------------------------------------------------------------
+void format_cell(const char* label, const Texture& t, int tolerance) {
+    const Place p = cell(label, tolerance);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    textured();
+    blended();
+    use(0, t);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1);
+    plain();
+    answer(p, t.want, &kGray);
+}
+void page_formats(float) {
+    format_cell("AY8", textures[T_AY8], 3);
+    format_cell("A8Y8", textures[T_A8Y8], 3);
+    format_cell("R5G6B5", textures[T_565], 3);
+    format_cell("A1R5G5B5", textures[T_1555], 3);
+    format_cell("A4R4G4B4", textures[T_4444], 3);
+    format_cell("A8R8G8B8", textures[T_8888], 3);
+    format_cell("DXT1", textures[T_DXT1], 9);
+    format_cell("DXT5", textures[T_DXT5], 9);
+    format_cell("DXT1 GRAY", textures[T_GRAY], 9);
+    format_cell("LINEAR 8888", textures[T_LIN8888], 3);
+    format_cell("LINEAR 565", textures[T_LIN565], 3);
+    format_cell("LINEAR AY8", textures[T_LIN8], 3);
+    // stored 8 x 8, but the game only knows of 6 x 6
+    Place p = cell("PADDED", 3);
+    textured();
+    use(0, textures[T_PADDED]);
+    picture(p.x, p.y, 48, 48, 0, 0, 1, 1);
+    plain();
+    for (int i = 0; i < 36; i++) {
+        Rgba c = textures[T_PADDED].want[i / 6 * 8 + i % 6];
+        c.a = 255;
+        box(p.right() + static_cast<float>(i % 6) * 8, p.y + static_cast<float>(i / 6) * 8, 8, 8, c);
+    }
+    p = cell("OBLONG 16X4", 3);
+    textured();
+    use(0, textures[T_OBLONG]);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1);
+    plain();
+    for (uint32_t i = 0; i < 64; i++) {
+        const Rgba c = patches(i & 15, i >> 4);
+        box(p.right() + static_cast<float>(i & 15) * 4, p.y + static_cast<float>(i >> 4) * 16, 4, 16, {c.r, c.g, c.b, 255});
+    }
+}
+
+// --- page: sampling ---------------------------------------------------------------------------------------
+// Strip i has 2^i texels to a pixel, times `more`
+void level_strips(Place p, float more) {
+    for (int i = 0; i < 6; i++) {
+        const float n = more * static_cast<float>(1 << i) / 32;
+        picture(p.x, p.y + static_cast<float>(i) * 10, kHalf, 10, 0, 0, kHalf * n, 10 * n);
+    }
+}
+void level_answer(Place p, const int (&level)[6]) {
+    plain();
+    for (int i = 0; i < 6; i++) box(p.right(), p.y + static_cast<float>(i) * 10, kHalf, 10, kLevel[level[i]]);
+}
+void wrap_cell(const char* label, int s, int t) {
+    const Place p = cell(label, 3);
+    const auto wrapped = [](int i, int mode) {
+        if (mode == GX_CLAMP) return i < 0 ? 0 : i > 7 ? 7 : i;
+        const int k = i & 15;
+        return mode == GX_REPEAT ? i & 7 : k < 8 ? k : 15 - k;
+    };
+    textured();
+    use(0, textures[T_8888], s, t, GX_NEAR, GX_NEAR);
+    picture(p.x, p.y, kHalf, kHigh, -0.5f, -0.5f, 1.5f, 1.5f);
+    plain();
+    for (int i = 0; i < 256; i++) {
+        Rgba c = textures[T_8888].want[wrapped((i >> 4) - 4, t) * 8 + wrapped((i & 15) - 4, s)];
+        c.a = 255;
+        box(p.right() + static_cast<float>(i & 15) * 4, p.y + static_cast<float>(i >> 4) * 4, 4, 4, c);
+    }
+}
+Rgba steps(uint32_t x, uint32_t) {
+    static const Rgba c[4] = {{250, 40, 40, 255}, {250, 230, 60, 255}, {40, 90, 220, 255}, {240, 240, 240, 255}};
+    return c[x & 3];
+}
+void page_sampling(float seconds) {
+    const Texture& levels = textures[T_LEVELS];
+    Place p = cell("MIPMAPS", 6);
+    textured(), use(0, levels, GX_REPEAT, GX_REPEAT, GX_LIN_MIP_LIN, GX_LINEAR);
+    level_strips(p, 1);
+    level_answer(p, {0, 1, 2, 3, 4, 5});
+    p = cell("LOD BIAS +1", 6);
+    textured(), use(0, levels, GX_REPEAT, GX_REPEAT, GX_LIN_MIP_LIN, GX_LINEAR, 1);
+    level_strips(p, 1);
+    level_answer(p, {1, 2, 3, 4, 5, 5});
+    p = cell("MAX LOD 2", 6);
+    textured(), use(0, levels, GX_REPEAT, GX_REPEAT, GX_LIN_MIP_LIN, GX_LINEAR, 0, 2);
+    level_strips(p, 1);
+    level_answer(p, {0, 1, 2, 2, 2, 2});
+    p = cell("NEAREST MIP", 2);             // a fifth past each level, so that rounding is not in doubt
+    textured(), use(0, levels, GX_REPEAT, GX_REPEAT, GX_NEAR_MIP_NEAR, GX_LINEAR);
+    level_strips(p, 1.15f);
+    level_answer(p, {0, 1, 2, 3, 4, 5});
+    p = cell("BASE LEVEL", 2);
+    textured(), use(0, levels, GX_REPEAT, GX_REPEAT, GX_LINEAR, GX_LINEAR);
+    level_strips(p, 1);
+    level_answer(p, {0, 0, 0, 0, 0, 0});
+    wrap_cell("CLAMP", GX_CLAMP, GX_CLAMP);
+    wrap_cell("REPEAT", GX_REPEAT, GX_REPEAT);
+    wrap_cell("MIRROR", GX_MIRROR, GX_MIRROR);
+    wrap_cell("REPEAT S", GX_REPEAT, GX_CLAMP);
+    p = cell("NEAREST", 2);
+    textured(), use(0, textures[T_STEPS]);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1);
+    plain();
+    for (uint32_t i = 0; i < 4; i++) box(p.right() + static_cast<float>(i) * 16, p.y, 16, kHigh, steps(i, 0));
+    p = cell("SMOOTH", 5);
+    textured(), use(0, textures[T_STEPS], GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1);
+    plain();
+    box(p.right(), p.y, 8, kHigh, steps(0, 0)), box(p.right() + 56, p.y, 8, kHigh, steps(3, 0));
+    for (uint32_t i = 0; i < 3; i++) slope(p.right() + 8 + static_cast<float>(i) * 16, p.y, 16, kHigh, steps(i, 0), steps(i + 1, 0));
+    // the matrix turns the picture a quarter to the right and moves it by whole texels
+    p = cell("TEX MATRIX", 3);
+    const int shift = static_cast<int>(seconds * 4) & 7;
+    const f32 turn[2][4] = {{0, 1, 0, static_cast<f32>(shift) / 8}, {-1, 0, 0, 1}};
+    textured(), use(0, textures[T_8888], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
+    GXLoadTexMtxImm(turn, GX_TEXMTX0, GX_MTX2x4);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0, GX_FALSE, GX_PTIDENTITY);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1);
+    plain();
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) want[i] = textures[T_8888].want[(7 - (i & 7)) * 8 + (((i >> 3) + shift) & 7)], want[i].a = 255;
+    answer(p, want);
+}
+
+// --- page: TEV, depth, copies --------------------------------------------------------------------------------
+void tev_answer(Place p, Rgba (*f)(Rgba texel, int column)) {
+    plain();
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) want[i] = f(textures[T_8888].want[i], i & 7), want[i].a = 255;
+    answer(p, want);
+}
+void stage(int s, int a, int b, int c, int d, int op, int bias, int scale) {
+    GXSetTevColorIn(s, a, b, c, d);
+    GXSetTevColorOp(s, op, bias, scale, GX_TRUE, GX_TEVPREV);
+    GXSetTevAlphaIn(s, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GXSetTevAlphaOp(s, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+void draw_texture(Place p, Rgba c = kWhite) { picture(p.x, p.y, kHalf, kHigh, 0, 0, 1, 1, c); }
+
+char copy_name[2][32];        // addresses stand for the copies, as in the game
+void copy_cell(const char* label, bool half) {
+    const Place p = cell(label, 3);
+    Rgba want[64];
+    for (uint32_t i = 0; i < 64; i++) want[i] = patches(i & 7, i >> 3), want[i].a = 255;
+    answer({p.x - kHalf, p.y}, want);
+    GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh);
+    const u16 size = half ? kHalf / 2 : kHalf;
+    GXSetTexCopyDst(size, size, GX_TF_RGBA8, half);
+    GXCopyTex(copy_name[half], GX_FALSE);
+    box(p.x, p.y, kHalf, kHigh, {200, 0, 200, 255});       // must disappear
+    GXTexObj o;
+    GXInitTexObj(&o, copy_name[half], size, size, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&o, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&o, GX_TEXMAP0);
+    textured();
+    draw_texture(p);
+    plain();
+    answer(p, want);
+}
+void page_tev(float) {
+    const Texture& t = textures[T_8888];
+    const Rgba tint = {128, 200, 255, 255};
+    Place p = cell("MODULATE", 3);
+    textured(GX_MODULATE), use(0, t);
+    draw_texture(p, tint);
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r * 128 / 255.0f), clamp8(c.g * 200 / 255.0f), c.b, 255}; });
+    p = cell("ADD KONST", 3);
+    textured(), use(0, t);
+    GXSetTevKColor(GX_KCOLOR0, GXColor{60, 0, 90, 255}), GXSetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    stage(0, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    draw_texture(p);
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r + 60.0f), c.g, clamp8(c.b + 90.0f), 255}; });
+    p = cell("SUBTRACT X2", 5);
+    textured(), use(0, t);
+    stage(0, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_2);
+    draw_texture(p, {40, 40, 40, 255});
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8((c.r - 40) * 2.0f), clamp8((c.g - 40) * 2.0f), clamp8((c.b - 40) * 2.0f), 255}; });
+    p = cell("COMPARE R", 2);
+    textured(), use(0, t);
+    GXSetTevKColor(GX_KCOLOR0, GXColor{100, 0, 0, 255});
+    GXSetTevColorIn(0, GX_CC_TEXC, GX_CC_KONST, GX_CC_RASC, GX_CC_ZERO);
+    GXSetTevColorOp(0, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    draw_texture(p, tint);
+    tev_answer(p, [](Rgba c, int) { return c.r > 100 ? Rgba{128, 200, 255, 255} : kBlack; });
+    p = cell("SWAP BGR", 2);
+    textured(), use(0, t);
+    GXSetTevSwapModeTable(GX_TEV_SWAP3, GX_CH_BLUE, GX_CH_GREEN, GX_CH_RED, GX_CH_ALPHA);
+    GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP3);
+    draw_texture(p);
+    tev_answer(p, [](Rgba c, int) { return Rgba{c.b, c.g, c.r, 255}; });
+    // 2 stages, 2 textures
+    p = cell("2 TEXTURES", 4);
+    textured(GX_REPLACE), use(0, t), use(1, textures[T_AY8]);
+    GXSetNumTevStages(2);
+    GXSetTevDirect(1), GXSetTevSwapMode(1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevOrder(1, GX_TEXCOORD0, GX_TEXMAP1, GX_COLOR0A0);
+    stage(1, GX_CC_CPREV, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    draw_texture(p, tint);
+    tev_answer(p, [](Rgba c, int column) { return mix(c, Rgba{128, 200, 255, 255}, static_cast<float>(column * 36) / 255); });
+    // 6 textures added up: more than the 4 there are, so it takes two passes
+    p = cell("6 TEX 2 PASS", 4);
+    textured(GX_REPLACE), use(0, t);
+    GXSetNumTevStages(6);
+    for (int i = 1; i < 6; i++) {
+        use(i, textures[T_ADD]);
+        GXSetTevDirect(i), GXSetTevSwapMode(i, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GXSetTevOrder(i, GX_TEXCOORD0, i, GX_COLOR0A0);
+        stage(i, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    }
+    draw_texture(p);
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r + 50.0f), clamp8(c.g + 30.0f), c.b, 255}; });
+    // not translated yet (G10): the picture must come out unmoved, not black and not garbage
+    p = cell("INDIRECT", 3);
+    textured(), use(0, t), use(1, textures[T_A8Y8]);
+    const f32 matrix[2][3] = {{0.5f, 0, 0}, {0, 0.5f, 0}};
+    GXSetNumIndStages(1);
+    GXSetIndTexOrder(0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(0, 0, 0), GXSetIndTexMtx(1, matrix, 1);
+    GXSetTevIndWarp(GX_TEVSTAGE0, 0, GX_TRUE, GX_FALSE, 1);
+    draw_texture(p);
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+    tev_answer(p, [](Rgba c, int) { return c; });
+    // near, far, middle: the far one must not cover
+    p = cell("DEPTH TEST", 1);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    box(p.x, p.y, 40, 40, {240, 80, 60, 255}, 0.25f), box(p.x + 16, p.y + 16, 48, 48, {60, 200, 80, 255}, 0.75f);
+    box(p.x + 8, p.y + 28, 48, 24, {70, 90, 240, 255}, 0.5f);
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, kGray), box(p.right() + 16, p.y + 16, 48, 48, {60, 200, 80, 255});
+    box(p.right() + 8, p.y + 28, 48, 24, {70, 90, 240, 255}), box(p.right(), p.y, 40, 40, {240, 80, 60, 255});
+    p = cell("SCISSOR", 1);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    GXSetScissor(static_cast<u32>(p.x) + 11, static_cast<u32>(p.y) + 7, 33, 41);
+    box(p.x - 8, p.y - 8, kHalf, kHigh, {240, 200, 60, 255});
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, kGray), box(p.right() + 11, p.y + 7, 33, 41, {240, 200, 60, 255});
+    // the left square turns the way GX calls front, the right one the other way
+    p = cell("CULL BACK", 1);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    GXSetCullMode(GX_CULL_BACK);
+    box(p.x + 4, p.y + 8, 24, 48, {90, 220, 220, 255}), box(p.x + 60, p.y + 8, -24, 48, {220, 60, 60, 255});
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, kGray), box(p.right() + 4, p.y + 8, 24, 48, {90, 220, 220, 255});
+    copy_cell("SCREEN COPY", false);
+    copy_cell("COPY HALF", true);
+}
+
+// --- meshes ------------------------------------------------------------------------------------------------------
+// Converted meshes as the PC makes them: docs/mesh-format.md.
+struct Model {
+    GxbMeshLayout layout;
+    gx::Mesh mesh;
+};
+Model ring_model, tube;
+enum { RING = 32, ROUND = 16, TUBE_RINGS = 17, TUBE_ROUND = 12 };
+uint32_t ring_words[RING * ROUND * 3 + 16], tube_words[(TUBE_RINGS - 1) * TUBE_ROUND * 3 + 16];
+
+uint32_t cmp(V3 n) {
+    const auto f = [](float v, float k) { return static_cast<uint32_t>(static_cast<int32_t>(floorf(v * k + 0.5f))); };
+    return (f(n.x, 1023) & 0x7FF) | (f(n.y, 1023) & 0x7FF) << 11 | (f(n.z, 511) & 0x3FF) << 22;
+}
+// Triangles of a grid of (across + 1) x (down + 1) vertices
+uint32_t grid(uint32_t* words, uint32_t across, uint32_t down) {
+    uint32_t n = 0, half = 0, waiting = 0;
+    words[n++] = GXB_CMD_BEGIN_END, words[n++] = GXB_PRIM_TRIANGLES;
+    const uint32_t indices = across * down * 6;
+    words[n++] = GXB_CMD_ELEMENT16 | indices / 2 << 18;
+    const auto index = [&](uint32_t i) {
+        if (half) words[n++] = waiting | i << 16;
+        waiting = i, half ^= 1;
+    };
+    for (uint32_t y = 0; y < down; y++)
+        for (uint32_t x = 0; x < across; x++) {
+            const uint32_t a = y * (across + 1) + x, b = a + across + 1;
+            index(a), index(a + 1), index(b);
+            index(b), index(a + 1), index(b + 1);
+        }
+    words[n++] = GXB_CMD_BEGIN_END, words[n++] = 0;
+    return n;
+}
+void begin_layout(Model* m, uint8_t stride) {
+    memset(m, 0, sizeof *m);
+    memset(m->layout.nv_format, GXB_NV_OFF, sizeof m->layout.nv_format);
+    m->layout.stride = stride;
+    m->mesh.layout = &m->layout;
+}
+void attribute(Model* m, int slot, uint8_t format, uint8_t offset) {
+    m->layout.nv_format[slot] = format, m->layout.offset[slot] = offset;
+    m->layout.attr_mask |= static_cast<uint16_t>(1 << slot), m->layout.attr_count++;
+}
+uint32_t s16_pair(float x, float y, float scale) {
+    const auto f = [scale](float v) { return static_cast<uint32_t>(static_cast<int32_t>(floorf(v * scale + 0.5f))) & 0xFFFF; };
+    return f(x) | f(y) << 16;
+}
+
+constexpr float kTurn = 6.2831853f;
+// A ring: position, normal, texture coordinate in 16 bytes
+void make_ring() {
+    begin_layout(&ring_model, 16);
+    attribute(&ring_model, GXB_SLOT_POS, GXB_NV_S16X4, 0), attribute(&ring_model, GXB_SLOT_NRM, GXB_NV_CMP, 8);
+    attribute(&ring_model, GXB_SLOT_TEX(0), GXB_NV_S16X2, 12);
+    ring_model.layout.pos_frac = 12, ring_model.layout.tex_frac[0] = 11;
+    uint8_t* p = take((RING + 1) * (ROUND + 1) * 16, &ring_model.mesh.gpu);
+    if (!p) return;
+    for (int k = 0; k <= ROUND; k++)
+        for (int i = 0; i <= RING; i++, p += 16) {
+            const float a = static_cast<float>(i) * kTurn / RING, b = static_cast<float>(k) * kTurn / ROUND;
+            const V3 n = {cosf(a) * cosf(b), sinf(a) * cosf(b), sinf(b)};
+            const float r = 1.6f + 0.7f * cosf(b);
+            put_texel(p, s16_pair(cosf(a) * r, sinf(a) * r, 4096), 4);
+            put_texel(p + 4, s16_pair(0.7f * sinf(b), 0, 4096), 4);
+            put_texel(p + 8, cmp(n), 4);
+            put_texel(p + 12, s16_pair(static_cast<float>(i) * 8 / RING, static_cast<float>(k) * 4 / ROUND, 2048), 4);
+        }
+    ring_model.mesh.gx_attrs = GXB_GX_POS | GXB_GX_NRM | GXB_GX_TEX(0);
+    ring_model.mesh.slots = 1;
+    ring_model.mesh.words = ring_words, ring_model.mesh.nwords = grid(ring_words, RING, ROUND);
+}
+
+constexpr unsigned kBone[4] = {0, 3, 10, 15};      // palette slots; GX itself has only 10
+struct Point {
+    V3 at;
+    Rgba color;
+    int bone;
+};
+Point tube_point(int ring, int k) {
+    const float a = static_cast<float>(k) * kTurn / TUBE_ROUND, shade = 0.55f + 0.45f * cosf(a);
+    const int bone = ring * 4 / TUBE_RINGS;
+    static const Rgba c[4] = {{250, 90, 80, 255}, {250, 220, 90, 255}, {90, 220, 120, 255}, {110, 150, 255, 255}};
+    const float along = static_cast<float>(ring) * 1.0f - static_cast<float>(bone) * 4.0f;       // from its own joint
+    return {{cosf(a) * 1.6f, along, sinf(a) * 1.6f}, mix(kBlack, c[bone], ring & 1 ? shade : shade * 0.7f), bone};
+}
+// A tube of four stiff pieces, each on its own matrix: position with the matrix's row, color
+void make_tube() {
+    begin_layout(&tube, 12);
+    attribute(&tube, GXB_SLOT_POS, GXB_NV_S16X4, 0), attribute(&tube, GXB_SLOT_COL0, GXB_NV_RGBA8, 8);
+    tube.layout.pos_frac = 10;
+    uint8_t* p = take(TUBE_RINGS * (TUBE_ROUND + 1) * 12, &tube.mesh.gpu);
+    if (!p) return;
+    for (int r = 0; r < TUBE_RINGS; r++)
+        for (int k = 0; k <= TUBE_ROUND; k++, p += 12) {
+            const Point v = tube_point(r, k);
+            put_texel(p, s16_pair(v.at.x, v.at.y, 1024), 4);
+            put_texel(p + 4, (s16_pair(v.at.z, 0, 1024) & 0xFFFF) | kBone[v.bone] * 3 << 16, 4);
+            p[8] = v.color.r, p[9] = v.color.g, p[10] = v.color.b, p[11] = v.color.a;
+            tube.mesh.slots |= static_cast<uint16_t>(1u << kBone[v.bone]);
+        }
+    tube.mesh.gx_attrs = GXB_GX_POS | GXB_GX_CLR(0) | GXB_GX_PNMTXIDX;
+    tube.mesh.words = tube_words, tube.mesh.nwords = grid(tube_words, TUBE_ROUND, TUBE_RINGS - 1);
+}
+
+struct Mtx {
+    f32 m[3][4];
+};
+Mtx times(const Mtx& a, const Mtx& b) {
+    Mtx r;
+    for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 4; k++)
+            r.m[i][k] = a.m[i][0] * b.m[0][k] + a.m[i][1] * b.m[1][k] + a.m[i][2] * b.m[2][k] + (k == 3 ? a.m[i][3] : 0);
+    return r;
+}
+Mtx turned(int axis, float angle, V3 to) {
+    const float c = cosf(angle), s = sinf(angle);
+    if (axis == 0) return {{{1, 0, 0, to.x}, {0, c, -s, to.y}, {0, s, c, to.z}}};
+    if (axis == 1) return {{{c, 0, s, to.x}, {0, 1, 0, to.y}, {-s, 0, c, to.z}}};
+    return {{{c, -s, 0, to.x}, {s, c, 0, to.y}, {0, 0, 1, to.z}}};
+}
+void load(unsigned slot, const Mtx& m) {
+    const f32 n[3][3] = {{m.m[0][0], m.m[0][1], m.m[0][2]}, {m.m[1][0], m.m[1][1], m.m[1][2]}, {m.m[2][0], m.m[2][1], m.m[2][2]}};
+    gx::gx_load_slot(slot, m.m, n);
+}
+void unmoved() { load(0, turned(0, 0, {0, 0, 0})); }
+
+void solid() {
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GXSetCullMode(GX_CULL_BACK);
+}
+// The model seen from in front; bricks times three lights
+void draw_ring(float seconds) {
+    plain();
+    perspective();
+    textured(GX_MODULATE);
+    use(0, textures[T_BRICKS], GX_REPEAT, GX_REPEAT, GX_LINEAR, GX_LINEAR);
+    const Lamp lamps[3] = {{{-400, 500, 300}, {255, 235, 200, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}},
+                           {{500, 0, 100}, {40, 90, 200, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}},
+                           {{0, -500, 50}, {160, 50, 40, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}}};
+    load_lamps(lamps, 3, false, kWhite, {30, 30, 40, 255});
+    solid();
+    load(0, times(turned(0, seconds * 0.7f, {0, 0.1f, -7.5f}), turned(1, seconds, {0, 0, 0})));
+    gx::gx_draw_mesh(ring_model.mesh);
+    unmoved();
+    plain();
+    ortho();
+}
+void page_model(float seconds) { draw_ring(seconds); }
+
+void page_skin(float seconds) {
+    ncells = 1;
+    cells[0] = {"SKINNED", 32, 60, 288, 300, 12};
+    text(80, 44, "SKINNED BY THE GPU"), text(380, 44, "BY THE CPU");
+    plain();
+    perspective();
+    solid();
+    // each piece hangs on the end of the one before
+    Mtx bone[2][4];
+    for (int side = 0; side < 2; side++) {
+        // the middle of each picture; the same distance from the middle of the view would show the tubes from two sides
+        Mtx at = turned(1, 0.6f, {0, -7.5f, -30});
+        for (int i = 0; i < 4; i++) {
+            if (i) at = times(at, turned(2, 0.45f * sinf(seconds * 1.7f + static_cast<float>(i)), {0, 4, 0}));
+            bone[side][i] = at;
+        }
+    }
+    GXSetViewport(-144, 0, 640, 480, 0, 1);
+    for (int i = 0; i < 4; i++) load(kBone[i], bone[0][i]);
+    gx::gx_draw_mesh(tube.mesh);
+    unmoved();
+    GXSetViewport(144, 0, 640, 480, 0, 1);
+    for (int r = 0; r + 1 < TUBE_RINGS; r++) {
+        GXBegin(GX_TRIANGLES, GX_VTXFMT0, TUBE_ROUND * 6);
+        for (int k = 0; k < TUBE_ROUND; k++) {
+            static const int order[6][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 0}, {0, 1}, {1, 1}};
+            for (const auto& o : order) {
+                const Point v = tube_point(r + o[0], k + o[1]);
+                const auto& m = bone[1][v.bone].m;
+                const auto row = [&](int i) { return m[i][0] * v.at.x + m[i][1] * v.at.y + m[i][2] * v.at.z + m[i][3]; };
+                corner(row(0), row(1), -row(2), v.color);
+            }
+        }
+    }
+    GXSetViewport(0, 0, 640, 480, 0, 1);
+    plain();
+    ortho();
+}
+
+struct Page {
+    const char* name;
+    void (*draw)(float seconds);
+    const char* look[3];
+};
+#define HALVES "IN EVERY CELL THE LEFT AND RIGHT HALF ARE ALIKE"
+const Page pages[] = {
+    {"SPINNING MODEL", page_model,
+     {"A BRICK RING TURNS SMOOTHLY. WARM LIGHT FROM THE", "UPPER LEFT, BLUE FROM THE RIGHT, RED FROM BELOW.", "NO HOLES, NO FLICKER, NO TEARING."}},
+    {"BLEND FACTORS", page_blend, {HALVES, "4 BANDS EACH. TOP ROWS: SOURCE TIMES FACTOR.", "LOWER ROWS: SCREEN TIMES FACTOR."}},
+    {"LOGIC OPERATIONS", page_logic, {HALVES, "CLEAR IS BLACK, SET IS WHITE, NOOP SHOWS THE", "RED, BLUE, DARK AND GREEN BANDS UNTOUCHED."}},
+    {"ALPHA COMPARE", page_alpha, {HALVES, "ALPHA RISES FROM LEFT TO RIGHT. NEVER IS ALL", "BLUE, ALWAYS ALL YELLOW, EQUAL ONE THIN STRIPE."}},
+    {"FOG AND LIGHT", page_light, {HALVES, "FOG GOES FROM YELLOW TO BLUE. THE 3 LIGHTS ARE", "RED LEFT, GREEN RIGHT AND BLUE AT THE BOTTOM."}},
+    {"TEXTURE FORMATS", page_formats, {HALVES, "8 BY 8 SHARP SQUARES. NO SHIFT BY HALF A SQUARE,", "NO SWAPPED COLORS."}},
+    {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
+    {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
+    {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
+};
+
+}  // namespace
+
+bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
+    GXInit(fifo, fifo_bytes);
+    memory = m;
+    used = 0, full = false;
+    make(&textures[T_FONT], AY8, 128, 32, [](uint32_t x, uint32_t y) {
+        const uint32_t row = kTestFont[(y >> 3) * 16 + (x >> 3)][y & 7];
+        const uint8_t on = (x & 7) < 5 && (row >> (4 - (x & 7)) & 1) ? 255 : 0;
+        return Rgba{on, on, on, on};
+    });
+    static const struct { int at, format; } plain_ones[] = {{T_AY8, AY8}, {T_A8Y8, A8Y8}, {T_565, R5G6B5}, {T_1555, A1R5G5B5}, {T_4444, A4R4G4B4},
+        {T_8888, A8R8G8B8}, {T_LIN8888, LIN_A8R8G8B8}, {T_LIN565, LIN_R5G6B5}, {T_LIN8, LIN_AY8}, {T_PADDED, A8R8G8B8}};
+    for (const auto& p : plain_ones) make(&textures[p.at], p.format, 8, 8, patches);
+    textures[T_PADDED].record.src_width = textures[T_PADDED].record.src_height = 6;
+    textures[T_PADDED].record.flags |= GXB_TEX_PADDED;
+    make(&textures[T_OBLONG], A8R8G8B8, 16, 4, patches);
+    make(&textures[T_STEPS], A8R8G8B8, 4, 4, steps);
+    make(&textures[T_ADD], A8R8G8B8, 8, 8, [](uint32_t, uint32_t) { return Rgba{10, 6, 0, 255}; });
+    make(&textures[T_BRICKS], A8R8G8B8, 32, 32, [](uint32_t x, uint32_t y) {
+        const uint32_t row = y >> 3, along = (x + (row & 1) * 8) & 15;
+        const bool joint = (y & 7) == 0 || along == 0;
+        const uint8_t grain = static_cast<uint8_t>((x * 7 + y * 13) % 23);
+        return joint ? Rgba{200, 195, 185, 255} : Rgba{static_cast<uint8_t>(200 - grain), static_cast<uint8_t>(105 - grain), static_cast<uint8_t>(80 - grain), 255};
+    });
+    make_dxt(&textures[T_DXT1], false, false);
+    make_dxt(&textures[T_DXT5], true, false);
+    make_dxt(&textures[T_GRAY], false, true);
+    make_levels(&textures[T_LEVELS]);
+    make_ring();
+    make_tube();
+    return !full;
+}
+
+unsigned test_pages() { return sizeof pages / sizeof *pages; }
+const char* test_name(unsigned page) { return pages[page % test_pages()].name; }
+const TestCell* test_cells(unsigned* count) { return *count = ncells, cells; }
+
+void test_draw(unsigned page, float seconds, const char* status) {
+    const Page& p = pages[page % test_pages()];
+    ncells = 0;
+    GXSetPixelFmt(GX_PF_RGBA6_Z24, GX_ZC_LINEAR);
+    GXSetViewport(0, 0, 640, 480, 0, 1);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+    unmoved();
+    GXSetCurrentMtx(GX_PNMTX0);
+    plain();
+    ortho();
+    p.draw(seconds);
+    text(kLeft, kTop, p.name, {255, 220, 90, 255});
+    for (int i = 0; i < 3; i++) text(kLeft, 382 + static_cast<float>(i) * 18, p.look[i], {190, 210, 230, 255});
+    if (status) text(kLeft, 438, status, {150, 230, 150, 255});
+    plain();
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);        // so that the clear reaches depth too
+    GXSetDispCopySrc(0, 0, 640, 480);
+    GXSetDispCopyDst(640, 480);
+    GXSetCopyClear(GXColor{16, 18, 28, 255}, 0xFFFFFF);
+    GXCopyDisp(copy_name, GX_TRUE);
+}
+
+}  // namespace nv2a
+}  // namespace gxb

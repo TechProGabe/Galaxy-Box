@@ -115,6 +115,7 @@ Tile read_tile(uint32_t (*reg)(uint32_t), uint32_t address, uint32_t bytes, uint
 /* Reads back and logs both surfaces. False: one isn't tiled as it should be, or depth isn't compressed. Drawing is right
  * either way, only slower. */
 bool check_tiles(uint32_t (*reg)(uint32_t), const Surfaces& s);
+extern bool tiled;                        /* what check_tiles said when the device started */
 
 /* --- the seam for G14 -------------------------------------------------------------------------- */
 /* Counts the pixels that pass the depth test between the two calls. The answer is there a frame later; asking doesn't
