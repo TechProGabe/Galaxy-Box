@@ -1259,8 +1259,9 @@ void read_ztexture() {
         if (op == GX_ZT_REPLACE && (f5 & 3) == 2 && (size & 0xFFFFFF) == (3u | 3u << 10 | 6u << 20) && w && !((uintptr_t)w & 3)) {
             constant = (w[0] & 0xFFFF) == w[0] >> 16 && (w[8] & 0xFFFF) == w[8] >> 16;
             for (unsigned i = 1; i < 8; i++) constant &= w[i] == w[0] && w[8 + i] == w[8];
-            /* 16 pairs of (unused, high), then 16 of (middle, low), written as words by the game */
-            z = (float)(((w[0] & 0xFF) << 16 | (w[8] & 0xFFFF)) + (f4 & 0xFFFFFF)) * (1.0f / 16777215.0f);
+            /* 16 pairs of (unused, high), then 16 of (middle, low). JFWDisplay has them as words, MR::clearZBuffer as bytes, so
+             * high is on one side or the other; unused is 0 in both */
+            z = (float)((((w[0] | w[0] >> 8) & 0xFF) << 16 | (w[8] & 0xFFFF)) + (f4 & 0xFFFFFF)) * (1.0f / 16777215.0f);
         }
         if (!constant) z = -1, note(N_ztexture, op, f5 & 3, f4);
     }
