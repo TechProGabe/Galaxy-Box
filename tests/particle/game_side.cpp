@@ -17,6 +17,7 @@
 #include <JSystem/JParticle/JPAParticle.hpp>
 #include <JSystem/JParticle/JPAResourceManager.hpp>
 #include <JSystem/JParticle/JPATexture.hpp>
+#include <JSystem/JUtility/JUTPalette.hpp>
 #include <revolution/os.h>
 
 #include "bridge.h"
@@ -24,8 +25,9 @@
 extern "C" {
 int vsnprintf(char*, __SIZE_TYPE__, const char*, __builtin_va_list);
 void (*b_stop)(const char* message);
-void* (*b_take)(unsigned long size, unsigned align);
-void (*b_give)(void* memory);
+void* malloc(__SIZE_TYPE__);
+void free(void*);
+unsigned long b_taken;
 
 __attribute__((noreturn)) void gxb_fatal(const char* format, ...) {
     static char text[512];
@@ -43,7 +45,7 @@ void OSUnlockMutex(OSMutex*) {}
 // --- archives ---
 JSUList<JKRFileLoader> JKRFileLoader::sVolumeList;
 OSMutex JKRFileLoader::sVolumeListMutex;
-JKRDisposer::JKRDisposer() {}
+JKRDisposer::JKRDisposer() : mLink(this) {}
 JKRDisposer::~JKRDisposer() {}
 JKRFileLoader::JKRFileLoader() : mLoaderLink(this) {}
 JKRFileLoader::~JKRFileLoader() {}
@@ -103,10 +105,11 @@ void b_draw(void* manager, const float eye[3][4], const float light[3][4], int g
     info.setPrjMtx(light);
     of(manager)->draw(&info, group);
 }
-int b_particles(void* emitter) { return emitter_of(emitter)->getParticleNumber(); }
+int b_particles(void* manager) { return static_cast<int>(of(manager)->ptclNum) - static_cast<int>(of(manager)->mPtclPool.getNum()); }
 void b_hide(void* emitter, int every) {
     int i = 0;
-    for (auto* list : {&emitter_of(emitter)->mAlivePtclBase, &emitter_of(emitter)->mAlivePtclChld})
+    JPAList<JPABaseParticle>* const lists[2] = {&emitter_of(emitter)->mAlivePtclBase, &emitter_of(emitter)->mAlivePtclChld};
+    for (auto* list : lists)
         for (JPANode<JPABaseParticle>* n = list->getFirst(); n; n = n->getNext())
             if (++i % every == 0) n->getObject()->setInvisibleParticleFlag();
 }
@@ -119,10 +122,41 @@ const BridgeSize b_sizes[] = {{"JPABaseShapeData", sizeof(JPABaseShapeData), 0x3
                               {nullptr, 0, 0}};
 }  // extern "C"
 
-void* operator new(__SIZE_TYPE__ size) { return b_take(size, 16); }
-void* operator new[](__SIZE_TYPE__ size) { return b_take(size, 16); }
-void* operator new(__SIZE_TYPE__ size, JKRHeap*, int) { return b_take(size, 16); }
-void* operator new[](__SIZE_TYPE__ size, JKRHeap*, int) { return b_take(size, 16); }
-void operator delete(void* memory) noexcept { b_give(memory); }
-void operator delete[](void* memory) noexcept { b_give(memory); }
-void* JKRHeap::alloc(u32 size, int, JKRHeap*) { return b_take(size, 16); }
+static void* take(__SIZE_TYPE__ size) {
+    void* const p = malloc(size);
+    __builtin_memset(p, 0xCD, size);  // what a new block holds is anyone's guess
+    b_taken += size;
+    return p;
+}
+void* operator new(__SIZE_TYPE__ size) { return take(size); }
+void* operator new[](__SIZE_TYPE__ size) { return take(size); }
+void* operator new(__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
+void* operator new[](__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
+void operator delete(void* memory) noexcept { free(memory); }
+void operator delete[](void* memory) noexcept { free(memory); }
+void* JKRHeap::alloc(u32 size, int, JKRHeap*) { return take(size); }
+void* operator new[](__SIZE_TYPE__ size, int) { return take(size); }
+
+// --- only for textures with palettes, which the PC tool leaves none of ---
+void JUTPalette::storeTLUT(GXTlut, GXTlutFmt, JUTTransparency, u16, void*) { __builtin_trap(); }
+bool JUTPalette::load() { __builtin_trap(); }
+extern "C" void DCFlushRange(void*, u32) {}
+
+// MathUtil.cpp's
+namespace MR {
+void normalize(TVec3f* v) { PSVECNormalize(v, v); }
+bool normalizeOrZero(TVec3f* v) {
+    if (isNearZero(*v, 0.001f)) {
+        v->zero();
+        return true;
+    }
+    PSVECNormalize(v, v);
+    return false;
+}
+bool isNearZero(const TVec3f& v, f32 most) { return !(v.x > most || v.x < -most || v.y > most || v.y < -most || v.z > most || v.z < -most); }
+bool isSameDirection(const TVec3f& a, const TVec3f& b, f32 most) {
+    TVec3f across;
+    PSVECCrossProduct(&a, &b, &across);
+    return isNearZero(across, most);
+}
+}  // namespace MR

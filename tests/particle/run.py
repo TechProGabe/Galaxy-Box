@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Particle effects through the game's own JParticle classes, drawn by the model of the NV2A.
+
+    python3 tests/particle/run.py                     needs clang++ (or CXX=...) and tools/petari.py sync
+    python3 tests/particle/run.py --pictures DIR      also writes what was drawn, as PNG
+    python3 tests/particle/run.py --only cost         one test; the names are in test_particle.cpp
+    python3 tests/particle/run.py --seed 7 --random 200
+
+Everything is made up here: effects.h writes .jpc files as the PC tool converts them. The pictures to compare with come from a
+program of their own: JParticle and Overwrite.cpp as Petari has them, without our patches, on wii_gx.cpp, a small GX that draws in
+software by the Wii's rules. Both play scenes.h with the same numbers. SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import argparse
+import glob
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+PETARI = ROOT / "third_party" / "petari"
+sys.path[:0] = [str(ROOT / "tests" / "nv2a")]
+import png  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("layout2d_run", ROOT / "tests" / "layout2d" / "run.py")
+layout2d = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(layout2d)
+
+JPA = "src/JSystem/JParticle"
+OVERWRITE = "src/Game/System/Overwrite.cpp"
+REST = ["src/JSystem/JUtility/JUTTexture.cpp", "src/JSystem/JSupport/JSUList.cpp", "src/JSystem/JMath/JMATrigonometric.cpp",
+        "src/JSystem/JMath/JMath.cpp"]
+# Angles go round by dropping what doesn't fit 16 bits, on the Wii and with the console's cvttss2si alike.
+CHECKED = [*layout2d.CHECKED, "-fno-sanitize=float-cast-overflow"]
+
+
+def change(text, pattern, to, count):
+    text, found = re.subn(pattern, to, text, flags=re.M | re.S)
+    if found != count:
+        sys.exit(f"Petari's code has changed: {pattern}")
+    return text
+
+
+def original(path):
+    result = subprocess.run(["git", "-C", str(PETARI), "show", f"HEAD:{path}"], capture_output=True)
+    if result.returncode:
+        sys.exit(f"{path} isn't in Petari's commit")
+    return result.stdout.decode("utf-8")
+
+
+def sources(folder):
+    """JParticle twice, as Petari has it and with our patches; and what Overwrite.cpp has of it. Copies, because lists of functions
+    have 8 bytes for each one here."""
+    lists = {}
+    for kind in ("old", "new"):
+        (folder / kind).mkdir()
+        lists[kind] = []
+        for path in sorted((PETARI / JPA).glob("*.cpp")):
+            text = original(f"{JPA}/{path.name}") if kind == "old" else path.read_text(encoding="utf-8")
+            if path.stem == "JPAResource":
+                text = change(text, r"(JKRAllocFromHeap\(heap, \w+) \* 4, 4\)", r"\1 * sizeof(void*), 8)", 7)
+            lists[kind].append(folder / kind / path.name)
+            lists[kind][-1].write_text(text, encoding="utf-8")
+        # Overwrite.cpp: the start, then JParticle's part
+        text = (PETARI / OVERWRITE).read_text(encoding="utf-8")
+        text = change(text, r"^#include <(?:JSystem/(?!JParticle)|revolution/sc|cstdarg)[^>]*>\n|^#include \"Game/System/[^\n]*\n", "", 27)
+        text = change(text, r"^namespace \{\n    const u8 sUnitMask.*?(?=^namespace \{\n(?:(?!^\};?).)*?noLoadPrj)", "", 1)
+        text = change(text, r"^void JKRAramPiece::startDMA.*", "", 1)
+        lists[kind].append(folder / kind / "Overwrite.cpp")
+        lists[kind][-1].write_text(text, encoding="utf-8")
+    return lists
+
+
+def build(cxx, folder, name, jparticle, chip, checked):
+    extra = CHECKED if checked else []
+    flags = [*layout2d.game_flags(folder), *extra]
+    if not checked:
+        flags[flags.index("-O1")] = "-O2"
+    host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]
+    game = [*jparticle, *(PETARI / path for path in REST), HERE / "game_side.cpp"]
+    if chip:
+        game += [*sorted((ROOT / "src/sdk/particle").glob("*.cpp")), ROOT / "src/sdk/layout/tpl.cpp"]
+        host = [HERE / "test_particle.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/copy.cpp", ROOT / "src/nv2a/tiles.cpp",
+                *sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp")))]
+    else:
+        host = [HERE / "wii_gx.cpp"]
+    jobs, objects = [], []
+    for source, command in [*((path, [cxx, "-x", "c++", *flags]) for path in game), *((path, [cxx, *host_flags]) for path in host),
+                            *((ROOT / "src/math" / path, [cxx, "-x", "c", "-O2", "-ffp-contract=off", *extra]) for path in ("mtx.c", "vec.c"))]:
+        objects.append(str(folder / f"{name}{len(objects)}.o"))
+        jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])
+    layout2d.compile_all(jobs)
+    program = str(folder / name)
+    result = subprocess.run([cxx, *extra, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
+    if result.returncode:
+        sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
+    return program
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", nargs="+", default=[], help="tests by name")
+    parser.add_argument("--pictures", type=Path, help="folder for what was drawn")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--random", type=int, default=30, help="how many effects made by chance")
+    args = parser.parse_args()
+    cxx = os.environ.get("CXX") or shutil.which("clang++")
+    if not cxx:
+        sys.exit("clang++ is needed. Or set CXX")
+    if not (PETARI / "src").exists():
+        sys.exit("third_party/petari is missing: run tools/petari.py sync")
+    env = {"ASAN_OPTIONS": "symbolize=0:detect_leaks=0", **os.environ}
+    same = ["--seed", str(args.seed), "--random", str(args.random)]
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary)
+        layout2d.replaced(folder)
+        lists = sources(folder)
+        shots = folder / "pictures"
+        shots.mkdir()
+        # The sanitizer's numbers for time mean nothing, so `cost` runs in a program without it.
+        for name, checked in (("checked", True), ("fast", False)):
+            only = [test for test in args.only if (test == "cost") != checked] or ([] if args.only else [] if checked else ["cost"])
+            if args.only and not only:
+                continue
+            if checked and (not only or {"scenes", "random"} & set(only)):
+                wii = build(cxx, folder, "wii", lists["old"], False, False)
+                if subprocess.run([wii, *same, "--out", str(shots)]).returncode:
+                    sys.exit("tests/particle: the original code on wii_gx.cpp failed")
+            program = build(cxx, folder, name, lists["new"], True, checked)
+            command = [program, *same, "--wanted", str(shots), *(["--pictures", str(shots)] if args.pictures and checked else []), *only]
+            failed = subprocess.run(command, env=env).returncode
+            if args.pictures:
+                args.pictures.mkdir(parents=True, exist_ok=True)
+                for ppm in shots.glob("*.ppm"):
+                    png.convert(ppm, args.pictures / f"{ppm.stem}.png")
+            if failed:
+                sys.exit("tests/particle failed")
+
+
+if __name__ == "__main__":
+    main()

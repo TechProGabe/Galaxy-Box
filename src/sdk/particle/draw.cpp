@@ -44,8 +44,8 @@ inline V4 unit(V4 v) {
     const V4 s = v * v;
     return v * (1.0f / __builtin_sqrtf(s[0] + s[1] + s[2]));
 }
-// MR::isNearZero: a small cube, not a ball
-inline bool small(float v) { return v <= 0.001f && v >= -0.001f; }
+// MR::isNearZero: a small cube, not a ball, and what isn't a number is in it
+inline bool small(float v) { return !(v > 0.001f || v < -0.001f); }
 inline bool small(V4 v) { return small(v[0]) && small(v[1]) && small(v[2]); }
 // A color in the fourth lane. Only moved and ORed: as a float it may be anything, and arithmetic would change it
 inline V4 fourth(uint32_t color) {
@@ -442,7 +442,7 @@ void draw_rope(const Job& j, float left, float right, bool upright) {
             side = small(side) ? V4{1, 0, 0, 0} : unit(side);
             if (j.shape == kCrossRope) {  // MR::isSameDirection
                 const V4 apart = cross(d, side);
-                const auto near = [](float v) { return v <= 0.01f && v >= -0.01f; };
+                const auto near = [](float v) { return !(v > 0.01f || v < -0.01f); };
                 if (near(apart[0]) && near(apart[1]) && near(apart[2])) side = V4{0, 1, 0, 0};
             }
             const V4 axis = unit(cross(d, side));
@@ -554,16 +554,7 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
     j.work = work, j.emitter = emitter, j.res = res, j.base = base;
     const uint32_t type = child ? child->getType() : base->getType();
     j.shape = (child ? base->isNoDrawChild() : base->isNoDrawParent()) ? kNothing : shape_of(type);
-    const bool rope = j.shape == kRope || j.shape == kCrossRope;
-    if (!many || j.shape == kNothing || (rope && many < 2) || !gxb::gx::draw_ready()) {
-        if (call) call->draw(emitter);
-        return;
-    }
-    const bool turning = extra && extra->isEnableRotateAnm();
-    j.turned = j.shape == kRotation || turning || (child && child->isRotateOn());
-    if (j.shape <= kLine || j.shape == kDirected) j.turned = false;
-    j.crossed = work->mDLType != 0;
-    j.flat = !j.crossed && work->mPlaneType == 1;
+    const bool rope = shape_of(type) == kRope || shape_of(type) == kCrossRope;
     j.backwards = base->isDrawFwdAhead();
 
     // --- colors: JPARegist* ---
@@ -591,6 +582,23 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
         if (child) child->getEnvClr(&c);
         c1 = times(word(c), light1);
     }
+    // the last particle's colors stay in the registers. Even if none is drawn, a rope after it may read them
+    const auto leave = [&] {
+        if (!many) return;
+        const Particle& end = last(j)->mData;
+        if (j.own_c0) c0 = color0(j, end);
+        else if (j.faded_c0) c0 = faded(emitter0, end.mPrmColorAlphaAnm);
+        if (j.own_c1) c1 = color1(j, end);
+    };
+    if (!many || j.shape == kNothing || (rope && many < 2) || !gxb::gx::draw_ready()) {
+        if (call) call->draw(emitter);
+        return leave();
+    }
+    const bool turning = extra && extra->isEnableRotateAnm();
+    j.turned = j.shape == kRotation || turning || (child && child->isRotateOn());
+    if (j.shape <= kLine || j.shape == kDirected) j.turned = false;
+    j.crossed = work->mDLType != 0;
+    j.flat = !j.crossed && work->mPlaneType == 1;
     const uint32_t tev = base->mpData->mFlags >> 15 & 7;
     const bool mixes = tev == 3 || tev == 4;
     j.second_c1 = mixes && j.own_c1 && !rope;
@@ -639,10 +647,5 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
         if (j.shape != kUpright || !small(xyz(axis))) draw_quads(j);
     }
     GXSetNumChans(0);  // as JPAEmitterManager::draw leaves it
-
-    // the last particle's colors stay in the registers
-    const Particle& end = last(j)->mData;
-    if (j.own_c0) c0 = color0(j, end);
-    else if (j.faded_c0) c0 = faded(emitter0, end.mPrmColorAlphaAnm);
-    if (j.own_c1) c1 = color1(j, end);
+    leave();
 }

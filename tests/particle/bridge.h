@@ -10,9 +10,8 @@ extern "C" {
 
 /* gxb_fatal() ends here and must not return. */
 extern void (*b_stop)(const char* message);
-/* Memory for everything the game makes. */
-extern void* (*b_take)(unsigned long size, unsigned align);
-extern void (*b_give)(void* memory);
+/* Bytes that anyone has asked for with `new` or from a heap, both halves of the test together */
+extern unsigned long b_taken;
 
 /* The archive that `file` came from: what it says about its size. 0: it doesn't know the file */
 void b_archive(const void* file, unsigned size);
@@ -29,7 +28,7 @@ void b_stop_emitting(void* emitter);
 void b_step(void* manager, int group);
 /* as ParticleDrawExecutor: the camera, and what throws a picture on the particles */
 void b_draw(void* manager, const float eye[3][4], const float light[3][4], int group);
-int b_particles(void* emitter);
+int b_particles(void* manager);                 /* in the pool's use, all emitters together */
 void b_hide(void* emitter, int every);          /* one particle in so many, as the game's callbacks do it */
 
 struct BridgeSize { const char* name; unsigned size, wii; };
