@@ -86,7 +86,8 @@ void bank(File& file) {
     if (file.word(0) != name("IBNK")) file.fail("not a bank");
     if (file.word(12) != 1) file.fail("not a bank of version 1");
     u32 envelopes = 0, oscillators = 0, list = 0;
-    for (u32 at = 0x20; file.good() && at + 8 <= file.size;) {
+    // Like the game, no further than the last of the three: what follows need not be made of parts.
+    for (u32 at = 0x20; file.good() && at + 8 <= file.size && !(envelopes && oscillators && list);) {
         const u32 kind = file.word(at), size = file.word(at + 4);
         if (!file.has(at + 8, size)) break;
         if (kind == name("ENVT") && !envelopes) envelopes = at;

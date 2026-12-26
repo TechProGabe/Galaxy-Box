@@ -105,7 +105,7 @@ void ChipModel::run(int count) {
                     const int64_t whole = static_cast<int64_t>(v.place);
                     const double part = v.place - static_cast<double>(whole);
                     const double now = sample(v, whole) * (1.0 - part) + sample(v, whole + 1) * part;
-                    if (v.filter > 0.0) {  // two poles, no resonance
+                    if (v.filter > 0.0) {  // two poles, Q of 1
                         v.low[1] += v.filter * v.low[0];
                         v.low[0] += v.filter * (now - v.low[1] - v.low[0]);
                     }
@@ -123,6 +123,18 @@ void ChipModel::run(int count) {
         if (!keep) continue;
         for (const float* out : mix) left.push_back(out[0]), right.push_back(out[1]);
     }
+}
+
+double frequency(const std::vector<float>& x, size_t from) {
+    double first = -1.0, last = -1.0;
+    int count = 0;
+    for (size_t i = from + 1; i < x.size(); ++i) {
+        if (!(x[i - 1] < 0.0f && x[i] >= 0.0f)) continue;
+        last = static_cast<double>(i - 1) + x[i - 1] / static_cast<double>(x[i - 1] - x[i]);
+        if (first < 0.0) first = last;
+        else ++count;
+    }
+    return count * 48000.0 / (last - first);
 }
 
 extern "C" {

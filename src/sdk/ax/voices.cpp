@@ -92,6 +92,7 @@ bool set_oscillator(JASDsp::TChannel& ch) {
     for (u32 i = 0; i < sizeof kOscillators / 2; ++i) {
         if (kOscillators[i] != ch._100) continue;
         ch._118 = kOscillatorStart + i * kOscillatorBytes;
+        ch._100 = kWaveSource;  // a wave like any other from here on
         ch._102 = 1;
         ch._110 = 0, ch._114 = kOscillatorBlocks * kBlock;
         ch._68 = 0;
@@ -277,7 +278,7 @@ void render(JASDsp::TChannel& ch, Channel& state) {
         leave(state);
         return finish(ch, state);
     }
-    if (ch.mPauseFlag) return leave(state);
+    if (ch.mPauseFlag || !ch.mPitch) return leave(state);  // it stands still, which is silence
 
     set_filters(ch, state);
     state.sound.pitch = ch.mPitch;

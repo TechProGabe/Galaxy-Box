@@ -62,22 +62,22 @@ constexpr int pitch_units(uint32_t pitch) {
     return units < kPitchMin ? kPitchMin : units > kPitchMax ? kPitchMax : units;
 }
 
-// The chip can only turn down, and the game's loudest voice (0x7FFF at a master volume of 3.6) is 5 dB over full scale. So
-// everything is played at half, and the balance between voices stays the game's. docs/audio.md, "Loudness".
+// The chip can only turn down. That is enough: the game's loudest voice is 12,000 at a master volume of 3.6, 0.66 of full scale.
 constexpr int kSilence = -6400;  // DSBVOLUME_HW_MIN
-constexpr int kHalf = 602;
 constexpr int volume_units(uint32_t volume, uint32_t master) {
     if (!volume || !master) return kSilence;
     const int32_t octaves = log2_q16(volume) + log2_q16(master) - (16 + 12) * 65536;      // amplitude
-    const int hundredths = static_cast<int>((static_cast<int64_t>(octaves) * 60206 + 3276800) >> 16) / 100 - kHalf;
+    const int hundredths = static_cast<int>((static_cast<int64_t>(octaves) * 60206 + 3276800) >> 16) / 100;
     return hundredths < kSilence ? kSilence : hundredths > 0 ? 0 : hundredths;
 }
 
-// The chip's cutoff is a coefficient: 2 * pi * f / 48000 as 1/4096 octave. The most it takes is 1.0, 7,639 Hz.
+// `hz` is where the sound is 3 dB down. The chip's filter has two poles and a Q of 1, so that is at 1.272 times its own
+// frequency, the root of (1 + root of 5) / 2. The chip takes 2 * pi * f / 48000 as 1/4096 octave, at most 1.0: 7,639 Hz there,
+// 9,717 here. What is filtered higher up than that isn't filtered.
+constexpr uint32_t kFilterTop = 9717;
 constexpr int filter_units(uint32_t hz) {
-    constexpr int32_t top = log2_q16(7639);
-    if (!hz || hz >= 7639) return kNoFilter;
-    const int units = (log2_q16(hz) - top) >> 4;
+    if (!hz || hz >= kFilterTop) return kNoFilter;
+    const int units = (log2_q16(hz) - log2_q16(kFilterTop)) >> 4;
     return units < -32768 ? -32768 : units;
 }
 

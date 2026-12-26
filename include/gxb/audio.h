@@ -45,7 +45,7 @@ typedef struct GxbWave {
 typedef struct GxbSound {
     unsigned short pitch;             /* 0x1000 is 1.0. At most 0x5FE8, the chip's limit; more is played at that */
     unsigned short left, right;       /* 0x10000 would be 1.0, before the master volume */
-    unsigned short cutoff;            /* 0: no filter. Otherwise a low-pass at this many Hz */
+    unsigned short cutoff;            /* 0: no filter. Otherwise a low-pass, 3 dB down at this many Hz */
 } GxbSound;
 
 /* A number from 0, or -1: no voice free, or a wave outside the sample memory (logged). */

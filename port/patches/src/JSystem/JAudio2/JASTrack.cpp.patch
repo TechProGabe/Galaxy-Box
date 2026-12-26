@@ -14,3 +14,15 @@ diff --git a/src/JSystem/JAudio2/JASTrack.cpp b/src/JSystem/JAudio2/JASTrack.cpp
      return seqTime;
  }
  
+@@ -561,7 +567,11 @@ void JASTrack::setFIR(const s16* FIRFilter) {
+ }
+ 
+ void JASTrack::setIIR(const s16* IIRFilter) {
++#ifdef GXB_PORT  // both callers have four
++    for (u32 i = 0; i < 4; i++) {
++#else
+     for (u32 i = 0; i < 8; i++) {
++#endif
+         mIIR[i] = IIRFilter[i];
+     }
+ 

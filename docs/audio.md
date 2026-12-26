@@ -41,9 +41,8 @@ Read in RXDK's DirectSound, and what follows from it:
 | One lock for all calls | Only the audio thread calls, so it never waits there |
 | `DirectSoundDoWork` only does housekeeping that may wait: sounds that ended, stuck voices | Once in each round of the audio thread |
 
-**Loudness.** The game's loudest voice, 0x7FFF at a master volume of 3.6, is 5 dB over full scale, and the chip can't turn anything up. So everything is
-played at half (`kHalf`), 6 dB below the Wii. That keeps the balance between voices exact, and loud scenes clip less. If it is too quiet on a TV, that number is the one to change;
-voices over full scale then come out too quiet.
+**Loudness.** As on the Wii, with no headroom anywhere. The chip can only turn a voice down, and never has to do more: the game's loudest voice has a volume of 12,000 of 65,536 at a
+master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices together can go over full scale, and are cut off there, on the Wii as here.
 
 **Which cache does the chip see?** DirectSound never writes back the CPU's cache, though the chip reads tables that the CPU wrote normally. That suggests that it sees the
 cache, but nobody says so. So samples are written past the cache, which is right either way. Page 6 below answers it.

@@ -159,7 +159,7 @@ int gxb_audio_open(void* samples, unsigned int bytes) {
         gxb_log("audio: DirectSound didn't start: %08lx. No sound", hr);
         return 0;
     }
-    // Our halving (gxb/audio_core.h) is the only headroom.
+    // None: voices add up to what they did on the Wii, and are cut off at the same height.
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_LEFT, 0);
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_RIGHT, 0);
     voices.open(bytes);

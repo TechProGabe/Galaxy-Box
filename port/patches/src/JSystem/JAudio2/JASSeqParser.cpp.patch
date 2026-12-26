@@ -88,7 +88,15 @@ diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqPa
      return 0;
  }
  
-@@ -865,7 +900,15 @@ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
+@@ -862,10 +897,23 @@ s32 JASSeqParser::parseNoteOn(JASTrack* track, u8 pitch) {
+ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
+     Command* cmd;
+ 
++#ifdef GXB_PORT  // the one after 0x90 to 0x97 may be any byte
++    if (cmdCode < 0xA0) {
++        return gxbSequenceBad("a command that doesn't exist");
++    }
++#endif
      if (cmdCode != 0xB0) {
          cmd = &sCmdInfo[cmdCode - 0xA0];
      } else {
@@ -104,7 +112,7 @@ diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqPa
      }
  
      u32 readType = cmd->argWidths | c;
-@@ -895,6 +938,41 @@ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
+@@ -895,6 +943,41 @@ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
      if (func == nullptr) {
          return 0;
      }

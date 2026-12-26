@@ -55,7 +55,19 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
      _108 = mBufCount;
      u32 local_2c = (mLoopEnd - 1) / getBlockSamples();
      if (local_2c <= mBufCount && mLoop) {
-@@ -294,11 +317,16 @@ bool JASAramStream::load() {
+@@ -255,6 +278,11 @@ bool JASAramStream::headerLoad(u32 param_0, int param_1) {
+     if (param_1 < 0 || param_1 > _108) {
+         param_1 = _108;
+     }
++#ifdef GXB_PORT  // the ring has one block more here, so a stream of just the old size, or shorter, is ready when all of it is there
++    if (!mLoop && (u32)param_1 > local_2c + 1) {
++        param_1 = local_2c + 1;
++    }
++#endif
+ 
+     if (_114 != 0) {
+         return false;
+@@ -294,11 +322,16 @@ bool JASAramStream::load() {
          return false;
      }
  
@@ -72,7 +84,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
  
      if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, size, offset, 1) < 0) {
          UNK_BOOL_B = true;
-@@ -307,6 +335,9 @@ bool JASAramStream::load() {
+@@ -307,6 +340,9 @@ bool JASAramStream::load() {
  
      DCInvalidateRange(sReadBuffer, size);
      BlockHeader* bhead = (BlockHeader*)sReadBuffer;
@@ -82,7 +94,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
      if (_114 != 0) {
          return false;
      }
-@@ -321,6 +352,11 @@ bool JASAramStream::load() {
+@@ -321,6 +357,11 @@ bool JASAramStream::load() {
      }
  
      _10C++;
@@ -94,7 +106,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
      if (_10C >= _108) {
          u32 r28 = mBlock;
          r28 += _108 - 1;
-@@ -345,6 +381,7 @@ bool JASAramStream::load() {
+@@ -345,6 +386,7 @@ bool JASAramStream::load() {
  
          _10C = 0;
      }
@@ -102,7 +114,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
  
      mBlock++;
      if (mBlock > loop_end_block && mLoop) {
-@@ -430,6 +467,15 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+@@ -430,6 +472,15 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
                      _0C0 = false;
                  }
  
@@ -118,7 +130,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
                  if (_0B8 > mLoopEnd) {
                      UNK_BOOL_B = true;
                  }
-@@ -442,7 +488,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+@@ -442,7 +493,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
  
                  fvar1 /= _164;
                  _0C8 = fvar1;
@@ -130,7 +142,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
                      if (mLoop) {
                          u32 uvar5 = _0BC + 1;
                          if (uvar5 >= mBufCount) {
-@@ -458,7 +508,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+@@ -458,7 +513,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
                          _12C |= 8;
                      }
  
@@ -142,7 +154,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
                      _11C = i_dspChannel->_74;
                      _12C |= 1;
                      _0BC += (mLoopEnd - 1) / block_samples - mLoopStart / block_samples + 1;
-@@ -493,6 +547,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+@@ -493,6 +552,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
  
                      if (cmp) {
                          _0BC -= mBufCount;
@@ -150,7 +162,7 @@ diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAram
                          if (_0AD) {
                              if (!_0C0) {
                                  i_dspChannel->_74 += block_samples;
-@@ -518,6 +573,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+@@ -518,6 +578,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
                                  }
                              }
                          }

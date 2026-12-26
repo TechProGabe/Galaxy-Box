@@ -47,3 +47,6 @@ private:
 
 extern ChipModel chip;  // behind gxb_audio_*
 extern bool chip_broken;  // gxb_audio_open() fails
+
+// In Hz, from the first and the last time the wave goes up through 0.
+double frequency(const std::vector<float>& sound, size_t from);

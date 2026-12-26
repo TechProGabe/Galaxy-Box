@@ -59,27 +59,20 @@ void units() {
     for (unsigned master : {0x1000u, 0x3999u}) {
         for (unsigned v = 60; v < 0x10000; v += 7) {
             const double amplitude = v / 65536.0 * master / 4096.0;
-            if (amplitude > 2.0) break;
-            const double off = fabs(volume_units(v, master) / 100.0 - 20.0 * log10(amplitude / 2.0));
+            if (amplitude > 1.0) break;
+            const double off = fabs(volume_units(v, master) / 100.0 - 20.0 * log10(amplitude));
             if (off > worst_db && volume_units(v, master) > kSilence) worst_db = off;
         }
     }
     CHECK(worst_db < 0.03, "the worst volume is %.3f dB off", worst_db);
-    CHECK(volume_units(0, 0x3999) == kSilence && volume_units(0x7FFF, 0x3999) == -92, "%d", volume_units(0x7FFF, 0x3999));
-    printf("units: pitch within %.3f cents, volume within %.3f dB\n", worst, worst_db);
-}
-
-// The frequency from the first and the last time the wave goes up through 0.
-double frequency(const std::vector<float>& x, size_t from) {
-    double first = -1.0, last = -1.0;
-    int count = 0;
-    for (size_t i = from + 1; i < x.size(); ++i) {
-        if (!(x[i - 1] < 0.0f && x[i] >= 0.0f)) continue;
-        last = static_cast<double>(i - 1) + x[i - 1] / static_cast<double>(x[i - 1] - x[i]);
-        if (first < 0.0) first = last;
-        else ++count;
+    CHECK(volume_units(0, 0x3999) == kSilence && abs(volume_units(12000, 0x3999) + 362) <= 1 && volume_units(0x7FFF, 0x3999) == 0, "%d", volume_units(12000, 0x3999));
+    // The filter's -3 dB point, from the chip's own formula: f = 2 sin(pi F / 48000) as the chip's coefficient, Q of 1.
+    CHECK(filter_units(0) == kNoFilter && filter_units(kFilterTop) == kNoFilter && filter_units(kFilterTop - 1) <= 0, "the filter's top");
+    for (unsigned hz : {200u, 1000u, 4000u, 9000u}) {
+        const double own = exp2(filter_units(hz) / 4096.0) * 48000.0 / 6.283185307;
+        CHECK(fabs(own * 1.27202 / hz - 1.0) < 0.002, "a filter at %u Hz is at %f", hz, own * 1.27202);
     }
-    return count * 48000.0 / (last - first);
+    printf("units: pitch within %.3f cents, volume within %.3f dB\n", worst, worst_db);
 }
 
 void heard() {
@@ -94,7 +87,7 @@ void heard() {
         const double cents = fabs(1200.0 * log2(hz / wanted));
         if (cents > worst) worst = cents;
         // No click: nothing in the sound that a sine of this frequency and size doesn't have. The second difference shows it.
-        const double top = 14000.0 / 32768.0 * 9102 / 65536.0 / 2.0, turn = 6.283185307 * wanted / 48000.0;
+        const double top = 14000.0 / 32768.0 * 9102 / 65536.0, turn = 6.283185307 * wanted / 48000.0;
         float most = 0.0f, loud = 0.0f, loud_right = 0.0f;
         for (size_t i = 2; i < chip.left.size(); ++i) {
             most = fmaxf(most, fabsf(chip.left[i] - 2 * chip.left[i - 1] + chip.left[i - 2]));
@@ -113,7 +106,7 @@ void with_intro() {
     const GxbSound sound = {0x1000, 9102, 9102, 0};
     CHECK(gxb_audio_start(&intro, &sound) >= 0, "start");
     chip.run(4500);
-    const double top = 14000.0 / 32768.0 * 9102 / 65536.0 / 2.0, turn = 6.283185307 * kRate * 56 / 4096.0 / 48000.0;
+    const double top = 14000.0 / 32768.0 * 9102 / 65536.0, turn = 6.283185307 * kRate * 56 / 4096.0 / 48000.0;
     // After the intro, 8,192 samples, there is only the tone, across the join and every loop. As in heard().
     double most = 0.0;
     for (size_t i = 12300; i < chip.left.size(); ++i) most = fmax(most, fabs(chip.left[i] - 2.0 * chip.left[i - 1] + chip.left[i - 2]));
