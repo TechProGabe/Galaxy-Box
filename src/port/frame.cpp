@@ -46,6 +46,7 @@ struct Frames {
     bool rested;                  // since this picture started, the other threads had the CPU
 };
 Frames frames;
+uint32_t pictures;  // all of them
 void (*between)();
 
 uint32_t blanks() { return static_cast<uint32_t>(VIGetRetraceCount()); }
@@ -104,6 +105,7 @@ int gxb_frame_steps(void) {
 }
 
 int gxb_frame_last_steps(void) { return frames.last_steps; }
+unsigned gxb_frame_pictures(void) { return pictures; }
 
 void gxb_frame_show(void* xfb) {
     Frames& f = frames;
@@ -118,7 +120,7 @@ void gxb_frame_show(void* xfb) {
     }
     gxb_video_next();
     GXCopyDisp(xfb, 0);  // the driver flips, and tells the watchdog
-    ++f.report.pictures;
+    ++f.report.pictures, ++pictures;
     f.report.gpu_us += gxb_video_gpu_wait_us();
     if (!f.shown) {
         f.shown = true;

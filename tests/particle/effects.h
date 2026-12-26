@@ -169,6 +169,42 @@ inline void write_effect(Bytes& f, const Effect& e, int number) {
     f.set(blocks, (uint16_t)count);
 }
 
+/* As prep/core/src/conv/jpc.rs packs the effects, but in small groups, and nothing gets smaller. */
+inline std::vector<uint8_t> pack(const std::vector<uint8_t>& plain, size_t most = 1500) {
+    const auto word = [&](size_t at) { uint32_t v; memcpy(&v, &plain[at], 4); return v; };
+    const auto half = [&](size_t at) { return plain[at] | plain[at + 1] << 8; };
+    std::vector<size_t> starts = {16}, groups;
+    const int count = half(8);
+    for (int i = 0; i < count; i++) {
+        if (groups.empty() || i == 0) groups.push_back(0);
+        size_t at = starts.back() + 8;
+        for (int k = half(starts.back() + 2); k; k--) at += word(at + 4);
+        starts.push_back(at);
+        if (i && at - starts[groups.back()] > most) groups.push_back((size_t)i);
+    }
+    Bytes f;
+    f.raw("JPAC", 4), f.u32(kind("2-1G")), f.u32(word(8)), f.u32(0), f.u32((uint32_t)groups.size());
+    for (int i = 0; i < count; i++) f.u16(half(starts[(size_t)i]));
+    f.align(4);
+    const size_t table = f.size();
+    groups.push_back((size_t)count);
+    for (size_t g = 0; g < groups.size(); g++) f.u32(0), f.u32((uint32_t)groups[g]);
+    for (size_t g = 0; g < groups.size(); g++) {
+        f.set(table + g * 8, (uint32_t)f.size());
+        if (g + 1 == groups.size()) break;
+        const size_t from = starts[groups[g]], size = starts[groups[g + 1]] - from;
+        f.raw("Yaz0", 4), f.u8((int)(size >> 24)), f.u8((int)(size >> 16 & 255)), f.u8((int)(size >> 8 & 255)), f.u8((int)(size & 255)), f.u32(0), f.u32(0);
+        for (size_t i = 0; i < size; i++) {
+            if (i % 8 == 0) f.u8(0xFF);
+            f.u8(plain[from + i]);
+        }
+        f.align(4);
+    }
+    f.set(12, (uint32_t)f.size());
+    f.raw(&plain[word(12)], plain.size() - word(12));
+    return f.b;
+}
+
 inline std::vector<uint8_t> write(const std::vector<Effect>& effects, const std::vector<const files::Texture*>& textures, int wrap = 1) {
     Bytes f;
     // As the tool writes it: letters, then the version as a number
@@ -191,7 +227,11 @@ inline std::vector<uint8_t> write(const std::vector<Effect>& effects, const std:
         f.set(places[i] + 0x3C, (uint32_t)(f.size() - places[i] - 0x20));
         f.put(textures[i]->record);
     }
+#ifndef GXB_EFFECTS_AS_ON_THE_WII
+    return pack(f.b);
+#else
     return f.b;
+#endif
 }
 }  // namespace effects
 #endif

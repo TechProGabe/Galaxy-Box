@@ -1,4 +1,4 @@
-//! What a file takes when it is packed without loss, for the census. Nothing of this goes into a pack.
+//! Packing without loss. [`yaz0`] is for packs, the console has an unpacker for it. The other two only count, for the census.
 //!
 //! LZ4 is real: [`lz4`] writes a block, and a test unpacks it again. Deflate is only counted: the same bytes in better tokens, with a
 //! Huffman code of its own for each block, as zlib does at a high level. Within 1% of zlib's level 9 on sources, a
@@ -101,7 +101,7 @@ fn tokens(mut f: Finder, last: usize, end: usize, mut token: impl FnMut(&[u8], u
 }
 
 /// One LZ4 block.
-pub(super) fn lz4(data: &[u8]) -> Vec<u8> {
+pub(crate) fn lz4(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len() / 2);
     let more = |out: &mut Vec<u8>, count: usize| {
         if count >= 15 {
@@ -125,28 +125,46 @@ pub(super) fn lz4(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The bytes of a Yaz0 file, counted: matches of 3 to 273 bytes, at most 4096 back, and a bit for each match or literal. The program has
-/// an unpacker for these.
-pub(super) fn yaz0(data: &[u8]) -> usize {
-    let (mut bytes, mut bits) = (16, 0usize);
+/// A Yaz0 file: a byte of flags for each eight literals or matches, which have 3 to 273 bytes and are at most 4096 back.
+pub(crate) fn yaz0(data: &[u8]) -> Vec<u8> {
+    let mut out = b"Yaz0".to_vec();
+    out.extend((data.len() as u32).to_be_bytes());
+    out.extend([0; 8]);
+    let (mut flags, mut bit) = (0, 0u8);
+    let mut put = |out: &mut Vec<u8>, literal: bool, bytes: &[u8]| {
+        if bit == 0 {
+            (flags, bit) = (out.len(), 0x80);
+            out.push(0);
+        }
+        if literal {
+            out[flags] |= bit;
+        }
+        bit >>= 1;
+        out.extend(bytes);
+    };
+    let finder = Finder::new(data, 3, 273, 4096);
     tokens(
-        Finder::new(data, 3, 273, 4096),
+        finder,
         data.len(),
         data.len(),
-        |literals, length, _| {
-            bytes += literals.len();
-            bits += literals.len();
+        |literals, length, distance| {
+            for b in literals {
+                put(&mut out, true, &[*b]);
+            }
             if length > 0 {
-                bytes += if length < 18 { 2 } else { 3 };
-                bits += 1;
+                let [high, low] = (distance as u16 - 1).to_be_bytes();
+                match length {
+                    ..18 => put(&mut out, false, &[(length as u8 - 2) << 4 | high, low]),
+                    _ => put(&mut out, false, &[high, low, (length - 18) as u8]),
+                }
             }
         },
     );
-    bytes + bits.div_ceil(8)
+    out
 }
 
 /// The bytes of a zlib file, counted.
-pub(super) fn deflate(data: &[u8]) -> usize {
+pub(crate) fn deflate(data: &[u8]) -> usize {
     let mut bits = 0;
     let mut block = Block::default();
     tokens(
@@ -280,6 +298,7 @@ fn huffman(counts: &[u32]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conv::yaz0::decompress;
 
     fn unpack(mut from: &[u8]) -> Vec<u8> {
         fn take(from: &mut &[u8]) -> usize {
@@ -349,12 +368,20 @@ mod tests {
     }
 
     #[test]
-    fn yaz0_counts() {
-        assert_eq!(yaz0(&[]), 16);
-        assert_eq!(yaz0(&[1, 2, 3, 4]), 16 + 4 + 1);
-        assert_eq!(yaz0(&[7; 1 + 273 + 10]), 16 + 1 + 3 + 2 + 1);
+    fn yaz0_comes_back() {
+        assert_eq!(yaz0(&[]).len(), 16);
+        assert_eq!(yaz0(&[1, 2, 3, 4]).len(), 16 + 4 + 1);
+        assert_eq!(yaz0(&[7; 1 + 273 + 10]).len(), 16 + 1 + 3 + 2 + 1);
         let far = [&curves(64)[..], &[0; 5000], &curves(64)].concat();
-        assert!(yaz0(&far) > lz4(&far).len());
+        assert!(yaz0(&far).len() > lz4(&far).len());
+        let near = [&curves(900)[..], &[3; 4096 - 900], &curves(900)].concat();
+        for size in 0..40 {
+            let runs = [&vec![5; size][..], &[1, 2, 3], &vec![5; 300]].concat();
+            assert_eq!(decompress(&yaz0(&runs)).unwrap(), runs);
+        }
+        for data in [&far, &near, &curves(9999), &vec![0; 70000]] {
+            assert_eq!(&decompress(&yaz0(data)).unwrap(), data);
+        }
     }
 
     #[test]

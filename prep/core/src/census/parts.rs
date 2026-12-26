@@ -6,11 +6,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 
-use super::{block, le16, le32, squeeze};
+use super::{block, le16, le32};
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::Output;
 use crate::pack::format::{Kind, FLAG_GPU};
 use crate::pack::sha1::{sha1, Digest};
+use crate::squeeze;
 
 /// Places in a model's or picture file's parts for the GPU, which come right after it.
 #[derive(Default)]
@@ -57,7 +58,7 @@ impl Parts {
         }
         let [lz4, deflate, yaz0] = *self.packed.entry(number).or_insert_with(|| {
             let (lz4, zlib) = (squeeze::lz4(&o.data), squeeze::deflate(&o.data));
-            [lz4.len(), zlib, squeeze::yaz0(&o.data)]
+            [lz4.len(), zlib, squeeze::yaz0(&o.data).len()]
         });
         let _ = writeln!(
             self.list,

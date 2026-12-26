@@ -17,7 +17,6 @@ mod parts;
 mod placed;
 mod report;
 mod sound;
-mod squeeze;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

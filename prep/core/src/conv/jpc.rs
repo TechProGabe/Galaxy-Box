@@ -1,4 +1,6 @@
-//! Particles: JPC, which `JPAResourceLoader` turns into objects that keep pointers to every block in the file.
+//! Particles: JPC, which the Wii turned into objects that keep pointers to every block in the file. The file is always loaded, and few
+//! of its effects are used at once, so they are packed in groups. The console makes one when an emitter needs it
+//! (`src/sdk/particle/pool.cpp`; `packed.h` there is the other side of [`packed`]).
 
 use super::lyt::{emit_split, put_u32, Swap};
 use super::tex::file::{Bti, Split};
@@ -6,6 +8,7 @@ use super::tex::record::RECORD_SIZE;
 use super::tex::{Options, TextureSet};
 use super::{ConvertError, Converter, Emit, Input};
 use crate::pack::format::Kind;
+use crate::squeeze;
 
 pub struct Particles;
 
@@ -19,9 +22,10 @@ impl Converter for Particles {
     }
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
-        let new =
+        let ((data, pixels), effects) =
             to_little_endian(input.path, input.data).map_err(|e| input.bad(self.name(), e))?;
-        emit_split(input, emit, Kind::PARTICLES, new)
+        let data = packed(&data, &effects).map_err(|e| input.bad(self.name(), e))?;
+        emit_split(input, emit, Kind::PARTICLES, (data, pixels))
     }
 }
 
@@ -30,9 +34,55 @@ const HEADER: usize = 16;
 const TEXTURE: usize = 0x40;
 const TIMG: usize = 0x20;
 
+/// A group has as many effects as fit into this. More gains nothing, as Yaz0 looks back 4 KB, and all of it is unpacked for one effect.
+const GROUP: usize = 8 << 10;
+/// The console's room for one group, for an effect that is bigger than [`GROUP`].
+const ROOM: usize = 12 << 10;
+
+/// Takes a file in the game's layout, and where each of its effects starts, with the last one's end.
+fn packed(data: &[u8], effects: &[usize]) -> Result<Vec<u8>, String> {
+    let count = effects.len() - 1;
+    let mut groups = vec![0];
+    for i in 1..count {
+        if effects[i + 1] - effects[groups[groups.len() - 1]] > GROUP {
+            groups.push(i);
+        }
+    }
+    groups.truncate(count);
+    let mut new = data[..HEADER].to_vec();
+    new[4..8].copy_from_slice(b"G1-2");
+    new.extend((groups.len() as u32).to_le_bytes());
+    for i in 0..count {
+        new.extend(&data[effects[i]..][..2]);
+    }
+    new.resize(new.len().next_multiple_of(4), 0);
+    let table = new.len();
+    new.resize(table + (groups.len() + 1) * 8, 0);
+    groups.push(count);
+    for (i, first) in groups.iter().enumerate() {
+        let at = new.len() as u32;
+        put_u32(&mut new, table + i * 8, at);
+        put_u32(&mut new, table + i * 8 + 4, *first as u32);
+        let Some(next) = groups.get(i + 1) else {
+            break;
+        };
+        let group = &data[effects[*first]..effects[*next]];
+        if group.len() > ROOM {
+            let size = group.len();
+            return Err(format!("effect {first} has {size} bytes, over {ROOM}"));
+        }
+        new.extend(squeeze::yaz0(group));
+        new.resize(new.len().next_multiple_of(4), 0);
+    }
+    let textures = new.len() as u32;
+    put_u32(&mut new, 12, textures);
+    new.extend(&data[effects[count]..]);
+    Ok(new)
+}
+
 /// Same layout, except that each `TEX1` block ends after its `ResTIMG`, whose `mImageDataOffset` leads to a texture
-/// record behind the last block. The pixels are a part of their own.
-fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
+/// record behind the last block. The pixels are a part of their own. With where the effects start, and where the last one ends.
+fn to_little_endian(path: &str, data: &[u8]) -> Result<(Split, Vec<usize>), String> {
     let mut s = Swap::new(data);
     // The loader compares only the second half, as a number.
     if s.bytes(0, 4)? != b"JPAC" || s.u32(4)? != u32::from_be_bytes(*b"2-10") {
@@ -43,8 +93,10 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
     let textures_at = s.u32(12)? as usize;
 
     let mut at = HEADER;
+    let mut effects = vec![at];
     for i in 0..resources {
         at = resource(&mut s, i, at, textures)?;
+        effects.push(at);
     }
     if textures > 0 && textures_at < at {
         return Err("the textures start inside the resources".into());
@@ -84,7 +136,7 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
     }
     let (records, pixels) = set.finish();
     new.extend(records);
-    Ok((new, (!pixels.is_empty()).then_some(pixels)))
+    Ok(((new, (!pixels.is_empty()).then_some(pixels)), effects))
 }
 
 fn block_size(s: &mut Swap, at: usize, kind: &[u8; 4], least: usize) -> Result<usize, String> {
@@ -246,7 +298,7 @@ mod tests {
     use super::super::lyt::tests::{
         block, check, error, glue, see_record, see_source, unglue, Big, Reader,
     };
-    use super::super::Output;
+    use super::super::{yaz0, Output};
     use super::*;
     use crate::pack::format::FLAG_GPU;
 
@@ -451,7 +503,7 @@ mod tests {
     #[test]
     fn particles_read_the_same() {
         let old = sample();
-        let new = check(&old, |d| to_little_endian("x", d).map(glue), see);
+        let new = check(&old, |d| to_little_endian("x", d).map(|n| glue(n.0)), see);
         let (main, pixels) = unglue(&new);
         assert_eq!(main[..8], *b"JPAC01-2");
         assert_eq!(main[8..12], [2, 0, 2, 0]);
@@ -462,6 +514,75 @@ mod tests {
         assert_eq!(main[textures + 0x3C..][..4], [96, 0, 0, 0]);
         assert_eq!(&main[textures + 128..][..4], b"GXBT");
         assert_eq!(pixels.len(), 2 * 128);
+    }
+
+    /// As `pool.cpp` finds them: the bytes of each effect, by the table of numbers.
+    fn unpacked(new: &[u8]) -> (Vec<Vec<u8>>, &[u8]) {
+        let r = Reader::new(new, true);
+        assert!(r.is(4, "2-1G"));
+        let (count, groups) = (r.u16(8), r.u32(16));
+        let table = 20 + (count * 2).next_multiple_of(4);
+        let mut found = Vec::new();
+        let mut end = table + (groups + 1) * 8;
+        for g in 0..groups {
+            let entry = table + g * 8;
+            assert_eq!((r.u32(entry), r.u16(entry + 4)), (end, found.len()));
+            end = r.u32(entry + 8);
+            let group = yaz0::decompress(&new[r.u32(entry)..end]).unwrap();
+            assert!(group.len() <= ROOM);
+            let inside = Reader::new(&group, true);
+            let mut at = 0;
+            for _ in found.len()..r.u16(entry + 12) {
+                let from = at;
+                assert_eq!(inside.u16(at), r.u16(20 + found.len() * 2));
+                let blocks = inside.u16(at + 2);
+                at += 8;
+                (0..blocks).for_each(|_| at += inside.u32(at + 4));
+                found.push(group[from..at].to_vec());
+            }
+            assert_eq!(at, group.len());
+        }
+        assert_eq!((found.len(), r.u32(12)), (count, end));
+        (found, &new[end..])
+    }
+
+    #[test]
+    fn effects_are_packed_in_groups() {
+        let ((data, _), two) = to_little_endian("x", &sample()).unwrap();
+        // The same two again and again, with numbers of their own, then one as big as may be, and one that is too big.
+        let (mut many, mut effects) = (data[..HEADER].to_vec(), vec![HEADER]);
+        for i in 0..41u16 {
+            let at = many.len();
+            many.extend(&data[two[i as usize % 2]..two[i as usize % 2 + 1]]);
+            many[at..at + 2].copy_from_slice(&(1000 + i * 3).to_le_bytes());
+            effects.push(many.len());
+        }
+        let grow = |extra: usize| {
+            let (mut file, mut effects) = (many.clone(), effects.clone());
+            let at = file.len();
+            // A number, one block, and that one's name and size.
+            file.extend([0xD2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            file.extend((extra as u32 - 8).to_le_bytes());
+            file.resize(at + extra, 7);
+            effects.push(file.len());
+            file[8..10].copy_from_slice(&42u16.to_le_bytes());
+            file.extend(&data[two[2]..]);
+            packed(&file, &effects).map(|new| (new, file, effects))
+        };
+        let (new, file, effects) = grow(ROOM).unwrap();
+        let (found, rest) = unpacked(&new);
+        for (i, effect) in found.iter().enumerate() {
+            assert_eq!(effect, &file[effects[i]..effects[i + 1]]);
+        }
+        assert_eq!(rest, &data[two[2]..]);
+        assert!(Reader::new(&new, true).u32(16) > 3);
+        assert!(new.len() < file.len() / 4);
+        error(grow(ROOM + 4).map(drop), "effect 41 has 12292 bytes");
+
+        let mut none = sample();
+        none[8..10].copy_from_slice(&[0, 0]);
+        let ((data, _), effects) = to_little_endian("x", &none).unwrap();
+        assert!(unpacked(&packed(&data, &effects).unwrap()).0.is_empty());
     }
 
     #[test]

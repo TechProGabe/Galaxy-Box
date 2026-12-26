@@ -216,6 +216,96 @@ const gx::Driver* no_gpu() {
     return &none;
 }
 
+/* ---- effects come and go in their pool ---- */
+void pool() {
+    Machine m;
+    /* 200 effects from 0.4 to over 2 KB, all different */
+    std::vector<Effect> list;
+    std::mt19937 rng(seed);
+    for (int i = 0; i < 200; i++) {
+        Effect e = scenes::cloud(i % 2 ? effects::BILLBOARD : effects::ROTATION);
+        e.rate = 0.3f, e.life = 5 + i % 40, e.speed_chance = 0.5f, e.width = 1 + (float)(i % 9) * 0.3f;
+        if (i % 3) e.first_keys = {{0, {{(uint8_t)i, 255, 40, 255}}}, {1 + i, {{40, (uint8_t)i, 255, 100}}}}, e.last_color = 1 + i;
+        if (i % 5 == 0) e.second_keys = {{0, {{9, 9, 9, 9}}}, {60, {{99, 9, 9, 9}}}}, e.last_color = std::max(e.last_color, 60);
+        for (int k = i % 4; k; k--) e.forces.push_back({(int)(rng() % 9), {{1, 2, 3}}, {{0, 1, 0}}, 0.02f, 0.01f, 1});
+        for (int k = i % 3; k; k--) e.curves.push_back({k, true, {0, 1, 0, 0, 10, 0.5f, 0, 0}});
+        if (i % 7 == 0) e.child.push_back({});
+        if (i % 6 == 0) e.extra.push_back({}), e.extra[0].fades = e.extra[0].turns = true;
+        list.push_back(e);
+    }
+    const std::vector<uint8_t> file = effects::write(list, m.art.list);
+    b_archive(file.data(), (unsigned)file.size());
+    Scene s;
+    s.away = 1200;
+    /* The same things happen to one with a small pool, and to one that never has to take anything away */
+    void* const managers[2] = {b_open(file.data(), 1200, 64), b_open_with(file.data(), 1200, 64, 4000)};
+    BridgePool p[2];
+    std::vector<std::pair<int, std::array<void*, 2>>> live;
+    unsigned most = 0;
+    b_log[0] = 0, b_pictures = 1;
+    for (int step = 0; step < 3000; step++) {
+        const unsigned count = step % 1000 < 900 ? 20 : 64;       /* now and then every emitter */
+        while (live.size() > count || (live.size() && rng() % 3 == 0)) {
+            const size_t which = rng() % live.size();
+            for (int k = 0; k < 2; k++) b_delete(managers[k], live[which].second[(size_t)k]);
+            live.erase(live.begin() + (long)which);
+        }
+        for (unsigned n = rng() % 6; n && live.size() < count; n--) {
+            const int effect = (int)(rng() % 3 ? rng() % 30 : rng() % 200);
+            const float at[3] = {(float)(rng() % 400) - 200, (float)(rng() % 300) - 150, 0};
+            std::array<void*, 2> e = {{b_emit(managers[0], effect, at, 0), b_emit(managers[1], effect, at, 0)}};
+            CHECK(e[0] && e[1]);
+            live.push_back({effect, e});
+        }
+        std::vector<int> different;
+        for (const auto& l : live) different.push_back(l.first);
+        std::sort(different.begin(), different.end());
+        different.erase(std::unique(different.begin(), different.end()), different.end());
+        most = std::max(most, (unsigned)different.size());
+        for (int k = 0; k < 2; k++) b_pool(managers[k], &p[k]);
+        CHECK(p[0].live == different.size() && p[1].live == p[0].live && p[0].held >= p[0].live && p[1].held == p[1].different);
+        for (void* manager : managers) b_step(manager, 0);
+        CHECK(b_particles(managers[0]) == b_particles(managers[1]));
+        b_pictures++;
+        if (step % 250) continue;
+        std::vector<uint8_t> seen[2];
+        for (int k = 0; k < 2; k++) m.clear(), scenes::draw(s, managers[k]), seen[k] = m.look();
+        CHECK(seen[0] == seen[1] && seen[0] != std::vector<uint8_t>(seen[0].size(), seen[0][0]));
+    }
+    /* all emitters at once, each with one of the big ones: nothing is left out, and the log says what happened */
+    for (const auto& l : live) for (int k = 0; k < 2; k++) b_delete(managers[k], l.second[(size_t)k]);
+    const float middle[3] = {0, 0, 0};
+    b_pool(managers[0], &p[0]);
+    b_log[0] = 0;
+    const unsigned before = p[0].bytes;
+    for (int i = 0; i < 64; i++) CHECK(b_emit(managers[0], 199 - i, middle, 0));
+    b_pool(managers[0], &p[1]);
+    CHECK(p[1].live == 64 && p[1].bytes > before && strstr(b_log, "effects: all "));
+    printf("  at most %u different at once, a pool of %u KB, %u with 64 big ones\n", most, before / 1024, p[1].bytes / 1024);
+    /* no emitter is free: nothing is unpacked for it. Nor for a number that the file doesn't have */
+    CHECK(!b_emit(managers[0], 1, middle, 0));
+    b_pool(managers[0], &p[0]);
+    CHECK(p[0].made == p[1].made && p[0].held == p[1].held);
+    void* const other = b_open(file.data(), 100, 2);
+    CHECK(!b_emit(other, 200, middle, 0) && !b_emit(other, 0xFFFF, middle, 0));
+    b_pool(other, &p[0]);
+    CHECK(!p[0].made && !p[0].live);
+    /* the log: once when the scene is there, then every 600 pictures */
+    b_log[0] = 0;
+    void* const last = b_open(file.data(), 100, 32);
+    for (int i = 0; i < 5; i++) CHECK(b_emit(last, i * 40, middle, 0));
+    for (int i = 0; i < 1300; i++) {
+        if (i == 700) for (int k = 1; k < 4; k++) CHECK(b_emit(last, k, middle, 0));
+        for (int group = 0; group < 9; group++) b_step(last, group);
+        b_pictures++;
+    }
+    int lines = 0;
+    for (const char* l = b_log; (l = strstr(l, "effects:")); l++) lines++;
+    if (lines != 3) printf("%s", b_log);
+    CHECK(lines == 3 && strstr(b_log, "effects: scene loaded: 5 emitters, 5 unpacked in 5 us, at most 5 in a picture, 5 us; at once 5,"));
+    CHECK(strstr(b_log, "effects: 600 pictures: 3 emitters, 3 unpacked in 3 us, at most 3 in a picture, 3 us; at once 8,"));
+}
+
 /* ---- broken files ---- */
 void too_long(int) {
     static const char text[] = "a broken file kept the game busy for 5 seconds\n";
@@ -358,7 +448,7 @@ void cost() {
     }
 }
 
-const struct { const char* name; void (*f)(); } kTests[] = {{"sizes", sizes}, {"scenes", scenes_}, {"random", random_}, {"steps", steps}, {"broken", broken}, {"cost", cost}};
+const struct { const char* name; void (*f)(); } kTests[] = {{"sizes", sizes}, {"scenes", scenes_}, {"random", random_}, {"steps", steps}, {"pool", pool}, {"broken", broken}, {"cost", cost}};
 
 }  // namespace
 

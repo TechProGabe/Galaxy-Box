@@ -1,7 +1,7 @@
 diff --git a/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp b/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
 --- a/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
 +++ b/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
-@@ -15,6 +15,13 @@ class JPAExTexShape;
+@@ -15,6 +15,16 @@ class JPAExTexShape;
  class JPADynamicsBlock;
  class JPAFieldBlock;
  
@@ -10,8 +10,23 @@ diff --git a/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp b/libs/JSyst
 +void gxb_draw_particles(JPAEmitterWorkData*, bool children);
 +// Ends in a crash report if a number in the file leads out of it. Once, when it is opened
 +void gxb_check_particles(const void* jpc);
++// One effect from its bytes, with everything in `heap`
++class JPAResource;
++JPAResource* gxb_make_effect(u8 const* data, JKRHeap* heap);
 +#endif
 +
  class JPAResource {
  public:
      JPAResource();
+@@ -85,4 +95,11 @@ public:
+     /* 0x45 */ u8 mpDrawParticleFuncListNum;
+     /* 0x46 */ u8 mpCalcParticleChildFuncListNum;
+     /* 0x47 */ u8 mpDrawParticleChildFuncListNum;
++#ifdef GXB_PORT
++    // src/sdk/particle/pool.cpp: its place there, the next one in memory, the next with a like number, how many emitters it has, and
++    // when the last one went
++    u8 *gxbStart, *gxbEnd;
++    JPAResource *gxbNext, *gxbSame;
++    u32 gxbUsers, gxbLast;
++#endif
+ };
