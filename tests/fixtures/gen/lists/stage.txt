@@ -332,7 +332,7 @@ archives LayoutData CommandStream
   move Wait
 # `StarPointerLayout`. The pointers are above everything else, so they show first.
 archives LayoutData DPDPointer DPDPointerSub
-  layout $ panes=StarPointer,HandPointer pictures=StarFrame,Star,PicNozzle,HandArrow groups=GroupRing:StarFrame+Star
+  layout $ panes=StarPointer,HandPointer pictures=StarFrame,Star,PicNozzle,HandArrow,HandPointer/PicPlayer{1,2} groups=GroupRing:StarFrame+Star
   move Wait Grip Touch Hold Release End Blink Transparency HandType StarPointer
 archives LayoutData DPDPointerNumber
   layout $ pictures=PicPlayer{1,2}
