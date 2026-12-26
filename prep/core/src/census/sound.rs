@@ -31,6 +31,8 @@ pub(super) struct Sounds {
     /// Converted `.aw` files by name.
     sizes: BTreeMap<String, u64>,
     pub unreadable: u64,
+    /// Banks that the converter gave another size.
+    pub corrected: usize,
 }
 
 impl Sounds {
@@ -103,7 +105,7 @@ fn archive(data: &[u8]) -> Option<(Vec<WaveFile>, Vec<Bank>)> {
             table(data, le32(data, at + 4)?, le32(data, at + 8)?, &mut out)?;
         }
         // Every word that could be a place: banks have numbers too, but those are smaller than any.
-        for i in 0..words {
+        for i in 0..if &tag == b"dsqb" { 0 } else { words } {
             starts.push(le32(data, at + 4 + i * 4)? as usize);
         }
         if &tag == b"bnk " {

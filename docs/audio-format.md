@@ -160,6 +160,10 @@ which decides whether it is swapped.
 | Speaker table (`.bct`) | no name | four words, the name offsets, the u16 at 0 and 4 of each entry |
 | Speaker waves (`.csw`) | no name | all numbers and the samples, which stay 16-bit PCM: the game mixes them itself. They aren't in any wave table |
 
+11 of the disc's 48 banks are 4 or 8 bytes longer than their header says: the end of `LIST` is outside, the last offsets of instruments or their count. The game never
+looks at that. The console's check of damaged banks does (`src/sdk/ax/check.cpp`), so the converter writes the size up to the last thing that is used. More than there is
+room for up to the next thing in the archive is an error. The census counts them.
+
 Bank version 0 is refused. Petari can read it, but the game's banks are version 1.
 
 ## Sequences

@@ -270,7 +270,7 @@ fn samples_of_banks_and_stages() {
     }
     assert_eq!((census.sounds.disagree(), census.sounds.unreadable), (0, 0));
     // Its banks of instruments, by the rules of the console's check.
-    assert!(!census.sounds.banks.is_empty());
+    assert_eq!((census.sounds.banks.len(), census.sounds.corrected), (2, 1));
     for bank in &census.sounds.banks {
         assert!(bank.wrong.is_empty() && bank.parts.len() == 4, "{bank:?}");
         assert!(bank.used <= bank.size && bank.size <= bank.room, "{bank:?}");

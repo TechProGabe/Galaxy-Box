@@ -115,9 +115,10 @@ fn sounds(out: &mut String, c: &Census) {
     let bad: Vec<_> = s.banks.iter().filter(|b| !b.wrong.is_empty()).collect();
     let _ = writeln!(
         out,
-        "{} banks, and {} with something behind their end, or not on a multiple of 4. The console's check goes by the same rules (src/sdk/ax/check.cpp). \
+        "{} banks. {} say on the disc that they are shorter than they are; the converter put that right. {} have something behind their end, or not on a multiple of 4. The console's check goes by the same rules (src/sdk/ax/check.cpp). \
          Places count from the bank's start. Room: up to the next thing in the archive. Used: the end of the last thing that the game reads.\n",
         s.banks.len(),
+        s.corrected,
         bad.len()
     );
     let rows = bad.iter().map(|b| {
