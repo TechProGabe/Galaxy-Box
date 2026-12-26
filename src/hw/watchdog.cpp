@@ -141,9 +141,12 @@ void watch(void*) {
     for (;;) {
         LARGE_INTEGER wait;
         wait.QuadPart = hung || reported ? -2500000ll : -10000000ll;  // a quarter second, or one
+#if GXB_GFX_TEST
+        gxb_gpu_error_waits(true);
+#endif
         KeWaitForSingleObject(&wake, Executive, KernelMode, FALSE, &wait);
 #if GXB_GFX_TEST
-        gxb_gpu_error_alive();
+        gxb_gpu_error_waits(false);
 #endif
         if (crashed && !reported) {
             report_crash();

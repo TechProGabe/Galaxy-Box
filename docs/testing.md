@@ -179,7 +179,7 @@ In `E:\UDATA\47580001\`:
 
 | file | holds |
 |---|---|
-| `boot.log`, `boot_prev.log` | this run and the one before. At most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
+| `boot.log`, `boot_prev.log`, `boot_2.log` to `boot_8.log` | this run, the one before, and seven older ones; `boot_8.log` is the oldest. Each at most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
 | `crash.log`, `hang.log` | the last crash or hang: the facts every report needs, the last 8 KB of the log, the report. The report is in `boot.log` too |
 | `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally. It also notes at once when L + R are both down, see below |
 

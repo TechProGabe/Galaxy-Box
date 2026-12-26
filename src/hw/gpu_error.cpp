@@ -4,8 +4,8 @@
 // for every build, and gets it to the disk.
 //
 // The same DPC also never ends while an interrupt of the chip stays that it doesn't clear, such as PFIFO's bits other than 0, 12, 20
-// and 24. Threads stand still then, but it goes on calling our vertical blank callback. So when the watchdog's thread hasn't run for
-// 5 seconds of blanks, the chip's registers go on the screen.
+// and 24. Threads stand still then, but it goes on calling our vertical blank callback. So when the watchdog's thread hasn't come back
+// from its wait for 5 seconds of blanks, the chip's registers go on the screen.
 #if GXB_GFX_TEST
 #include "hw/gpu_error.h"
 
@@ -69,14 +69,16 @@ void close() {
 }
 
 volatile uint32_t blanks_alone;
+volatile bool waits;
 
 }  // namespace
 
-// From the watchdog's thread, once a second
-void gxb_gpu_error_alive() { blanks_alone = 0; }
+// Around each wait of the watchdog's thread. While it writes a report the disk may keep it for longer than 5 seconds
+void gxb_gpu_error_waits(bool now) { waits = now, blanks_alone = 0; }
 
 // From the vertical blank, in Direct3D's DPC
 void gxb_gpu_error_blank() {
+    if (!waits) return;
     blanks_alone = blanks_alone + 1;
     if (blanks_alone < 300 || gxb_gpu_error[0]) return;  // an error that is on the screen says more
     open();

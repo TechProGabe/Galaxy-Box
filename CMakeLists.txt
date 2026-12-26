@@ -115,7 +115,7 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
-set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/log.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
+set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS GXB_GFX_TEST=${GXB_GFX_TEST})
 target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")  # src/hw/chip_error.cpp
 # The only files that differ in a developer build

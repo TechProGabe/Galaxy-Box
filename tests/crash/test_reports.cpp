@@ -148,6 +148,38 @@ std::string next_start(const std::string& build, const Console& last) {
     return m.file("boot.log");
 }
 
+// A dozen starts on the same disk.
+void old_logs(const std::string& build) {
+    std::map<std::string, std::vector<u8>> disk;
+    const std::string folder = "E:\\UDATA\\47580001\\";
+    for (int number = 1; number <= 12; ++number) {
+        Console m(build);
+        m.files.insert(disk.begin(), disk.end());
+        u32 error = 0;
+        m.replace_simple("DeleteFileA@4", [&](Thread& t) { return static_cast<u32>(m.files.erase(m.string(Machine::arg(t, 0)))); }, 1);
+        m.replace_simple("MoveFileA@8", [&](Thread& t) {
+            const std::string from = m.string(Machine::arg(t, 0)), to = m.string(Machine::arg(t, 1));
+            error = !m.files.count(from) ? 2 : m.files.count(to) ? 183 : 0;
+            if (error) return 0;
+            m.files[to] = m.files[from], m.files.erase(from);
+            return 1;
+        }, 2);
+        m.replace_simple("GetLastError@0", [&](Thread&) { return error; });
+        bool done = false;
+        m.guarded("main", [&](Script& s) { return m.boot(s), s.call("gxb_log", {s.string(text("this is start %d.", number))}), done = true, 0; });
+        m.run([&] { return done; });
+        for (const auto& [path, bytes] : m.files)
+            if (path.rfind(folder, 0) == 0) disk[path] = bytes;
+        for (auto at = disk.begin(); at != disk.end();) at = m.files.count(at->first) ? std::next(at) : disk.erase(at);
+        const char* const names[] = {"boot.log", "boot_prev.log", "boot_2.log", "boot_3.log", "boot_4.log", "boot_5.log", "boot_6.log", "boot_7.log", "boot_8.log"};
+        for (int age = 0; age < 9; ++age) {
+            const auto found = disk.find(folder + names[age]);
+            check((found != disk.end()) == (age < number), text("start %d: %s", number, names[age]));
+            if (found != disk.end()) check(has({found->second.begin(), found->second.end()}, text("this is start %d.", number - age)), text("start %d: %s is of another", number, names[age]));
+        }
+    }
+}
+
 // Both triggers down: the last that the program sees before a softmod resets the console.
 void reset(const std::string& build) {
     Console m(build);
@@ -341,7 +373,7 @@ void no_command(const std::string& build) {
 int main(int words_given, char** words) {
     if (words_given != 2) return 2;
     Machine::instruction_ns = 1000;                             // a slow one, so that ten seconds are soon over
-    for (void (*const test)(const std::string&) : {starved, reset, refused, refused_in_test, no_command}) {
+    for (void (*const test)(const std::string&) : {starved, old_logs, reset, refused, refused_in_test, no_command}) {
         try {
             const bool graphics_test = Machine(words[1]).has("gxb_gpu_error");
             if (test == (graphics_test ? refused : refused_in_test)) continue;

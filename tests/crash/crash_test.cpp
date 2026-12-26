@@ -208,14 +208,62 @@ static void box() {
     CHECK(first_line("one\r\ntwo", 8) == 3 && first_line("one\ntwo", 7) == 3 && first_line("one", 3) == 3 && first_line("", 0) == 0);
 }
 
+// --- logs of earlier starts ---
+static void old_logs() {
+    char name[16];
+    const char* const names[] = {"boot.log", "boot_prev.log", "boot_2.log", "boot_3.log", "boot_4.log", "boot_5.log", "boot_6.log", "boot_7.log", "boot_8.log"};
+    for (uint32_t age = 0; age <= kOldLogs; ++age) {
+        log_name(age, name);
+        CHECK(!strcmp(name, names[age]));
+    }
+
+    // Every set of files, and the power going before every step. Files hold the number of their start
+    struct Folder {
+        int* files;
+        int* left;
+        void remove(uint32_t age) const {
+            if ((*left)-- > 0) files[age] = 0;
+        }
+        Moved move(uint32_t age) const {
+            if (!files[age]) return Moved::kNothingThere;
+            if (files[age + 1]) return Moved::kInTheWay;
+            if ((*left)-- > 0) files[age + 1] = files[age], files[age] = 0;
+            return Moved::kYes;
+        }
+    };
+    const auto kept = [](const int* files) {
+        std::vector<int> all;
+        for (uint32_t age = 0; age <= kOldLogs; ++age)
+            if (files[age]) all.push_back(files[age]);
+        return all;
+    };
+    for (uint32_t set = 0; set < 1u << (kOldLogs + 1); ++set) {
+        const bool full = set == (1u << (kOldLogs + 1)) - 1;
+        for (int steps = 0; steps < 12; ++steps) {
+            int files[kOldLogs + 1] = {}, left = steps;
+            for (uint32_t age = 0; age <= kOldLogs; ++age) files[age] = set >> age & 1 ? 100 - static_cast<int>(age) : 0;
+            std::vector<int> before = kept(files);
+            shift_logs(Folder{files, &left});
+            std::vector<int> after = kept(files);
+            if (full && steps) before.pop_back();                // only the oldest, and only if there was no room
+            CHECK(before == after);
+            CHECK(std::is_sorted(after.rbegin(), after.rend()));
+            if (steps == 11) CHECK(!files[0]);
+        }
+    }
+}
+
 // --- the graphics chip ---
 static void refusals() {
     Refusals all;
+    const auto note = [&](uint32_t source, uint32_t object_class, uint32_t method, uint32_t data, uint32_t get) {
+        return all.note({source, object_class, method, data, get});
+    };
     CHECK(!all.kinds() && !all.total());
-    CHECK(all.note({2, 0x97, 0x1D94, 5, 0x1000}) && !all.note({2, 0x97, 0x1D94, 6, 0x2000}));
+    CHECK(note(2, 0x97, 0x1D94, 5, 0x1000) && !note(2, 0x97, 0x1D94, 6, 0x2000));
     CHECK(all.kinds() == 1 && all.total() == 2 && all[0].data == 5 && all[0].get == 0x1000);  // the first stays
-    CHECK(all.note({4, 0x97, 0x1D94, 5, 0}) && all.note({2, 0x9F, 0x1D94, 5, 0}) && all.note({2, 0x97, 0x1D98, 5, 0}));
-    for (uint32_t i = 0; i < 100; ++i) CHECK(all.note({2, 0x62, i * 4, 0, 0}) == (i < 4));
+    CHECK(note(4, 0x97, 0x1D94, 5, 0) && note(2, 0x9F, 0x1D94, 5, 0) && note(2, 0x97, 0x1D98, 5, 0));
+    for (uint32_t i = 0; i < 100; ++i) CHECK(note(2, 0x62, i * 4, 0, 0) == (i < 4));
     CHECK(all.kinds() == Refusals::kKinds && all.total() == 105 && all[7].method == 12);
 }
 
@@ -446,11 +494,12 @@ int main(int argc, char** argv) {
     }
     threads();
     box();
+    old_logs();
     refusals();
     hangs();
     calls();
     divide();
     if (failures) return printf("%d failed\n", failures), 1;
-    printf("text, lines, buffer, file, threads, black box, refusals, hangs, calls, divisions: OK\n");
+    printf("text, lines, buffer, file, threads, black box, old logs, refusals, hangs, calls, divisions: OK\n");
     return 0;
 }
