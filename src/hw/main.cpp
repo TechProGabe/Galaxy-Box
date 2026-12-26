@@ -53,6 +53,13 @@ __attribute__((format(printf, 1, 2))) void log_line(const char* format, ...) {
     FlushFileBuffers(log_file);
 }
 
+}  // namespace
+
+// Every stub in src/sdk/stubs.cpp calls this the first time it runs.
+extern "C" void gxb_log_stub(const char* name) { log_line("stub: %s", name); }
+
+namespace {
+
 NTSTATUS mount_e() {
     char link[] = "\\??\\E:", device[] = "\\Device\\Harddisk0\\Partition1";
     OBJECT_STRING link_name, device_name;
@@ -275,6 +282,10 @@ void name_buttons(uint32_t held, char* out, size_t size) {
 
 }  // namespace
 
+// The game's main(), from Petari, and its constructors, from cmake/ctors.cpp.
+void gxbGameMain();
+extern "C" void gxb_run_game_ctors();
+
 int main() {
     open_log();
     log_line("kernel %u.%u.%u.%u, hardware flags %08lx, GPU revision %02x", XboxKrnlVersion.Major, XboxKrnlVersion.Minor,
@@ -302,5 +313,12 @@ int main() {
     show_step(read_pad(held, state) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
     show_step("READY", 1000);
     log_line("boot steps done");
+    if (GXB_START_GAME) {
+        // Not in normal builds: most of the SDK is still stubs (src/sdk/stubs.cpp). See CMakeLists.txt.
+        log_line("starting the game");
+        gxb_run_game_ctors();
+        gxbGameMain();
+        quit_to_dashboard("the game ended");
+    }
     live_screen();
 }

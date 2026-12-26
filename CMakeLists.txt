@@ -2,13 +2,13 @@
 #
 # Adding a file: put it anywhere under src/ and build. Nothing here changes. The exceptions are
 #   src/host/              only in the host build (cmake/host.cmake, H01)
+#   src/sdk/               the Wii SDK's functions: built like the game, with Petari's headers (cmake/petari.cmake)
 #   *.nolto.c, *.nolto.cpp and src/hw/string.c    built without LTO, see GXB_NO_LTO below
 #
 # Files other cards add; each is used as soon as it exists:
 #   cmake/opt.cmake      O02  optimization flags, on the targets gxb_abi (everything) and gxb_port (src/ only)
-#   cmake/petari.cmake   D05  the game: make an OBJECT library that links gxb_abi, then
-#                             target_link_libraries(galaxybox PRIVATE <it>)
 #   cmake/host.cmake     H01  the Linux build, chosen with -DGXB_HOST=ON and no toolchain file
+# The game itself comes from third_party/petari, with its own flags: cmake/petari.cmake.
 cmake_minimum_required(VERSION 3.28)
 project(GalaxyBox VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -22,9 +22,19 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 option(GXB_HOST "Build the host version instead of an XBE" OFF)
+# Read from the environment on every run, never kept, so a normal build can't start the game by accident:
+#   GXB_START_GAME=1 python3 tools/build.py
+set(GXB_START_GAME 0)
+if("$ENV{GXB_START_GAME}")
+  set(GXB_START_GAME 1)
+endif()
 
 file(GLOB_RECURSE GXB_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/*.c src/*.cpp)
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/host/")
+# These read Petari's headers, so they are built like the game.
+set(GXB_GAME_SIDE ${GXB_SOURCES})
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/layout_asserts\\.cpp$")
 
 if(GXB_HOST)
   include(cmake/host.cmake)
@@ -38,7 +48,8 @@ include(cmake/xbe.cmake)
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
 
-# Needed by everything that ends up in the XBE, the game included.
+# Needed by everything in src/. The game shares the flags in abi_flags.txt but not the headers and defines, so it
+# never links this: it gets its flags from tools/parse_petari.py.
 gxb_abi_flags(all GXB_ABI_ALL)
 gxb_abi_flags(c\\+\\+ GXB_ABI_CXX)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS cmake/abi_flags.txt)
@@ -72,13 +83,14 @@ list(FILTER GXB_NO_LTO INCLUDE REGEX "^src/hw/string\\.c$|\\.nolto\\.(c|cpp)$")
 set(GXB_WITH_LTO ${GXB_SOURCES})
 list(REMOVE_ITEM GXB_WITH_LTO ${GXB_NO_LTO} "")
 
-add_library(gxb_nolto OBJECT ${GXB_NO_LTO} cmake/cxxabi.cpp)
+add_library(gxb_nolto OBJECT ${GXB_NO_LTO} cmake/cxxabi.cpp cmake/ctors.cpp)
 target_link_libraries(gxb_nolto PRIVATE gxb_port)
 
 add_executable(galaxybox ${GXB_WITH_LTO})
 target_compile_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
+set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME})
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.
 add_custom_target(gxb_build_id
@@ -89,6 +101,6 @@ add_custom_target(gxb_build_id
 add_dependencies(galaxybox gxb_build_id)
 
 include(cmake/opt.cmake OPTIONAL)
-include(cmake/petari.cmake OPTIONAL)
+include(cmake/petari.cmake)
 
 gxb_link_xbe(galaxybox NAME "Galaxy-Box" TITLE_ID ${GXB_TITLE_ID} STACK ${GXB_MAIN_STACK})

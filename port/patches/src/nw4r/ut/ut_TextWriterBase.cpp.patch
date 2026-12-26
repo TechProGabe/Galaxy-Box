@@ -1,0 +1,13 @@
+diff --git a/src/nw4r/ut/ut_TextWriterBase.cpp b/src/nw4r/ut/ut_TextWriterBase.cpp
+--- a/src/nw4r/ut/ut_TextWriterBase.cpp
++++ b/src/nw4r/ut/ut_TextWriterBase.cpp
+@@ -239,7 +239,8 @@ namespace nw4r {
+             return textWidth;
+         }
+ 
+-        template class TextWriterBase< char >;
++        // The only member of the char version that the game uses. PrintImpl< char > has no body.
++        template f32 TextWriterBase< char >::GetLineHeight() const;
+         template class TextWriterBase< wchar_t >;
+     };  // namespace ut
+ };  // namespace nw4r

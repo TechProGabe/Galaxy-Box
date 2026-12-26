@@ -1,0 +1,8 @@
+diff --git a/src/Game/System/PowerStarNumTable.cpp b/src/Game/System/PowerStarNumTable.cpp
+--- a/src/Game/System/PowerStarNumTable.cpp
++++ b/src/Game/System/PowerStarNumTable.cpp
+@@ -1,2 +1,3 @@
+ #include "Game/System/PowerStarNumTable.hpp"
+-#include <assets/PowerStarNumTable.hpp>
++
++const u8 (*gxbPowerStarNumTable)[1];

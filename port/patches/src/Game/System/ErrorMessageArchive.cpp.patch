@@ -1,0 +1,8 @@
+diff --git a/src/Game/System/ErrorMessageArchive.cpp b/src/Game/System/ErrorMessageArchive.cpp
+--- a/src/Game/System/ErrorMessageArchive.cpp
++++ b/src/Game/System/ErrorMessageArchive.cpp
+@@ -1,2 +1,3 @@
+ #include "Game/System/ErrorMessageArchive.hpp"
+-#include <assets/ErrorMessageArchive.hpp>
++
++const u8 (*gxbErrorMessageArchive)[1];

@@ -1,0 +1,12 @@
+diff --git a/src/JSystem/JAudio2/JASBNKParser.cpp b/src/JSystem/JAudio2/JASBNKParser.cpp
+--- a/src/JSystem/JAudio2/JASBNKParser.cpp
++++ b/src/JSystem/JAudio2/JASBNKParser.cpp
+@@ -201,7 +201,7 @@ JASBasicBank* JASBNKParser::Ver1::createBasicBank(void const* stream, JKRHeap* h
+     return bank;
+ }
+ 
+-inline JASInstParam::JASInstParam() {
++JASInstParam::JASInstParam() {
+     init();
+ }
+ 
