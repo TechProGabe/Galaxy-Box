@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gxb/pack.h"
 #include "gxb_build_id.h"
 #include "host/host.h"
 #include "host/linux.h"
@@ -28,6 +29,8 @@ const char kUsageText[] =
     "galaxybox-host [options], done in the order given:\n"
     "  --root DIR          the folder that holds D/, E/ and so on (default: here)\n"
     "  --read PATH         log a file's size and hash; PATH as the Xbox has it, such as D:\\pack\\a.bin\n"
+    "  --pack              start as the console does with D:\\GALAXY.GXP: open it, check all of it, say what is wrong\n"
+    "  --pack-file PATH    log the size and hash of a file in the pack\n"
     "  --take POOL BYTES   take memory from a line of port/ledger.toml\n"
     "  --use-stack BYTES   use that much of the main stack\n"
     "  --overrun POOL      write one byte past a block, which the --asan build must catch\n"
@@ -125,6 +128,33 @@ void read_file(const char* path) {
     log_line("file %s: %u bytes, hash %08x", path, size, sum);
 }
 
+// The boot check without a screen: an error text is logged, and nobody is there to press A.
+bool boot_failed;
+void show_boot(const char*, int, const char* error) {
+    if (!error) return;
+    log_line("screen: %s", error);
+    boot_failed = true;
+}
+unsigned press_quit() { return boot_failed ? GXB_BOOT_QUIT : 0; }
+
+void check_pack() {
+    const GxbBootScreen screen = {show_boot, press_quit, 1};
+    if (!gxb_boot_check(&screen)) quit(kFailed);
+}
+
+void read_pack_file(const char* path) {
+    GxbPackFile file;
+    if (!gxb_pack_is_open()) check_pack();
+    if (!gxb_pack_find(path, &file)) {
+        log_line("no file %s in the pack", path);
+        quit(kNoFile);
+    }
+    void* buffer = pool_take("scene", file.size);
+    gxb_pack_read_now(file.sector, 0, buffer, file.size);
+    log_line("pack file %s: kind %u, %u bytes, hash %08x", path, file.kind, file.size, hash(kHashStart, buffer, file.size));
+    pool_give(buffer);
+}
+
 // Goes down until `bytes` are used below `top`, and returns how many that were.
 __attribute__((noinline)) uint32_t use_stack(const char* top, uint32_t bytes) {
     volatile char here[512];
@@ -157,6 +187,10 @@ void run() {
             ++i;  // done before the log was opened
         } else if (!strcmp(option, "--read") && left >= 1) {
             read_file(arg_values[++i]);
+        } else if (!strcmp(option, "--pack")) {
+            check_pack();
+        } else if (!strcmp(option, "--pack-file") && left >= 1) {
+            read_pack_file(arg_values[++i]);
         } else if (!strcmp(option, "--take") && left >= 2) {
             const char* id = arg_values[++i];
             uint32_t bytes = number(arg_values[++i]);

@@ -112,7 +112,7 @@ hashes; [prep/manifest/README.md](../prep/manifest/README.md) has the steps. It 
 
 ## Pack format: `GALAXY.GXP`
 
-Version 1. `prep/core/src/pack/format.rs` is the same thing as code, with size checks; change both together and raise the version.
+Version 2. `prep/core/src/pack/format.rs` is the same thing as code, with size checks; change both together and raise the version.
 Everything is little-endian and naturally aligned, so the console can use the structs in place. All reserved bytes and padding are zero.
 
 ### Files and parts
@@ -152,7 +152,7 @@ The same in every part except `part_index` and `header_sha1`, so a part from ano
 | at | type | field | |
 |---|---|---|---|
 | 0x000 | u8[8] | `magic` | `GXBPACK` and a zero |
-| 0x008 | u32 | `format_version` | 1 |
+| 0x008 | u32 | `format_version` | 2 |
 | 0x00C | u32 | `part_index` | from 0 |
 | 0x010 | u32 | `part_count` | 1 to 1,000 |
 | 0x014 | u32 | `part_data_sectors` | multiple of 512, up to 991,232 |
@@ -176,7 +176,7 @@ Head, 64 bytes:
 
 | at | type | field | |
 |---|---|---|---|
-| 0x00 | u32 | `format_version` | 1 |
+| 0x00 | u32 | `format_version` | 2 |
 | 0x04 | u32 | `file_count` | |
 | 0x08 | u32 | `scene_count` | |
 | 0x0C | u32 | `chunk_count` | ceil(`data_sectors` / 512) |
@@ -184,7 +184,8 @@ Head, 64 bytes:
 | 0x14 | u32 | `names_size` | equals the header's |
 | 0x18 | u8[8] | `disc_id` | equals the header's |
 | 0x20 | u8[20] | `names_sha1` | |
-| 0x34 | u8[12] | `reserved` | |
+| 0x34 | u32 | `in_archive_count` | files with flag bit 1 |
+| 0x38 | u8[8] | `reserved` | |
 
 File, 24 bytes, sorted by `path_hash` ascending, no two equal:
 
@@ -195,8 +196,8 @@ File, 24 bytes, sorted by `path_hash` ascending, no two equal:
 | 0x0C | u32 | `stored_size` | bytes in the pack, without padding |
 | 0x10 | u32 | `loaded_size` | bytes in memory; equals `stored_size` when not compressed |
 | 0x14 | u16 | `kind` | `Kind` in `format.rs`; never 0 |
-| 0x16 | u8 | `flags` | bit 0: the GPU reads it, load into the contiguous block. Others are 0 |
-| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); version 1 readers refuse it |
+| 0x16 | u8 | `flags` | bit 0: the GPU reads it, load into the contiguous block. Bit 1: it is inside an archive, see [Memory](#memory). Others are 0 |
+| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); version 2 readers refuse it |
 
 Scene, 16 bytes, sorted by `scene` ascending: u32 `scene`, `first_sector`, `sector_count`, `file_count`. A scene's files are next to each
 other, in load order, so one scene is one sequential read. Scene 0 is for files not tied to one scene.
@@ -211,7 +212,7 @@ Files fill the data with no gaps or overlaps, and so do scenes. Every file start
 - A path is printable ASCII, up to 255 bytes, `/` between names, no leading `/`, no backslash, no empty, `.` or `..` names. It's stored in
   lowercase.
 - `path_hash` is 64-bit FNV-1a over the lowercase path: start at `0xcbf29ce484222325`; for each byte, XOR it in, then multiply by
-  `0x100000001b3`, modulo 2^64. The writer fails if two paths share a hash.
+  `0x100000001b3`, modulo 2^64. The writer fails if two paths share a hash, or its upper 48 bits, which is what the console keeps.
 - Names are the paths in the same order as the file entries, each ending in a zero byte. Only the PC tools and test builds need them. The console
   never has to load them.
 
@@ -224,11 +225,48 @@ saved as several smaller downloads is accepted too.
 
 ### Memory
 
-- **Console**: the table is 24 bytes a file, 16 a scene and 20 per MiB of data. 10,000 files, 100 scenes and 2 GiB come to about 283 KB. Hash the table in one
-  pass at boot, then keep only the files and scenes (242 KB); the chunk hashes sit at the end so they can be dropped, and read again
-  for a full check. The full check needs one read buffer, not a whole chunk: SHA-1 can be fed in pieces.
+- **Console**: the table on disk is 24 bytes a file, 16 a scene and 20 per MiB of data. The reader (S05) hashes it in pieces of 128 KB and
+  keeps 16 bytes for each file that has no flag bit 1: files inside archives have their sectors and sizes in the archive's list. The writer sets
+  that bit for every path below one that was added as an `archive`, and counts them in the head, so the console knows the size of its table before it reads
+  the entries. Measured in `tests/pack`, with 20,000 files of which 17,000 are in archives (a guess at the real disc): 480,880 bytes on disk,
+  48,000 in memory. Scenes and chunk hashes aren't kept; a full check reads the hashes again.
+- **Reader**: 139,264 bytes of buffers and one handle a part besides the table, all from the ledger line `files`. A full check takes 270,336 more
+  while it runs.
 - **Writer**: 64 KiB of buffer, plus 20 bytes per MiB of data and one entry and path per file. At the end it builds the table and names, 8 MiB at
   most. It never holds file data; the caller holds one converted file at a time, or one archive's (128 MiB at most, see below).
+
+### Reading it on the console
+
+`include/gxb/pack.h` is the interface, `include/gxb/pack_core.h` the reader for console, host build and tests, `src/port/boot_check.cpp` the check at start and its
+error texts. Tests: `python3 tests/pack/run.py`.
+
+- The parts lie beside `default.xbe`, which is `D:` on the hard drive and on a disc.
+- One thread reads, at most 128 KB at a time, past the file cache. Between two reads it takes the most urgent request: streams, then loads, then
+  background. So a stream waits for one read at most.
+- Whole sectors go straight into memory on a 32-byte boundary. The rest, and small files, are copied from a 128 KB buffer that reads ahead, so an archive's files
+  read one after another cost few disk reads: 33 for the 1,906 files of the `stage` pack, where 32 is the least possible.
+- A failed read is tried four times, then named: the log and the crash report have the file's path, looked up in the names on the disk. It also takes away the
+  mark that a full check passed, so the next start checks everything and says which part to copy again.
+- Single reads aren't hashed: the format's hashes are per 1 MiB, so checking a small file would mean reading all of its MiB. `gxb_pack_check` does that for one file
+  or for all.
+
+**The CPU's cache.** The drive writes to memory by itself. What the Xbox kernel does about the cache for such reads isn't documented anywhere we may cite, but the
+hardware is known to need nothing. The IDE controller is PCI device `10de:01bc` ([xboxdevwiki](https://xboxdevwiki.net/PCI)), which Linux drives with
+[`amd74xx.c`](https://github.com/torvalds/linux/blob/v2.6.12/drivers/ide/pci/amd74xx.c); for x86, Linux's
+[`dma-mapping.h`](https://github.com/torvalds/linux/blob/v2.6.12/include/asm-i386/dma-mapping.h) at most empties the write buffers before a transfer and
+never touches the caches, so it counts on them noticing. The PC has another chipset around that controller, so this is strong evidence and no proof for the Xbox. The reader
+is safe either way:
+
+| memory | what the reader does |
+|---|---|
+| any | `sfence` before each read, so nothing of ours is still on its way to memory |
+| cached | At opening it reads the first header over memory whose old contents are still in the cache. If the CPU sees the new ones, nothing more is needed. If not, `wbinvd` before and after every read from then on. `boot.log` says which |
+| write-combined | is never in the cache, so `sfence` is enough. The rule in `gxb/mem.h` counts: never write the same memory through its cached address as well |
+
+What the drive writes is in memory, where the GPU sees it. What the reader copies from its buffer into memory that the GPU can see is reported with `gxb_mem_cpu_wrote()`, so callers needn't.
+
+**Alignment.** RXDK's own code says that such reads need a buffer aligned like a sector (RXDK-Libs `1c4b97e1`, `libs/libxact/engine/engine.cpp`), 512 bytes on the hard drive and 2,048
+on a disc. The game's heaps give 32. If the kernel refuses such memory, the reader notices it at the first read, copies into anything less aligned from then on, and logs that.
 
 ### Later
 
@@ -368,7 +406,7 @@ so that any other archive (messages, particles, fonts, scenarios, sound) can be 
 
 **Memory**: 32 + 12 per folder + 20 per entry or part + names. That is all: RARC used 64 + 16 per folder + 20 per entry, dots
 included, + names. The files' own entries in the table of contents (24 bytes each) aren't needed on the console, because the list has their
-sectors and sizes. Dropping them at boot needs a mark in the table, which format version 1 doesn't have yet.
+sectors and sizes, and so it drops them at boot.
 
 ### Tables
 

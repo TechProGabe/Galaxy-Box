@@ -84,6 +84,14 @@ basis = "estimate"
 what = "Watchdog. Also writes crash and hang reports"
 
 [[line]]
+id = "system.stack_pack"
+owner = "S05"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Reads the pack"
+
+[[line]]
 id = "system.game_heap"
 owner = "M02"
 kind = "pool"

@@ -117,14 +117,14 @@ fn round_trip() {
 fn golden() {
     let (one, whole) = build(&big(), 1936);
     let (split, pieces) = build(&big(), 2);
-    assert_eq!(hex(&one.root), "ddbc32f6b2bc9e95de92c6f1b46b80d21e5b230f");
+    assert_eq!(hex(&one.root), "b2055f5881300c94bfd3d1a65d834840862bdf69");
     assert_eq!(
         part_hash(&whole),
-        "be318e77548a1530252485a9ca65b909a899e96d"
+        "27b9a6593d66b55f94013f9775e0f0e6b229dfff"
     );
     assert_eq!(
         part_hash(&pieces),
-        "fa073a3c6e4bbd0f24359135c028eabf56c4756f"
+        "1a9f516b8b89658e3814e8a39c5d8151d9018ae7"
     );
     // A pack saved as smaller downloads must be the same pack to the console.
     assert_eq!(one.root, split.root);
@@ -148,6 +148,59 @@ fn scenes_are_grouped() {
             "stage/last"
         ]
     );
+}
+
+/// Files below a path that was added as an archive get the mark, and only they. Everything else needs its table entry.
+#[test]
+fn files_in_archives_are_marked() {
+    let files: Vec<File> = vec![
+        ("a.arc", 0, Kind::ARCHIVE, noise(1, 64)),
+        ("a.arc/x", 0, Kind::RAW, noise(2, 9)),
+        ("A.arc/dir/In.arc", 0, Kind::ARCHIVE, noise(3, 64)),
+        ("a.arc/dir/in.arc/y.tex", 0, Kind::TEXTURE, noise(4, 9)),
+        ("a.arcs/x", 0, Kind::RAW, noise(5, 9)),
+        ("b.bti", 0, Kind::TEXTURE, noise(6, 9)),
+        ("b.bti/pixels", 0, Kind::TEXTURE, noise(7, 9)),
+    ];
+    let (_, parts) = build(&files, 1);
+    let p = Pack::open(parts.clone()).unwrap();
+    let marked: Vec<_> = p
+        .files_in_data_order()
+        .filter(|(_, e)| e.flags & FLAG_IN_ARCHIVE != 0)
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(
+        marked,
+        ["a.arc/x", "a.arc/dir/in.arc", "a.arc/dir/in.arc/y.tex"]
+    );
+    let inner = p.find("a.arc/dir/in.arc/y.tex").unwrap();
+    assert_eq!(inner.flags, FLAG_GPU | FLAG_IN_ARCHIVE);
+    check_contents(&files, parts.clone());
+
+    // The mark is the writer's own business.
+    let mut w = PackWriter::new(MemoryParts::default(), &options(1)).unwrap();
+    let m = FileMeta {
+        flags: FLAG_IN_ARCHIVE,
+        ..meta("a", 0)
+    };
+    assert!(w.add(&m, &mut &[][..]).is_err());
+
+    // One mark too many or too few, and a wrong count, with all hashes right again.
+    let h = p.header().clone();
+    let end = parts.0[0].len();
+    let (names, toc) = (end - 2048, end - 4096);
+    for at in [toc + 0x34, toc + 64 + 0x16, toc + 64 + 24 + 0x16] {
+        let mut bad = parts.clone();
+        bad.0[0][at] ^= FLAG_IN_ARCHIVE;
+        resign(
+            &mut bad.0[0],
+            toc,
+            h.toc_size as usize,
+            names,
+            h.names_size as usize,
+        );
+        assert!(matches!(Pack::open(bad), Err(PackError::Invalid(_))));
+    }
 }
 
 #[test]
@@ -378,5 +431,6 @@ fn huge_sizes_are_refused_before_allocating() {
         set(&[(0x1C, MAX_TOC_SIZE)]),
         PackError::PartSize { .. }
     ));
-    assert!(matches!(set(&[(0x08, 2)]), PackError::WrongVersion(2)));
+    assert!(matches!(set(&[(0x08, 1)]), PackError::WrongVersion(1)));
+    assert!(matches!(set(&[(0x08, 3)]), PackError::WrongVersion(3)));
 }

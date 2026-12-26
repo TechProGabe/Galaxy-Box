@@ -14,6 +14,7 @@
 #include "gxb/crash.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
+#include "gxb/pack.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "port/splash_simple.h"
@@ -210,6 +211,23 @@ void name_buttons(uint32_t held, char* out, size_t size) {
     }
 }
 
+// --- the pack: the screen and buttons of src/port/boot_check.cpp ---
+void show_boot(const char* step, int progress, const char* error) {
+    screen.step = step;
+    screen.progress = progress;
+    screen.error = error;
+    show_screen();
+}
+
+unsigned boot_buttons() {
+    uint32_t held;
+    XINPUT_GAMEPAD state;
+    if (!read_pad(held, state)) return 0;
+    const uint32_t check = PAD_L | PAD_R | PAD_A << XINPUT_GAMEPAD_Y;
+    return (held & PAD_A ? GXB_BOOT_A : 0) | (held & PAD_A << XINPUT_GAMEPAD_B ? GXB_BOOT_B : 0) |
+           ((held & check) == check ? GXB_BOOT_CHECK : 0) | ((held & PAD_QUIT) == PAD_QUIT ? GXB_BOOT_QUIT : 0);
+}
+
 [[noreturn]] void quit_to_dashboard(const char* why) {
     gxb_log("quit: %s", why);
     gxb_watchdog_stop();
@@ -323,6 +341,9 @@ static void run(void*) {
         gxb_watchdog_loading(0);
     }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
+    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME};
+    if (!gxb_boot_check(&boot)) quit_to_dashboard("the pack can't be used");
+    screen.error = nullptr;
     gxb_mem_report();
     gxb_log("boot steps done");
     if (GXB_START_GAME) {
