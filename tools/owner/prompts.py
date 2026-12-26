@@ -204,9 +204,9 @@ def tell_texts(pack, uses, wanted, words):
         ids = pack.files.get(path.rsplit("/", 1)[0] + "/messageid.tbl")
         if ids:
             for row in table(pack.read(*ids[1:])):
-                words, numbers = [c for c in row if isinstance(c, str)], [c for c in row if isinstance(c, int)]
-                if words and numbers:
-                    names[numbers[0]] = words[0]
+                cells, numbers = [c for c in row if isinstance(c, str)], [c for c in row if isinstance(c, int)]
+                if cells and numbers:
+                    names[numbers[0]] = cells[0]
         count, size = struct.unpack_from("<HH", data, parts["INF1"] + 8)
         for i in range(count):
             start, = struct.unpack_from("<I", data, parts["INF1"] + 16 + i * size)
