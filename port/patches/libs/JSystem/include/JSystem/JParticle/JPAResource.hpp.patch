@@ -1,0 +1,17 @@
+diff --git a/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp b/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
+--- a/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAResource.hpp
+@@ -15,6 +15,13 @@ class JPAExTexShape;
+ class JPADynamicsBlock;
+ class JPAFieldBlock;
+ 
++#ifdef GXB_PORT
++// src/sdk/particle/: draws what drawP or drawC would, a whole emitter at once
++void gxb_draw_particles(JPAEmitterWorkData*, bool children);
++// Ends in a crash report if a number in the file leads out of it. Once, when it is opened
++void gxb_check_particles(const void* jpc);
++#endif
++
+ class JPAResource {
+ public:
+     JPAResource();

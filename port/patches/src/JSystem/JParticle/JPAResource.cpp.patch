@@ -1,0 +1,55 @@
+diff --git a/src/JSystem/JParticle/JPAResource.cpp b/src/JSystem/JParticle/JPAResource.cpp
+--- a/src/JSystem/JParticle/JPAResource.cpp
++++ b/src/JSystem/JParticle/JPAResource.cpp
+@@ -330,6 +330,7 @@ void JPAResource::init(JKRHeap* heap) {
+         mpCalcParticleChildFuncList[func_no] = &JPACalcChildAlphaOut;
+     }
+ 
++#ifndef GXB_PORT  // the lists for drawing: gxb_draw_particles() needs none
+     if (is_draw_parent && base_type_5_6) {
+         mpDrawEmitterFuncListNum++;
+     }
+@@ -665,6 +666,7 @@ void JPAResource::init(JKRHeap* heap) {
+     if (mpChildShape != NULL && (mpChildShape->isAlphaOutOn() || mpChildShape->isAlphaInherited() || mpChildShape->isColorInherited())) {
+         mpDrawParticleChildFuncList[func_no] = &JPARegistPrmAlphaEnv;
+     }
++#endif
+ }
+ 
+ bool JPAResource::calc(JPAEmitterWorkData* work, JPABaseEmitter* emtr) {
+@@ -795,6 +797,9 @@ void JPAResource::drawP(JPAEmitterWorkData* work) {
+     work->mPrjType = mpBaseShape->isPrjTex() ? (mpBaseShape->isTexCrdAnm() ? 2 : 1) : 0;
+ 
+     work->mpAlivePtcl = &work->mpEmtr->mAlivePtclBase;
++#ifdef GXB_PORT
++    gxb_draw_particles(work, false);
++#else
+     setPTev();
+ 
+     for (int i = mpDrawEmitterFuncListNum - 1; i >= 0; i--) {
+@@ -824,6 +829,7 @@ void JPAResource::drawP(JPAEmitterWorkData* work) {
+     }
+ 
+     GXSetMisc(GX_MT_XF_FLUSH, 0);
++#endif
+ 
+     if (work->mpEmtr->mpEmtrCallBack != NULL) {
+         work->mpEmtr->mpEmtrCallBack->drawAfter(work->mpEmtr);
+@@ -857,6 +863,9 @@ void JPAResource::drawC(JPAEmitterWorkData* work) {
+     work->mPrjType = 0;
+ 
+     work->mpAlivePtcl = &work->mpEmtr->mAlivePtclChld;
++#ifdef GXB_PORT
++    gxb_draw_particles(work, true);
++#else
+     setCTev(work);
+ 
+     for (int i = mpDrawEmitterChildFuncListNum - 1; i >= 0; i--) {
+@@ -886,6 +895,7 @@ void JPAResource::drawC(JPAEmitterWorkData* work) {
+     }
+ 
+     GXSetMisc(GX_MT_XF_FLUSH, 0);
++#endif
+ 
+     if (work->mpEmtr->mpEmtrCallBack != NULL) {
+         work->mpEmtr->mpEmtrCallBack->drawAfter(work->mpEmtr);

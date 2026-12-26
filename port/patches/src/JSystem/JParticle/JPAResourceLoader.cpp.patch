@@ -1,7 +1,17 @@
 diff --git a/src/JSystem/JParticle/JPAResourceLoader.cpp b/src/JSystem/JParticle/JPAResourceLoader.cpp
 --- a/src/JSystem/JParticle/JPAResourceLoader.cpp
 +++ b/src/JSystem/JParticle/JPAResourceLoader.cpp
-@@ -24,6 +24,10 @@ struct JPAResourceHeader {
+@@ -11,6 +11,9 @@
+ #include "JSystem/JParticle/JPAResourceManager.hpp"
+ 
+ JPAResourceLoader::JPAResourceLoader(u8 const* data, JPAResourceManager* mgr) {
++#ifdef GXB_PORT
++    gxb_check_particles(data);
++#endif
+     if (*(u32*)(data + 4) == '2-10') {
+         load_jpc(data, mgr);
+     }
+@@ -24,6 +27,10 @@ struct JPAResourceHeader {
      /* 0x6 */ u8 mTDB1Num;
  };
  
