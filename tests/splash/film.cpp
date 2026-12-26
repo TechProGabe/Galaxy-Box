@@ -150,45 +150,50 @@ int light(uint32_t v) { return static_cast<int>(std::max(std::max(v >> 16 & 255,
 
 void test() {
     constexpr double kNever = 1e9;
-    constexpr double kMost = 0.75;  // The flash, and the disc as it comes near, change by up to 0.65. Words that are there at once by 0.9
+    constexpr double kMost[3] = {0.75, 0.75, 0.2};  // a little above what the flash, the fading and the disc as it comes near do
     // Seconds of the check, and when B is pressed: under the closed cube, while the words change, in the burst, later
-    const double starts[][2] = {{0, kNever}, {0, 0.1}, {0, 1.05}, {0, 1.5}, {0.4, kNever}, {1.5, kNever}, {5, kNever}, {5, 0.5}, {5, 3.1}, {5, 3.6}, {5, 4.8}};
-    double worst_words = 0, worst_scene = 0, brightest[2] = {};
+    const double starts[][2] = {{0, kNever}, {0, 0.1}, {0, 1.05}, {0, 1.5}, {0.4, kNever}, {1.5, kNever}, {5, kNever}, {5, 0.5}, {5, 3.1}, {5, 3.6}, {12, 5.6}};
+    static const char* const kWhat[3] = {"the words", "the scene", "the disc's outer half"};
+    double worst[3] = {}, brightest[3] = {};
     for (const auto& [check, press] : starts) {
-        double words = 0, scene = 0, most_words = 0, first = -1;
+        double before[3] = {}, most_words = 0, brightest_here = 0, first = 0;
         int count = 0, last = 0;
         shown = [&, check = check, press = press](const uint32_t* pixels, double at) {
-            double now_words = 0, now_scene = 0;
+            double now[3] = {};
             last = 0;
             for (int y = 0; y < 480; ++y) {
                 for (int x = 0; x < 640; ++x) {
                     const int v = light(pixels[y * 640 + x]);
-                    if (y < 326) now_scene += v;
-                    else if (x >= 60 && x < 580 && y < 440) now_words += v > 40 ? v : 0;
+                    if (y < 326) now[1] += v, now[2] += std::abs(x - 320) > 215 && v > 40;
+                    else if (x >= 60 && x < 580 && y < 440) now[0] += v > 40 ? v : 0;
                     last = std::max(last, v);
                 }
             }
-            now_words /= 700000, now_scene /= 4000000;  // the words alone are about 1, the scene up to 2.2
-            if (count++ >= 2) {
-                const double dw = std::abs(now_words - words), ds = std::abs(now_scene - scene);
-                worst_words = std::max(worst_words, dw), worst_scene = std::max(worst_scene, ds);
-                if (dw > kMost || ds > kMost) {
-                    printf("FAILED: a check of %.1f s, B at %.2f: at %.2f s the %s from %.2f to %.2f in one picture\n", check, press, at - first,
-                           dw > kMost ? "words go" : "scene goes", dw > kMost ? words : scene, dw > kMost ? now_words : now_scene);
-                    ++failed;
+            now[0] /= 700000, now[1] /= 4000000, now[2] /= 6000;  // the words alone are about 1, the scene up to 2.2, the outer half about 1
+            if (!count) first = at;
+            for (int i = 0; i < 3; ++i) {
+                const double change = std::abs(now[i] - before[i]);
+                // Not in a short start, where the disc unfolds in half a second, nor when the camera is on its way in and all of it gets large
+                if (i == 2 && (check < 2 || brightest_here > 1)) continue;
+                if (count >= 2) {
+                    worst[i] = std::max(worst[i], change);
+                    if (change > kMost[i]) {
+                        printf("FAILED: a check of %.1f s, B at %.2f: at %.2f s %s: from %.2f to %.2f in one picture\n", check, press, at - first, kWhat[i], before[i], now[i]);
+                        ++failed;
+                    }
                 }
-            } else if (first < 0) {
-                first = at;
+                before[i] = now[i], brightest[i] = std::max(brightest[i], now[i]);
             }
-            words = now_words, scene = now_scene, most_words = std::max(most_words, words);
-            brightest[0] = std::max(brightest[0], words), brightest[1] = std::max(brightest[1], scene);
+            brightest_here = std::max(brightest_here, now[2]);
+            ++count, most_words = std::max(most_words, now[0]);
         };
         start(check, press);
         if (last > 90) printf("FAILED: a check of %.1f s, B at %.2f: the last picture has light of %d\n", check, press, last), ++failed;
         if (most_words < 0.05) printf("FAILED: a check of %.1f s, B at %.2f: no words at all\n", check, press), ++failed;
     }
-    printf("the whole screen: %zu starts, the words change by at most %.2f of %.2f in one picture, the scene by %.2f of %.2f\n", std::size(starts),
-           worst_words, brightest[0], worst_scene, brightest[1]);
+    printf("the whole screen: %zu starts, change in one picture at most", std::size(starts));
+    for (int i = 0; i < 3; ++i) printf("%s %s %.2f of %.2f", i ? "," : "", kWhat[i], worst[i], brightest[i]);
+    printf("\n");
 }
 
 void film(const std::string& folder, double seconds) {

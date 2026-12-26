@@ -383,9 +383,9 @@ So a normal start shows it for 3.6 s, while the pack opens. The first version to
 button skips to the dive. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
 or when asked for.
 
-26,000 points, 220 soft lights and the ring stay in memory unchanged. Where each is follows in the vertex program (35 instructions) from its distance,
+25,000 points, 220 soft lights and the ring stay in memory unchanged. Where each is follows in the vertex program (35 instructions) from its distance,
 its angle and the time: turns = angle + time / distance^1.5. The bent copy is the same points drawn once more with other constants, and the hole a
-black disc between the far half and the near half. The processor only makes the cubes, the words and the bar anew. Glow comes from two textures
+black disc between the far half and the near half. The processor only makes the cubes and the bar anew, and the words when they change. Glow comes from two textures
 of 64x64, made in code: a soft cloud, and a line with light around it for the letters. A second program of 7 instructions draws what is in
 pixels already. Both are made by `tests/splash/test_splash.py --program` from `tests/splash/test_scene.cpp`, so the console doesn't need the memory to
 make them.

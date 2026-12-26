@@ -7,7 +7,7 @@
 namespace gxb::splash {
 
 // After video::open(true), and before nv2a::device_start(). It costs no memory: the vertices are in the block that the driver
-// takes for its vertex ring afterwards, the words in the last 5 KB of the game's MEM2, which nobody uses before the game starts.
+// takes for its vertex ring afterwards, the words in the last 7 KB of the game's MEM2, which nobody uses before the game starts.
 // False: no memory for the game. Then the first loading screen has to do. `note`: what to say while there is no step. May be null.
 __attribute__((noinline)) bool open(bool wide, const char* note);
 
