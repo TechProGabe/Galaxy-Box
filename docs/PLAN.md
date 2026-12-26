@@ -85,6 +85,9 @@ building the rest.
 
 ## How the swarm runs
 
+One lead Claude Code session gives cards to subagents and merges finished ones into `dev`. `main` moves only when a milestone passes.
+The procedure is in [swarm.md](swarm.md).
+
 These lanes barely touch each other, so they can run at once:
 
 | lane | cards | can start |

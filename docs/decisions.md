@@ -26,6 +26,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-20 | Memory is managed ruthlessly: every byte has an owner, a budget line and a measured peak | Gabe | Rules in [memory.md](memory.md) |
 | D-21 | No exceptions, RTTI or heap use in steady play | plan | Unwind tables reached 18.5 MB in a sister port; see [lessons](lessons-from-rxdk-ports.md) |
 | D-22 | ThinLTO import limit 10; PGO merged in Actions with `llvm-profdata` 22.1.8 | plan | Both tested, numbers in [performance.md](performance.md) |
+| D-23 | Built by Claude Code subagents under one lead session, merged into `dev`, no pull requests. `main` moves at milestones | Gabe chose subagents and `dev`; plan chose the rest | [swarm.md](swarm.md) |
 
 ## Note on D-02: using RXDK
 

@@ -68,7 +68,7 @@ On Windows, use `py` instead of `python3`.
 |---|---|
 | Scripts are Python 3.10+, standard library only. No bash, `make`, `sed` or `patch` in the normal path | the only thing to install is Python and Git; setup fetches CMake and Ninja |
 | Tools are downloaded by the setup script, not a browser | files a script downloads normally don't get macOS's quarantine mark, so there's nothing to unblock. If F06 finds otherwise, fix the packaging, never tell people to turn off security |
-| Nothing is installed system-wide; everything goes in `toolchain/` | no admin rights, easy to delete |
+| Nothing is installed system-wide; everything goes in one cache folder, by default `~/.cache/galaxy-box` or `%LOCALAPPDATA%\galaxy-box`, set by `GXB_CACHE` | no admin rights, easy to delete |
 | LF line endings everywhere, set in `.gitattributes` | patches break on CRLF |
 | No symlinks, no names that differ only by case, no path over 120 characters in the repo | Windows and default Mac drives. Petari has none of these problems at the pinned commit |
 | The same commit gives the same XBE on every system | F06 compares; if a difference can't be removed, releases come only from CI |
@@ -118,7 +118,7 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 
 | file | runs on | does |
 |---|---|---|
-| `ci.yml` | every PR and push to `main`; also Mac and Windows when build files change | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
+| `ci.yml` | every push to `dev` and `main`; also Mac and Windows when build files change | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
 | `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
 | `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
 

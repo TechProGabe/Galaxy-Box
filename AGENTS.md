@@ -1,11 +1,11 @@
 # Working on Galaxy-Box
 
-You are one of several agents building this in parallel. The plan is settled; your job is one card.
+Several agents build this in parallel. The plan is settled; unless you are the lead, your job is one card.
 
 ## Read, in this order
 
 1. [docs/PLAN.md](docs/PLAN.md): goal, architecture, milestones, risks
-2. [docs/decisions.md](docs/decisions.md): what is already decided. Don't reopen these; add to them
+2. [docs/decisions.md](docs/decisions.md): what is already decided. Don't reopen these; put new ones in your report
 3. [docs/tasks.md](docs/tasks.md): the cards
 4. The doc for your workstream:
 
@@ -22,19 +22,19 @@ You are one of several agents building this in parallel. The plan is settled; yo
 | all | [sources.md](docs/sources.md): pinned references and which file to start from |
 | D, S, M, G, O | [lessons-from-rxdk-ports.md](docs/lessons-from-rxdk-ports.md): problems already solved on this toolchain |
 
-## Taking a card
+## Working on a card
 
-1. Pick a card whose **needs** are all merged.
-2. Claim it by pushing an empty branch named `task/<ID>`, for example `task/G03`. If the push is
-   rejected because the branch exists, someone has it: pick another.
-3. Edit only the paths the card **owns**. If you need a change elsewhere, ask for it in your PR or
-   make it a separate small PR. Shared headers in `include/gxb/` change only through their owner card.
-4. Open a PR into `main` titled `<ID>: what it does`. CI must be green. Say what you verified and
-   what you could not.
-5. In the same PR, tick the card in `docs/tasks.md`, and update the doc that owns the behavior.
+A lead Claude Code session hands out the cards and merges them into `dev`. If you are the lead, follow
+[docs/swarm.md](docs/swarm.md). If you were given a card:
 
-If a card turns out to be wrong or impossible, don't quietly change its goal. Write what you found
-in the PR and in `docs/decisions.md`, and stop.
+1. Work on `task/<ID>`, started from `origin/dev`.
+2. Edit only the paths the card **owns**. If you need a change elsewhere, put it in your report. Shared headers in
+   `include/gxb/` change only through their owner card.
+3. Update the doc that owns the behavior, if it's not one the lead keeps (`tasks.md`, `PLAN.md`, `decisions.md`).
+4. Commit as `<ID>: what it does`. Don't push, merge or open a pull request.
+5. Report what you built, what you verified and how, and what you could not verify.
+
+If a card turns out to be wrong or impossible, don't quietly change its goal. Report what you found and stop.
 
 ## Hard rules
 

@@ -1,13 +1,12 @@
 # Cards
 
-Claim one by pushing branch `task/<ID>` ([how](../AGENTS.md)). **Needs** must be merged first. **OWNER** steps need Gabe.
-Tick the box in the PR that finishes the card.
+The lead session hands these out and ticks them when they land on `dev` ([how](swarm.md)). **Needs** must be ticked first. **OWNER** steps need Gabe.
 
 ## F. Foundation
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
+| ☐ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, a shared cache folder, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
 | ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. **OWNER** runs it | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
 | ☐ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
@@ -18,7 +17,7 @@ Tick the box in the PR that finishes the card.
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **D01** | `tools/petari.py` sync, export and check | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
+| ☐ | **D01** | `tools/petari.py` sync, export and check, cloning from the shared cache | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
 | ☐ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
 | ☐ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices | `port/patches/**/{MathUtil,JMath,J3D*}*`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |

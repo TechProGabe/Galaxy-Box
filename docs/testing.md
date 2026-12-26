@@ -12,7 +12,7 @@
 ## Host build
 
 It is a Linux program, so on Windows it runs in WSL2 and on a Mac in Docker, where 32-bit x86 is emulated and slow. That's
-fine: CI runs it on every PR, and nobody needs it to build or test an XBE.
+fine: CI runs it on every push to `dev`, and nobody needs it to build or test an XBE.
 
 32-bit so pointers and structs match the Xbox. Same game code and port layer; `src/hw/` is swapped for a Linux version, and the renderer
 records GX calls instead of drawing. With a made-up pack it runs in CI. With the owner's real pack it runs whole

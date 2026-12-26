@@ -5,7 +5,7 @@ A native port of Super Mario Galaxy (USA) to the original Xbox. Not an emulator:
 and drawn by its NV2A GPU, with data converted from **your own disc dump**.
 
 **Status: planning.** Nothing runs yet. Start with [docs/PLAN.md](docs/PLAN.md).
-Agents: read [AGENTS.md](AGENTS.md), then pick a card from [docs/tasks.md](docs/tasks.md).
+Agents: read [AGENTS.md](AGENTS.md). To start the build, run one lead session as described in [docs/swarm.md](docs/swarm.md).
 
 | target | |
 |---|---|

@@ -18,7 +18,7 @@ These are targets, not measurements. Prime-X, for scale, draws 39 to 51 fps at 4
 
 ## Compiler: everything on
 
-Release builds use all of this. Each step lands as its own PR with size and speed before and after.
+Release builds use all of this. Each step lands as its own commit with size and speed before and after.
 
 | what | how | note |
 |---|---|---|

@@ -36,7 +36,7 @@ software takes about 12 MB of MEM2.
 
 ## The rules
 
-Ruthless by decision (D-20). A PR that breaks one of these doesn't merge.
+Ruthless by decision (D-20). A card that breaks one of these doesn't get merged.
 
 1. **Every byte has an owner.** `port/ledger.toml` lists every pool, stack and static array over 16 KB: owner card, budget, measured peak.
    CI adds it up and fails above 64.0 MB (M09).
