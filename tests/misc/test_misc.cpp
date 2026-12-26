@@ -725,7 +725,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> only;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     b_stop = stop;
-    nv2a::bend_copy = nv2a::BEND_565;                     /* what is wanted once a console has shown it. haze() has the other too */
+    nv2a::bend_copy = nv2a::BEND_565;                     /* what builds have. haze() has the other too */
     start_memory();
     g_start();
     for (int i = 1; i < argc; i++) {

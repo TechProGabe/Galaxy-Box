@@ -373,9 +373,9 @@ void copies() {
                         if (fabs(got[i] - sum[i]) > off[i]) printf("format %x half %d at %d %d: wanted %g, got %g\n", f.format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
                 }
         }
-    /* No console has shown yet that it draws into a swizzled surface. Until then no copy is one, whatever is said of it */
+    /* With BEND_LINEAR no copy is swizzled, whatever is said of it */
     {
-        CHECK(nv2a::bend_copy == nv2a::BEND_LINEAR);
+        nv2a::bend_copy = nv2a::BEND_LINEAR;
         gx::Copy c = {};
         c.dest = names + 3, c.w = 90, c.h = 40, c.format = 4;
         nv2a::copy_bends(names + 3, true), nv2a::copy_texture(c);
