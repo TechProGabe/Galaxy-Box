@@ -1,0 +1,31 @@
+diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
+--- a/src/Game/Scene/GameScene.cpp
++++ b/src/Game/Scene/GameScene.cpp
+@@ -173,9 +173,11 @@ void GameScene::update() {
+ void GameScene::draw() const {
+     MR::drawInit();
+     LightFunction::initLightRegisterAll();
++#ifndef GXB_PORT
+     drawOdhCapture();
+     CategoryList::execute(MR::DrawType_MiiFaceIcon);
+     CategoryList::execute(MR::DrawType_MiiFaceNew);
++#endif
+     drawMirror();
+     draw3D();
+     draw2D();
+@@ -441,6 +443,7 @@ bool GameScene::isValidScenarioOpeningCamera() const {
+     return MR::hasStartAnimCamera() != false;
+ }
+ 
++#ifndef GXB_PORT
+ void GameScene::drawOdhCapture() const {
+     if (!_29) {
+         return;
+@@ -455,6 +458,7 @@ void GameScene::drawOdhCapture() const {
+     MR::captureOdhImage();
+     MR::reinitGX();
+ }
++#endif
+ 
+ void GameScene::startStagePlayFirst() {
+     if (isValidScenarioOpeningCamera()) {

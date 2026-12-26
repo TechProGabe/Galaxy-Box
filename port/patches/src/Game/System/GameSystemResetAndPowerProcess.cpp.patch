@@ -1,0 +1,66 @@
+diff --git a/src/Game/System/GameSystemResetAndPowerProcess.cpp b/src/Game/System/GameSystemResetAndPowerProcess.cpp
+--- a/src/Game/System/GameSystemResetAndPowerProcess.cpp
++++ b/src/Game/System/GameSystemResetAndPowerProcess.cpp
+@@ -14,6 +14,10 @@
+ #include "Game/Util/ValueControl.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ 
++#ifdef GXB_PORT
++extern "C" void gxb_leave_game(void);  // src/port/wii_stubs/leave_game.cpp; never returns
++#endif
++
+ namespace {
+     static const s32 sFadeinoutFrame = 30;
+     static const s32 sResetWaitFrame = 15;
+@@ -30,7 +34,9 @@ namespace NrvGameSystemResetAndPowerProcess {
+ 
+ void GameSystemResetAndPowerProcess::init(const JMapInfoIter& rIter) {
+     initNerve(GET_NERVE(GameSystemResetAndPowerProcess, GameSystemResetAndPowerProcessPolling));
++#ifndef GXB_PORT
+     OSSetPowerCallback(GameSystemResetAndPowerProcess::handleOSPowerCallback);
++#endif
+     appear();
+ }
+ 
+@@ -149,9 +155,13 @@ void GameSystemResetAndPowerProcess::exePrepareReset() {
+ 
+ void GameSystemResetAndPowerProcess::exeReset() {
+     if (MR::isFirstStep(this)) {
++#ifdef GXB_PORT
++        _5C = true;  // there is no disc to look for
++#else
+         _5C = false;
+ 
+         DVDCheckDiskAsync(&mCommandBlock, GameSystemResetAndPowerProcess::handleCheckDiskAsync);
++#endif
+     }
+ 
+     if (_5C) {
+@@ -206,6 +216,9 @@ void GameSystemResetAndPowerProcess::exitApplication() {
+     VIFlush();
+     VIWaitForRetrace();
+ 
++#ifdef GXB_PORT
++    gxb_leave_game();
++#else
+     switch (mResetOperation) {
+     case ResetOperation_Restart:
+         OSRestart(0);
+@@ -220,6 +233,7 @@ void GameSystemResetAndPowerProcess::exitApplication() {
+         OSShutdownSystem();
+         break;
+     }
++#endif
+ }
+ 
+ bool GameSystemResetAndPowerProcess::tryPermitReset() NO_INLINE {
+@@ -246,7 +260,9 @@ bool GameSystemResetAndPowerProcess::isResetAcceptAudio() const {
+ }
+ 
+ void GameSystemResetAndPowerProcess::control() {
++#ifndef GXB_PORT
+     mResetTriggerChecker->update(OSGetResetButtonState() != FALSE);
++#endif
+     mFadeinoutControl->update();
+ }
+ 

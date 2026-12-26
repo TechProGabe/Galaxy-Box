@@ -59,6 +59,30 @@ Hold the game while it is open and run a small loop of its own; Prime-X's first 
 `*` applies after a restart. If the dashboard doesn't allow a mode, show what will really be used. Settings live in
 `E:\UDATA\<title id>\settings.ini`, with a comment on every line. A bad line is fixed and reported, and the old file is kept.
 
+## Wii parts the game no longer has
+
+Card D09. All of it is cut by patches in `port/patches/` (`GXB_PORT`), and none of its files are loaded.
+
+| gone | what the game does instead |
+|---|---|
+| Miis | The file icons are Mario, Yoshi, Toad, Peach, and Luigi once he is unlocked. A file whose icon is a Mii shows Mario. Its Mii stays in the save, also when the file is copied, until the player picks another icon |
+| Message board mail | The star list has no camera button. Letters read in the game are untouched. In Peach's Castle, Toad talks as if the final letter had been sent, and the picture is not shown anywhere |
+| HOME menu | Never active. HOME does nothing |
+| Save banner | A save ends when the game data is written. `GameData.bin` has the game's own layout |
+| Wrist strap screen | The logo scene is black until the system files are loaded |
+| Battery, "Nunchuk needed" | Not checked |
+
+**Quitting.** Game code asks with `GameSystemFunction::requestGoWiiMenu(true)`; it finishes a running save, stops the sound and ends in
+`gxb_leave_game()` in `src/port/wii_stubs/leave_game.cpp`, which goes to the dashboard. "Reset", the power button and the Wii Menu ended
+there too. To go somewhere else, change that one function.
+
+**"Controller disconnected".** The game's own message and pause are kept, after two seconds without a controller. The way in is the
+callback the game gives to `WPADSetConnectCallback` (`WPad::connectCallback`): call it with `WPAD_ERR_NONE` or `WPAD_ERR_NO_CONTROLLER`.
+Until something does, the game believes that no controller is there and shows the message. The text is the disc's and speaks of a Remote.
+
+**System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the dashboard's language (English, French, Spanish),
+sound mode, widescreen and 480p.
+
 ## Loading screen
 
 **First version (U01, day one).** Black screen, "GALAXY-BOX" in a free bitmap font, the current step, a bar, version, CPU speed and memory

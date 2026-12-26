@@ -1,0 +1,38 @@
+diff --git a/src/Game/NWC24/LuigiMailDirector.cpp b/src/Game/NWC24/LuigiMailDirector.cpp
+--- a/src/Game/NWC24/LuigiMailDirector.cpp
++++ b/src/Game/NWC24/LuigiMailDirector.cpp
+@@ -8,6 +8,29 @@
+ #include "Game/Util/MessageUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ 
++#ifdef GXB_PORT  // no message board; the letters that Toad hands over in the game don't come from here
++LuigiMailDirector::LuigiMailDirector()
++    : mLostMessageLength(0), mLostMessage(nullptr), mFoundMessageLength(0), mFoundMessage(nullptr), mLostMessageNum(0), mFoundMessageNum(0) {
++}
++
++void LuigiMailDirector::initAfterResourceLoaded() {
++}
++
++void LuigiMailDirector::lost() {
++}
++
++void LuigiMailDirector::found() {
++}
++
++void LuigiMailDirector::sendMail() {
++}
++
++void LuigiMailDirector::writeSendSize() {
++}
++
++void LuigiMailDirector::reset() {
++}
++#else
+ namespace {
+     const char* cLostMessageID = "KinopioEmergencyLetter_000";
+     const char* cFoundMessageID = "KinopioEmergencyLetter_001";
+@@ -166,3 +189,4 @@ u8 LuigiMailDirector::calcDelayHours() const {
+     }
+ }
+ #endif
++#endif

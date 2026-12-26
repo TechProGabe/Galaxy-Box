@@ -1,0 +1,13 @@
+diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.cpp
+--- a/src/Game/NWC24/NWC24Messenger.cpp
++++ b/src/Game/NWC24/NWC24Messenger.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no message board
+ #include "Game/NWC24/NWC24Messenger.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NWC24/NWC24Function.hpp"
+@@ -758,3 +759,4 @@ namespace MR {
+         return ::getNWC24Messenger()->isError(pTaskName);
+     }
+ };  // namespace MR
++#endif

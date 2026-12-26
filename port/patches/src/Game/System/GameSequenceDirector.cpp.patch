@@ -1,0 +1,38 @@
+diff --git a/src/Game/System/GameSequenceDirector.cpp b/src/Game/System/GameSequenceDirector.cpp
+--- a/src/Game/System/GameSequenceDirector.cpp
++++ b/src/Game/System/GameSequenceDirector.cpp
+@@ -14,26 +14,34 @@ GameSequenceDirector::GameSequenceDirector()
+ 
+     mGameSequenceProgress = new GameSequenceProgress();
+     mGameDataTemporaryInGalaxy = new GameDataTemporaryInGalaxy();
++#ifndef GXB_PORT
+     mNWC24Messenger = new NWC24Messenger("NWC24Messenger");
++#endif
+ }
+ 
+ void GameSequenceDirector::initAfterResourceLoaded() {
+     mSaveDataHandleSequence->initAfterResourceLoaded();
+     mGameSequenceProgress->initAfterResourceLoaded();
++#ifndef GXB_PORT
+     mNWC24Messenger->initAfterResourceLoaded();
++#endif
+ }
+ 
+ void GameSequenceDirector::update() {
+     mSaveDataHandleSequence->update();
+     mGameSequenceProgress->update();
++#ifndef GXB_PORT
+     mNWC24Messenger->movement();
+     mNWC24Messenger->calcAnim();
++#endif
+ }
+ 
+ void GameSequenceDirector::draw() const {
+     mSaveDataHandleSequence->draw();
+     mGameSequenceProgress->draw();
++#ifndef GXB_PORT
+     mNWC24Messenger->draw();
++#endif
+ }
+ 
+ bool GameSequenceDirector::isInitializedGameDataHolder() const {

@@ -1,0 +1,13 @@
+diff --git a/src/Game/NWC24/NWC24System.cpp b/src/Game/NWC24/NWC24System.cpp
+--- a/src/Game/NWC24/NWC24System.cpp
++++ b/src/Game/NWC24/NWC24System.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no message board
+ #include "Game/NWC24/NWC24System.hpp"
+ #include "Game/NWC24/NWC24SendThread.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+@@ -69,3 +70,4 @@ bool NWC24System::send(const u16* pText, const u16* pAltName, const u8* pLetter,
+ bool NWC24System::isSent(NWC24Err* pErr, u32* pSize) {
+     return mSendThread->isDone(pErr, pSize);
+ }
++#endif

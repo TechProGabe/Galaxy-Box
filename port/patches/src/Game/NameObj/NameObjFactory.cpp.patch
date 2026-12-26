@@ -1,0 +1,16 @@
+diff --git a/src/Game/NameObj/NameObjFactory.cpp b/src/Game/NameObj/NameObjFactory.cpp
+--- a/src/Game/NameObj/NameObjFactory.cpp
++++ b/src/Game/NameObj/NameObjFactory.cpp
+@@ -6425,10 +6425,12 @@ namespace {
+             "FileSelector",
+             "CometNearOrbitSky",
+         },
++#ifndef GXB_PORT
+         {
+             "FileSelector",
+             "MiiFaceDatabase",
+         },
++#endif
+         {
+             "FileSelector",
+             "BackButton",

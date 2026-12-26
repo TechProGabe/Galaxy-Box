@@ -1,0 +1,35 @@
+diff --git a/src/Game/Screen/HomeButtonLayout.cpp b/src/Game/Screen/HomeButtonLayout.cpp
+--- a/src/Game/Screen/HomeButtonLayout.cpp
++++ b/src/Game/Screen/HomeButtonLayout.cpp
+@@ -17,6 +17,26 @@
+ #include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ 
++#ifdef GXB_PORT  // no HOME menu: it is never active, and a HOME press does nothing
++HomeButtonLayout::HomeButtonLayout() : LayoutActor("HOMEボタン", false), mMenuContext(), _24(), _25() {
++}
++
++void HomeButtonLayout::init(const JMapInfoIter& rIter) {
++}
++
++void HomeButtonLayout::movement() {
++}
++
++void HomeButtonLayout::draw() const {
++}
++
++void HomeButtonLayout::forceToDeactive() {
++}
++
++bool HomeButtonLayout::isActive() const {
++    return false;
++}
++#else
+ namespace {
+     int SoundCallback(int evt, int num) {
+         switch (evt) {
+@@ -247,3 +267,4 @@ bool HomeButtonLayout::tryCorePadTriggerHome() {
+ 
+     return false;
+ }
++#endif

@@ -1,0 +1,27 @@
+diff --git a/src/Game/Scene/SceneObjHolder.cpp b/src/Game/Scene/SceneObjHolder.cpp
+--- a/src/Game/Scene/SceneObjHolder.cpp
++++ b/src/Game/Scene/SceneObjHolder.cpp
+@@ -240,8 +240,10 @@ NameObj* SceneObjHolder::newEachObj(int id) {
+         return new InformationObserver();
+     case SceneObj_CenterScreenBlur:
+         return new CenterScreenBlur();
++#ifndef GXB_PORT
+     case SceneObj_OdhConverter:
+         return new OdhConverter();
++#endif
+     case SceneObj_CometRetryButton:
+         return new CometRetryButton("コメットリトライボタン");
+     case SceneObj_AllLiveActorGroup:
+@@ -356,10 +358,12 @@ NameObj* SceneObjHolder::newEachObj(int id) {
+         return new FirePressureBulletHolder("ファイアプレッシャー玉ホルダ−");
+     case SceneObj_SunshadeMapHolder:
+         return new SunshadeMapHolder();
++#ifndef GXB_PORT
+     case SceneObj_MiiFacePartsHolder:
+         return new MiiFacePartsHolder(128);
+     case SceneObj_MiiFaceIconHolder:
+         return new MiiFaceIconHolder(16, "Miiアイコン保持管理");
++#endif
+     case SceneObj_FluffWindHolder:
+         return new FluffWindHolder();
+     case SceneObj_SphereSelector:

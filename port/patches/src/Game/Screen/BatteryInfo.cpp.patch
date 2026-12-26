@@ -1,0 +1,13 @@
+diff --git a/src/Game/Screen/BatteryInfo.cpp b/src/Game/Screen/BatteryInfo.cpp
+--- a/src/Game/Screen/BatteryInfo.cpp
++++ b/src/Game/Screen/BatteryInfo.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no batteries
+ #include "Game/Screen/BatteryInfo.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/System/WPad.hpp"
+@@ -216,3 +217,4 @@ void BatteryLayout::control() {
+     mInfo1P->updateNerve();
+     mInfo2P->updateNerve();
+ }
++#endif

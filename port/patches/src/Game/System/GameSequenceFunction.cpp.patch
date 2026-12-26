@@ -1,0 +1,39 @@
+diff --git a/src/Game/System/GameSequenceFunction.cpp b/src/Game/System/GameSequenceFunction.cpp
+--- a/src/Game/System/GameSequenceFunction.cpp
++++ b/src/Game/System/GameSequenceFunction.cpp
+@@ -30,9 +30,11 @@ namespace {
+         return SingletonHolder< GameSystem >::get()->mSequenceDirector->mGameDataTemporaryInGalaxy;
+     }
+ 
++#ifndef GXB_PORT
+     NWC24Messenger* getNWC24Messenger() NO_INLINE {
+         return SingletonHolder< GameSystem >::get()->mSequenceDirector->mNWC24Messenger;
+     }
++#endif
+ };  // namespace
+ 
+ namespace GameSequenceFunction {
+@@ -265,15 +267,23 @@ namespace GameSequenceFunction {
+     }
+ 
+     void requestPrepareResetNWC24() {
++#ifndef GXB_PORT
+         ::getNWC24Messenger()->prepareReset();
++#endif
+     }
+ 
+     bool isEnableToResetNWC24() {
++#ifdef GXB_PORT
++        return true;
++#else
+         return !::getNWC24Messenger()->isRunning();
++#endif
+     }
+ 
+     void resetNWC24() {
++#ifndef GXB_PORT
+         ::getNWC24Messenger()->reset();
++#endif
+     }
+ 
+     void storeSceneStartGameDataHolder() {

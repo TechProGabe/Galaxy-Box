@@ -1,0 +1,90 @@
+diff --git a/src/Game/System/SaveDataHandler.cpp b/src/Game/System/SaveDataHandler.cpp
+--- a/src/Game/System/SaveDataHandler.cpp
++++ b/src/Game/System/SaveDataHandler.cpp
+@@ -26,8 +26,10 @@ namespace {
+     NEW_NERVE(SaveDataHandlerWait, SaveDataHandler, Wait);
+     NEW_NERVE(SaveDataHandlerProcessing, SaveDataHandler, Processing);
+     NEW_NERVE(SaveDataHandlerSaveProcessingGameData, SaveDataHandler, SaveProcessingGameData);
++#ifndef GXB_PORT
+     NEW_NERVE(SaveDataHandlerSaveProcessingBanner, SaveDataHandler, SaveProcessingBanner);
+     NEW_NERVE(SaveDataHandlerRemoveProcessingBanner, SaveDataHandler, RemoveProcessingBanner);
++#endif
+     NEW_NERVE(SaveDataHandlerRemoveProcessingGameData, SaveDataHandler, RemoveProcessingGameData);
+ };  // namespace
+ 
+@@ -39,14 +41,18 @@ SaveDataHandler::SaveDataHandler(const SysConfigFile* pSysConfigFile, const User
+     resetSaveData(_18);
+     initializeAllFileInSaveData(_18, pSysConfigFile, pUserFile);
+ 
++#ifndef GXB_PORT
+     mBannerCreator = new SaveDataBannerCreator();
++#endif
+ 
+     initNerve(GET_NERVE_ANON(SaveDataHandlerWait));
+ }
+ 
+ void SaveDataHandler::update() {
+     updateNerve();
++#ifndef GXB_PORT
+     mBannerCreator->updateNerve();
++#endif
+ }
+ 
+ void SaveDataHandler::requestCheckEnableToCreate() {
+@@ -167,7 +173,11 @@ void SaveDataHandler::requestSaveSaveData() {
+ }
+ 
+ void SaveDataHandler::requestRemoveSaveData() {
++#ifdef GXB_PORT
++    setNerve(GET_NERVE_ANON(SaveDataHandlerRemoveProcessingGameData));
++#else
+     setNerve(GET_NERVE_ANON(SaveDataHandlerRemoveProcessingBanner));
++#endif
+ }
+ 
+ u32 SaveDataHandler::getEnoughtTempBufferSize() {
+@@ -202,13 +212,18 @@ void SaveDataHandler::exeSaveProcessingGameData() {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    setNerve(GET_NERVE_ANON(SaveDataHandlerWait));
++#else
+     if (!isErr) {
+         setNerve(GET_NERVE_ANON(SaveDataHandlerSaveProcessingBanner));
+     } else {
+         setNerve(GET_NERVE_ANON(SaveDataHandlerWait));
+     }
++#endif
+ }
+ 
++#ifndef GXB_PORT
+ void SaveDataHandler::exeSaveProcessingBanner() {
+     if (MR::isFirstStep(this)) {
+         mBannerCreator->execute();
+@@ -225,6 +240,8 @@ void SaveDataHandler::exeSaveProcessingBanner() {
+     }
+ }
+ 
++#endif
++
+ void SaveDataHandler::exeRemoveProcessingGameData() {
+     bool isRemoved = false;
+ 
+@@ -235,6 +252,7 @@ void SaveDataHandler::exeRemoveProcessingGameData() {
+     setNerve(GET_NERVE_ANON(SaveDataHandlerWait));
+ }
+ 
++#ifndef GXB_PORT
+ void SaveDataHandler::exeRemoveProcessingBanner() {
+     bool isRemoved = false;
+ 
+@@ -249,6 +267,8 @@ void SaveDataHandler::exeRemoveProcessingBanner() {
+     }
+ }
+ 
++#endif
++
+ void SaveDataHandler::resetSaveData(u8* pBuffer) {
+     SaveDataFile* pFile = reinterpret_cast< SaveDataFile* >(pBuffer);
+     u32 offset = 0x140;

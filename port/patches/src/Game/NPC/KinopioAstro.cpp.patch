@@ -1,0 +1,76 @@
+diff --git a/src/Game/NPC/KinopioAstro.cpp b/src/Game/NPC/KinopioAstro.cpp
+--- a/src/Game/NPC/KinopioAstro.cpp
++++ b/src/Game/NPC/KinopioAstro.cpp
+@@ -51,7 +51,9 @@ void KinopioAstro::makeArchiveList(NameObjArchiveListCollector* pCollector, cons
+                 LuigiLetter::makeArchiveListForNPC(pCollector, rIter);
+             }
+         } else {
++#ifndef GXB_PORT
+             pCollector->addArchive("AllCompleteImage");
++#endif
+         }
+ 
+         MR::getNPCItemData(&item, 3);
+@@ -84,6 +86,7 @@ bool KinopioAstro::dispLetter(LayoutActor* pLayout) const {
+ }
+ 
+ bool KinopioAstro::isDispLetterIcon() const {
++#ifndef GXB_PORT
+     if (_198 != nullptr) {
+         if (MR::isStageStatePowerStarAppeared() && !_197) {
+             return true;
+@@ -92,6 +95,7 @@ bool KinopioAstro::isDispLetterIcon() const {
+         return false;
+     }
+ 
++#endif
+     return _195 || _194;
+ }
+ 
+@@ -100,6 +104,7 @@ void KinopioAstro::createLetterIcon(const JMapInfoIter& rIter) {
+     MR::setDistanceToTalk(mLetterIconTalkCtrl, ::sMessangerTalkDistance);
+ }
+ 
++#ifndef GXB_PORT
+ bool KinopioAstro::sendLetter() {
+     if (!_197) {
+         u32 size;
+@@ -118,8 +123,14 @@ bool KinopioAstro::sendLetter() {
+     return _198->isDone();
+ }
+ 
++#endif
++
+ bool KinopioAstro::branchFunc(u32) {
++#ifdef GXB_PORT
++    return true;  // go on as if the staff's letter had reached the message board
++#else
+     return !_198->isError();
++#endif
+ }
+ 
+ bool KinopioAstro::eventFunc(u32 letterEvent) {
+@@ -160,7 +171,11 @@ bool KinopioAstro::eventFunc(u32 letterEvent) {
+     } else if (letterEvent == LetterEvent_3) {
+         return true;
+     } else if (letterEvent == LetterEvent_SendLetter) {
++#ifdef GXB_PORT
++        return true;
++#else
+         return sendLetter();
++#endif
+     }
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
+     else if (letterEvent == LetterEvent_OnMsgLedPattern) {
+@@ -193,9 +208,11 @@ void KinopioAstro::init(const JMapInfoIter& rIter) {
+     }
+ 
+     if (MR::isEqualStageName("PeachCastleFinalGalaxy")) {
++#ifndef GXB_PORT
+         _198 = new ReceiverTagMail("StaffLetter", ::sStaffLetterID, ::sSenderID);
+         _19C = MR::createAndAddResourceHolder("AllCompleteImage.arc");
+         createLetterIcon(rIter);
++#endif
+         return;
+     }
+ 

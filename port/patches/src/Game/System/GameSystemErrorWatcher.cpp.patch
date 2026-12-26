@@ -1,0 +1,95 @@
+diff --git a/src/Game/System/GameSystemErrorWatcher.cpp b/src/Game/System/GameSystemErrorWatcher.cpp
+--- a/src/Game/System/GameSystemErrorWatcher.cpp
++++ b/src/Game/System/GameSystemErrorWatcher.cpp
+@@ -72,10 +72,12 @@ GameSystemErrorWatcher::GameSystemErrorWatcher()
+ }
+ 
+ void GameSystemErrorWatcher::initAfterResourceLoaded() {
++#ifndef GXB_PORT
+     mBatteryLayout = new BatteryLayout();
+     mBatteryLayout->initWithoutIter();
+ 
+     mUnplaggedTexMap = MR::createLytTexMap("ErrorMessageImage.arc", "FreeStyleUnplagged.bti");
++#endif
+ }
+ 
+ void GameSystemErrorWatcher::movement() {
+@@ -87,17 +89,21 @@ void GameSystemErrorWatcher::movement() {
+     updateWiiRemoteStatus();
+     updateNerve();
+ 
++#ifndef GXB_PORT
+     if (mPermissionUpdateWiiRemoteStatus && mBatteryLayout != nullptr) {
+         mBatteryLayout->movement();
+         mBatteryLayout->calcAnim();
+     }
++#endif
+ }
+ 
+ void GameSystemErrorWatcher::draw() const {
++#ifndef GXB_PORT
+     if (mPermissionUpdateWiiRemoteStatus && mBatteryLayout != nullptr) {
+         mBatteryLayout->draw();
+     }
+ 
++#endif
+     mWindow->draw();
+ }
+ 
+@@ -113,15 +119,19 @@ bool GameSystemErrorWatcher::setPermissionUpdateWiiRemoteStatus(bool permission)
+     if (permission) {
+         mCounterDecideDisconnect = 0;
+ 
++#ifndef GXB_PORT
+         if (mBatteryLayout != nullptr && MR::isDead(mBatteryLayout)) {
+             mBatteryLayout->appear();
+         }
++#endif
+     } else {
+         mWiiRemoteStatus = WII_REMOTE_STATUS_OK;
+ 
++#ifndef GXB_PORT
+         if (mBatteryLayout != nullptr && !MR::isDead(mBatteryLayout)) {
+             mBatteryLayout->kill();
+         }
++#endif
+     }
+ 
+     return permissionPrev;
+@@ -203,10 +213,12 @@ void GameSystemErrorWatcher::updateWiiRemoteStatus() {
+ 
+         _1C->update(MR::getWPad(WPAD_CHAN0)->mIsConnected);
+ 
++#ifndef GXB_PORT
+         if (MR::getWPad(WPAD_CHAN0)->mIsConnected) {
+             mWiiRemoteBattery = MR::getWPad(WPAD_CHAN0)->getBattery();
+         }
+ 
++#endif
+         if (_1C->getLevel()) {
+             mCounterDecideDisconnect = ::sCounterMaxDecideDisconnect;
+         } else if (mCounterDecideDisconnect != 0) {
+@@ -224,17 +236,23 @@ void GameSystemErrorWatcher::updateWiiRemoteStatus() {
+         }
+ 
+         if (mCounterIgnoreCheckFreeStyle == 0) {
++#ifndef GXB_PORT
+             if (_1C->getLevel() && !MR::getWPad(WPAD_CHAN0)->mIsSubPadConnected) {
+                 mWiiRemoteStatus = WII_REMOTE_STATUS_UNPLAGGED;
+                 isOk = false;
+             }
+ 
++#endif
+             if (!isWaitDecideDisconnect) {
++#ifdef GXB_PORT
++                mWiiRemoteStatus = WII_REMOTE_STATUS_DISCONNECT;
++#else
+                 if (mWiiRemoteBattery <= WPAD_BATTERY_LEVEL_LOW) {
+                     mWiiRemoteStatus = WII_REMOTE_STATUS_NO_BATTERY;
+                 } else {
+                     mWiiRemoteStatus = WII_REMOTE_STATUS_DISCONNECT;
+                 }
++#endif
+ 
+                 isOk = false;
+             }

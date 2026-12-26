@@ -1,0 +1,13 @@
+diff --git a/src/Game/NPC/MiiFaceIcon.cpp b/src/Game/NPC/MiiFaceIcon.cpp
+--- a/src/Game/NPC/MiiFaceIcon.cpp
++++ b/src/Game/NPC/MiiFaceIcon.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no Miis
+ #include "Game/NPC/MiiFaceIcon.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NPC/MiiFaceIconHolder.hpp"
+@@ -80,3 +81,4 @@ void MiiFaceIcon::createImageBuffer() {
+     pImageBuffer->mLodBias = 0;
+     pImageBuffer->mImageDataOffset = sizeof(ResTIMG);
+ }
++#endif

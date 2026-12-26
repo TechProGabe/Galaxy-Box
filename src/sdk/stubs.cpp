@@ -44,61 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- Wii only: Miis, mail, system settings, loadable modules, the Wii's menu and power button. D09 and S07 decide what stays (52) ---
-
-GXB_STUB(NWC24CloseLib) NWC24Err NWC24CloseLib() { said_NWC24CloseLib(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24CommitMsg) NWC24Err NWC24CommitMsg(NWC24MsgObj*) { said_NWC24CommitMsg(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24GetErrorCode) s32 NWC24GetErrorCode() { said_NWC24GetErrorCode(); return 0; }
-GXB_STUB(NWC24GetMsgSize) NWC24Err NWC24GetMsgSize(const NWC24MsgObj*, u32*) { said_NWC24GetMsgSize(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24GetMyUserId) NWC24Err NWC24GetMyUserId(NWC24UserId*) { said_NWC24GetMyUserId(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24InitMsgObj) NWC24Err NWC24InitMsgObj(NWC24MsgObj*, NWC24MsgType) { said_NWC24InitMsgObj(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24OpenLib) NWC24Err NWC24OpenLib(void*) { said_NWC24OpenLib(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgAltName) NWC24Err NWC24SetMsgAltName(NWC24MsgObj*, const u16*, u32) { said_NWC24SetMsgAltName(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgAttached) NWC24Err NWC24SetMsgAttached(NWC24MsgObj*, const char*, u32, NWC24MIMEType) { said_NWC24SetMsgAttached(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgLedPattern) NWC24Err NWC24SetMsgLedPattern(NWC24MsgObj*, u16) { said_NWC24SetMsgLedPattern(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgMBNoReply) NWC24Err NWC24SetMsgMBNoReply(NWC24MsgObj*, BOOL) { said_NWC24SetMsgMBNoReply(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgText) NWC24Err NWC24SetMsgText(NWC24MsgObj*, const char*, u32, NWC24Charset, NWC24Encoding) { said_NWC24SetMsgText(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(NWC24SetMsgToId) NWC24Err NWC24SetMsgToId(NWC24MsgObj*, NWC24UserId) { said_NWC24SetMsgToId(); return NWC24_ERR_DISABLED; }  // 0 would mean it worked
-GXB_STUB(OSGetResetButtonState) BOOL OSGetResetButtonState() { said_OSGetResetButtonState(); return 0; }
-GXB_STUB(OSRebootSystem) void OSRebootSystem() { said_OSRebootSystem(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(OSRegisterVersion) void OSRegisterVersion(const char*) { said_OSRegisterVersion(); }
-GXB_STUB(OSRestart) void OSRestart(u32) { said_OSRestart(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(OSReturnToMenu) void OSReturnToMenu() { said_OSReturnToMenu(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(OSSetPowerCallback) OSPowerCallback OSSetPowerCallback(OSPowerCallback) { said_OSSetPowerCallback(); return nullptr; }
-GXB_STUB(OSShutdownSystem) void OSShutdownSystem() { said_OSShutdownSystem(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(RFLDrawOpa) void RFLDrawOpa(const RFLCharModel*) { said_RFLDrawOpa(); }
-GXB_STUB(RFLDrawOpaCore) void RFLDrawOpaCore(const RFLCharModel*, const RFLDrawCoreSetting*) { said_RFLDrawOpaCore(); }
-GXB_STUB(RFLDrawXlu) void RFLDrawXlu(const RFLCharModel*) { said_RFLDrawXlu(); }
-GXB_STUB(RFLDrawXluCore) void RFLDrawXluCore(const RFLCharModel*, const RFLDrawCoreSetting*) { said_RFLDrawXluCore(); }
-GXB_STUB(RFLExit) void RFLExit() { said_RFLExit(); }
-GXB_STUB(RFLGetAdditionalInfo) RFLErrcode RFLGetAdditionalInfo(RFLAdditionalInfo*, RFLDataSource, struct RFLMiddleDB*, u16) { said_RFLGetAdditionalInfo(); return RFLErrcode_NotAvailable; }  // 0 would mean it worked
-GXB_STUB(RFLGetAsyncStatus) RFLErrcode RFLGetAsyncStatus() { said_RFLGetAsyncStatus(); return RFLErrcode_NotAvailable; }  // 0 would mean it worked
-GXB_STUB(RFLGetLastReason) s32 RFLGetLastReason() { said_RFLGetLastReason(); return 0; }
-GXB_STUB(RFLGetModelBufferSize) u32 RFLGetModelBufferSize(RFLResolution, u32) { said_RFLGetModelBufferSize(); return 0; }
-GXB_STUB(RFLGetWorkSize) u32 RFLGetWorkSize(BOOL) { said_RFLGetWorkSize(); return 0; }
-GXB_STUB(RFLInitCharModel) RFLErrcode RFLInitCharModel(RFLCharModel*, RFLDataSource, struct RFLMiddleDB*, u16, void*, RFLResolution, u32) { said_RFLInitCharModel(); return RFLErrcode_NotAvailable; }  // 0 would mean it worked
-GXB_STUB(RFLInitResAsync) RFLErrcode RFLInitResAsync(void*, void*, u32, BOOL) { said_RFLInitResAsync(); return RFLErrcode_NotAvailable; }  // 0 would mean it worked
-GXB_STUB(RFLIsAvailableOfficialData) BOOL RFLIsAvailableOfficialData(u16) { said_RFLIsAvailableOfficialData(); return 0; }
-GXB_STUB(RFLLoadMaterialSetting) void RFLLoadMaterialSetting(const RFLDrawCoreSetting*) { said_RFLLoadMaterialSetting(); }
-GXB_STUB(RFLLoadVertexSetting) void RFLLoadVertexSetting(const RFLDrawCoreSetting*) { said_RFLLoadVertexSetting(); }
-GXB_STUB(RFLMakeIcon) RFLErrcode RFLMakeIcon(void*, RFLDataSource, RFLMiddleDB*, u16, RFLExpression, const RFLIconSetting*) { said_RFLMakeIcon(); return RFLErrcode_NotAvailable; }  // 0 would mean it worked
-GXB_STUB(RFLSearchOfficialData) BOOL RFLSearchOfficialData(const RFLCreateID*, u16*) { said_RFLSearchOfficialData(); return 0; }
-GXB_STUB(RFLSetExpression) void RFLSetExpression(RFLCharModel*, RFLExpression) { said_RFLSetExpression(); }
-GXB_STUB(RFLSetMtx) void RFLSetMtx(RFLCharModel*, const f32 (*)[4]) { said_RFLSetMtx(); }
-GXB_STUB(RSOFindExportSymbolAddr) void* RSOFindExportSymbolAddr(const RSOObjectHeader*, const char*) { said_RSOFindExportSymbolAddr(); return nullptr; }
-GXB_STUB(RSOGetJumpCodeSize) int RSOGetJumpCodeSize(const RSOObjectHeader*) { said_RSOGetJumpCodeSize(); return 0; }
-GXB_STUB(RSOIsImportSymbolResolvedAll) BOOL RSOIsImportSymbolResolvedAll(const RSOObjectHeader*) { said_RSOIsImportSymbolResolvedAll(); return 0; }
-GXB_STUB(RSOLinkJump) int RSOLinkJump(RSOObjectHeader*, const RSOObjectHeader*, void*) { said_RSOLinkJump(); return 0; }
-GXB_STUB(RSOLinkList) BOOL RSOLinkList(void*, void*) { said_RSOLinkList(); return 0; }
-GXB_STUB(RSOListInit) BOOL RSOListInit(void*) { said_RSOListInit(); return 0; }
-GXB_STUB(RSOMakeJumpCode) void RSOMakeJumpCode(const RSOObjectHeader*, void*) { said_RSOMakeJumpCode(); }
-GXB_STUB(SCGetAspectRatio) u8 SCGetAspectRatio() { said_SCGetAspectRatio(); return 0; }
-GXB_STUB(SCGetEuRgb60Mode) u8 SCGetEuRgb60Mode() { said_SCGetEuRgb60Mode(); return 0; }
-GXB_STUB(SCGetLanguage) u8 SCGetLanguage() { said_SCGetLanguage(); return SC_LANG_ENGLISH; }  // 0 is Japanese
-GXB_STUB(SCGetProgressiveMode) u8 SCGetProgressiveMode() { said_SCGetProgressiveMode(); return 0; }
-GXB_STUB(SCGetSoundMode) u8 SCGetSoundMode() { said_SCGetSoundMode(); return SC_SOUND_MODE_STEREO; }  // 0 is mono
-GXB_STUB(VFInitEx) void VFInitEx(void*, u32) { said_VFInitEx(); }
-
 // --- S01: log and crash handler (6) ---
 
 GXB_STUB(OSFillFPUContext) void OSFillFPUContext(OSContext*) { said_OSFillFPUContext(); }
@@ -176,7 +121,7 @@ GXB_STUB(PPCMfmsr) u32 PPCMfmsr() { said_PPCMfmsr(); return 0; }
 GXB_STUB(PPCMtmsr) void PPCMtmsr(u32) { said_PPCMtmsr(); }
 GXB_STUB(PPCSync) void PPCSync() { said_PPCSync(); }
 
-// --- S06: disc and archives (24) ---
+// --- S06: disc and archives (23) ---
 
 GXB_STUB(ARCChangeDir) BOOL ARCChangeDir(ARCHandle*, const char*) { said_ARCChangeDir(); return 0; }
 GXB_STUB(ARCClose) BOOL ARCClose(ARCFileInfo*) { said_ARCClose(); return 0; }
@@ -189,7 +134,6 @@ GXB_STUB(ARCInitHandle) BOOL ARCInitHandle(void*, ARCHandle*) { said_ARCInitHand
 GXB_STUB(ARCOpenDir) BOOL ARCOpenDir(ARCHandle*, const char*, ARCDir*) { said_ARCOpenDir(); return 0; }
 GXB_STUB(ARCReadDir) BOOL ARCReadDir(ARCDir*, ARCDirEntry*) { said_ARCReadDir(); return 0; }
 GXB_STUB(DVDCancel) s32 DVDCancel(DVDCommandBlock*) { said_DVDCancel(); return 0; }
-GXB_STUB(DVDCheckDiskAsync) BOOL DVDCheckDiskAsync(DVDCommandBlock*, DVDCBCallback) { said_DVDCheckDiskAsync(); return 0; }
 GXB_STUB(DVDClose) BOOL DVDClose(DVDFileInfo*) { said_DVDClose(); return 0; }
 GXB_STUB(DVDCloseDir) BOOL DVDCloseDir(DVDDir*) { said_DVDCloseDir(); return 0; }
 GXB_STUB(DVDConvertPathToEntrynum) s32 DVDConvertPathToEntrynum(const char*) { said_DVDConvertPathToEntrynum(); return -1; }  // not found; 0 is the root folder
@@ -203,15 +147,13 @@ GXB_STUB(DVDReadAsyncPrio) BOOL DVDReadAsyncPrio(DVDFileInfo*, void*, s32, s32, 
 GXB_STUB(DVDReadDir) BOOL DVDReadDir(DVDDir*, DVDDirEntry*) { said_DVDReadDir(); return 0; }
 GXB_STUB(DVDReadPrio) s32 DVDReadPrio(DVDFileInfo*, void*, s32, s32, s32) { said_DVDReadPrio(); return -3; }  // canceled: with any other error the game tries again forever
 
-// --- S07: saves (11) ---
+// --- S07: saves (9) ---
 
 GXB_STUB(NANDCheck) s32 NANDCheck(u32, u32, u32*) { said_NANDCheck(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDClose) s32 NANDClose(NANDFileInfo*) { said_NANDClose(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDCreate) s32 NANDCreate(const char*, u8, u8) { said_NANDCreate(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDDelete) s32 NANDDelete(const char*) { said_NANDDelete(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
-GXB_STUB(NANDGetHomeDir) s32 NANDGetHomeDir(char*) { said_NANDGetHomeDir(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDGetLength) s32 NANDGetLength(NANDFileInfo*, u32* arg1) { said_NANDGetLength(); *arg1 = 0; return NAND_RESULT_NOEXISTS; }
-GXB_STUB(NANDInitBanner) void NANDInitBanner(NANDBanner*, u32, const u16*, const u16*) { said_NANDInitBanner(); }
 GXB_STUB(NANDMove) s32 NANDMove(const char*, const char*) { said_NANDMove(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDOpen) s32 NANDOpen(const char*, NANDFileInfo*, u8) { said_NANDOpen(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDRead) s32 NANDRead(NANDFileInfo*, void*, u32) { said_NANDRead(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
@@ -456,7 +398,7 @@ GXB_STUB(__DSP_remove_task) void __DSP_remove_task(DSPTaskInfo*) { said___DSP_re
 
 GXB_STUB(WENCGetEncodeData) s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { said_WENCGetEncodeData(); return 0; }
 
-// --- I02: Remote and Nunchuk (24) ---
+// --- I02: Remote and Nunchuk (22) ---
 
 GXB_STUB(KPADInit) void KPADInit() { said_KPADInit(); }
 GXB_STUB(KPADRead) s32 KPADRead(s32, KPADStatus*, u32) { said_KPADRead(); return 0; }
@@ -471,12 +413,10 @@ GXB_STUB(WPADCanSendStreamData) BOOL WPADCanSendStreamData(s32) { said_WPADCanSe
 GXB_STUB(WPADControlMotor) void WPADControlMotor(s32, u32) { said_WPADControlMotor(); }
 GXB_STUB(WPADControlSpeaker) s32 WPADControlSpeaker(s32, u32, WPADCallback) { said_WPADControlSpeaker(); return WPAD_ERR_NO_CONTROLLER; }
 GXB_STUB(WPADDisconnect) void WPADDisconnect(s32) { said_WPADDisconnect(); }
-GXB_STUB(WPADGetInfoAsync) s32 WPADGetInfoAsync(s32, WPADInfo*, WPADCallback) { said_WPADGetInfoAsync(); return WPAD_ERR_NO_CONTROLLER; }
 GXB_STUB(WPADGetSensorBarPosition) u8 WPADGetSensorBarPosition() { said_WPADGetSensorBarPosition(); return 0; }
 GXB_STUB(WPADGetSpeakerVolume) u8 WPADGetSpeakerVolume() { said_WPADGetSpeakerVolume(); return 0; }
 GXB_STUB(WPADGetWorkMemorySize) u32 WPADGetWorkMemorySize() { said_WPADGetWorkMemorySize(); return 0; }
 GXB_STUB(WPADIsSpeakerEnabled) BOOL WPADIsSpeakerEnabled(s32) { said_WPADIsSpeakerEnabled(); return 0; }
-GXB_STUB(WPADProbe) s32 WPADProbe(s32, u32* type) { said_WPADProbe(); if (type) *type = WPAD_DEV_NOT_FOUND; return WPAD_ERR_NO_CONTROLLER; }
 GXB_STUB(WPADRegisterAllocator) void WPADRegisterAllocator(WPADAlloc, WPADFree) { said_WPADRegisterAllocator(); }
 GXB_STUB(WPADSendStreamData) s32 WPADSendStreamData(s32, void*, u16) { said_WPADSendStreamData(); return WPAD_ERR_NO_CONTROLLER; }
 GXB_STUB(WPADSetAutoSleepTime) void WPADSetAutoSleepTime(u8) { said_WPADSetAutoSleepTime(); }

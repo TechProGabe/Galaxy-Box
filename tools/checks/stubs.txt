@@ -1,60 +1,6 @@
 # Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
 # Written by tools/stubs.py with src/sdk/stubs.cpp. docs/toolchain.md says how the check finds them in a build.
 
-# Wii only: Miis, mail, system settings, loadable modules, the Wii's menu and power button. D09 and S07 decide what stays
-NWC24CloseLib
-NWC24CommitMsg
-NWC24GetErrorCode
-NWC24GetMsgSize
-NWC24GetMyUserId
-NWC24InitMsgObj
-NWC24OpenLib
-NWC24SetMsgAltName
-NWC24SetMsgAttached
-NWC24SetMsgLedPattern
-NWC24SetMsgMBNoReply
-NWC24SetMsgText
-NWC24SetMsgToId
-OSGetResetButtonState
-OSRebootSystem
-OSRegisterVersion
-OSRestart
-OSReturnToMenu
-OSSetPowerCallback
-OSShutdownSystem
-RFLDrawOpa
-RFLDrawOpaCore
-RFLDrawXlu
-RFLDrawXluCore
-RFLExit
-RFLGetAdditionalInfo
-RFLGetAsyncStatus
-RFLGetLastReason
-RFLGetModelBufferSize
-RFLGetWorkSize
-RFLInitCharModel
-RFLInitResAsync
-RFLIsAvailableOfficialData
-RFLLoadMaterialSetting
-RFLLoadVertexSetting
-RFLMakeIcon
-RFLSearchOfficialData
-RFLSetExpression
-RFLSetMtx
-RSOFindExportSymbolAddr
-RSOGetJumpCodeSize
-RSOIsImportSymbolResolvedAll
-RSOLinkJump
-RSOLinkList
-RSOListInit
-RSOMakeJumpCode
-SCGetAspectRatio
-SCGetEuRgb60Mode
-SCGetLanguage
-SCGetProgressiveMode
-SCGetSoundMode
-VFInitEx
-
 # S01: log and crash handler
 OSFillFPUContext
 OSPanic
@@ -140,7 +86,6 @@ ARCInitHandle
 ARCOpenDir
 ARCReadDir
 DVDCancel
-DVDCheckDiskAsync
 DVDClose
 DVDCloseDir
 DVDConvertPathToEntrynum
@@ -159,9 +104,7 @@ NANDCheck
 NANDClose
 NANDCreate
 NANDDelete
-NANDGetHomeDir
 NANDGetLength
-NANDInitBanner
 NANDMove
 NANDOpen
 NANDRead
@@ -405,12 +348,10 @@ WPADCanSendStreamData
 WPADControlMotor
 WPADControlSpeaker
 WPADDisconnect
-WPADGetInfoAsync
 WPADGetSensorBarPosition
 WPADGetSpeakerVolume
 WPADGetWorkMemorySize
 WPADIsSpeakerEnabled
-WPADProbe
 WPADRegisterAllocator
 WPADSendStreamData
 WPADSetAutoSleepTime

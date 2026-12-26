@@ -1,0 +1,13 @@
+diff --git a/src/Game/System/SaveDataBannerCreator.cpp b/src/Game/System/SaveDataBannerCreator.cpp
+--- a/src/Game/System/SaveDataBannerCreator.cpp
++++ b/src/Game/System/SaveDataBannerCreator.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no save banner
+ #include "Game/System/SaveDataBannerCreator.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/System/NANDManager.hpp"
+@@ -100,3 +101,4 @@ void SaveDataBannerCreator::setupBannerInfo() {
+     NANDSetIconSpeed(mBanner, 1, NAND_BANNER_ICON_ANIM_SPEED_END);
+     NANDGetHomeDir(mHomeDir);
+ }
++#endif
