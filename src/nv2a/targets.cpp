@@ -266,6 +266,8 @@ Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
 
 }  // namespace
 
+bool read_depth;
+
 void copy_reset() {
     memset(entries, 0, sizeof entries);
     turns = 0;
@@ -309,10 +311,16 @@ void copy_texture(const gx::Copy& c) {
         from.w = static_cast<float>(width * step), from.h = static_cast<float>(height * step);
     }
     if (!width || !height) return once(told_outside, "all of it is outside the screen", c);
-    const Plan plan = plan_for(c.format, width, height);
-    if (plan.nothing) {
-        // The chip can't read compressed depth as a texture. Zero is "as near as can be", which makes both effects that ask
-        // leave the picture sharp. One line of texels, clamped, is as good as a whole screen of them.
+    Plan plan = plan_for(c.format, width, height);
+    if (plan.nothing && read_depth && !c.from) {
+        // As a picture of 32-bit colors, the highest 8 of the 24 bits of depth are alpha
+        const Look look = plan.look;
+        plan = plan_for(0x27, width, height);
+        plan.look = look;
+        from.gpu = screen.depth, from.pitch = screen.depth_pitch;
+    } else if (plan.nothing) {
+        // The game's effects don't ask: src/fx/post sorts by depth while it draws. For anyone else zero is "as near as can be". One
+        // line of texels, clamped, is as good as a whole screen of them.
         once(told_depth, "depth reads as near everywhere", c);
         width = 16, height = 1;
     }

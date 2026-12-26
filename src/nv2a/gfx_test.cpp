@@ -10,6 +10,7 @@
 #include "gxb/mesh.h"
 #include "gxb/texture.h"
 #include "nv2a/gfx_test_font.h"
+#include "nv2a/nv2a.h"
 #include "sdk/gx/backend.h"
 #include "sdk/gx/gx_calls.h"
 
@@ -949,6 +950,60 @@ void page_copies(float) {
     answer(p, want);
 }
 
+// --- page: depth and alpha ---------------------------------------------------------------------------------------
+constexpr Rgba kFilled = {70, 110, 200, 255};
+void depth_steps(Place p) {                              // eight columns, nearest at the left
+    GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+    for (int i = 0; i < 8; i++) box(p.x + static_cast<float>(i) * 8, p.y, 8, kHigh, kFilled, (static_cast<float>(i) + 0.5f) / 8);
+}
+void page_depth(float) {
+    static char names[2][32];
+    // The depth buffer as a texture. The renderer does without; if this one works, depth of field can be cheaper
+    Place p = cell("DEPTH READ", 3);
+    depth_steps(p);
+    GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh);
+    GXSetTexCopyDst(kHalf, kHigh, GX_TF_Z8, GX_FALSE);
+    read_depth = true;
+    GXCopyTex(names[0], GX_FALSE);
+    read_depth = false;
+    show_copy(names[0], kHalf, COLOR);
+    draw_texture(p);
+    plain();
+    for (int i = 0; i < 8; i++) box(p.right() + static_cast<float>(i) * 8, p.y, 8, kHigh, gray(static_cast<float>(i * 32 + 16)));
+    gxb_copy_done(names[0]);
+    // What it does instead: quads that only pass where the picture is as far or farther write alpha, and alpha blends
+    p = cell("DEPTH TO ALPHA", 3);
+    depth_steps(p);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE), GXSetColorUpdate(GX_FALSE);
+    box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 0});
+    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+    box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 100}, 0.375f), box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 220}, 0.75f);
+    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE), GXSetColorUpdate(GX_TRUE), GXSetAlphaUpdate(GX_FALSE);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_DSTALPHA, GX_BL_INVDSTALPHA, GX_LO_COPY);
+    box(p.x, p.y, kHalf, kHigh, {240, 200, 60, 255});
+    plain();
+    for (int i = 0; i < 8; i++)
+        box(p.right() + static_cast<float>(i) * 8, p.y, 8, kHigh, mix(kFilled, {240, 200, 60, 255}, i < 3 ? 0 : i < 6 ? 100 / 255.0f : 220 / 255.0f));
+    // Drawn into a picture of its own, never on the screen, then shown from there
+    p = cell("DRAW INTO", 5);
+    box(p.x, p.y, kHalf, kHigh, {200, 0, 200, 255});     // must disappear
+    if (gxb_draw_into(names[1], kHalf, kHigh, GX_TF_RGB565)) {
+        GXSetViewport(0, 0, kHalf, kHigh, 0, 1), GXSetScissor(0, 0, kHalf, kHigh);
+        const float sx = 640.0f / kHalf, sy = 480.0f / kHigh;                     // the projection stays that of a whole screen
+        for (uint32_t i = 0; i < 64; i++)
+            box(static_cast<float>(i & 7) * 8 * sx, static_cast<float>(i >> 3) * 8 * sy, 8 * sx, 8 * sy, patches(i & 7, i >> 3));
+        gxb_draw_back();
+        GXSetViewport(0, 0, 640, 480, 0, 1), GXSetScissor(0, 0, 640, 480);
+        show_copy(names[1], kHalf, COLOR);
+        draw_texture(p);
+    }
+    Rgba want[64];
+    for (uint32_t i = 0; i < 64; i++) want[i] = same(patches(i & 7, i >> 3));
+    plain();
+    answer(p, want);
+    gxb_copy_done(names[1]);
+}
+
 // --- meshes ------------------------------------------------------------------------------------------------------
 // Converted meshes as the PC makes them: docs/mesh-format.md.
 struct Model {
@@ -1154,6 +1209,7 @@ const Page pages[] = {
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
+    {"DEPTH AND ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 

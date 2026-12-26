@@ -397,6 +397,11 @@ calls go straight to GX, not through the FIFO. The loaders check a file first. C
 `FurCtrl` (G13), `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10. `KirairaChain`, `PlantLeaf`, `SimpleJ3DModelDrawer` and
 `ShadowVolumeFlatModel` load matrices by hand and draw a shape's first batch: they stop with the model's name if it has more.
 
+### Effects over the whole picture
+
+Patched by G10: `BloomEffect`, `BloomEffectSimple` and `DepthOfFieldBlur` hand their drawing to `include/gxb/post.h`; `ScreenBlurEffect` takes a picture of what is far
+instead of a copy of depth, and fades by the game's steps. Settings and fades are the game's.
+
 ### Layouts and text
 
 Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, `AnimResource::Set` and `ResFont::SetResource` have the file
