@@ -98,6 +98,32 @@ def expected(folder, out):
             lines.append(f"L {path} {HEAD + sector * SECTOR} {len(content)}")
     lines += [f"D {name}" for name in sorted(stages)]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    against_manifest(folder, lines)
+
+
+def against_manifest(folder, lines):
+    """The packer wrote down every file and its size, also those in archives. This script's parser must have found the same."""
+    rows = [row.split("\t") for row in (folder / "manifest.txt").read_text(encoding="utf-8").splitlines() if row and row[0] != "#"]
+    should = {row[4].lower(): int(row[2]) for row in rows}
+    found, stack, last = {}, [], ""
+    for line in lines:
+        kind, *words = line.split()
+        if kind in "AL":
+            stack, last = [words[0]], words[0]
+            found[last] = int(words[2])
+        elif kind == "F":
+            last = f"{stack[-1]}/{words[0]}"
+            found[last] = int(words[2])
+        elif kind == "P":
+            found[f"{last}/{words[0]}"] = int(words[2])
+        elif kind == "N":
+            stack.append(last)
+        elif kind == "E":
+            stack.pop()
+    found = {path.lower(): size for path, size in found.items()}  # the lists keep the case, the table of contents doesn't
+    if found != should:
+        wrong = sorted(set(found.items()) ^ set(should.items()))
+        sys.exit(f"{folder.name}: this script and the packer disagree on {len(wrong)} files: {wrong[:6]}")
 
 
 def parents(path, files):

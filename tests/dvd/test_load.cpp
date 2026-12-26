@@ -251,13 +251,13 @@ u32 test_cancel(Script& s) {
     static bool stop;
     static u32 reads, cancelled, ended;
     stop = false;
-    const std::vector<Archive>& all = archives;
+    
     const auto reader = [&](int seed) {
-        return s.m.function([&all, seed](Script& t) {
+        return s.m.function([seed](Script& t) {
             std::mt19937 dice(seed);
             const u32 info = t.room(0x60), to = (t.room(8192 + 32) + 31) & ~31u;
             while (!stop) {
-                const Archive& a = all[dice() % all.size()];
+                const Archive& a = archives[dice() % archives.size()];
                 t.m.memory[to] = '/';
                 memcpy(t.m.memory + to + 1, a.path.c_str(), a.path.size() + 1);
                 need(t.call("DVDOpen", {to, info}), a.path + " can't be opened");
