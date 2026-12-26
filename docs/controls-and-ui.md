@@ -359,31 +359,38 @@ found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 
 **Final version (U05).** `src/port/splash/` makes the picture, `src/hw/splash.cpp` brings it to the screen. Original art, all generated in code:
 
-- Deep black, with a starfield that slowly drifts toward the viewer. A dark cube turns at the center, green light leaking along its edges.
-- "TechProGabe Presents..." stands alone under the closed cube, in the small gray letters, and fades. Then come the name GALAXY-BOX and the step
-  (STARTING, or how long the check still takes). The name is `look.title` in `open()`: null takes it out.
-- The cube cracks open, and thousands of points pour out into a spiral galaxy that turns around it. **The galaxy is the progress bar.** Its
-  arms fill in from the core outward, green to white-gold.
-- While checking files, each checked chunk is a part of the arms lighting up. A bad chunk burns red where the progress was, and stays lit.
-- At the end the camera dives through the core and the stars stretch into lines, without any text. The last picture is dim and stays until
-  the game's first one.
+- Deep black with a few faint stars. A cube of eight small ones with bright edges turns at the center.
+- "TechProGabe Presents..." stands alone under it and fades. Then come the name GALAXY-BOX, a bar with a bright end, the step on the left
+  (STARTING, or CHECKING THE FILES) and the time left on the right, all in glowing lines. The name is `look.title` in `open()`: null takes it out.
+- The cube bursts with a flash. A black hole opens in its place, with a thin ring of light, and the eight pieces go into orbit around it.
+- **The disc around the hole is the progress.** It grows from the inside outward, hot and pale inside, green outside. Its left side is brighter than
+  the right one, its inner parts turn faster, and its far side is seen bent over the hole and faintly under it. With every eighth of the way one
+  of the pieces spirals in.
+- A damaged piece of the files burns red in the disc, at the progress where it was, and goes around with it.
+- At the end the camera dives into the hole, without any text. The last picture is nearly black and stays until the game's first one.
 - Errors use the same scene, stopped and dark, with the message in large plain text and no wait before it.
+- All words stay between the safe borders. The disc goes beyond them.
 
 | | At most | When loading is over sooner |
 |---|---|---|
 | Cube closed, first line | 3.0 s | until then, but 1.0 s |
-| Cube opens | 2.0 s | 0.8 s |
-| Galaxy | as long as the check takes | full when the screen has been up for 2.0 s |
+| Cube bursts, the hole opens | 2.0 s | 0.8 s |
+| Disc | as long as the check takes | full when the screen has been up for 2.0 s |
 | Dive | 1.5 s | the same |
 
 So a normal start shows it for 3.6 s, while the pack opens. The first version took 4.0 s for its steps, and opened the pack after that. Any
 button skips to the dive. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
 or when asked for.
 
-It is points, lines and a few faces through one vertex program of 29 instructions. Its numbers are made by `tests/splash/test_splash.py
---program` from the program in `tests/splash/test_scene.cpp`, so the console doesn't need the memory to make them. It takes no memory of its
-own: 440 KB of vertices are in the block that is the driver's vertex ring afterwards (`frame.ring`), and the words of a picture in the last
-5 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
+26,000 points, 220 soft lights and the ring stay in memory unchanged. Where each is follows in the vertex program (35 instructions) from its distance,
+its angle and the time: turns = angle + time / distance^1.5. The bent copy is the same points drawn once more with other constants, and the hole a
+black disc between the far half and the near half. The processor only makes the cubes, the words and the bar anew. Glow comes from two textures
+of 64x64, made in code: a soft cloud, and a line with light around it for the letters. A second program of 7 instructions draws what is in
+pixels already. Both are made by `tests/splash/test_splash.py --program` from `tests/splash/test_scene.cpp`, so the console doesn't need the memory to
+make them.
+
+It takes no memory of its own: 440 KB are in the block that is the driver's vertex ring afterwards (`frame.ring`), and the words of a picture in the
+last 7 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
 says how many pictures there were and what the CPU needed for one ("loading screen:"). The limit is 1 ms.
 
 **Music.** While the files are checked, `src/hw/loading_music.cpp` plays `LOADING.GXM` from beside `default.xbe`: it fades in, begins anew when

@@ -26,57 +26,95 @@ int failed = 0;
         if (!(ok)) ++failed, printf("%s:%d: %s: ", __FILE__, __LINE__, #ok), printf(__VA_ARGS__), printf("\n"); \
     } while (0)
 
-const uint32_t kProgram[][4] = {
+const uint32_t kPrograms[][4] = {
 #include "port/splash/program.inc"
 };
 
 using namespace gxb;
 using namespace gxb::vp;
 
-// --- the vertex program -------------------------------------------------------------------------------------------------------
+// --- the vertex programs ------------------------------------------------------------------------------------------------------
 
-// How far along its way from the cube to its place a star is follows from its birth and the progress. On the way it swings around
-// the middle. A star near the camera or too far off fades, so that none jumps.
-bool make_program(VpProgram& made) {
-    static Work work;
+struct Maker {
+    Work work = {};
     const Src none = {};
-    const auto op = [&](uint8_t mac, uint8_t ilu, Dst d, Src a, Src b, Src c) { work.op[work.n++] = Op{mac, ilu, d, {a, b, c}}; };
-    const auto mul = [&](Dst d, Src a, Src b) { op(MAC_MUL, ILU_NOP, d, a, b, none); };
-    const auto mad = [&](Dst d, Src a, Src b, Src c) { op(MAC_MAD, ILU_NOP, d, a, b, c); };
-    const auto least = [&](Dst d, Src a, Src b) { op(MAC_MIN, ILU_NOP, d, a, b, none); };
-    const auto most = [&](Dst d, Src a, Src b) { op(MAC_MAX, ILU_NOP, d, a, b, none); };
-    enum { AGE, WAY, AT, BENT, CLIP, OVER, LIGHT, SEEN };
-    const Src zero = C(C_NUMBERS).s(XXXX), one = C(C_NUMBERS).s(YYYY), two = C(C_NUMBERS).s(ZZZZ), three = C(C_NUMBERS).s(WWWW);
-    mad(T(AGE, MX), V(0).s(WWWW), C(C_BIRTH).s(XXXX), C(C_BIRTH).s(YYYY));
-    most(T(AGE, MX), R(AGE).s(XXXX), zero);
-    least(T(AGE, MX), R(AGE).s(XXXX), one);
-    mul(T(AGE, MY), R(AGE).s(XXXX), R(AGE).s(XXXX));
-    mad(T(AGE, MZ), R(AGE).s(XXXX), -two, three);
-    mul(T(WAY, MX), R(AGE).s(YYYY), R(AGE).s(ZZZZ));
-    mad(T(WAY, MY), R(WAY).s(XXXX), -R(WAY).s(XXXX), R(WAY).s(XXXX));
-    mad(T(WAY, MZ), R(WAY).s(XXXX), C(C_WAY).s(YYYY), C(C_WAY).s(XXXX));
-    mul(T(WAY, MW), R(WAY).s(YYYY), C(C_WAY).s(ZZZZ));
-    mul(T(AT, MXYZ), V(0), R(WAY).s(ZZZZ));
-    mul(T(BENT, MXYZ), V(0).s(swz(2, 1, 0, 3)), C(C_SIDE));
-    mad(T(AT, MXYZ), R(BENT), R(WAY).s(WWWW), R(AT));
-    mad(T(AT, MXYZ), V(kEndSlot).s(XXXX), C(C_STREAK), R(AT));
-    for (int i = 0; i < 4; ++i) op(MAC_DPH, ILU_NOP, T(CLIP, 1 << i), R(AT), C(C_VIEW + i), none);
-    mad(T(SEEN, MX), R(CLIP).s(WWWW), C(C_FADE).s(XXXX), C(C_FADE).s(YYYY));
-    mad(T(SEEN, MY), R(CLIP).s(WWWW), C(C_FADE).s(ZZZZ), C(C_FADE).s(WWWW));
-    least(T(SEEN, MX), R(SEEN).s(XXXX), R(SEEN).s(YYYY));
-    least(T(SEEN, MX), R(SEEN).s(XXXX), one);
-    most(T(SEEN, MX), R(SEEN).s(XXXX), zero);
-    most(T(OVER, MW), R(CLIP).s(WWWW), C(C_STREAK).s(WWWW));
-    op(MAC_NOP, ILU_RCC, T(OVER, MX), none, none, R(OVER).s(WWWW));
-    mul(O(O_POS, MXYZ), R(CLIP), R(OVER).s(XXXX));
-    op(MAC_MOV, ILU_NOP, O(O_POS, MW), R(OVER), none, none);
-    mad(T(AGE, MY), R(AGE).s(XXXX), -R(AGE).s(XXXX), R(AGE).s(XXXX));
-    mul(T(LIGHT, MXYZ), V(kColorSlot), C(C_LIGHT));
-    mul(T(LIGHT, MXYZ), R(LIGHT), R(AGE).s(XXXX));
-    mad(T(LIGHT, MXYZ), C(C_FLASH), R(AGE).s(YYYY), R(LIGHT));
-    mul(O(O_D0, MXYZ), R(LIGHT), R(SEEN).s(XXXX));
-    op(MAC_MOV, ILU_NOP, O(O_D0, MW), one, none, none);
-    return !work.overflow && optimize(&work, &made);
+    const Src zero = C(C_NUMBERS).s(XXXX), one = C(C_NUMBERS).s(YYYY), two = C(C_NUMBERS).s(ZZZZ);
+    bool wrong = false;
+    void op(uint8_t mac, uint8_t ilu, Dst d, Src a, Src b, Src c) {
+        const Src all[3] = {a, b, c};  // the chip reads one constant and one input in an instruction
+        for (const Src& s : all) {
+            for (const Src& t : all) wrong |= s.mux == t.mux && s.mux >= MUX_V && s.idx != t.idx;
+        }
+        work.op[work.n++] = Op{mac, ilu, d, {a, b, c}};
+    }
+    void mov(Dst d, Src a) { op(MAC_MOV, ILU_NOP, d, a, none, none); }
+    void mul(Dst d, Src a, Src b) { op(MAC_MUL, ILU_NOP, d, a, b, none); }
+    void add(Dst d, Src a, Src c) { op(MAC_ADD, ILU_NOP, d, a, none, c); }
+    void mad(Dst d, Src a, Src b, Src c) { op(MAC_MAD, ILU_NOP, d, a, b, c); }
+    void least(Dst d, Src a, Src b) { op(MAC_MIN, ILU_NOP, d, a, b, none); }
+    void most(Dst d, Src a, Src b) { op(MAC_MAX, ILU_NOP, d, a, b, none); }
+    void ilu(uint8_t what, Dst d, Src c) { op(MAC_NOP, what, d, none, none, c); }
+    void rest() {  // of the outputs: depth 0, w 1, alpha 1, and where on the texture
+        mov(O(O_POS, MZW), C(C_NUMBERS).s(swz(0, 0, 0, 1)));
+        mov(O(O_D0, MW), one);
+        mad(O(O_T0, MXY), V(kCornerSlot), C(C_HALF).s(WWWW), C(C_HALF).s(WWWW));
+        mov(O(O_T0, MZW), C(C_NUMBERS).s(swz(0, 0, 0, 1)));
+    }
+};
+
+// Around the hole: how far a star has turned follows from its distance and the time, as with planets. The chip has no sine. Two
+// parabolas give one that is right to a thousandth.
+void make_orbit(Maker& m) {
+    enum { FAR, ROOT, TURNS, PART, PART2, AT, SIZE, WAVE, OUT, PLACE, CLIP, OVER, SEEN, MORE, LIGHT, COLOR };
+    m.mul(T(FAR, MX), V(0).s(XXXX), C(C_REACH).s(WWWW));
+    m.ilu(ILU_RSQ, T(ROOT, MX), R(FAR).s(XXXX));
+    m.mul(T(ROOT, MY), R(ROOT).s(XXXX), R(ROOT).s(XXXX));
+    m.mul(T(ROOT, MZ), R(ROOT).s(YYYY), R(ROOT).s(XXXX));
+    m.mad(T(TURNS, MX), R(ROOT).s(ZZZZ), C(C_TURN).s(XXXX), V(0).s(YYYY));
+    m.add(T(TURNS, MY), R(TURNS).s(XXXX), C(C_TURN).s(YYYY));
+    m.ilu(ILU_EXP, T(PART, MY), R(TURNS).s(XXXX));   // y: what is behind the point
+    m.ilu(ILU_EXP, T(PART2, MY), R(TURNS).s(YYYY));
+    m.mad(T(AT, MX), R(PART).s(YYYY), m.two, -m.one);
+    m.mad(T(AT, MY), R(PART2).s(YYYY), m.two, -m.one);
+    m.most(T(SIZE, MXY), R(AT), -R(AT));
+    m.mad(T(AT, MXY), R(AT), R(SIZE), -R(AT));
+    m.mul(T(AT, MXY), R(AT), C(C_TURN).s(WWWW));
+    m.most(T(SIZE, MXY), R(AT), -R(AT));
+    m.mad(T(WAVE, MXY), R(AT), R(SIZE), -R(AT));
+    m.mad(T(WAVE, MXY), R(WAVE), C(C_NUMBERS).s(WWWW), R(AT));  // sine and cosine
+    m.mad(T(OUT, MX), R(FAR).s(XXXX), C(C_REACH).s(XXXX), C(C_REACH).s(YYYY));
+    m.mul(T(PLACE, MX | MZ), R(OUT).s(XXXX), R(WAVE).s(swz(1, 1, 0, 0)));
+    m.mul(T(OUT, MY), V(0).s(ZZZZ), C(C_REACH).s(ZZZZ));
+    m.mul(T(PLACE, MY), R(OUT).s(YYYY), R(FAR).s(XXXX));
+    for (int i = 0; i < 3; ++i) m.op(MAC_DPH, ILU_NOP, T(CLIP, 1 << i), R(PLACE), C(C_VIEW + i), m.none);
+    m.ilu(ILU_RCC, T(OVER, MX), R(CLIP).s(ZZZZ));
+    m.mul(T(CLIP, MXY), R(CLIP), R(OVER).s(XXXX));
+    m.mul(T(SEEN, MX), R(WAVE).s(XXXX), C(C_HALF).s(XXXX));
+    m.op(MAC_SGE, ILU_NOP, T(SEEN, MX), R(SEEN).s(XXXX), m.zero, m.none);
+    m.mul(T(MORE, MXY), V(kCornerSlot), C(C_CORNER));
+    m.mad(O(O_POS, MXY), R(MORE), R(SEEN).s(XXXX), R(CLIP));
+    m.mad(T(LIGHT, MX), R(WAVE).s(YYYY), C(C_LOOK).s(XXXX), C(C_LOOK).s(WWWW));
+    m.mad(T(LIGHT, MY), R(FAR).s(XXXX), C(C_LOOK).s(YYYY), C(C_LOOK).s(ZZZZ));
+    m.least(T(LIGHT, MY), R(LIGHT).s(YYYY), m.one);
+    m.most(T(LIGHT, MY), R(LIGHT).s(YYYY), m.zero);
+    m.mad(T(LIGHT, MZ), R(SEEN).s(XXXX), C(C_HALF).s(YYYY), C(C_HALF).s(ZZZZ));
+    m.mul(T(LIGHT, MX), R(LIGHT).s(XXXX), R(LIGHT).s(YYYY));
+    m.mul(T(LIGHT, MX), R(LIGHT).s(XXXX), R(LIGHT).s(ZZZZ));
+    m.mul(T(COLOR, MXYZ), V(kColorSlot), C(C_LIGHT));
+    m.mul(O(O_D0, MXYZ), R(COLOR), R(LIGHT).s(XXXX));
+    m.rest();
+}
+
+void make_flat(Maker& m) {
+    m.mov(O(O_POS, MXY), V(0));
+    m.mul(O(O_D0, MXYZ), V(kColorSlot), C(C_LIGHT));
+    m.rest();
+}
+
+bool make_programs(VpProgram (&made)[2]) {
+    static Maker orbit, flat;
+    make_orbit(orbit), make_flat(flat);
+    return !orbit.wrong && !flat.wrong && !orbit.work.overflow && optimize(&orbit.work, &made[0]) && !flat.work.overflow && optimize(&flat.work, &made[1]);
 }
 
 // --- pictures -------------------------------------------------------------------------------------------------------------------
@@ -96,6 +134,8 @@ struct Console {
         const uint32_t n = scene.picture(look, {kColor, 2560, 0, 2560}, words.data());
         CHECK(n <= kMostWords && words[kMostWords] == 0x5A5A5A5A, "%u words", n);
         most_words = std::max(most_words, n);
+        // The chip keeps a slot's last value when its array is off
+        for (uint32_t i = 0; i < 4; ++i) chip.method(0x1A00 + kCornerSlot * 16 + i * 4, 0x3F800000, false);
         for (uint32_t at = 0; at < n;) {
             const uint32_t count = piece(&words[at], n - at, 480);
             CHECK(count && count <= 480, "a piece of %u words", count);
@@ -121,9 +161,9 @@ struct Console {
         return static_cast<int>(std::max(std::max(v >> 16 & 255, v >> 8 & 255), v & 255));
     }
     struct Box { int left = 640, top = 480, right = -1, bottom = -1, count = 0; };
-    Box brighter(int than) const {
+    Box brighter(int than, int from = 0) const {  // rows from there on
         Box b;
-        for (int y = 0; y < 480; ++y) {
+        for (int y = from; y < 480; ++y) {
             for (int x = 0; x < 640; ++x) {
                 if (light(x, y) <= than) continue;
                 b.left = std::min(b.left, x), b.right = std::max(b.right, x), b.top = std::min(b.top, y), b.bottom = std::max(b.bottom, y), ++b.count;
@@ -159,7 +199,8 @@ void pictures(const std::string& folder) {
     const auto console = std::make_unique<Console>();
     Console& c = *console;
 
-    // What a TV may hide has nothing in it that matters: only stars of the sky, which are never this bright
+    // A TV may hide the edges. The disc goes there, the words don't; the lowest of the scene's bright parts end above them
+    constexpr int kWords = 326;
     constexpr int kBright = 150;
     int before = 0;
     for (int i = 0; i <= 60; ++i) {
@@ -168,15 +209,17 @@ void pictures(const std::string& folder) {
             Look l = at(seconds, (seconds - 1) / 2, (seconds - 0.5f) / 0.8f);
             l.wide = wide, l.step = kStep;
             c.draw(l);
-            const Console::Box b = c.brighter(kBright);
-            CHECK(b.left >= 52 && b.right <= 588 && b.top >= 40 && b.bottom <= 440, "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
+            const Console::Box b = c.brighter(kBright, kWords);
+            CHECK(b.left >= 52 && b.right <= 588 && b.bottom <= 440, "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
             if (wide) continue;
-            if (i == 40) before = b.count;
+            if (i == 40) before = c.brighter(kBright).count;
         }
     }
     CHECK(c.brighter(kBright).count > 0, "nothing to see");
-    c.draw(at(3, 1, 1));
-    CHECK(c.brighter(kBright).count > before && before > 0, "the galaxy doesn't fill");
+    Look whole = at(3, 1, 1);
+    whole.step = kStep;
+    c.draw(whole);
+    CHECK(c.brighter(kBright).count > before && before > 0, "the disc doesn't fill");
 
     // The first line stands alone, in the small letters, and fades
     Look opening = at(0.5f, 0, 0);
@@ -185,24 +228,40 @@ void pictures(const std::string& folder) {
     for (int i = 0; i < 2; ++i) {
         opening.first_light = i ? 0.4f : 4;
         c.draw(opening);
-        for (int y = 360; y < 440; ++y) {
+        for (int y = 330; y < 440; ++y) {
+            const bool line = y >= 360 && y < 392;  // the title begins above it, the bar and the step are below
             for (int x = 52; x < 588; ++x) {
                 const int light = c.light(x, y);
-                CHECK(y >= 400 || light < kBright, "the title is there too, at %d, %d", x, y);
-                if (y >= 400) (i ? faded : full) += i ? light > 50 && light < 80 : light >= kBright;
+                CHECK(line || light < kBright, "there is more than the line, at %d, %d", x, y);
+                if (line) (i ? faded : full) += i ? light > 50 && light < 110 : light >= kBright;
             }
         }
         if (!i) c.save(folder, "first");
     }
     CHECK(full > 500 && faded > 500, "%d pixels of it, %d while it fades", full, faded);
 
-    // It fills from the inside: at a third, the outer parts are only faint
-    c.draw(at(4, 0.33f, 1));
-    int outside = 0;
-    for (int y = 40; y < 340; ++y) {
-        for (int x = 0; x < 640; ++x) outside += std::abs(x - 320) > 190 && c.light(x, y) > 140;
+    // It fills from the inside: far out more and more, though the pieces that fly there get fewer
+    const float parts[] = {0.33f, 0.66f, 1};
+    int lit[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        c.draw(at(4, parts[i], 1));
+        for (int y = 40; y < 320; ++y) {
+            for (int x = 0; x < 640; ++x) lit[i] += std::abs(x - 320) > 215 && c.light(x, y) > 40;
+        }
     }
-    CHECK(outside < 12, "%d bright points outside at a third", outside);
+    CHECK(lit[0] * 4 < lit[1] * 3 && lit[1] * 20 < lit[2] * 19, "far out %d, %d and %d points", lit[0], lit[1], lit[2]);
+
+    // With every eighth one piece is gone, and its pure green edges with it. Some green stars count, too
+    for (int i = 0, had = 1 << 20; i <= 8; ++i) {
+        c.draw(at(4, 0.125f * static_cast<float>(i), 1));
+        int edges = 0;
+        for (int k = 0; k < 640 * 320; ++k) {
+            const uint32_t v = c.pixel(k % 640, k / 640);
+            edges += (v >> 16 & 255) < 60 && (v >> 8 & 255) > 215 && (v & 255) < 110;
+        }
+        CHECK(edges < had && (i < 8 || edges * 3 < had * 2), "%d of a piece's points at %d eighths, %d before", edges, i, had);
+        had = edges;
+    }
 
     // Damage is red and stays, in an error too
     const float bad[] = {0.4f, 0.7f};
@@ -242,16 +301,17 @@ void pictures(const std::string& folder) {
     for (int i = 0; i < 2; ++i) c.draw(at(4, 1, 1, 1));
     CHECK(c.brighter(0).count == 0, "%d pixels aren't black at the end", c.brighter(0).count);
 
-    // 16:9 is the same picture, narrower
-    Look l = at(4, 1, 1);
-    l.title = nullptr;
-    c.draw(l);
-    const Console::Box usual = c.brighter(kBright);
-    l.wide = true;
-    c.draw(l);
-    const Console::Box wide = c.brighter(kBright);
-    CHECK(std::abs((usual.right - usual.left) * 3 / 4 - (wide.right - wide.left)) < 24 && std::abs(usual.top - wide.top) < 12, "%d and %d columns",
-          usual.right - usual.left, wide.right - wide.left);
+    // 16:9 is the same picture, narrower: the ring around the hole
+    int across[2] = {}, up[2] = {};
+    for (int i = 0; i < 2; ++i) {
+        Look l = at(4, 0.3f, 1);
+        l.wide = i;
+        c.draw(l);
+        while (across[i] < 319 && c.light(320 + across[i], 146) < 100) ++across[i];
+        while (up[i] < 170 && c.light(320, 170 - up[i]) < 100) ++up[i];
+    }
+    CHECK(across[0] > 60 && std::abs(across[0] * 3 / 4 - across[1]) <= 2 && std::abs(up[0] - up[1]) <= 1, "%d and %d columns, %d and %d rows", across[0], across[1],
+          up[0], up[1]);
 
     for (uint32_t i = kAt + kMemory; i < kAt + kMemory + kGuard; ++i) {
         if (c.memory[i] == 0xAB) continue;
@@ -271,17 +331,21 @@ void pictures(const std::string& folder) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    static VpProgram made;
-    if (!make_program(made)) return printf("the vertex program can't be made\n"), 1;
+    static VpProgram made[2];
+    if (!make_programs(made)) return printf("the vertex programs can't be made\n"), 1;
     if (argc > 1 && !strcmp(argv[1], "program")) {
-        printf("// Made by tests/splash/test_splash.py --program\n");
-        for (unsigned i = 0; i < made.n; ++i) {
-            const uint32_t* const w = &made.words[i * 4];
-            printf("{0x%08X, 0x%08X, 0x%08X, 0x%08X},\n", w[0], w[1], w[2], w[3]);
+        printf("// Made by tests/splash/test_splash.py --program. The second begins at %u: kFlatProgram in rows.h\n", made[0].n);
+        for (const VpProgram& one : made) {
+            for (unsigned i = 0; i < one.n; ++i) {
+                const uint32_t* const w = &one.words[i * 4];
+                printf("{0x%08X, 0x%08X, 0x%08X, 0x%08X},\n", w[0], w[1], w[2], w[3]);
+            }
         }
         return 0;
     }
-    CHECK(made.n * 16u == sizeof kProgram && !memcmp(made.words, kProgram, sizeof kProgram), "run tests/splash/test_splash.py --program");
+    const size_t first = made[0].n * 16u, second = made[1].n * 16u;
+    CHECK(first + second == sizeof kPrograms && !memcmp(kPrograms, made[0].words, first) && !memcmp(&kPrograms[made[0].n], made[1].words, second) &&
+              kFlatProgram == static_cast<int>(made[0].n), "run tests/splash/test_splash.py --program, and set kFlatProgram to %u", made[0].n);
     if (failed) return 1;
     pictures(argc > 1 ? argv[1] : ".");
     printf(failed ? "the scene: %d FAILED\n" : "the scene: ok\n", failed);
