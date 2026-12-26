@@ -38,16 +38,17 @@ struct Block {
         need(p, 1, 4, "a number outside"), __builtin_memcpy(&v, at + p, 4);
         return v;
     }
-    // The table whose offset is at `field`. Nothing is asked of a table without entries.
-    uint32_t table(uint32_t field, uint32_t count, uint32_t each, uint32_t align, const char* what) const {
+    // The table whose offset is at `field`. Nothing is asked of a table without entries. An odd place is fine: the disc has some (the joints
+    // of envelopes lie right behind as many bytes as there are envelopes), and neither this CPU nor the Wii's minds.
+    uint32_t table(uint32_t field, uint32_t count, uint32_t each, const char* what) const {
         const uint32_t p = u32(field);
         if (!count) return p;
-        if (!p || p % align) bad(what, p);
+        if (!p) bad(what, p);
         need(p, count, each, what);
         return p;
     }
     void names(uint32_t field, uint32_t count) const {
-        const uint32_t p = table(field, 1, 4, 2, "names");
+        const uint32_t p = table(field, 1, 4, "names");
         const uint32_t have = u16(p);
         if (have < count) bad("too few names", have);
         need(p + 4, have, 4, "names");
@@ -151,7 +152,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
     const uint32_t count = b.u16(8), record = old ? 0x138 : 0x14C;
     b.names(0x14, count);
     if (!count) return 0;
-    const uint32_t remap = b.table(0x10, count, 2, 2, "which materials");
+    const uint32_t remap = b.table(0x10, count, 2, "which materials");
     uint32_t records = 0;
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t r = b.u16(remap + i * 2);
@@ -164,14 +165,14 @@ uint32_t materials(const Block& b, uint32_t textures) {
         while (before < i && b.u16(remap + before * 2) != r) ++before;
         if (before == i) b.bad("a material out of order", i);
     }
-    const uint32_t first = b.table(0x0C, records, record, 2, "materials");
+    const uint32_t first = b.table(0x0C, records, record, "materials");
     // J3D takes "none" for 255 stages, and for a way to cull that isn't one.
     for (uint32_t m = 0; m < records; ++m)
         if (b.u8(first + m * record + 1) == 0xFF || b.u8(first + m * record + 4) == 0xFF) b.bad("a material without stages or culling", m);
     for (uint32_t n = 0; n < sizeof kLinks / sizeof kLinks[0]; ++n) {
         const Link& l = kLinks[n];
         if (!l.index[old]) continue;
-        const uint32_t align = l.record % 4 == 0 && l.record >= 0x2C ? 4 : l.record == 2 || l.record == 8 || l.record == 16 ? 2 : 1, table = b.u32(l.field[old]);
+        const uint32_t table = b.u32(l.field[old]);
         for (uint32_t m = 0; m < records; ++m) {
             uint32_t numbers = l.count;
             if (n == kCoords) {
@@ -181,7 +182,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
             for (uint32_t i = 0; i < numbers; ++i) {
                 const uint32_t p = first + m * record + l.index[old] + i * l.wide, k = l.wide == 1 ? b.u8(p) : b.u16(p);
                 if (k == (l.wide == 1 ? 0xFFu : kNone)) continue;
-                if (!table || table % align) b.bad("a table", l.field[old]);
+                if (!table) b.bad("a table", l.field[old]);
                 const uint32_t at = table + k * l.record;
                 b.need(at, 1, l.record, "a material's number");
                 for (uint32_t v = 0; v < 4; ++v)
@@ -196,7 +197,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
     // As in the loader: an offset right at the name table means there is no indirect data.
     const uint32_t indirect = old ? 0 : b.u32(0x18);
     if (indirect && indirect - b.u32(0x14) > 4) {
-        b.table(0x18, count, 0x138, 4, "indirect data");
+        b.table(0x18, count, 0x138, "indirect data");
         for (uint32_t i = 0; i < count; ++i)
             if (b.u8(indirect + i * 0x138) > 1 || b.u8(indirect + i * 0x138 + 1) > 4) b.bad("indirect stages", i);
     }
@@ -204,7 +205,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
 }
 
 uint32_t textures(const Block& b) {
-    const uint32_t count = b.u16(8), first = b.table(0x0C, count, 32, 4, "textures");
+    const uint32_t count = b.u16(8), first = b.table(0x0C, count, 32, "textures");
     b.names(0x10, count);
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t p = first + i * 32, image = b.u32(p + 0x1C);
@@ -222,32 +223,32 @@ uint32_t textures(const Block& b) {
 uint32_t joints(const Block& b) {
     const uint32_t count = b.u16(8);
     if (!count) b.bad("no joints");
-    const uint32_t remap = b.table(0x10, count, 2, 2, "which joints");
-    for (uint32_t i = 0; i < count; ++i) b.table(0x0C, b.u16(remap + i * 2) + 1, 0x40, 4, "joints");
+    const uint32_t remap = b.table(0x10, count, 2, "which joints");
+    for (uint32_t i = 0; i < count; ++i) b.table(0x0C, b.u16(remap + i * 2) + 1, 0x40, "joints");
     b.names(0x14, count);
     return count;
 }
 
 uint32_t envelopes(const Block& b, uint32_t joints) {
-    const uint32_t count = b.u16(8), sizes = b.table(0x0C, count, 1, 1, "envelope sizes");
+    const uint32_t count = b.u16(8), sizes = b.table(0x0C, count, 1, "envelope sizes");
     uint32_t total = 0, used = 0;
     // J3D reads one joint for an envelope before it looks at how many there are.
     for (uint32_t i = 0; i < count; ++i) total += b.u8(sizes + i) ? b.u8(sizes + i) : 1;
-    const uint32_t which = b.table(0x10, total, 2, 2, "envelope joints");
-    b.table(0x14, total, 4, 4, "envelope weights");
+    const uint32_t which = b.table(0x10, total, 2, "envelope joints");
+    b.table(0x14, total, 4, "envelope weights");
     for (uint32_t i = 0; i < total; ++i) {
         const uint32_t joint = b.u16(which + i * 2);
         if (joint >= joints) b.bad("an envelope's joint", joint);
         used = joint + 1 > used ? joint + 1 : used;
     }
-    b.table(0x18, used, 48, 4, "inverse matrices");
+    b.table(0x18, used, 48, "inverse matrices");
     return count;
 }
 
 uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
     const uint32_t stored = b.u16(8);
     if (stored < envelopes) b.bad("fewer matrices than envelopes", stored);
-    const uint32_t flags = b.table(0x0C, stored, 1, 1, "matrix kinds"), which = b.table(0x10, stored, 2, 2, "matrices");
+    const uint32_t flags = b.table(0x0C, stored, 1, "matrix kinds"), which = b.table(0x10, stored, 2, "matrices");
     // The envelopes are there twice, and J3D drops the second time. From the first envelope on it takes all for envelopes.
     bool blended = false;
     uint32_t whole = 0;
@@ -268,7 +269,7 @@ void hierarchy(const Block& b, const uint32_t counts[3]) {
     constexpr uint32_t kDepth = 64, kMost = 4096;
     uint8_t seen[3][kMost / 8];
     __builtin_memset(seen, 0, sizeof seen);
-    uint32_t p = b.table(0x14, 1, 4, 2, "hierarchy"), level = 0, placed[3] = {};
+    uint32_t p = b.table(0x14, 1, 4, "hierarchy"), level = 0, placed[3] = {};
     bool owner[kDepth + 1] = {}, joint[kDepth + 1] = {}, material[kDepth + 1] = {};
     for (;; p += 4) {
         const uint32_t kind = b.u16(p), n = b.u16(p + 2);
@@ -320,22 +321,22 @@ void track(const Block& b, uint32_t p, bool keys, const Pool& pool) {
     }
     if (keys && count > 1) values = count * (b.u16(p + 4) ? 4 : 3);
     if (!values) return;
-    const uint32_t at = b.table(pool.field, 1, pool.size, pool.size, "a pool");
+    const uint32_t at = b.table(pool.field, 1, pool.size, "a pool");
     b.need(at + first * pool.size, values, pool.size, "a track");
 }
 void targets(const Block& b, uint32_t ids, uint32_t names, uint32_t count) {
-    b.table(ids, count, 2, 2, "materials");
+    b.table(ids, count, 2, "materials");
     if (count || b.u32(names)) b.names(names, count);
 }
 void moves(const Block& b, uint32_t table, uint32_t tracks, bool keys, uint32_t pools, bool flat) {
-    const uint32_t each = keys ? 6 : 4, at = b.table(table, tracks * 3, each, 2, "tracks");
+    const uint32_t each = keys ? 6 : 4, at = b.table(table, tracks * 3, each, "tracks");
     const Pool pool[3] = {{pools, 4}, {pools + 4, 2}, {pools + 8, 4}};
     for (uint32_t t = 0; t < tracks; ++t)
         for (uint32_t i = 0; i < 3; ++i)
             if (!flat || (i == 1) == (t % 3 == 2)) track(b, at + (t * 3 + i) * each, keys, pool[i]);
 }
 void colors(const Block& b, uint32_t table, uint32_t count, bool keys, uint32_t pools, bool number) {
-    const uint32_t each = keys ? 6 : 4, record = each * 4 + (number ? 4 : 0), at = b.table(table, count, record, 2, "colors");
+    const uint32_t each = keys ? 6 : 4, record = each * 4 + (number ? 4 : 0), at = b.table(table, count, record, "colors");
     for (uint32_t n = 0; n < count; ++n) {
         for (uint32_t i = 0; i < 4; ++i) track(b, at + n * record + i * each, keys, {pools + i * 4, keys ? 2u : 1u});
         if (number && b.u8(at + n * record + 24) > 3) b.bad("a register", n);
@@ -347,7 +348,7 @@ void apart(const Block& b, uint32_t field, uint32_t bytes, uint32_t other, uint3
     if (bytes && other_bytes && at < other + other_bytes && other < at + bytes) b.bad("a table inside another", at);
 }
 void single(const Block& b, uint32_t record, bool keys, const Pool& pool) {
-    const uint32_t count = b.u16(0x0C), at = b.table(0x10, count, record, 2, "tracks");
+    const uint32_t count = b.u16(0x0C), at = b.table(0x10, count, record, "tracks");
     for (uint32_t n = 0; n < count; ++n) track(b, at + n * record, keys, pool);
 }
 
@@ -372,10 +373,10 @@ void animation(const Block& b) {
             if (tracks % 3) b.bad("tracks", tracks);
             moves(b, f, tracks, true, f + 0x14, true);
             targets(b, f + 4, f + 8, count);
-            const uint32_t which = b.table(f + 0x0C, count, 1, 1, "matrices");
+            const uint32_t which = b.table(f + 0x0C, count, 1, "matrices");
             for (uint32_t i = 0; i < count; ++i)
                 if (b.u8(which + i) > 7 && b.u8(which + i) != 0xFF) b.bad("a matrix", i);
-            b.table(f + 0x10, tracks, 4, 4, "centers");
+            b.table(f + 0x10, tracks, 4, "centers");
         }
         return;
     case tag("PAK1"):
@@ -411,9 +412,9 @@ void animation(const Block& b) {
             colors(b, 0x18 + field, count, b.kind == tag("VCK1"), 0x30, false);
             // Which vertices a track colors: how many, and the first in a list of numbers. J3D writes an address over the second one, so
             // a file that is opened twice ends here, and nothing that was checked may be in the same place.
-            const uint32_t at = b.table(0x20 + field, count, 8, 4, "colored vertices");
+            const uint32_t at = b.table(0x20 + field, count, 8, "colored vertices");
             for (uint32_t i = 0; i < count; ++i) {
-                const uint32_t many = b.u16(at + i * 8), first = b.u32(at + i * 8 + 4), list = b.table(0x28 + field, many, 2, 2, "a list of vertices");
+                const uint32_t many = b.u16(at + i * 8), first = b.u32(at + i * 8 + 4), list = b.table(0x28 + field, many, 2, "a list of vertices");
                 if (!many) continue;
                 if (first > b.size / 2) b.bad("a list of vertices", first);
                 b.need(list + first * 2, many, 2, "a list of vertices");

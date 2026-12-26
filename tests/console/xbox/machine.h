@@ -133,6 +133,7 @@ class Machine {
     using Native = std::function<void(Thread&)>;
     void replace(const std::string& name, std::function<u32(Script&)> body);  // a cdecl function
     void replace_simple(const std::string& name, std::function<u32(Thread&)> f, int stdcall = 0);  // can't call or wait. stdcall: how many arguments it takes away
+    void replace_end(const std::string& name, Native f);  // one that never returns: the innermost Script's call ends instead, with 0
     void observe(const std::string& name, Native f);
     void observe_at(u32 address, Native f);
     u32 function(std::function<u32(Script&)> body);                       // a function pointer for the program

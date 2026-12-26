@@ -419,6 +419,15 @@ void Machine::replace_simple(const std::string& name, std::function<u32(Thread&)
         return false;
     });
 }
+void Machine::replace_end(const std::string& name, Native f) {
+    trap(symbol(name), [this, f](Thread& t) {
+        f(t);
+        t.cpu.r[ESP] = t.scripts.back()->args_at_;
+        t.cpu.r[EAX] = 0;
+        t.cpu.ip = return_trap_;
+        return false;
+    });
+}
 void Machine::observe(const std::string& name, Native f) { observe_at(symbol(name), std::move(f)); }
 void Machine::observe_at(u32 address, Native f) {
     trap(address, [f](Thread& t) {
