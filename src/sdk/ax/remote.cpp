@@ -24,7 +24,7 @@ constexpr int kHertz = 6000;
 constexpr int kBlocks = 32;               // of 64 samples, 341 ms
 constexpr int kAhead = 4;                 // 43 ms: as late as a sound is
 constexpr unsigned short kPitch = static_cast<unsigned short>(kHertz * 4096ull * GXB_AUDIO_RATE_DEN / GXB_AUDIO_RATE_NUM);
-static_assert(kRemotePlace + kBlocks * GXB_ADPCM_BLOCK_BYTES == kPlacesEnd);
+static_assert(kRemotePlace + kBlocks * GXB_ADPCM_BLOCK_BYTES == kMoviePlace);
 
 // As loud as an effect of the game at about half its volume. Nothing says what is right: it was another loudspeaker, in the hand.
 constexpr float kVolume = 6400.0f;

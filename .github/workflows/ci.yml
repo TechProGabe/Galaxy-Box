@@ -143,6 +143,10 @@ jobs:
       - name: Binary checks
         run: python3 tools/checks/run.py binary
 
+      - name: Memory functions in the finished program
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/string/run.py
+
       - name: Clock tests
         run: python3 tests/clock/test_clock.py --need-build
 
@@ -247,6 +251,10 @@ jobs:
       - name: Sound against a model of the chip
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/audio/run.py
+
+      - name: Movies
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/thp/run.py
 
       - name: Threads against the Wii's scheduler
         if: ${{ !cancelled() }}  # one run shows every failure

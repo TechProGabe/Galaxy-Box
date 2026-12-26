@@ -501,7 +501,7 @@ Pixels are a part, `<path>/pixels`, as for every texture. Before the game sees a
 
 **Cameras** (`CameraAnim`). At a curve's last key `CameraAnim` also reads the next one, which at the end of the file isn't there. Hence the 12 bytes.
 
-**Movies**. The tool checks the header, the components and the chain of all frames, so the player needs no checks of its own. Everything in a `.thp` is big-endian: header,
+**Movies**. The tool checks the header, the components and the chain of all frames, and the player checks what it reads once more. Everything in a `.thp` is big-endian: header,
 component list, two sizes and the component sizes in each frame, sound headers and coefficients.
 
 For **D07**, the sizes its asserts should hold:

@@ -81,6 +81,11 @@ struct Console : Machine {
         replace_simple("XInputOpen@16", [](Thread&) { return 1; }, 4);
         replace_simple("XInputClose@4", [](Thread&) { return 0; }, 1);
         replace_simple("XInputSetState@8", [](Thread&) { return 0; }, 2);
+        replace_simple("XInputGetDeviceDescription@8", [this](Thread& t) {
+            const u16 about[3] = {0x045E, 0x0202, 0x0100};  // vendor, product, version: Microsoft's first controller
+            memcpy(memory + arg(t, 1), about, sizeof about);
+            return 0;
+        }, 2);
         replace_simple("XInputGetState@8", [this](Thread& t) {
             if (pad_asked) pad_asked();
             const u32 state = arg(t, 1);

@@ -26,6 +26,7 @@ inline void plug_in_sound(Console& console) {
         chip.frames = console.now * 48 / 1000000 / ChipModel::kFrame;
         return static_cast<u32>(good);
     });
+    put("gxb_audio_is_open", [](Thread&) { return static_cast<u32>(gxb_audio_is_open()); });
     put("gxb_audio_start", [&console, wave, sound, now](Thread& t) {
         now();
         const GxbWave w = wave(console.arg(t, 0));
