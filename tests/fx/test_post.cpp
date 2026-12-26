@@ -3,6 +3,8 @@
  * Bloom, screen blur and depth of field against what the game's own GX calls would draw, worked out with loops. */
 #include "scene.h"
 
+#include <algorithm>
+
 using namespace fx;
 
 namespace {

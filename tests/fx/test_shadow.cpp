@@ -4,6 +4,7 @@
  * point seen, and whether it is in one of the volumes. And GXSetDstAlpha against GX's rules in loops. */
 #include "scene.h"
 
+#include <algorithm>
 #include <random>
 
 using namespace fx;

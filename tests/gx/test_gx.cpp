@@ -5,6 +5,7 @@
 #include "sdk/gx/cache.h"
 #include "sdk/gx/shader_list.h"
 
+#include <algorithm>
 #include <set>
 
 /* what the layer logs while no driver is set */
