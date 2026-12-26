@@ -1,0 +1,117 @@
+diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
+--- a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
++++ b/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp
+@@ -71,9 +71,6 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
+         case 'INF1':
+             readInformation((J3DModelInfoBlock*)block, (s32)i_flags);
+             break;
+-        case 'VTX1':
+-            readVertex((J3DVertexBlock*)block);
+-            break;
+         case 'EVP1':
+             readEnvelop((J3DEnvelopeBlock*)block);
+             break;
+@@ -89,7 +86,7 @@ J3DModelData* J3DModelLoader::load(void const* i_data, u32 i_flags) {
+         case 'MAT2':
+             readMaterial_v21((J3DMaterialBlock_v21*)block, (s32)i_flags);
+             break;
+-        case 'SHP1':
++        case 'MSH1':  // takes the place of VTX1 and SHP1
+             readShape((J3DShapeBlock*)block, (s32)i_flags);
+             break;
+         case 'TEX1':
+@@ -155,9 +152,6 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+             flags = i_flags;
+             readInformation((J3DModelInfoBlock*)block, flags);
+             break;
+-        case 'VTX1':
+-            readVertex((J3DVertexBlock*)block);
+-            break;
+         case 'EVP1':
+             readEnvelop((J3DEnvelopeBlock*)block);
+             break;
+@@ -167,16 +161,12 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+         case 'JNT1':
+             readJoint((J3DJointBlock*)block);
+             break;
+-        case 'SHP1':
++        case 'MSH1':  // takes the place of VTX1 and SHP1
+             readShape((J3DShapeBlock*)block, i_flags);
+             break;
+         case 'TEX1':
+             readTexture((J3DTextureBlock*)block);
+             break;
+-        case 'MDL3':
+-            readMaterialDL((J3DMaterialDLBlock*)block, i_flags);
+-            modifyMaterial(i_flags);
+-            break;
+         case 'MAT3':
+             flags = 0x50100000;
+             flags |= (i_flags & 0x3000000);
+@@ -197,7 +187,15 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+     mpModelData->getShapeTable()->sortVcdVatCmd();
+     mpModelData->getJointTree().findImportantMtxIndex();
+     setupBBoardInfo();
+-    mpModelData->indexToPtr();
++    // The PC tool leaves out MDL3, the source's ready lists. MAT3 says the same, so they are made from that.
++    j3dSys.setTexture(mpModelData->getTexture());
++    for (u16 i = 0; i < mpModelData->getMaterialNum(); i++) {
++        J3DMaterial* material = mpModelData->getMaterialNodePointer(i);
++        material->calcCurrentMtx();
++        material->setCurrentMtx();
++        material->newSingleSharedDisplayList(material->countDLSize());
++        material->makeSharedDisplayList();
++    }
+     return mpModelData;
+ }
+ 
+@@ -206,10 +204,8 @@ void J3DModelLoader::setupBBoardInfo() {
+         J3DMaterial* mesh = mpModelData->getJointNodePointer(i)->getMesh();
+         if (mesh != NULL) {
+             u32 shape_index = mesh->getShape()->getIndex();
+-            u16* index_table = JSUConvertOffsetToPtr< u16 >(mpShapeBlock, (uintptr_t)mpShapeBlock->mpIndexTable);
+-            J3DShapeInitData* shape_init_data = JSUConvertOffsetToPtr< J3DShapeInitData >(mpShapeBlock, (uintptr_t)mpShapeBlock->mpShapeInitData);
+             J3DJoint* joint;
+-            switch (shape_init_data[index_table[shape_index]].mShapeMtxType) {
++            switch (J3DShapeFactory(*mpShapeBlock).getShape(shape_index).mtx_type) {
+             case 0:
+                 joint = mpModelData->getJointNodePointer(i);
+                 joint->setMtxType(0);
+@@ -436,20 +432,28 @@ void J3DModelLoader::readShape(J3DShapeBlock const* i_block, u32 i_flags) {
+     mpShapeBlock = i_block;
+     J3DShapeTable* shape_table = mpModelData->getShapeTable();
+     J3DShapeFactory factory(*i_block);
+-    shape_table->mShapeNum = i_block->mShapeNum;
+-    if (i_block->mpNameTable != NULL) {
+-        shape_table->mShapeName = new JUTNameTab(JSUConvertOffsetToPtr< ResNTAB >(i_block, i_block->mpNameTable));
+-    } else {
+-        shape_table->mShapeName = NULL;
+-    }
++    shape_table->mShapeNum = factory.mMesh->shape_count;
++    shape_table->mShapeName = NULL;
++
++    // What is left of the vertices for the CPU: the first position and normal, already floats (MirrorCamera).
++    static GXVtxAttrFmtList sFormats[] = {
++        {GX_VA_POS, GX_POS_XYZ, GX_F32, 0}, {GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0}, {GX_VA_NULL, GX_POS_XYZ, GX_F32, 0}};
++    J3DVertexData& vertex_data = mpModelData->getVertexData();
++    vertex_data.mVtxAttrFmtList = sFormats;
++    vertex_data.mVtxPosArray = const_cast< float* >(factory.mMesh->first_pos);
++    vertex_data.mVtxNrmArray = const_cast< float* >(factory.mMesh->first_nrm);
++    vertex_data.mNrmNum = 1;
++    vertex_data.mVtxPosFrac = 0;
++    vertex_data.mVtxPosType = GX_F32;
++    vertex_data.mVtxNrmFrac = 0;
++    vertex_data.mVtxNrmType = GX_F32;
++
+     shape_table->mShapeNodePointer = new J3DShape*[shape_table->mShapeNum];
+     factory.allocVcdVatCmdBuffer(shape_table->mShapeNum);
+     J3DModelHierarchy const* hierarchy_entry = mpModelData->getHierarchy();
+-    GXVtxDescList* vtx_desc_list = NULL;
+     for (; hierarchy_entry->mType != 0; hierarchy_entry++) {
+         if (hierarchy_entry->mType == 0x12) {
+-            shape_table->mShapeNodePointer[hierarchy_entry->mValue] = factory.create(hierarchy_entry->mValue, i_flags, vtx_desc_list);
+-            vtx_desc_list = factory.getVtxDescList(hierarchy_entry->mValue);
++            shape_table->mShapeNodePointer[hierarchy_entry->mValue] = factory.create(hierarchy_entry->mValue, i_flags);
+         }
+     }
+ }

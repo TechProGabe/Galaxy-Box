@@ -1,0 +1,148 @@
+diff --git a/src/JSystem/J3DGraphLoader/J3DShapeFactory.cpp b/src/JSystem/J3DGraphLoader/J3DShapeFactory.cpp
+--- a/src/JSystem/J3DGraphLoader/J3DShapeFactory.cpp
++++ b/src/JSystem/J3DGraphLoader/J3DShapeFactory.cpp
+@@ -18,25 +18,25 @@ enum {
+ };
+ 
+ J3DShapeFactory::J3DShapeFactory(J3DShapeBlock const& block) {
+-    mShapeInitData = JSUConvertOffsetToPtr< J3DShapeInitData >(&block, (uintptr_t)block.mpShapeInitData);
+-    mIndexTable = JSUConvertOffsetToPtr< u16 >(&block, (uintptr_t)block.mpIndexTable);
+-    mVtxDescList = JSUConvertOffsetToPtr< GXVtxDescList >(&block, (uintptr_t)block.mpVtxDescList),
+-    mMtxTable = JSUConvertOffsetToPtr< u16 >(&block, (uintptr_t)block.mpMtxTable);
+-    mDisplayListData = JSUConvertOffsetToPtr< u8 >(&block, (uintptr_t)block.mpDisplayListData),
+-    mMtxInitData = JSUConvertOffsetToPtr< J3DShapeMtxInitData >(&block, (uintptr_t)block.mpMtxInitData),
+-    mDrawInitData = JSUConvertOffsetToPtr< J3DShapeDrawInitData >(&block, (uintptr_t)block.mpDrawInitData), mVcdVatCmdBuffer = NULL;
++    mMesh = reinterpret_cast< const GxbMesh* >(reinterpret_cast< const u8* >(&block) + 32);  // the block's data starts there
++    mVcdVatCmdBuffer = NULL;
+ }
+ 
+-J3DShape* J3DShapeFactory::create(int no, u32 flag, GXVtxDescList* vtxDesc) {
++J3DShape* J3DShapeFactory::create(int no, u32 flag) {
+     J3DShape* shape = new J3DShape;
+     shape->mMtxGroupNum = getMtxGroupNum(no);
+-    shape->mRadius = mShapeInitData[mIndexTable[no]].mRadius;
+-    shape->mVtxDesc = getVtxDescList(no);
++    const GxbMeshShape& data = getShape(no);
++    shape->mRadius = data.cull_radius;
++    shape->mHasNBT = (data.gx_attrs & GXB_GX_NBT) != 0;
++    shape->mHasPNMTXIdx = (data.gx_attrs & GXB_GX_PNMTXIDX) != 0;
+     shape->mShapeMtx = new J3DShapeMtx*[shape->mMtxGroupNum];
+     shape->mShapeDraw = new J3DShapeDraw*[shape->mMtxGroupNum];
+-    shape->mMin = getMin(no);
+-    shape->mMax = getMax(no);
+-    shape->mVcdVatCmd = mVcdVatCmdBuffer + no * J3DShape::kVcdVatDLSize;
++    // The box around the sphere. Nothing in the game reads the source's.
++    const Vec center = {data.cull_center[0], data.cull_center[1], data.cull_center[2]};
++    shape->mMin.x = center.x - data.cull_radius, shape->mMax.x = center.x + data.cull_radius;
++    shape->mMin.y = center.y - data.cull_radius, shape->mMax.y = center.y + data.cull_radius;
++    shape->mMin.z = center.z - data.cull_radius, shape->mMax.z = center.z + data.cull_radius;
++    shape->mVcdVatCmd = mVcdVatCmdBuffer;
+ 
+     for (s32 i = 0; i < shape->mMtxGroupNum; i++) {
+         shape->mShapeMtx[i] = newShapeMtx(flag, no, i);
+@@ -49,23 +49,23 @@ J3DShape* J3DShapeFactory::create(int no, u32 flag, GXVtxDescList* vtxDesc) {
+ 
+ J3DShapeMtx* J3DShapeFactory::newShapeMtx(u32 flag, int shapeNo, int mtxGroupNo) const {
+     J3DShapeMtx* ret = NULL;
+-    J3DShapeInitData& shapeInitData = mShapeInitData[mIndexTable[shapeNo]];
+-    J3DShapeMtxInitData& mtxInitData = (&mMtxInitData[shapeInitData.mMtxInitDataIndex])[mtxGroupNo];
++    const u16 useMtxCount = getBatch(shapeNo, mtxGroupNo).palette_count;
++    u16* const useMtxTable = getUseMtxTable(shapeNo, mtxGroupNo);
+ 
+     switch (getMdlDataFlag_MtxLoadType(flag)) {
+     case J3DMdlDataFlag_ConcatView:
+-        switch (shapeInitData.mShapeMtxType) {
++        switch (getShape(shapeNo).mtx_type) {
+         case J3DShapeMtxType_Mtx:
+-            ret = new J3DShapeMtxConcatView(mtxInitData.mUseMtxIndex);
++            ret = new J3DShapeMtxConcatView(useMtxTable[0]);
+             break;
+         case J3DShapeMtxType_BBoard:
+-            ret = new J3DShapeMtxBBoardConcatView(mtxInitData.mUseMtxIndex);
++            ret = new J3DShapeMtxBBoardConcatView(useMtxTable[0]);
+             break;
+         case J3DShapeMtxType_YBBoard:
+-            ret = new J3DShapeMtxYBBoardConcatView(mtxInitData.mUseMtxIndex);
++            ret = new J3DShapeMtxYBBoardConcatView(useMtxTable[0]);
+             break;
+         case J3DShapeMtxType_Multi:
+-            ret = new J3DShapeMtxMultiConcatView(mtxInitData.mUseMtxIndex, mtxInitData.mUseMtxCount, &mMtxTable[mtxInitData.mFirstUseMtxIndex]);
++            ret = new J3DShapeMtxMultiConcatView(useMtxTable[0], useMtxCount, useMtxTable);
+             break;
+         default:
+             break;
+@@ -74,14 +74,14 @@ J3DShapeMtx* J3DShapeFactory::newShapeMtx(u32 flag, int shapeNo, int mtxGroupNo)
+ 
+     case 0:
+     default:
+-        switch (shapeInitData.mShapeMtxType) {
++        switch (getShape(shapeNo).mtx_type) {
+         case J3DShapeMtxType_Mtx:
+         case J3DShapeMtxType_BBoard:
+         case J3DShapeMtxType_YBBoard:
+-            ret = new J3DShapeMtx(mtxInitData.mUseMtxIndex);
++            ret = new J3DShapeMtx(useMtxTable[0]);
+             break;
+         case J3DShapeMtxType_Multi:
+-            ret = new J3DShapeMtxMulti(mtxInitData.mUseMtxIndex, mtxInitData.mUseMtxCount, &mMtxTable[mtxInitData.mFirstUseMtxIndex]);
++            ret = new J3DShapeMtxMulti(useMtxTable[0], useMtxCount, useMtxTable);
+             break;
+         default:
+             break;
+@@ -93,15 +93,13 @@ J3DShapeMtx* J3DShapeFactory::newShapeMtx(u32 flag, int shapeNo, int mtxGroupNo)
+ }
+ 
+ J3DShapeDraw* J3DShapeFactory::newShapeDraw(int shapeNo, int mtxGroupNo) const {
+-    J3DShapeInitData& shapeInitData = mShapeInitData[mIndexTable[shapeNo]];
+-    const J3DShapeDrawInitData& drawInitData = (&mDrawInitData[shapeInitData.mDrawInitDataIndex])[mtxGroupNo];
+-    return new J3DShapeDraw(&mDisplayListData[drawInitData.mDisplayListIndex], drawInitData.mDisplayListSize);
++    return new J3DShapeDraw(mMesh, shapeNo, getShape(shapeNo).first_batch + mtxGroupNo);
+ }
+ 
++// One empty list for all shapes: how vertices are laid out goes with each draw. Game code calls these lists itself.
+ void J3DShapeFactory::allocVcdVatCmdBuffer(u32 count) {
+-    mVcdVatCmdBuffer = new (0x20) u8[J3DShape::kVcdVatDLSize * count];
+-    for (u32 i = 0; i < (J3DShape::kVcdVatDLSize * count) / 4; i++)
+-        ((u32*)mVcdVatCmdBuffer)[i] = 0;
++    alignas(32) static u8 sEmpty[J3DShape::kVcdVatDLSize];
++    mVcdVatCmdBuffer = sEmpty;
+ }
+ 
+ s32 J3DShapeFactory::calcSize(int shapeNo, u32 flag) {
+@@ -114,24 +112,23 @@ s32 J3DShapeFactory::calcSize(int shapeNo, u32 flag) {
+     for (u32 i = 0; i < mtxGroupNo; i++) {
+         s32 shapeMtxSize = calcSizeShapeMtx(flag, shapeNo, i);
+         size += shapeMtxSize;
+-        size += 0x0C;
++        size += sizeof(J3DShapeDraw);
+     }
+ 
+     return size;
+ }
+ 
+ s32 J3DShapeFactory::calcSizeVcdVatCmdBuffer(u32 count) {
+-    return ALIGN_NEXT(count * J3DShape::kVcdVatDLSize, 0x20);
++    return 0;
+ }
+ 
+ s32 J3DShapeFactory::calcSizeShapeMtx(u32 flag, int shapeNo, int mtxGroupNo) const {
+-    J3DShapeInitData& shapeInitData = mShapeInitData[mIndexTable[shapeNo]];
+     u32 ret = 0;
+ 
+     u32 mtxLoadType = getMdlDataFlag_MtxLoadType(flag);
+     switch (mtxLoadType) {
+     case J3DMdlDataFlag_ConcatView:
+-        switch (shapeInitData.mShapeMtxType) {
++        switch (getShape(shapeNo).mtx_type) {
+         case J3DShapeMtxType_Mtx:
+             ret = 0x08;
+             break;
+@@ -151,7 +148,7 @@ s32 J3DShapeFactory::calcSizeShapeMtx(u32 flag, int shapeNo, int mtxGroupNo) con
+ 
+     case 0:
+     default:
+-        switch (shapeInitData.mShapeMtxType) {
++        switch (getShape(shapeNo).mtx_type) {
+         case J3DShapeMtxType_Mtx:
+         case J3DShapeMtxType_BBoard:
+         case J3DShapeMtxType_YBBoard:

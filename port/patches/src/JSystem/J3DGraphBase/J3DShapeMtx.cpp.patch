@@ -1,7 +1,70 @@
 diff --git a/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp b/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp
 --- a/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp
 +++ b/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp
-@@ -545,6 +545,8 @@ void J3DPSMtx33Copy(Mtx3P src, Mtx3P dst) {
+@@ -6,8 +6,9 @@
+ #include "JSystem/J3DGraphBase/J3DSys.hpp"
+ #include "JSystem/J3DGraphBase/J3DTexture.hpp"
+ #include "JSystem/J3DGraphBase/J3DTransform.hpp"
++#include "gxb/model.h"
+ 
+-u16 J3DShapeMtx::sMtxLoadCache[10];
++u16 J3DShapeMtx::sMtxLoadCache[16];
+ MtxPtr J3DShapeMtxConcatView::sMtxPtrTbl[2];
+ 
+ J3DShapeMtx_LoadFunc J3DShapeMtx::sMtxLoadPipeline[4] = {
+@@ -32,8 +33,7 @@ J3DShapeMtxConcatView_LoadFunc J3DShapeMtxConcatView::sMtxLoadLODPipeline[4] = {
+ };
+ 
+ void J3DShapeMtx::resetMtxLoadCache() {
+-    sMtxLoadCache[0] = sMtxLoadCache[1] = sMtxLoadCache[2] = sMtxLoadCache[3] = sMtxLoadCache[4] = sMtxLoadCache[5] = sMtxLoadCache[6] =
+-        sMtxLoadCache[7] = sMtxLoadCache[8] = sMtxLoadCache[9] = 0xFFFF;
++    __builtin_memset(sMtxLoadCache, 0xFF, sizeof(sMtxLoadCache));
+ }
+ 
+ void J3DShapeMtx::loadMtxIndx_PCPU(int slot, u16 indx) const {
+@@ -309,7 +309,24 @@ void J3DShapeMtxConcatView::loadMtxConcatView_PNGP_LOD(int slot, u16 drw) const
+     loadNrmMtx(slot, drw, m);
+ }
+ 
++// What the four loaders do, but straight into a slot. GX's own ways only reach ten of the sixteen, one number at a time.
++static void loadSlot(int slot, u16 index) {
++    const u32 pipeline = J3DShapeMtx::sCurrentPipeline;
++    MtxPtr base = pipeline != 0 ? *j3dSys.getShapePacket()->getBaseMtxPtr() : nullptr;
++    Mtx33 baseNrm;
++    if (pipeline & 2) {
++        J3DPSMtx33CopyFrom34(base, baseNrm);
++    }
++    gxb::model::load_slot(slot, pipeline & 1 ? base : j3dSys.getModelDrawMtx(index), pipeline & 2 ? baseNrm : j3dSys.mModelNrmMtx[index]);
++}
++
+ void J3DShapeMtx::load() const {
++    // The user area holds texture matrices for loadMtxIndx_PNGP.
++    if (j3dSys.getShapePacket() == nullptr || j3dSys.getShapePacket()->getUserArea() == nullptr) {
++        loadSlot(0, mUseMtxIndex);
++        return;
++    }
++
+     J3DShapeMtx_LoadFunc func = sMtxLoadPipeline[sCurrentPipeline];
+     (this->*func)(0, mUseMtxIndex);
+ }
+@@ -365,13 +382,12 @@ void J3DShapeMtxConcatView::loadNrmMtx(int param_0, u16 param_1, MtxPtr param_2)
+ }
+ 
+ void J3DShapeMtxMulti::load() const {
+-    J3DShapeMtx_LoadFunc func = sMtxLoadPipeline[sCurrentPipeline];
++    // Once is enough for the texture matrices in the user area: vertices bring their own matrix along.
++    J3DShapeMtx::load();
+ 
+     int use_mtx_num = mUseMtxNum;
+     for (int i = 0; i < use_mtx_num; i++) {
+-        if (mUseMtxIndexTable[i] != 0xffff) {
+-            (this->*func)(i, mUseMtxIndexTable[i]);
+-        }
++        loadSlot(i, mUseMtxIndexTable[i]);
+     }
+ }
+ 
+@@ -545,6 +561,8 @@ void J3DPSMtx33Copy(Mtx3P src, Mtx3P dst) {
          psq_st fr1, 0x18(destination), 0, 0
          stfs fr0, 0x20(destination)
      }
@@ -10,7 +73,7 @@ diff --git a/src/JSystem/J3DGraphBase/J3DShapeMtx.cpp b/src/JSystem/J3DGraphBase
  #endif
  }
  
-@@ -565,5 +567,11 @@ void J3DPSMtx33CopyFrom34(__REGISTER MtxPtr src, __REGISTER Mtx3P dst) {
+@@ -565,5 +583,11 @@ void J3DPSMtx33CopyFrom34(__REGISTER MtxPtr src, __REGISTER Mtx3P dst) {
          psq_st u, 24(dst), 0, 0
          stfs v, 32(dst)
      }
