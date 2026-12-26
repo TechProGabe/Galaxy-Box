@@ -44,6 +44,8 @@ import statehash  # noqa: E402
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
 OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
+FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
+STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
@@ -84,6 +86,17 @@ def compare(name, parts, update):
     rows, columns = [i // COLUMNS for i in wrong], [i % COLUMNS for i in wrong]
     return (f"the {name} doesn't look like tests/console/pictures/{name}.txt: {len(wrong)} of {COLUMNS * ROWS} parts differ, x {min(columns) * 16} to "
             f"{max(columns) * 16 + 16}, y {min(rows) * 16} to {max(rows) * 16 + 16}. See it with --out; if it's right, --update")
+
+
+def flare_blinks(details):
+    """The lens flare (src/fx/query.cpp) says how long it has been as it is. Empty: since before the first of the two steps, and on."""
+    seen = [sorted((name, nerve, int(steps)) for name, _, nerve, _, steps, *_ in part if name in ("レンズフレアリング", "グレア（円形）", "グレア（ライン）"))
+            for part in ([a for key, a in sorted(statehash.actors(details).items()) if key[1] == step] for step in sorted({k[1] for k in statehash.actors(details)}))]
+    if len(seen) != 2 or len(seen[0]) != 3 or len(seen[1]) != 3:
+        return f"it isn't there: {seen}"
+    if [(name, nerve, steps + FLARE[1] - FLARE[0]) for name, nerve, steps in seen[0]] != seen[1]:
+        return f"it changed: {seen}"
+    return ""
 
 
 def loudest(sound, start, end):
@@ -228,12 +241,14 @@ def main():
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
             if out:
                 (out / "stage.png").write_bytes(play.png(*images[in_air]))
+            if any("GXPeek" in line for line in stage.log):
+                problems.append("something still wants to read the picture with GXPeekZ or GXPeekARGB")
             again, others, _ = run(20, "threads=1", f"compare={in_air}", until="stage+3", script=STAGE)
             both = [[r.log, r.sound, r.points, [p[:5] for p in r.pictures]] for r in (stage, again)]
             if both[0] != both[1] or len(others) < 5 or any(images[n] != others[n] for n in others):
                 problems.append("the second run in the stage went another way")
             print(f"picture {in_air} drawn with tests/nv2a/picture.h: {again.compare}")
-            if not again.compare or int(again.compare.split()[0]) > 3000:
+            if not again.compare or int(again.compare.split()[0]) > 3000 or " 0 of 5 pixel counts" not in again.compare:
                 problems.append("painter.cpp and picture.h don't agree about the stage")
 
             def state(*more):
@@ -246,6 +261,10 @@ def main():
             print(f"the state hash: {steps} steps in the stage; with a slow processor up to {most} steps in a picture; {difference or 'the same'}")
             if difference or steps < 100 or most < 4:
                 problems.append("the state hash of a slow run isn't the same, or the run wasn't slow")
+            flare = flare_blinks(stage.details.decode("ascii")) or flare_blinks(slow.details.decode("ascii"))
+            print(f"the flare of the stage's bright object: {flare or 'on, and never off, with two and with four steps in a picture'}")
+            if flare:
+                problems.append("the flare: " + flare)
             _, difference = state("dirt=0")
             if difference:
                 problems.append(f"the state hash has something in it that nothing wrote: {difference}")

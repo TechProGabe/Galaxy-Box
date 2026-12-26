@@ -68,10 +68,11 @@ class Painter {
     void method(u32 at, u32 v, bool library);
 
     bool drawing = true;            // false: draws are left out. Clears never are
-    bool whole_only = false;        // leave out draws with a vertex behind the eye, for a model that can't clip them (second.h)
-    bool left_out = false;          // the last draw was one
+    bool depths = false;            // while draws are left out: still do what they do to depth and stencil, which can be counted
     u32 draws = 0;                  // since somebody set them to 0, drawn or not
     u64 pixels = 0;
+    bool counting = false;          // ZPASS_PIXEL_COUNT_ENABLE
+    u64 counted = 0;                // pixels that passed the tests for depth, stencil and alpha since CLEAR_REPORT_VALUE
     std::map<std::string, u32> notes;    // what it couldn't do, and methods or values that the console's list doesn't have
     std::map<u32, u32> methods;          // how often each was sent
     static bool is_library(u32 at);      // one of Direct3D's own

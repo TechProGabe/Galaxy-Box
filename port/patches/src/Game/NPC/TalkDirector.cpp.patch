@@ -1,0 +1,13 @@
+diff --git a/src/Game/NPC/TalkDirector.cpp b/src/Game/NPC/TalkDirector.cpp
+--- a/src/Game/NPC/TalkDirector.cpp
++++ b/src/Game/NPC/TalkDirector.cpp
+@@ -48,6 +48,9 @@ TalkPeekZ::TalkPeekZ() : mDrawSync(DrawSyncManager::sInstance->setCallback(4, 1,
+ }
+ 
+ void TalkPeekZ::setDrawSyncToken() {
++#ifdef GXB_PORT
++    return;  // nobody ever looks at _8 or _14
++#endif
+     GXGetProjectionv(&_20);
+     GXGetViewportv(&_3C);
+     _8 = 0;

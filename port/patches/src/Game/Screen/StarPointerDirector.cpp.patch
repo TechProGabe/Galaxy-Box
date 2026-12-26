@@ -1,7 +1,62 @@
 diff --git a/src/Game/Screen/StarPointerDirector.cpp b/src/Game/Screen/StarPointerDirector.cpp
 --- a/src/Game/Screen/StarPointerDirector.cpp
 +++ b/src/Game/Screen/StarPointerDirector.cpp
-@@ -172,6 +172,40 @@ void StarPointerPeekZ::drawSyncCallback(u16 token) {
+@@ -45,6 +45,9 @@ void StarPointerDirector::update() {
+         _18++;
+     }
+ 
++#ifdef GXB_PORT
++    mPeekZ->takeAnswers();
++#endif
+     mTransHolder->movement();
+ 
+     for (s32 channel = 0; channel < StarPointerFunction::getNumStarPointer(); channel++) {
+@@ -149,15 +152,44 @@ void StarPointerTransformHolder::movement() {
+ StarPointerPeekZ::StarPointerPeekZ() {
+     mInfos = new DpdInfo*[2];
+     mToken = DrawSyncManager::sInstance->setCallback(2, 1, this);
++#ifdef GXB_PORT
++    mDepths[0] = mDepths[1] = GxbDepth();
++#endif
+ }
+ 
+ void StarPointerPeekZ::setDrawSyncToken() {
+     GXGetProjectionv(mProjectionParameters);
+     GXGetViewportv(mViewportParameters);
++#ifdef GXB_PORT
++    // The chip counts instead of being read, so there is nothing to be called back for: takeAnswers() looks
++    for (s32 channel = 0; channel < StarPointerFunction::getNumStarPointer(); channel++) {
++        const TVec2f& rPos = mInfos[channel]->mPos;
++        if (MR::isConnectedWPad(channel) && MR::isInRange(rPos.x, 0.0f, MR::getScreenWidth() - 1) &&
++            MR::isInRange(rPos.y, 0.0f, MR::getScreenHeight() - 1)) {
++            TVec2f pos;
++            MR::convertScreenPosToFrameBufferPos(&pos, rPos);
++            gxb_depth_ask(&mDepths[channel], pos.x, pos.y, mProjectionParameters, mViewportParameters);
++        }
++    }
++#else
+     DrawSyncManager::sInstance->pushBreakPoint();
+     GXSetDrawSync(mToken);
++#endif
+ }
+ 
++#ifdef GXB_PORT
++// In every step, also where no picture came since the last: the pointer has moved on over what is there
++void StarPointerPeekZ::takeAnswers() {
++    for (s32 channel = 0; channel < StarPointerFunction::getNumStarPointer(); channel++) {
++        unsigned depth;
++        if (gxb_depth_answer(&mDepths[channel], &depth)) {
++            mInfos[channel]->mZDepth = depth;
++            mInfos[channel]->mDrawReady = true;
++        }
++    }
++}
++#endif
++
+ void StarPointerPeekZ::drawSyncCallback(u16 token) {
+     for (s32 channel = 0; channel < StarPointerFunction::getNumStarPointer(); channel++) {
+         if (MR::isInRange(mInfos[channel]->mPos.x, 0.0f, MR::getScreenWidth() - 1) &&
+@@ -172,6 +204,40 @@ void StarPointerPeekZ::drawSyncCallback(u16 token) {
  
  namespace StarPointerFunction {
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)

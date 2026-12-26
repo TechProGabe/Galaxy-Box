@@ -102,7 +102,8 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 - the title can't be heard, or the sound chip refused a voice;
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
-  changes with the processor's speed or with what was in memory at the start, or misses a changed bit. With another build it says `NOT RUN`;
+  changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
+  come on once, or comes and goes. With another build it says `NOT RUN`;
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
@@ -119,7 +120,7 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 - **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
-- Visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
+- 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
 
 ## State hash
 

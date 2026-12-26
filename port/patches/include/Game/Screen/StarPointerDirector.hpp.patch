@@ -1,0 +1,31 @@
+diff --git a/include/Game/Screen/StarPointerDirector.hpp b/include/Game/Screen/StarPointerDirector.hpp
+--- a/include/Game/Screen/StarPointerDirector.hpp
++++ b/include/Game/Screen/StarPointerDirector.hpp
+@@ -3,6 +3,9 @@
+ #include "Game/Screen/StarPointerGuidance.hpp"
+ #include "Game/System/DrawSyncManager.hpp"
+ #include <JSystem/JGeometry/TMatrix.hpp>
++#ifdef GXB_PORT
++#include "gxb/query.h"
++#endif
+ 
+ class StarPointerController;
+ class StarPointerLayout;
+@@ -15,11 +18,17 @@ public:
+     virtual void drawSyncCallback(u16);
+ 
+     void setDrawSyncToken();
++#ifdef GXB_PORT
++    void takeAnswers();
++#endif
+ 
+     /* 0x04 */ u16 mToken;
+     /* 0x08 */ DpdInfo** mInfos;
+     /* 0x0C */ f32 mProjectionParameters[7];
+     /* 0x28 */ f32 mViewportParameters[6];
++#ifdef GXB_PORT
++    GxbDepth mDepths[2];
++#endif
+ };
+ 
+ class StarPointerTransformHolder {

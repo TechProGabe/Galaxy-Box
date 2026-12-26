@@ -28,6 +28,8 @@ volatile uint8_t polling;
 GXDrawSyncCallback sync_callback;
 GXDrawDoneCallback done_callback;
 uint32_t done_fence;
+/* The last count that was asked for, that done_fence comes after, and that the GPU is known to have passed */
+uint32_t counts_asked, counts_marked, counts_passed;
 
 uint32_t fence_now() {
     draw_flush();
@@ -124,6 +126,24 @@ void gx_poll() {
         }
     }
     __atomic_store_n(&polling, 0, __ATOMIC_RELEASE);
+}
+
+bool gx_count_begin() {
+    if (!hw.drv || !hw.drv->count_begin || rec.on) return false;
+    draw_flush();
+    hw.drv->count_begin();
+    return true;
+}
+uint32_t gx_count_end() {
+    draw_flush();
+    if (!++counts_asked) ++counts_asked;
+    hw.drv->count_end(counts_asked % kCounts);
+    return counts_asked;
+}
+Counted gx_counted(uint32_t number, uint32_t* pixels) {
+    if (!hw.drv || !hw.drv->counted || !number || counts_asked - number >= kCounts) return COUNT_LOST;
+    if ((int32_t)(counts_passed - number) < 0) return COUNT_LATER;
+    return hw.drv->counted(number % kCounts, pixels) ? COUNT_THERE : COUNT_LOST;
 }
 
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]) {
@@ -324,15 +344,18 @@ GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback f) {
 void GXSetDrawDone(void) {
     GXFlush();
     done_fence = fence_now();
+    counts_marked = counts_asked;
     add_wait(DONE);
 }
 void GXWaitDrawDone(void) {
     wait_for(done_fence);
+    counts_passed = counts_marked;
     gx_poll();
 }
 void GXDrawDone(void) {
     GXFlush();
     wait_for(fence_now());
+    counts_passed = counts_marked = counts_asked;
     add_wait(DONE);
     if (hw.drv) hw.drv->kick();
     if (wait_get != wait_put) wait_for(waits[(uint8_t)(wait_put + WAITS - 1) % WAITS].fence);

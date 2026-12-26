@@ -40,6 +40,11 @@ struct Gpu {
     uint32_t push_gpu, push_bytes;
     /* f changes texels in place, and the next sync() makes the GPU see them */
     void (*change)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    /* Counts the pixels that pass the depth test between the first two calls. Neither waits. counted(): false until the chip has
+     * written it. NULL: there are none */
+    void (*count_begin)();
+    void (*count_end)(unsigned place);
+    bool (*counted)(unsigned place, uint32_t* pixels);
 };
 
 struct Config {
@@ -126,14 +131,6 @@ Tile read_tile(uint32_t (*reg)(uint32_t), uint32_t address, uint32_t bytes, uint
  * either way, only slower. */
 bool check_tiles(uint32_t (*reg)(uint32_t), const Surfaces& s);
 extern bool tiled;                        /* what check_tiles said when the device started */
-
-/* --- the seam for G14 -------------------------------------------------------------------------- */
-/* Counts the pixels that pass the depth test between the two calls. The answer is there a frame later; asking doesn't
- * wait. Only on the console. */
-enum { kQueries = 64 };
-void query_begin();
-void query_end(unsigned slot);
-bool query_result(unsigned slot, uint32_t* pixels);
 
 /* --- between the driver's own files ------------------------------------------------------------- */
 extern Config config;

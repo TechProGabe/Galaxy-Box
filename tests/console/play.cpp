@@ -205,14 +205,18 @@ int main(int argc, char** argv) {
         // A picture that nobody asked for still matters where it copies the screen into a texture: later ones may use it. While it
         // isn't pushed to its end, nobody knows yet.
         painter.drawing = wanted(gpu.flips + 1) || w.copies || !w.whole;
+        painter.depths = w.counts;
         drawn = drawn && painter.drawing, copies = copies || w.copies;
         sent += w.words;
         if (second && gpu.flips + 1 == compare && !second->is_on()) second->begin();
-        painter.whole_only = second && second->is_on();
+    };
+    gpu.counted = [&] {
+        if (second && second->is_on()) second->counted(static_cast<u32>(painter.counted));
+        return static_cast<u32>(painter.counted);
     };
     gpu.method = [&](u32 at, u32 v) {
         painter.method(at, v, !gpu.library_done);
-        if (second) second->leave_out(painter.left_out), second->method(at, v, !gpu.library_done);
+        if (second) second->method(at, v, !gpu.library_done);
     };
     u32 flips_seen = 0;
     std::map<u32, u64> shown;           // the sum of each surface's bytes, as last seen
