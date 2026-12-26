@@ -1,0 +1,11 @@
+[package]
+name = "gxprep"
+description = "Command-line build of the Galaxy-Box prep tool, for CI and developers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gxprep-core = { path = "../core" }

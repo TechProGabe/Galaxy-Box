@@ -1,0 +1,10 @@
+[package]
+name = "gxprep-core"
+description = "Galaxy-Box prep library: turns a dump into a pack. Also builds for wasm32."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
