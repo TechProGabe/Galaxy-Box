@@ -6,6 +6,7 @@
 #include <JSystem/JAudio2/JASHeapCtrl.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JKernel/JKRSolidHeap.hpp>
+#include <JSystem/JKernel/JKRUnitHeap.hpp>
 #include <JSystem/JUtility/JUTConsole.hpp>
 #include <JSystem/JUtility/JUTException.hpp>
 #include <revolution.h>
@@ -130,6 +131,48 @@ void test_exp_heap(JKRExpHeap* heap) {
     log_line("exp heap: %ld bytes, all back in one piece", static_cast<long>(all));
 }
 
+// A heap of equal pieces with a map of bits, which the game writes by bytes and searches by words. Random pieces from both ends, one to
+// five at a time, against a map of our own.
+void test_unit_heap(JKRHeap* parent) {
+    static bool used[200];
+    static struct {
+        int first, count;
+    } blocks[200];
+    int count = 0, taken = 0;
+    JKRUnitHeap* heap = JKRUnitHeap::create(0x34, 0x34 * 150, 4, parent, false);
+    CHECK(heap && heap->mUnitCount > 100 && heap->mUnitCount < 150);
+    const int units = heap->mUnitCount;
+    for (int step = 0; step < 20000; ++step) {
+        if (below(100) < 52) {
+            const int want = below(3) ? 1 : 1 + below(5);
+            u8* at = static_cast<u8*>(heap->alloc(0x34 * want, below(2) ? 4 : -4));
+            if (!at) continue;
+            const int first = (at - heap->mUnits) / 0x34;
+            CHECK(first >= 0 && first + want <= units && at == heap->mUnits + first * 0x34);
+            for (int i = first; i < first + want; ++i) {
+                CHECK(!used[i]);
+                used[i] = true;
+            }
+            taken += want;
+            blocks[count++] = {first, want};
+        } else if (count) {
+            const int which = below(count);
+            for (int i = 0; i < blocks[which].count; ++i) {
+                heap->free(heap->mUnits + (blocks[which].first + i) * 0x34);
+                used[blocks[which].first + i] = false;
+            }
+            taken -= blocks[which].count;
+            blocks[which] = blocks[--count];
+        }
+        CHECK(heap->getTotalFreeSize() == (units - taken) * 0x34);
+    }
+    heap->freeAll();
+    for (int i = 0; i < units; ++i) CHECK(heap->alloc(0x34, 4) == heap->mUnits + i * 0x34);
+    CHECK(!heap->alloc(0x34, 4) && !heap->alloc(0x34, -4));  // full
+    heap->do_destroy();
+    log_line("unit heap: %d pieces", units);
+}
+
 void test_solid_heap(JKRSolidHeap* heap) {
     static Block blocks[300];
     const s32 all = heap->getFreeSize();
@@ -202,6 +245,7 @@ int main(int argc, char** argv) {
     }
     test_exp_heap(watcher->mStationedHeapNapa);
     test_exp_heap(watcher->mStationedHeapGDDR);
+    test_unit_heap(watcher->mStationedHeapNapa);
     test_solid_heap(watcher->mSceneHeapNapa);
     test_solid_heap(static_cast<JKRSolidHeap*>(watcher->mSceneHeapGDDR));
 

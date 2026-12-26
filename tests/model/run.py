@@ -51,7 +51,9 @@ def replaced(folder):
 
     texts = {
         J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\w*[^{;]*\{.*?\n\};", narrow, t, flags=re.S),
-        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm(?!VtxColorIndex)\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        # Here an address does go into the file. The upper half of all of the test's addresses is the same (game_side.cpp).
+        PETARI / "src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp": lambda t: re.sub(r"\(void\*\)\(\(s32\)(indexPtr[01]) \+ \(s32\)", r"(u32)((uintptr_t)\1 + ", t),
         # The game asks whether a pointer is one by its size.
         J3D / "J3DGraphBase/J3DMaterial.hpp": lambda t: t.replace("reinterpret_cast< uintptr_t >(mMaterialAnm) < 0xC0000000 ? mMaterialAnm : nullptr", "mMaterialAnm"),
         J3D / "JKernel/JKRDvdRipper.hpp": lambda t: t.replace("unsigned long", "unsigned int").replace("RAM(long", "RAM(int"),
@@ -81,9 +83,7 @@ def build(cxx, folder, checked, name):
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}",
                   "-ivfsoverlay", str(folder / "overlay.json"), *extra]
     flags = [*layout2d.game_flags(folder), "-fno-sized-deallocation", "-include", str(HERE / "memory.h"), *extra]
-    if checked:     # a damaged number may not fit where the game puts it, and then is just another wrong number
-        flags.append("-fno-sanitize=float-cast-overflow,shift")
-    else:
+    if not checked:
         flags[flags.index("-O1")] = "-O2"
     jobs, objects = [], []
     for source, command in [*((path, [cxx, "-x", "c++", *flags]) for path in game), *((path, [cxx, *host_flags]) for path in host),

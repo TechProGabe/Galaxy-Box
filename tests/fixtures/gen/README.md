@@ -71,4 +71,5 @@ others play once, because the game waits for them.
   (`prep/core/src/conv/skip.rs`). The home menu's own files aren't on it.
 - Scenes after file select, and Mario's movements as anything but a turning box.
 
-The names come from reading Petari's source. No game code has run with this pack so far, so some will be missing.
+The names come from reading Petari's source, and from running it: `tests/dvd/test_start.cpp` takes the game from its entry point
+through the title screen to the file select with this pack. What comes after that may still lack names.

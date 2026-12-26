@@ -25,6 +25,9 @@ program
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
         > CONT_{01,10,10_2}
+        # The window that src/sdk/nand/text.cpp writes its own words into.
+        > NAND_07
+        > NAND_07_{Yes,No}
         > System_Save{00,01,02,04,05,07}
         > System_Save00_{Yes,No}
     archive LayoutData/ErrorMessageWindow.arc
@@ -44,6 +47,8 @@ archives LayoutData WiiRemoteStrap
 
 scene 0
 archives ObjectData MarioAnime
+  # What `MarioActor` starts on itself: with animations of its own archive, a model only looks there.
+  btp for=Body_v ElementEnd ColorChange TornadoElement
   bck for=@body AirControl AppearGhost BallIdle BallRun BallSquat BallWalk BallWalkSoft BattleWait
   bck for=@body BeeCreepLand BeeCreepWait BeeCreepWalk BeeCreepWallWalk BeeFly BeeFlyWait BeeHipDrop
   bck for=@body BeeHipDropLand BeeHipDropStart BeeJump BeeLand BeeSpin BeeSpinGround BeeWait BeeWallJump
@@ -277,7 +282,7 @@ archives LayoutData AllStarList
   layout $ panes=PicBG,List1,List2,Belt,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
   move List1 List2 PicBG Belt Appear End2 End @button
 archives LayoutData PauseMenu
-  layout $ panes=BG,Counter,Stars,Coin,Piece pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
+  layout $ panes=BG,Counter,Stars,Coin,Piece,CPosition{1,2,3},PPosition{1,2,3,4} pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
   move Appear BG PicStagebase PicStagebase1 Stars Counter End Star @button
 archives LayoutData MapGalaxyBG
   layout $ pictures=PicBg
@@ -313,10 +318,10 @@ archives LayoutData CinemaSuper
   layout $ texts=TxtSubtitle font=CinemaFont26
 archives LayoutData CoinCounter
   layout $ panes=$,Position{001,010,100} texts=Counter font=NumberFont
-  move Flash Wait
+  move Appear End Flash Wait
 archives LayoutData PurpleCoinCounter StarCounter
   layout $ texts=Counter font=NumberFont
-  move Flash Wait
+  move Appear End Flash Wait
 archives LayoutData CollectCounter
   layout $ texts=CollectCounter
   move Appear
@@ -327,7 +332,7 @@ archives LayoutData CommandStream
   move Wait
 # `StarPointerLayout`. The pointers are above everything else, so they show first.
 archives LayoutData DPDPointer DPDPointerSub
-  layout $ panes=StarPointer,HandPointer pictures=StarFrame,Star,PicNozzle,HandArrow groups=GroupRing:StarFrame+Star
+  layout $ panes=StarPointer,HandPointer pictures=StarFrame,Star,PicNozzle,HandArrow,HandPointer/PicPlayer{1,2} groups=GroupRing:StarFrame+Star
   move Wait Grip Touch Hold Release End Blink Transparency HandType StarPointer
 archives LayoutData DPDPointerNumber
   layout $ pictures=PicPlayer{1,2}
@@ -349,7 +354,7 @@ archives LayoutData OneUp
   move Appear
 archives LayoutData PlayerLeft
   layout $ panes=CenterPlayerLeft pictures=PlayerLeft texts=Counter,CenterPlayerLeft/TxtLeft
-  move Luigi Wait Flash
+  move Appear End Luigi Wait Flash
 archives LayoutData PointerGuidance
   layout $ panes=NPointerGuide pictures=PointerFrame{1,2} texts=NPointerGuide/TxtGuide
   move {Appear,End}{TwoLine,OneLine} Wait
@@ -363,8 +368,8 @@ archives LayoutData StageTitle
   layout $ texts=Galaxy,Scenario
   move Appear End
 archives LayoutData StarPieceCounter
-  layout $ panes=TSPieceCounter,StarPieceCounter pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
-  move Flash Wait
+  layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
+  move Appear End Flash Wait
 archives LayoutData SysInfoWindow
   layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
@@ -397,7 +402,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch
+  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -409,6 +414,82 @@ archives ParticleData Effect
     | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SlipUp - - - SlipUp - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WallSpark - - - WallSpark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Damage - - - Damage - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario StepOn - - - StepOn - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SuperSpinDriverEnd - - - SuperSpinDriverEnd - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BringBubble - - - BringBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BringBubbleBreak - - - BringBubbleBreak - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashRight - - - WaterSplashRight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashLeft - - - WaterSplashLeft - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashSRight - - - WaterSplashSRight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterSplashSLeft - - - WaterSplashSLeft - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLightBurst - - - SpinLightBurst - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario ElectricDamage - - - ElectricDamage - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireDamageSmoke - - - FireDamageSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BlueFireDamageSmoke - - - BlueFireDamageSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLight - - - SpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceMarioSpinLight - - - IceMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireMarioSpinLight - - - FireMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeMarioSpinLight - - - BeeMarioSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeLuigiSpinLight - - - BeeLuigiSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Sweat - - - Sweat - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario CarryStartShort - - - CarryStartShort - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario AirRecover - - - AirRecover - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Invincible - - - Invincible - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Ice - - - Ice - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FireBallThrow - - - FireBallThrow - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Throw - - - Throw - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieBuryBody - - - DieBuryBody - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieBuryHand - - - DieBuryHand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDeathMudBody - - - DieDeathMudBody - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDeathMudHand - - - DieDeathMudHand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLightConcentrate - - - SpinLightConcentrate - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioHandGlowL - - - FooMarioHandGlowL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioHandGlowR - - - FooMarioHandGlowR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioBrakeLampL - - - FooMarioBrakeLampL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioBrakeLampR - - - FooMarioBrakeLampR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioEndL - - - FooMarioEndL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario FooMarioEndR - - - FooMarioEndR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WallHit - - - WallHit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BarrierBound - - - BarrierBound - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterBound - - - WaterBound - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceWallJump - - - IceWallJump - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario CeilingCrash - - - CeilingCrash - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Coin - - - Coin - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario PunchHit - - - PunchHit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaterRipple - - - WaterRipple - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SwimWaitRipple - - - SwimWaitRipple - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SwimSpinLight - - - SwimSpinLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DiveBubble - - - DiveBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SurfaceWave - - - SurfaceWave - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BodyBubble - - - BodyBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario MouthBubble - - - MouthBubble - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SeaSmoke - - - SeaSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Metamorphosis - - - Metamorphosis - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario MetamorphosisEnd - - - MetamorphosisEnd - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario BeeFlowerPollen - - - BeeFlowerPollen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SkateL - - - SkateL - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SkateR - - - SkateR - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario IceJumpLand - - - IceJumpLand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Blur - - - Blur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinRing - - - SpinRing - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario Vanish - - - Vanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario LandRubber - - - LandRubber - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario DieDarkMatter - - - DieDarkMatter - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HopperMarioHipDropBlur - - - HopperMarioHipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HopperLuigiHipDropBlur - - - HopperLuigiHipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HipDropBlur - - - HipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario HipDropBlurLuigi - - - HipDropBlurLuigi - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared WaterColumnS - - - WaterColumnS - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared PointerTouch - - - PointerTouch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared PointerTouchManual - - - PointerTouchManual - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared StarWandHitMark - - - StarWandHitMark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared InvalidHitMark - - - InvalidHitMark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
 archives StageData ObjNameTable
   table ObjNameTable.tbl en_name:s jp_name:s
     | Coin Coin
@@ -425,7 +506,22 @@ archives UsEnglish/MessageData Message
     > System_Save00_{Yes,No}
     > System_Result{000,001,003,004,005,006,007,008,009}
     > RFL_{01,02}
+    > CONT_{01,10,10_2}
     > 2PGuidance{000,001,002}
+    > 2PGuidanceIcon
+    > AllStarList_Page
+    > AllStarList_Title
+    > AstroName_ChildRoom
+    > AstroName_LibraryRoom
+    > AstroName_ParkingLot
+    > AstroName_Trident
+    > GalaxyInfo_CometAppear
+    > GalaxyInfo_CometAppearR
+    > GalaxyInfo_Hatena
+    > GalaxyInfo_New
+    > GalaxyInfo_Unknown
+    > InformationObserverLifeUpLuigi
+    > PeachLetter_001
     > 2PGuidanceTitle{000,001,002}
     > Layout_System{Talk,Read,Next,Term,Decide,Turn}
     > PauseMenu_Button{EndGame,BackAstroDome}
@@ -435,6 +531,96 @@ archives UsEnglish/MessageData Message
     > GetStar_{PowerStar,GrandStar}
     > GalaxyName_EggStarGalaxy Test Galaxy
     > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
+
+# The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
+# It gets a galaxy's spelling from its zones; here each group has all of its names there.
+archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/CannonFleetGalaxyScenario CosmosGardenGalaxy/CosmosGardenGalaxyScenario EggStarGalaxy/EggStarGalaxyScenario FactoryGalaxy/FactoryGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | BattleShipGalaxy
+    | CannonFleetGalaxy
+    | CosmosGardenGalaxy
+    | EggStarGalaxy
+    | FactoryGalaxy
+archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario HoneyBeeKingdomGalaxy/HoneyBeeKingdomGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | HeavenlyBeachGalaxy
+    | HellProminenceGalaxy
+    | HoneyBeeKingdomGalaxy
+    | IceVolcanoGalaxy
+    | OceanPhantomCaveGalaxy
+archives StageData OceanRingGalaxy/OceanRingGalaxyScenario PhantomGalaxy/PhantomGalaxyScenario ReverseKingdomGalaxy/ReverseKingdomGalaxyScenario SandClockGalaxy/SandClockGalaxyScenario StarDustGalaxy/StarDustGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | OceanRingGalaxy
+    | PhantomGalaxy
+    | ReverseKingdomGalaxy
+    | SandClockGalaxy
+    | StarDustGalaxy
+
+# Those that `GameEventFlagTable` names: `GameDataAllGalaxyStorage` has one entry for each galaxy on the disc.
+archives StageData BeltConveyerExGalaxy/BeltConveyerExGalaxyScenario BreakDownPlanetGalaxy/BreakDownPlanetGalaxyScenario CocoonExGalaxy/CocoonExGalaxyScenario FlipPanelExGalaxy/FlipPanelExGalaxyScenario FloaterOtaKingGalaxy/FloaterOtaKingGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | BeltConveyerExGalaxy
+    | BreakDownPlanetGalaxy
+    | CocoonExGalaxy
+    | FlipPanelExGalaxy
+    | FloaterOtaKingGalaxy
+archives StageData HeavensDoorGalaxy/HeavensDoorGalaxyScenario HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario OceanFloaterLandGalaxy/OceanFloaterLandGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | HeavensDoorGalaxy
+    | HoneyBeeExGalaxy
+    | OceanFloaterLandGalaxy
+    | CubeBubbleExLv1Galaxy
+    | CubeBubbleExLv2Galaxy
+archives StageData DarkRoomGalaxy/DarkRoomGalaxyScenario FishTunnelGalaxy/FishTunnelGalaxyScenario KoopaBattleVs1Galaxy/KoopaBattleVs1GalaxyScenario KoopaBattleVs2Galaxy/KoopaBattleVs2GalaxyScenario KoopaBattleVs3Galaxy/KoopaBattleVs3GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | DarkRoomGalaxy
+    | FishTunnelGalaxy
+    | KoopaBattleVs1Galaxy
+    | KoopaBattleVs2Galaxy
+    | KoopaBattleVs3Galaxy
+archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | KoopaJrShipLv1Galaxy
+    | PeachCastleFinalGalaxy
+    | PeachCastleGardenGalaxy
+    | SkullSharkGalaxy
+    | SnowCapsuleGalaxy
+archives StageData SurfingLv1Galaxy/SurfingLv1GalaxyScenario SurfingLv2Galaxy/SurfingLv2GalaxyScenario TamakoroExLv1Galaxy/TamakoroExLv1GalaxyScenario TamakoroExLv2Galaxy/TamakoroExLv2GalaxyScenario TearDropGalaxy/TearDropGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | SurfingLv1Galaxy
+    | SurfingLv2Galaxy
+    | TamakoroExLv1Galaxy
+    | TamakoroExLv2Galaxy
+    | TearDropGalaxy
+archives StageData TeresaMario2DGalaxy/TeresaMario2DGalaxyScenario TransformationExGalaxy/TransformationExGalaxyScenario TriLegLv1Galaxy/TriLegLv1GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | TeresaMario2DGalaxy
+    | TransformationExGalaxy
+    | TriLegLv1Galaxy
 
 # ---- Title screen and file select: scene Game, stage FileSelect ----
 
@@ -491,8 +677,9 @@ archives LayoutData BrosButton
   layout $ buttons=BrosButton:BoxBButton
   move @button panes=BrosButton
 archives LayoutData MiiSelect
-  layout $ pictures=PicArrowL,PicArrowR texts=TxtName,TxtPage font=MiiFont26
+  layout $ panes=Mii01,Mii02,Mii03,Mii04,Mii05,Mii06,Mii07,Mii08,Mii09,Mii10,Mii11,Mii12,Mii13,Mii14,Mii15,Mii16 buttons=Left:PicArrowL,Right:PicArrowR texts=TxtName,TxtPage font=MiiFont26
   move Appear Wait PreviousMii NextMii End
+  move @button panes=Left,Right
 archives LayoutData MiiIcon
   layout $ pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
   move Character Hide @button

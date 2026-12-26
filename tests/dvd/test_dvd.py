@@ -11,7 +11,7 @@
    use, and a slow disk. The game's own FileLoader, FileHolder and JKRArchive load every archive, and every file must be what this
    script finds in the pack with a parser of its own. Then scene changes in the middle of loads, reads beside them, a heap that is
    too small, damage, and a disk that stops.
-3. test_start.cpp: the same program from its entry point through gxbGameMain to the logo scene, and out of the game from there.
+3. test_start.cpp: the same program from its entry point through gxbGameMain to the file select, and out of the game from the logo scene.
 
 What this can't show: the real kernel, disk, GPU, caches and speed. console.h says what stands in for unfinished cards.
 """
@@ -137,7 +137,8 @@ def main():
     parser.add_argument("--trace", action="store_true", help="print every step of the start")
     parser.add_argument("--rounds", type=int, default=20000, help="damaged archives to try")
     options = parser.parse_args()
-    if "gxbGameMain" not in (options.build / "default.map").read_text(encoding="utf-8", errors="replace"):
+    # The game itself is in every build. The driver's start is only in those that draw.
+    if "gxb::nv2a::device_start(" not in (options.build / "default.map").read_text(encoding="utf-8", errors="replace"):
         sys.exit("this default.xbe never starts the game. Build it with: GXB_START_GAME=1 python3 tools/build.py")
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:

@@ -14,8 +14,8 @@ import setup
 
 ROOT = Path(__file__).resolve().parents[2]
 PETARI = ["src/JSystem/JKernel/JKRHeap.cpp", "src/JSystem/JKernel/JKRExpHeap.cpp", "src/JSystem/JKernel/JKRSolidHeap.cpp",
-          "src/JSystem/JKernel/JKRDisposer.cpp", "src/JSystem/JSupport/JSUList.cpp", "src/Game/System/HeapMemoryWatcher.cpp",
-          "src/Game/System/Overwrite.cpp"]  # it has the game's versions of three heap functions; the linker drops the rest
+          "src/JSystem/JKernel/JKRUnitHeap.cpp", "src/JSystem/JKernel/JKRDisposer.cpp", "src/JSystem/JSupport/JSUList.cpp",
+          "src/Game/System/HeapMemoryWatcher.cpp", "src/Game/System/Overwrite.cpp"]  # it has the game's versions of three heap functions; the linker drops the rest
 OURS = ["src/sdk/mem/pools.cpp", "src/sdk/mem/arena.cpp", "src/sdk/mem/heaps.cpp"]
 
 

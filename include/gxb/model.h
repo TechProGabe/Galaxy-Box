@@ -18,6 +18,8 @@ void load_slot(unsigned slot, const float (*position)[4], const float (*normal)[
 // these first: they check nothing, and a damaged pack should say so. Reads the file up to the size in its own header.
 void check_model(const void* file);
 void check_animation(const void* file);
+// The game loads this model's matrices itself, once, and draws its first matrix group, so there must be no second batch.
+void check_one_batch(const char* model, unsigned batches);
 // `texture`: a number that an animation gave a material.
 void check_texture(unsigned texture, unsigned count);
 

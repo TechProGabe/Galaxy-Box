@@ -3,6 +3,8 @@
 // Our program on the made-up console, started the way src/hw/main.cpp does it, but without a screen, pads and a GPU (card S06).
 #pragma once
 
+#include <map>
+
 #include "xbox/machine.h"
 
 struct Console : Machine {
@@ -10,6 +12,7 @@ struct Console : Machine {
     u32 blanks = 0, pictures = 0;
     std::function<u32(Script&)> game;  // null: gxbGameMain
     bool in_game = false;
+    std::map<std::string, std::vector<u8>> saves;  // the files on E:
 
     explicit Console(const std::string& build) : Machine(build) {
         replace_simple("gxb_log", [this](Thread& t) {
@@ -36,6 +39,25 @@ struct Console : Machine {
         // Direct3D's part of src/hw/video.cpp: pictures that nobody sees.
         replace_simple("gxb_video_next", [this](Thread&) { return ++pictures; });
         replace_simple("gxb_video_black", [](Thread&) { return 0; });
+        drive();
+    }
+
+    // A controller in port 1 that holds `buttons` (GXB_PAD_ bits, include/gxb/pad.h) and presses `pressure` (A first). Before power_on().
+    u32 buttons = 0;
+    u8 pressure[8] = {};
+    void plug_in_pad() {
+        replace_simple("XGetDevices@4", [](Thread&) { return 1; }, 1);
+        replace_simple("XInputOpen@16", [](Thread&) { return 1; }, 4);
+        replace_simple("XInputClose@4", [](Thread&) { return 0; }, 1);
+        replace_simple("XInputSetState@8", [](Thread&) { return 0; }, 2);
+        replace_simple("XInputGetState@8", [this](Thread& t) {
+            const u32 state = arg(t, 1);
+            memset(memory + state, 0, 22);
+            store<u32>(state, ++pad_reads_);
+            store<u16>(state + 4, static_cast<u16>(buttons));
+            memcpy(memory + state + 6, pressure, sizeof pressure);
+            return 0;
+        }, 2);
     }
 
     void power_on() {
@@ -47,6 +69,45 @@ struct Console : Machine {
 
   private:
     bool booted_ = false;
+    u32 pad_reads_ = 0;
+    std::map<u32, std::string> opened_;
+
+    // E: for the saves, in place of src/sdk/nand/disk_xbox.cpp and always in order. tests/nand has the drive that isn't.
+    void drive() {
+        enum : u32 { kOk, kMissing };
+        const auto file = [this](u32 handle) -> std::vector<u8>& {
+            const auto found = saves.find(opened_[handle]);
+            if (found == saves.end()) throw Fault("a save's file that isn't open");
+            return found->second;
+        };
+        replace_simple("gxb::save::disk_folder(char const*)", [](Thread&) { return kOk; });
+        replace_simple("gxb::save::disk_room(unsigned int&)", [this](Thread& t) { return store<u32>(arg(t, 0), 1u << 30), kOk; });
+        replace_simple("gxb::save::disk_make(char const*, unsigned int)", [this](Thread& t) { return saves[string(arg(t, 0))].assign(arg(t, 1), 0), kOk; });
+        replace_simple("gxb::save::disk_put(char const*, void const*, unsigned int)", [this](Thread& t) {
+            const u8* const from = memory + arg(t, 1);
+            return saves[string(arg(t, 0))].assign(from, from + arg(t, 2)), kOk;
+        });
+        replace_simple("gxb::save::disk_remove(char const*)", [this](Thread& t) { return saves.erase(string(arg(t, 0))) ? kOk : kMissing; });
+        replace_simple("gxb::save::disk_open(char const*, bool, void*&, unsigned int&)", [this](Thread& t) {
+            const auto found = saves.find(string(arg(t, 0)));
+            if (found == saves.end()) return kMissing;
+            const u32 handle = 0x7000 + static_cast<u32>(opened_.size()) * 4;  // not one of the kernel's, so that closing it does nothing
+            opened_[handle] = found->first;
+            store<u32>(arg(t, 2), handle);
+            store<u32>(arg(t, 3), static_cast<u32>(found->second.size()));
+            return kOk;
+        });
+        replace_simple("gxb::save::disk_read(void*, unsigned int, void*, unsigned int)", [this, file](Thread& t) {
+            std::vector<u8>& data = file(arg(t, 0));
+            if (arg(t, 1) + arg(t, 3) > data.size()) throw Fault("a save is read past its end");
+            return memcpy(memory + arg(t, 2), data.data() + arg(t, 1), arg(t, 3)), kOk;
+        });
+        replace_simple("gxb::save::disk_write(void*, unsigned int, void const*, unsigned int)", [this, file](Thread& t) {
+            std::vector<u8>& data = file(arg(t, 0));
+            if (arg(t, 1) + arg(t, 3) > data.size()) throw Fault("a save is written past its end");
+            return memcpy(data.data() + arg(t, 1), memory + arg(t, 2), arg(t, 3)), kOk;
+        });
+    }
 
     u32 boot(Script& s) {
         s.t.name = "main";

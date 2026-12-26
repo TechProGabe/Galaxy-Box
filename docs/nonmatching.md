@@ -104,6 +104,8 @@ Same family, bytes instead of bits, also fixed:
   `CamTranslatorSpiral.cpp`: two 16-bit times in one table column. `JAUSoundTable.hpp`: the type in the top byte of an offset.
 - **Sequences stay big-endian**, as on the disc: \* `JASSeqReader` and `AudMeSeqReader` put numbers together byte by byte. `AudMeSeqReader` already did
   for half of them, operands have no alignment, and swapping them on the PC would mean following every jump. P10 must copy them unchanged.
+- `JKRUnitHeap.cpp`: its map of used pieces is written by bytes and searched by words. Without the swap it gave the same piece out twice, and the start stopped
+  at the second file that a scene loads while another job runs. Tested in `tests/mem`.
 - J3D's materials (G06): a stage's color and alpha words and the four material and ambient colors go out as one GPU command word, put together byte by byte.
 - `JMapInfo`'s `bool*` getter reads the column's own width \*.
 - `J3DJointInitData::mScaleCompensate` is `u8`, not `bool` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
@@ -127,6 +129,8 @@ A type read from disc may have a `bool` in it only if the file holds 0 or 1. In 
 | Everywhere | `reinterpret_cast` between `Vec` and `TVec3f`, and `f32` read as `u32` |
 | `MathUtil.cpp` `acosEx` | Float to table index with no NaN check. PowerPC gives index 0, x86 gives `0x80000000` and reads outside the table |
 | `JASTrack.cpp:488` | Float to `u32`. PowerPC clamps, x86 does not |
+| `J3DGD.cpp`, `J3DGDSetTexLookupMode` | A negative float to `u8`, for a texture's level of detail. Goes through `s32` now, as PowerPC does it (G06) |
+| `LayoutManager.cpp`, `LiveActorGroupArray.cpp` | A pointer kept to a name in a block that has ended. Clang reuses the place; the layout's archive had no name. Moved out of the block (G06). A search of Game's `.cpp` files for the same found no others, but it was by pattern: it misses several variables declared at once, and headers |
 
 Suggested flags: `-fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks`. **Never `-ffast-math`**: `MR::isNan`,
 `setNan` and `isNearZero` are used for real decisions.
@@ -390,7 +394,8 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 
 Patched by G06, in J3D: `J3DModelLoader`, `J3DShapeFactory`, `J3DShape`, `J3DShapeMtx` and `J3DShapeDraw` work from the converted mesh (renderer.md, "3D: J3D models"). `J3DGD`'s matrix
 calls go straight to GX, not through the FIFO. The loaders check a file first. Code outside J3D that takes vertices or lists from a model has to change with its card: `FurShader`,
-`FurCtrl` (G13), `KirairaChain.cpp:103`, `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10.
+`FurCtrl` (G13), `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10. `KirairaChain`, `PlantLeaf`, `SimpleJ3DModelDrawer` and
+`ShadowVolumeFlatModel` load matrices by hand and draw a shape's first batch: they stop with the model's name if it has more.
 
 ### Layouts and text
 

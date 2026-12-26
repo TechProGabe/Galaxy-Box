@@ -1,0 +1,13 @@
+diff --git a/src/Game/Screen/LayoutManager.cpp b/src/Game/Screen/LayoutManager.cpp
+--- a/src/Game/Screen/LayoutManager.cpp
++++ b/src/Game/Screen/LayoutManager.cpp
+@@ -131,8 +131,8 @@ namespace {
+ LayoutManager::LayoutManager(const char* pLayoutName, bool useArchiveNamePrefix, u32 rootPaneAnimLayerNum, u32 textBoxBufferLength)
+     : mLayoutHolder(), mLayout(), mAnimTransList(), mDrawInfo(), mIsScreenHidden(), _61(true), mIndDummyTexMap(), mPaneCount(), mPaneInfoList(),
+       mGroupCtrlCount(), mGroupCtrlList(), mLayoutName() {
++    char fileNameWithoutExtension[0x60];  // pLayoutName points into it to the end
+     if (useArchiveNamePrefix) {
+-        char fileNameWithoutExtension[0x60];
+         char fileNameFromPrefix[0x80];
+         MR::makeLayoutArchiveFileNameFromPrefix(fileNameFromPrefix, sizeof(fileNameFromPrefix), pLayoutName, true);
+         MR::removeExtensionString(fileNameWithoutExtension, sizeof(fileNameWithoutExtension), fileNameFromPrefix);

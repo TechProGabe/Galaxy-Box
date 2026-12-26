@@ -107,7 +107,7 @@ struct Link {
     uint16_t record;     // bytes
     uint8_t most[4];     // what the first bytes of a record can be, where J3D looks something up by them; 0: anything
 };
-enum { kTexGens = 5, kTexNumbers = 6, kTevOrders = 7, kCoords = 8 };
+enum { kTexGens = 5, kTexNumbers = 6, kTevOrders = 7, kCoords = 8, kFog = 16 };
 constexpr Link kLinks[] = {
     {{0x1C, 0x18}, {0x01, 0x01}, 1, 1, 4, {3}},           // cull mode
     {{0x20, 0x1C}, {0x08, 0x08}, 2, 2, 4, {}},            // material color
@@ -134,6 +134,18 @@ constexpr Link kLinks[] = {
     {{0x80, 0x74}, {0x14A, 0x136}, 2, 1, 16, {1}},        // bump scale
 };
 
+// GX keeps far / (far - near) as a fraction and a shift without a sign. From a quarter down the shift would be below zero, and only a
+// near plane behind the camera gives that.
+bool fog_fits(const Block& b, uint32_t at) {
+    float v[4];  // start, end, near, far
+    __builtin_memcpy(v, b.at + at + 4, sizeof v);
+    for (float x : v)
+        if (!(x > -1e18f && x < 1e18f)) return false;
+    if (v[3] == v[2] || v[1] == v[0]) return true;
+    const float part = v[3] / (v[3] - v[2]);
+    return part <= 0 || part >= 0.25f;
+}
+
 uint32_t materials(const Block& b, uint32_t textures) {
     const int old = b.kind == tag("MAT2");
     const uint32_t count = b.u16(8), record = old ? 0x138 : 0x14C;
@@ -143,7 +155,14 @@ uint32_t materials(const Block& b, uint32_t textures) {
     uint32_t records = 0;
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t r = b.u16(remap + i * 2);
-        records = r + 1 > records ? r + 1 : records;
+        if (r + 1 >= records) {
+            records = r + 1;
+            continue;
+        }
+        // J3D counts the different ones by the highest so far, and the game makes room for that many.
+        uint32_t before = 0;
+        while (before < i && b.u16(remap + before * 2) != r) ++before;
+        if (before == i) b.bad("a material out of order", i);
     }
     const uint32_t first = b.table(0x0C, records, record, 2, "materials");
     // J3D takes "none" for 255 stages, and for a way to cull that isn't one.
@@ -167,6 +186,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
                 b.need(at, 1, l.record, "a material's number");
                 for (uint32_t v = 0; v < 4; ++v)
                     if (l.most[v] && b.u8(at + v) > l.most[v]) b.bad("a material's value", at + v);
+                if (n == kFog && !fog_fits(b, at)) b.bad("a material's fog", k);
                 if (n == kTexNumbers && b.u16(at) != kNone && b.u16(at) >= textures) b.bad("a material's texture", b.u16(at));
                 if (n == kTevOrders && ((b.u8(at) > 7 && b.u8(at) != 0xFF) || (b.u8(at + 1) > 7 && b.u8(at + 1) != 0xFF) || (b.u8(at + 2) > 8 && b.u8(at + 2) != 0xFF)))
                     b.bad("a stage's input", at);
@@ -230,11 +250,15 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
     const uint32_t flags = b.table(0x0C, stored, 1, 1, "matrix kinds"), which = b.table(0x10, stored, 2, 2, "matrices");
     // The envelopes are there twice, and J3D drops the second time. From the first envelope on it takes all for envelopes.
     bool blended = false;
+    uint32_t whole = 0;
     for (uint32_t i = 0; i < stored - envelopes; ++i) {
         const uint32_t kind = b.u8(flags + i), n = b.u16(which + i * 2);
         blended |= kind == 1;
+        whole += !blended;
         if (kind > 1 || (kind && n >= envelopes) || (!kind && n >= joints) || (blended && n >= envelopes)) b.bad("a matrix", i);
     }
+    // It writes one number for each envelope after those of the whole matrices, into a list with room for all matrices.
+    if (whole + envelopes > stored - envelopes) b.bad("fewer blended matrices than envelopes", whole);
     return stored - envelopes;
 }
 
@@ -317,6 +341,11 @@ void colors(const Block& b, uint32_t table, uint32_t count, bool keys, uint32_t 
         if (number && b.u8(at + n * record + 24) > 3) b.bad("a register", n);
     }
 }
+// The table whose offset is at `field` doesn't touch these bytes.
+void apart(const Block& b, uint32_t field, uint32_t bytes, uint32_t other, uint32_t other_bytes) {
+    const uint32_t at = b.u32(field);
+    if (bytes && other_bytes && at < other + other_bytes && other < at + bytes) b.bad("a table inside another", at);
+}
 void single(const Block& b, uint32_t record, bool keys, const Pool& pool) {
     const uint32_t count = b.u16(0x0C), at = b.table(0x10, count, record, 2, "tracks");
     for (uint32_t n = 0; n < count; ++n) track(b, at + n * record, keys, pool);
@@ -370,7 +399,33 @@ void animation(const Block& b) {
     case tag("VAF1"):
         b.need(0, 1, 0x18, "its header");
         return single(b, 4, false, {0x14, 1});
-    default:  // cluster weights and vertex colors: the game has none
+    case tag("CLK1"):
+    case tag("CLF1"):
+        b.need(0, 1, 0x18, "its header");
+        return single(b, b.kind == tag("CLK1") ? 6 : 4, b.kind == tag("CLK1"), {0x14, 4});
+    case tag("VCK1"):
+    case tag("VCF1"):
+        b.need(0, 1, 0x40, "its header");
+        for (uint32_t set = 0; set < 2; ++set) {
+            const uint32_t count = b.u16(0x0C + set * 2), field = set * 4, each = b.kind == tag("VCK1") ? 24 : 16;
+            colors(b, 0x18 + field, count, b.kind == tag("VCK1"), 0x30, false);
+            // Which vertices a track colors: how many, and the first in a list of numbers. J3D writes an address over the second one, so
+            // a file that is opened twice ends here, and nothing that was checked may be in the same place.
+            const uint32_t at = b.table(0x20 + field, count, 8, 4, "colored vertices");
+            for (uint32_t i = 0; i < count; ++i) {
+                const uint32_t many = b.u16(at + i * 8), first = b.u32(at + i * 8 + 4), list = b.table(0x28 + field, many, 2, 2, "a list of vertices");
+                if (!many) continue;
+                if (first > b.size / 2) b.bad("a list of vertices", first);
+                b.need(list + first * 2, many, 2, "a list of vertices");
+                for (uint32_t other = 0; other < 2; ++other) apart(b, 0x20 + other * 4, b.u16(0x0C + other * 2) * 8, list + first * 2, many * 2);
+            }
+            apart(b, 0x20 + field, count * 8, 0, 0x40);
+            apart(b, 0x20, b.u16(0x0C) * 8, b.u32(0x18 + field), count * each);
+            apart(b, 0x24, b.u16(0x0E) * 8, b.u32(0x18 + field), count * each);
+            if (set) apart(b, 0x20, b.u16(0x0C) * 8, at, count * 8);
+        }
+        return;
+    default:
         return;
     }
 }
@@ -412,6 +467,10 @@ void check_animation(const void* data) {
     __builtin_memcpy(&kind, file.data + 4, 4);
     for (const Kind& k : kKinds)
         if (k.file == kind) return animation(file.must(k.block));
+}
+
+void check_one_batch(const char* model, unsigned batches) {
+    if (batches != 1) gxb_fatal("%s is drawn by hand and has %u batches (docs/mesh-format.md)", model, batches);
 }
 
 void check_texture(unsigned texture, unsigned count) {

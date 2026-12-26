@@ -1,0 +1,36 @@
+diff --git a/src/Game/LiveActor/ShadowVolumeFlatModel.cpp b/src/Game/LiveActor/ShadowVolumeFlatModel.cpp
+--- a/src/Game/LiveActor/ShadowVolumeFlatModel.cpp
++++ b/src/Game/LiveActor/ShadowVolumeFlatModel.cpp
+@@ -2,13 +2,24 @@
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/Util/CameraUtil.hpp"
+ #include "Game/Util/ModelUtil.hpp"
++#include "gxb/model.h"
+ #include "Game/Util/MtxUtil.hpp"
+ #include <JSystem/J3DGraphAnimator/J3DJoint.hpp>
+ #include <JSystem/J3DGraphAnimator/J3DModelData.hpp>
++#include <JSystem/J3DGraphBase/J3DShape.hpp>
++
++namespace {
++    void checkBatches(const char* pModelName, J3DModelData* pModelData) {
++        for (u16 i = 0; i < pModelData->getShapeNum(); i++) {
++            gxb::model::check_one_batch(pModelName, pModelData->getShapeNodePointer(i)->getMtxGroupNum());
++        }
++    }
++};  // namespace
+ 
+ ShadowVolumeFlatModel::ShadowVolumeFlatModel(const char* pModelName)
+     : ShadowVolumeModel("板状シャドウボリューム描画"), mBaseMtx(), mRootDrawMtxIndex(-1), mDropDrawMtxIndex(-1) {
+     initVolumeModel(pModelName);
++    checkBatches(pModelName, mModelData);
+     initJointDrawMtxResister();
+ }
+ 
+@@ -22,6 +33,7 @@ void ShadowVolumeFlatModel::setBaseMatrixPtr(MtxPtr pMtx) {
+ 
+ void ShadowVolumeFlatModel::initModel(const char* pModelName) {
+     initVolumeModel(pModelName);
++    checkBatches(pModelName, mModelData);
+     initJointDrawMtxResister();
+ }
+ 

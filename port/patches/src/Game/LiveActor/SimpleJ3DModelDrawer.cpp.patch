@@ -1,0 +1,19 @@
+diff --git a/src/Game/LiveActor/SimpleJ3DModelDrawer.cpp b/src/Game/LiveActor/SimpleJ3DModelDrawer.cpp
+--- a/src/Game/LiveActor/SimpleJ3DModelDrawer.cpp
++++ b/src/Game/LiveActor/SimpleJ3DModelDrawer.cpp
+@@ -1,6 +1,7 @@
+ #include "Game/LiveActor/SimpleJ3DModelDrawer.hpp"
+ #include "Game/Util/ModelUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#include "gxb/model.h"
+ 
+ SimpleJ3DModelDrawer::SimpleJ3DModelDrawer(NameObj* pObj, const char* pName, const char* pModelName, int drawType) : LiveActor(pName) {
+     mMaterial = nullptr;
+@@ -14,6 +15,7 @@ SimpleJ3DModelDrawer::SimpleJ3DModelDrawer(NameObj* pObj, const char* pName, con
+     initModelManagerWithAnm(pModelName, nullptr, false);
+     mMaterial = MR::getMaterial(this, 0);
+     mShape = mMaterial->getShape();
++    gxb::model::check_one_batch(pModelName, mShape->getMtxGroupNum());
+     mShapeDraw = mShape->getShapeDraw(0);
+     makeActorDead();
+ }
