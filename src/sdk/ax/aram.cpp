@@ -63,6 +63,20 @@ void gxbAramClear(unsigned address, unsigned bytes) {
     done_writing();
 }
 
+// The CPU waits for each load from this memory, so the loads are 16 bytes each.
+void gxbAramRead(unsigned address, void* to, unsigned bytes) {
+    typedef float Four __attribute__((vector_size(16)));
+    open();
+    const Four* from = reinterpret_cast<const Four*>(combined + (address & ~15u));
+    unsigned char* out = static_cast<unsigned char*>(to);
+    for (unsigned skip = address & 15; bytes; skip = 0) {
+        const Four loaded = *from++;
+        const unsigned part = bytes < 16 - skip ? bytes : 16 - skip;
+        memcpy(out, reinterpret_cast<const unsigned char*>(&loaded) + skip, part);
+        out += part, bytes -= part;
+    }
+}
+
 extern "C" {
 
 u32 ARInit(u32*, u32) {

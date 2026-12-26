@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::io;
 
 use super::*;
+use crate::conv::snd::tests::made;
 use crate::disc::{validate, Folder, Input as Dump, Target};
 
 /// An extracted disc held in memory, with every file in the root or one folder down.
@@ -193,6 +194,80 @@ fn errors_inside_archives_are_all_found() {
         report.contains("- `a.two/x.nope`\n- `a.two/y.nope`"),
         "{report}"
     );
+}
+
+/// The sound of the made-up packs: one bank with two files. `disc` makes folders one deep only.
+#[test]
+fn samples_of_banks_and_stages() {
+    let (archive, waves) = made::archive("AudioRes/Stream/Made.ast");
+    let mut files = vec![("AudioRes/SMR.szs", archive.as_slice())];
+    let paths: Vec<_> = waves
+        .iter()
+        .map(|(name, _)| format!("Waves/{name}"))
+        .collect();
+    files.extend(
+        paths
+            .iter()
+            .map(String::as_str)
+            .zip(waves.iter().map(|w| w.1.as_slice())),
+    );
+    let count = |files: &[(&str, &[u8])]| {
+        let list = SceneList::default();
+        Census::take(&mut disc(files), &list, &mut |_, _| {}).unwrap()
+    };
+    let census = count(&files);
+    let all: Vec<_> = census.sounds.files.iter().collect();
+    // 4,000 samples and more to the loop's end, 3,000, and one short period; then 700 and 2,112.
+    assert_eq!(
+        all.iter()
+            .map(|f| (f.bank, f.number, f.waves))
+            .collect::<Vec<_>>(),
+        [(0, 0, 3), (0, 1, 2)]
+    );
+    assert_eq!((all[1].longest, all[1].bytes), (33 * 36, (11 + 33) * 36));
+    for f in &all {
+        assert_eq!(census.sounds.size(f), Some(f.bytes));
+        assert!(f.longest < f.bytes);
+    }
+    assert_eq!((census.sounds.disagree(), census.sounds.unreadable), (0, 0));
+    let sum = all[0].bytes + all[1].bytes;
+    let report = census.report(CHECKED);
+    for wanted in [
+        format!("| 0 | 1 | `made2_0.aw` | {} | 2 | 1188 |", all[1].bytes),
+        // Nine banks that are always there and the player's aren't on this disc.
+        format!("| CocoonExGalaxy | * |  | {sum} | {sum} | 1% | 10 banks missing |"),
+        format!("| OceanRingGalaxy | 4 | 9 10 14 40 | {sum} | {sum} | 1% | 14 banks missing |"),
+    ] {
+        assert!(report.contains(&wanted), "{wanted} not in {report}");
+    }
+
+    files.pop();
+    let census = count(&files);
+    let report = census.report(CHECKED);
+    assert!(
+        report.contains("| 0 | 1 | `made2_0.aw` | missing | 2 | 1188 |"),
+        "{report}"
+    );
+
+    // Damaged tables are counted, and never a crash.
+    let good = crate::conv::snd::Archive;
+    let mut converted = Vec::new();
+    let input = Input::new("audiores/smr.szs", &archive);
+    let keep = &mut |o: Output| {
+        converted = o.data;
+        Ok(())
+    };
+    good.convert(&input, keep).unwrap();
+    let mut sounds = sound::Sounds::default();
+    for at in (4..converted.len().min(4096)).step_by(4) {
+        for value in [0u32, 0x7FFF_FFFF, 0xFFFF_FFFF] {
+            let mut bad = converted.clone();
+            bad[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            sounds.add("audiores/smr.szs", &bad);
+        }
+        sounds.add("audiores/smr.szs", &converted[..at]);
+    }
+    assert!(sounds.unreadable > 100, "{}", sounds.unreadable);
 }
 
 #[test]

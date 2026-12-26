@@ -1,0 +1,30 @@
+diff --git a/src/Game/RhythmLib/AudMeSeqCtrl.cpp b/src/Game/RhythmLib/AudMeSeqCtrl.cpp
+--- a/src/Game/RhythmLib/AudMeSeqCtrl.cpp
++++ b/src/Game/RhythmLib/AudMeSeqCtrl.cpp
+@@ -1,4 +1,7 @@
+ #include "Game/RhythmLib/AudMeSeqCtrl.hpp"
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ AudMeSeqParser AudMeSeqCtrl::sDefaultParser = AudMeSeqParser();
+ 
+@@ -48,7 +51,18 @@ s32 AudMeSeqCtrl::rhythmProc(AudMeTrack* pTrack, s32 rhythmType) {
+         return 0;
+     }
+ 
++#ifdef GXB_PORT  // damaged, or it would never come back
++    int commands = 0;
++#endif
+     while (mTime == 0 && !mIsLocked) {
++#ifdef GXB_PORT
++        if (++commands > GXB_SEQUENCE_COMMANDS) {
++            return gxbSequenceBad("a phrase that never waits");
++        }
++        if (!gxbSequenceHas(mReader.getCur(), GXB_PHRASE_LONGEST)) {
++            return gxbSequenceBad("a phrase that runs out of memory");
++        }
++#endif
+         s32 ret = mParser->parse(pTrack);
+         if (ret < 0) {
+             return -1;

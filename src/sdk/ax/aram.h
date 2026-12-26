@@ -5,4 +5,11 @@
 
 unsigned char* gxbAramBlock();  // where it lies, for gxb_audio_open(). For addresses, not for reading or writing
 void gxbAramWrite(unsigned address, const void* from, unsigned bytes);  // not checked
+void gxbAramRead(unsigned address, void* to, unsigned bytes);  // the same. Slow: for a block here and there
 void gxbAramClear(unsigned address, unsigned bytes);  // silence. Not checked
+
+// The reserved part, GXB_ARAM_RESERVED: 4,096 bytes of silence, then these. 768 are left.
+constexpr unsigned kOscillatorPlace = 4096;    // 8 of 144 bytes: voices.cpp
+constexpr unsigned kReverbPlace = 5248;        // 2 rings of 128 blocks: reverb.cpp
+constexpr unsigned kRemotePlace = 14464;       // 1 ring of 32 blocks: remote.cpp
+constexpr unsigned kPlacesEnd = 15616;

@@ -61,6 +61,15 @@ basis = "fixed"
 what = "Three reads of samples, 32 KB and a sector each, on their way from the disk to the sample memory"
 
 [[line]]
+id = "xbe.reverb"
+owner = "A05"
+kind = "static"
+symbol = "(anonymous namespace)::reverb"
+budget_kib = 34
+basis = "fixed"
+what = "The reverb: 165 ms of two lines, and the block that each of 64 voices is in"
+
+[[line]]
 id = "xbe.mario_anims"
 owner = "D05"
 kind = "static"

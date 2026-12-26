@@ -1,0 +1,41 @@
+diff --git a/src/Game/RhythmLib/AudMeSeqParser.cpp b/src/Game/RhythmLib/AudMeSeqParser.cpp
+--- a/src/Game/RhythmLib/AudMeSeqParser.cpp
++++ b/src/Game/RhythmLib/AudMeSeqParser.cpp
+@@ -1,6 +1,9 @@
+ #include "Game/RhythmLib/AudMeSeqParser.hpp"
+ #include "Game/RhythmLib/AudMeTrack.hpp"
+ #include <JSystem/JAudio2/JASCriticalSection.hpp>
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ #define ARG_U8 0
+ #define ARG_U16 1
+@@ -543,7 +546,15 @@ s32 AudMeSeqParser::parse(AudMeTrack* pTrack) {
+         return 0;
+     }
+ 
++#ifdef GXB_PORT
++    const u32 cmdCode = pTrack->getSeqCtrl()->read8();
++    if (cmdCode >= 0xA0) {
++        return gxbSequenceBad("a command that doesn't exist");
++    }
++    Command* cmd = &sCmdInfo[cmdCode];
++#else
+     Command* cmd = &sCmdInfo[pTrack->getSeqCtrl()->read8()];
++#endif
+     u32 readType = cmd->argWidths;
+     int numArgs = cmd->numArgs;
+     u32 args[8];
+@@ -567,6 +578,11 @@ s32 AudMeSeqParser::parse(AudMeTrack* pTrack) {
+     }
+ 
+     CommandFunc func = cmd->func;
++#ifdef GXB_PORT
++    if (numArgs != 0 && !gxbPhraseGood(cmdCode, args[0], pTrack->getSeqCtrl()->getBase())) {
++        return gxbSequenceBad("a command for something that isn't there");
++    }
++#endif
+     if (func != nullptr) {
+         return (this->*func)(pTrack, args);
+     }

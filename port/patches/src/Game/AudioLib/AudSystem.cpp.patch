@@ -1,7 +1,17 @@
 diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
 --- a/src/Game/AudioLib/AudSystem.cpp
 +++ b/src/Game/AudioLib/AudSystem.cpp
-@@ -109,7 +109,7 @@ AudSystem* AudNewAudSystem(JKRSolidHeap* pHeap, void* pV, JKRArchive* pSeqArchiv
+@@ -38,6 +38,9 @@
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JKernel/JKRSolidHeap.hpp>
+ #include <revolution/sc.h>
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ #include <revolution/vi/vifuncs.h>
+ 
+ char sAudioResFile[] = "/AudioRes/SMR.szs";
+@@ -109,7 +112,7 @@ AudSystem* AudNewAudSystem(JKRSolidHeap* pHeap, void* pV, JKRArchive* pSeqArchiv
          newHeap->getHeap()->freeTail();
      }
  
@@ -10,3 +20,30 @@ diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
      if (pSeqArchive == nullptr) {
          if (DVDConvertPathToEntrynum(sJaiSeqArc) >= 0) {
              JKRArchive* seqArc = JKRArchive::mount(sJaiSeqArc, JKRArchive::MOUNT_MODE_DVD, newHeap->getHeap(), JKRArchive::MOUNT_DIRECTION_1);
+@@ -216,7 +219,14 @@ AudSystem::AudSystem(JAUSectionHeap* pSectionHeap, JKRArchive* pChordArchive, JK
+     }
+ 
+     if (pRemixArchive != nullptr) {
++#ifdef GXB_PORT  // damaged: as without it
++        void* remixSeq = pRemixArchive->getResource(static_cast< u16 >(0));
++        if (gxbTableGood(kGxbRemixes, remixSeq, pRemixArchive->getResSize(remixSeq))) {
++            mRemixMgr->setRemixSeqResource(remixSeq);
++        }
++#else
+         mRemixMgr->setRemixSeqResource(pRemixArchive->getResource(static_cast< u16 >(0)));
++#endif
+     }
+ 
+     mSystemMeObject = new (mSectionHeap->getHeap(), 0) AudMeObject(nullptr, 8, mSectionHeap->getHeap());
+@@ -741,6 +751,11 @@ void AudSystem::setMeResource(JKRArchive* pArchive, u16 a1, u16 a2) {
+ 
+     void* meTable = pArchive->getResource(a1);
+     void* meSeq = pArchive->getResource(a2);
++#ifdef GXB_PORT  // damaged: no phrase is ever found, and none is played
++    if (!gxbTableGood(kGxbPhraseNames, meTable, pArchive->getResSize(meTable)) || !gxbTableGood(kGxbPhrases, meSeq, pArchive->getResSize(meSeq))) {
++        return;
++    }
++#endif
+     mRhythmMeSystem->mMeMgr->setMeTable(meTable);
+     mRhythmMeSystem->mMeMgr->setMeSeq(meSeq);
+ }

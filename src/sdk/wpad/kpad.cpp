@@ -48,6 +48,7 @@ struct Channel {
     unsigned times = 0;         // the pad's, to notice a swap
     bool lost = false;          // had a pad that was pulled
     bool told = false;          // the game knows it as connected
+    bool speaker = false;       // on
     int letting_go = 0;
     unsigned held = 0, ignored = 0;  // `ignored`: held since before this pad became the player's
     int plus = 0, minus = 0;
@@ -379,6 +380,13 @@ WPADExtensionCallback WPADSetExtensionCallback(s32 chan, WPADExtensionCallback c
     return before;
 }
 
+s32 WPADProbe(s32 chan, u32* type) {
+    const Channel* ch = player(chan);
+    if (!ch || ch->port < 0) return WPAD_ERR_NO_CONTROLLER;
+    if (type) *type = WPAD_DEV_FREESTYLE;
+    return WPAD_ERR_NONE;
+}
+
 void WPADControlMotor(s32 chan, u32 command) {
     Channel* ch = player(chan);
     if (ch && ch->port >= 0) gxb_pad_rumble(ch->port, command == WPAD_MOTOR_RUMBLE ? 100 : 0);
@@ -390,12 +398,19 @@ void WPADSetAutoSleepTime(u8) {}
 void WPADRegisterAllocator(WPADAlloc, WPADFree) {}
 u8 WPADGetSensorBarPosition() { return WPAD_SENSOR_BAR_POS_TOP; }
 
-// SEAM A05, the Remote's speaker. This answer makes the game's speaker code give up at once, without trying again.
-s32 WPADControlSpeaker(s32, u32, WPADCallback) { return WPAD_ERR_NO_CONTROLLER; }
-BOOL WPADIsSpeakerEnabled(s32) { return FALSE; }
-u8 WPADGetSpeakerVolume() { return 0; }
-BOOL WPADCanSendStreamData(s32) { return FALSE; }
-s32 WPADSendStreamData(s32, void*, u16) { return WPAD_ERR_NO_CONTROLLER; }
+// The Remote's speaker: on, off, ready to play (4). It obeys at once. What it plays doesn't come by here, see src/sdk/ax/remote.cpp.
+s32 WPADControlSpeaker(s32 chan, u32 command, WPADCallback callback) {
+    Channel* ch = player(chan);
+    const s32 result = ch && ch->port >= 0 ? WPAD_ERR_NONE : WPAD_ERR_NO_CONTROLLER;
+    if (ch) ch->speaker = result == WPAD_ERR_NONE && command != 0;
+    if (callback) callback(chan, result);
+    return result;
+}
+u8 WPADGetSpeakerVolume() { return static_cast<u8>(gxb::remote_hooks.speaker ? gxb::remote_hooks.speaker() : 0); }
+BOOL WPADIsSpeakerEnabled(s32 chan) {
+    const Channel* ch = player(chan);
+    return ch && ch->port >= 0 && ch->speaker && WPADGetSpeakerVolume();
+}
 
 }  // extern "C"
 

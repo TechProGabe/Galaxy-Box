@@ -61,7 +61,7 @@ const SettingInfo kTable[] = {
     {GXB_RANGE("tilt_strength", 50, 150, 10, 100, "%"), kControls, false, false, "Tilt strength", "How far the stick tilts."},
     {GXB_RANGE("music_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Music", "Volume of the music."},
     {GXB_RANGE("effects_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Effects", "Volume of the sound effects."},
-    {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, false, "Remote sounds", "The Remote's speaker, on the TV."},
+    {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, true, "Remote sounds", "The Remote's speaker, on the TV."},
     {GXB_SWITCH("log_file", 1), kSystem, false, false, "Log file", "Writes boot.log."},
 };
 static_assert(sizeof kTable / sizeof kTable[0] == GXB_SETTINGS, "one line for each GxbSetting");

@@ -54,7 +54,7 @@ Card I02: `src/sdk/wpad/`. The game's own `WPad` classes are unchanged. They get
 | Start, Back | A tap counts as held for 14 steps, because the game pauses in the 12th. X and B don't spin for that long, since it doesn't pause while the Remote shakes. As on the Wii, there is no pause while A or the Remote's B is held in the 12th step |
 | Spin | A made-up shake that the game's swing test sees in the same step (Remote) or by the next (Nunchuk), once per press, for five to seven steps. The game can tell shakes apart from about 14 steps on; a faster press waits its turn |
 | Pointer | Always on screen, always level, 1 m away. Plain version: 0.8 s across, short ramp |
-| Remote's speaker | Says it isn't there, and the game leaves it alone (A05) |
+| Remote's speaker | There while the pad is. Its sounds come out of the TV ([audio.md](audio.md#the-remotes-speaker-a05)). At 0% in the settings it says it's off |
 | Battery, sleep, sensor bar | Never a problem |
 
 For other cards, all in `remote.h`: `remote_hooks.tilt` (I03), `remote_hooks.pointer` and `remote_players(2)` (I04), `remote_hooks.in_play`.

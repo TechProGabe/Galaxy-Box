@@ -29,6 +29,10 @@ struct RemoteHooks {
 
     // Before the pads are read, once per step. Only in developer builds: scripted input and the state hash (H03, H04).
     void (*step)();
+
+    // SEAM A05: how loud the Remote's speaker is, 0 to 127. At 0, and without this, the game takes it for turned off, and plays
+    // another sound on the TV where it has one.
+    int (*speaker)();
 };
 extern RemoteHooks remote_hooks;
 

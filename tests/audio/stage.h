@@ -22,6 +22,7 @@
 
 extern "C" {
 unsigned long long test_now = 5000000000ull;
+unsigned test_look_ns;
 const TestFile* test_files;
 int test_file_count;
 unsigned char test_memory[4 << 20];

@@ -12,6 +12,7 @@
 #include "gxb/clock.h"
 #include "gxb/crash.h"
 #include "gxb/frame.h"
+#include "gxb/game_audio.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
 #include "gxb/options.h"
@@ -92,6 +93,22 @@ void show_step(const char* text, int32_t progress) {
         show_screen();
     }
     screen.progress = progress;
+}
+
+// For 10 seconds, or until A. Two lines of 33 characters are all there is room for. A crash can leave the sound chip stuck, and only its power helps.
+void show_no_sound() {
+    screen.step = "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON.";
+    gxb_watchdog_loading(1);  // it draws without telling the watchdog
+    const uint32_t start = time_ms();
+    for (uint32_t passed = 0, seen = ~0u; passed < 10000; passed = time_ms() - start) {
+        screen.progress = 1000 - static_cast<int32_t>(passed / 10);
+        show_screen();
+        gxb_pad_poll();
+        const uint32_t held = gxb_pad_any();
+        if (held & ~seen & GXB_PAD_A) break;
+        seen = held;
+    }
+    gxb_watchdog_loading(0);
 }
 
 // --- the pack: the screen and buttons of src/port/boot_check.cpp ---
@@ -308,6 +325,8 @@ static void run(void*) {
         // Lines go on waiting for the disk, so the last one before a freeze is there. 60 seconds after this without a picture
         // the watchdog writes down where every thread is.
         gxb_log("starting the game");
+        // Asked here and not when the game's sound begins, because from its first picture on the screen is the game's.
+        if (!gxbAudioStart()) show_no_sound();
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_os_init();
         gxb::nv2a::device_rest(gxb_frame_rest);

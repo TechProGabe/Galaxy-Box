@@ -1,0 +1,15 @@
+diff --git a/src/Game/Speaker/SpkSound.cpp b/src/Game/Speaker/SpkSound.cpp
+--- a/src/Game/Speaker/SpkSound.cpp
++++ b/src/Game/Speaker/SpkSound.cpp
+@@ -207,6 +207,11 @@ bool SpkSound::setWaveData(s32 waveID) {
+     mWaveID = waveID;
+ 
+     SpkTable* table = data->getSpkTable();
++#ifdef GXB_PORT  // the two files belong together, but nothing says so. The count is the waves' second word
++    if (waveID >= table->mResourceCount || table->getParameters(waveID)->mWaveID >= static_cast< u32* >(data->getWave()->mResource)[1]) {
++        return false;
++    }
++#endif
+ 
+     u16 ID = table->getParameters(waveID)->mWaveID;
+     _24 = table->getParameters(waveID)->_2;

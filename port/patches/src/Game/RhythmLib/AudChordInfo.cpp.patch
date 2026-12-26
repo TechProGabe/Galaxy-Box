@@ -1,0 +1,26 @@
+diff --git a/src/Game/RhythmLib/AudChordInfo.cpp b/src/Game/RhythmLib/AudChordInfo.cpp
+--- a/src/Game/RhythmLib/AudChordInfo.cpp
++++ b/src/Game/RhythmLib/AudChordInfo.cpp
+@@ -1,6 +1,9 @@
+ #include "Game/RhythmLib/AudChordInfo.hpp"
+ #include <JSystem/JAudio2/JASCriticalSection.hpp>
+ #include <JSystem/JKernel/JKRArchive.hpp>
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ void AudScaleData::initScaleData(u32 base) {
+     up += base;
+@@ -17,6 +20,12 @@ bool AudChordTable::setChordTable(s32 id, JKRArchive* pArchive) {
+         return false;
+     }
+ 
++#ifdef GXB_PORT  // damaged: no chords, and so no phrases
++    void* pRes = pArchive->getResource((u16)id);
++    if (!gxbTableGood(kGxbChords, pRes, pArchive->getResSize(pRes))) {
++        return false;
++    }
++#endif
+     bool loaded = setChordTableResource(pArchive->getResource((u16)id));
+     mLoaded = loaded;
+     return loaded;

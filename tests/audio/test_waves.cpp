@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <deque>
+#include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 
 #include "stage.h"
 
@@ -192,6 +194,44 @@ void go(const char* stage, int scenario, int luigi, unsigned& most_ms) {
     most_ms = std::max(most_ms, static_cast<unsigned>(count * kStep * 1000.0));
 }
 
+// `gxprep census` adds up the banks of each stage from a list of its own. The game loads every stage and scenario, and must agree.
+void census_list() {
+    game_reset();
+    make_banks(4 << 10, 4 << 10);
+    game_start_scenes();
+    const std::string here = __FILE__;
+    std::ifstream file(here.substr(0, here.find_last_of('/') + 1) + "../../prep/core/src/census/stages.txt");
+    std::map<std::string, std::map<int, std::set<int>>> list;  // stage, scenario (0: all), banks
+    std::string line;
+    while (std::getline(file, line)) {
+        std::istringstream words(line);
+        std::string first, scenarios;
+        if (line[0] == '#' || !(words >> first)) continue;
+        std::set<int> numbers;
+        if (first != "room" && first != "always" && first != "player") words >> scenarios;
+        for (int n; words >> n;) numbers.insert(n);
+        if (first == "room") CHECK(numbers == std::set<int>{static_cast<int>(kRoomBytes)}, "the census has another room");
+        else if (first == "always") CHECK(numbers == std::set<int>(std::begin(kStatic), std::end(kStatic)), "the census has other banks that are always there");
+        else if (first == "player") CHECK(numbers == (std::set<int>{34, 1, 2}), "the census has another player's bank");
+        else if (scenarios == "*") list[first][0] = numbers;
+        else for (char c : scenarios) if (c != ',') list[first][c - '0'] = numbers;
+    }
+    CHECK(list.size() == 51, "%zu stages in the census's list", list.size());
+    for (const char* stage : kStages) CHECK(list.count(stage), "%s isn't in the census's list", stage);
+    unsigned most = 0;
+    for (auto& entry : list) {
+        for (int scenario = 1; scenario <= 6; ++scenario) {
+            go(entry.first.c_str(), scenario, 0, most);
+            std::set<int> want = entry.second[0];
+            if (entry.second.count(scenario)) want.insert(entry.second[scenario].begin(), entry.second[scenario].end());
+            want.insert(34);
+            const std::vector<int> loaded = scene_banks();
+            CHECK(std::set<int>(loaded.begin(), loaded.end()) == want, "%s, scenario %d: the census has other banks", entry.first.c_str(), scenario);
+        }
+    }
+    printf("census: the game loads what its list says, %zu stages with 6 scenarios\n", list.size());
+}
+
 // The bytes of a scene, and how many of the `held` waves aren't in it.
 uint32_t scene_bytes(const std::vector<int>& loaded, int luigi, const std::set<uint32_t>& held, int& others) {
     std::set<int> there;
@@ -359,5 +399,6 @@ int main(int argc, char** argv) {
     scenes("the same with a busy drive", 400 << 10, 1500 << 10, false, s / 4.0, true);
     hurry(s > 10.0 ? 2000 : 200);
     trouble();
+    census_list();
     return result();
 }

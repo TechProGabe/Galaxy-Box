@@ -1,0 +1,72 @@
+diff --git a/src/Game/RhythmLib/AudMeTrack.cpp b/src/Game/RhythmLib/AudMeTrack.cpp
+--- a/src/Game/RhythmLib/AudMeTrack.cpp
++++ b/src/Game/RhythmLib/AudMeTrack.cpp
+@@ -541,6 +541,11 @@ void AudMeTrack::setBaseNoteFromScale(u8* pScaleData, s32 numNotes, bool random)
+ 
+     for (s32 i = 0; i < numNotes; i++) {
+         u8 ctrl = pScaleData[ctrlList[i]];  // scale tone offset
++#ifdef GXB_PORT  // a scale has 12 notes
++        if ((ctrl & 0x7F) >= 12) {
++            continue;
++        }
++#endif
+         u8 note;
+         if ((ctrl & 0x80) != 0) {
+             note = chordInfo->mCurScale->up[ctrl & 0x7F];  // getScaleNoteUp
+@@ -572,10 +577,20 @@ void AudMeTrack::setBaseNoteFromChromatic(u8* pChromData, s32 numNotes, bool ran
+ }
+ 
+ void AudMeTrack::setBaseNoteFromOtherPart(s32 trackNo) {
++#ifdef GXB_PORT  // the note stays if there is no such part
++    if (getBrother(trackNo) == nullptr) {
++        return;
++    }
++#endif
+     mBaseNote = getBrother(trackNo)->mBaseNote;
+ }
+ 
+ void AudMeTrack::setBaseNoteFromUpperPart() {
++#ifdef GXB_PORT  // as above
++    if (getMyOrderInBrother() < 1 || getBrother(getMyOrderInBrother() - 1) == nullptr) {
++        return;
++    }
++#endif
+     mBaseNote = getBrother(getMyOrderInBrother() - 1)->mBaseNote;
+ }
+ 
+@@ -707,6 +722,11 @@ void AudMeTrack::modifyNoteRnd(s32 direction, s32 type, s32 range) {
+ }
+ 
+ u32 AudMeTrack::getRandom(u32 range) {
++#ifdef GXB_PORT  // it is divided by, and where the Wii went on x86 stops
++    if (range == 0) {
++        return 0;
++    }
++#endif
+     static JMath::TRandom_fast_ oRandom(0);
+     return oRandom.getRand(range);
+ }
+@@ -726,6 +746,11 @@ void AudMeTrack::makeRandomSearchList(s32* pList, s32 numItems, bool ordered) {
+ }
+ 
+ void AudMeTrack::adjustInNoteRange(u8& rNote) {
++#ifdef GXB_PORT  // no octave of the note may ever be in such a range, and it would look for one for good
++    if (getNoteRangeUpper() < 11 || getNoteRangeLower() > 0xF4) {
++        return;
++    }
++#endif
+     while (rNote > getNoteRangeUpper()) {
+         rNote -= 12;
+     }
+@@ -743,6 +768,11 @@ void AudMeTrack::adjustInStartNoteRange(u8& rNote) {
+     if (mNoStartRange) {
+         return;
+     }
++#ifdef GXB_PORT  // as above
++    if (getNoteRangeStart() > 0xF4) {
++        return;
++    }
++#endif
+ 
+     while (rNote > getNoteRangeStart() + 12) {
+         rNote -= 12;

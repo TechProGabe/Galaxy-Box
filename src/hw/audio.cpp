@@ -174,6 +174,9 @@ extern "C" {
 
 GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     if (is_open) return 1;
+    static bool failed;  // for good: asking a stuck chip again only takes time
+    if (failed) return 0;
+    failed = true;  // until the end of this function
     if (!gxb_gpu_can_see(samples) || gxb_gpu_address(samples) % kPage || bytes < 2 * kPage || bytes % kPage) {
         gxb_log("audio: the sample memory is unusable: %p, %u bytes. No sound", samples, bytes);
         return 0;
@@ -211,6 +214,7 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
             before - took, took, caps.dwMemoryAllocated / 1024, line / 1024, took * 1024 > line ? ". TOO SMALL" : "");
     if (!gxb_float_mode_ok()) gxb_float_mode_set();
     is_open = true;
+    failed = false;
     return 1;
 }
 

@@ -9,7 +9,7 @@
 
 #include "stage.h"
 
-void gxb_volume_set(int music, int effects);  // gxb/game_audio.h
+void gxb_volume_set(int music, int effects, int remote);  // gxb/game_audio.h
 
 namespace {
 
@@ -186,13 +186,13 @@ void sounds() {
     CHECK(fabs(loud(0.1) / before - 0.5) < 0.01, "half as loud: %f of %f", loudest(chip.left), before);
     // The volume in the settings: a square, and after the game's own, whose 2.6 for streams is more than a voice has.
     game_stream_sound(loop, 2.6f, 1.0f);
-    gxb_volume_set(50, 100);
+    gxb_volume_set(50, 100, 100);
     advance(10);
     CHECK(fabs(loud(0.1) / before - 0.25) < 0.005, "music at 50 %%: %f of %f", loudest(chip.left), before);
-    gxb_volume_set(100, 0);
+    gxb_volume_set(100, 0, 100);
     advance(10);
     CHECK(fabs(loud(0.1) / before - 1.0) < 0.01, "the effects' volume is nothing to the music: %f of %f", loudest(chip.left), before);
-    gxb_volume_set(100, 100);
+    gxb_volume_set(100, 100, 100);
     game_stream_sound(loop, 1.0f, 1.25f);
     advance(10);
     loud(1.0);

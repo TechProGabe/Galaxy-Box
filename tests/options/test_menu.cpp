@@ -25,8 +25,8 @@
 extern "C" void gxb_log(const char*, ...) {}
 
 // The pads, the settings' drive and what apply.cpp calls.
-static int rumble_set = -1, dead_set = -1, music_set = -1, effects_set = -1;
-void gxb_volume_set(int music, int effects) { music_set = music, effects_set = effects; }
+static int rumble_set = -1, dead_set = -1, music_set = -1, effects_set = -1, remote_set = -1;
+void gxb_volume_set(int music, int effects, int remote) { music_set = music, effects_set = effects, remote_set = remote; }
 static GxbPad pads[GXB_PADS];
 extern "C" {
 int gxb_bloom = -1;
@@ -132,8 +132,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_BLOOM, GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -285,7 +285,9 @@ static void loop() {
     run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
     CHECK(gxb_setting(GXB_SET_MUSIC) == 80 && music_set == 80 && effects_set == 100);
     run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
-    CHECK(gxb_setting(GXB_SET_EFFECTS) == 90 && music_set == 80 && effects_set == 90);
+    CHECK(gxb_setting(GXB_SET_EFFECTS) == 90 && music_set == 80 && effects_set == 90 && remote_set == 100);
+    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(gxb_setting(GXB_SET_REMOTE_SOUNDS) == 90 && effects_set == 90 && remote_set == 90);
 
     // Check files, then quit: up twice from the top is the check.
     run({0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_A, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_A, 0, GXB_PAD_A, 0});

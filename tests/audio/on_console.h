@@ -4,7 +4,7 @@
 // the game has put into the console's memory.
 #pragma once
 
-#include "../dvd/console.h"
+#include "../console/console.h"
 #include "chip.h"
 
 inline void plug_in_sound(Console& console) {
