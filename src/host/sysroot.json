@@ -1,0 +1,116 @@
+{
+  "about": "Libraries and headers for the 32-bit Linux host build: Debian 13 (trixie) i386 packages, unmodified. take: path in the package -> path in the sysroot; a path ending in / is a folder. file: its name on our mirror release, where + and ~ in Debian's name are a dot. sources: the Debian source packages they were built from. Read by tools/build_host.py.",
+  "mirror_tag": "sysroot-1",
+  "packages": [
+    {
+      "name": "libc6",
+      "source": "glibc",
+      "file": "libc6_2.41-12.deb13u5_i386.deb",
+      "sha256": "8b29b5d68814a9dd4cbc37e2ddbae7cef608e54083a369e6545d7fcca76e813b",
+      "size": 2720280,
+      "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/glibc/libc6_2.41-12+deb13u5_i386.deb",
+      "take": {
+        "usr/lib/i386-linux-gnu/ld-linux.so.2": "lib/ld-linux.so.2",
+        "usr/lib/i386-linux-gnu/libc.so.6": "lib/libc.so.6",
+        "usr/lib/i386-linux-gnu/libm.so.6": "lib/libm.so.6"
+      }
+    },
+    {
+      "name": "libc6-dev",
+      "source": "glibc",
+      "file": "libc6-dev_2.41-12.deb13u5_i386.deb",
+      "sha256": "e78c6c77e7752d62a7dddb50d0b634545f2e444d9165c53fc2e0b8abbebe0b65",
+      "size": 1811284,
+      "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/glibc/libc6-dev_2.41-12+deb13u5_i386.deb",
+      "take": {
+        "usr/include/": "include/",
+        "usr/lib/i386-linux-gnu/crt1.o": "lib/crt1.o",
+        "usr/lib/i386-linux-gnu/crti.o": "lib/crti.o",
+        "usr/lib/i386-linux-gnu/crtn.o": "lib/crtn.o",
+        "usr/lib/i386-linux-gnu/libc_nonshared.a": "lib/libc_nonshared.a"
+      }
+    },
+    {
+      "name": "linux-libc-dev",
+      "source": "linux",
+      "file": "linux-libc-dev_6.12.107-1_all.deb",
+      "sha256": "dc68dd53c7356598d005866da0d19d7bd33af2a62971aced624cdf04492902b4",
+      "size": 2919204,
+      "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/l/linux/linux-libc-dev_6.12.107-1_all.deb",
+      "take": {
+        "usr/include/linux/": "include/linux/",
+        "usr/include/asm-generic/": "include/asm-generic/",
+        "usr/lib/linux/uapi/x86/asm/": "include/asm/"
+      }
+    },
+    {
+      "name": "libgcc-s1",
+      "source": "gcc-14",
+      "file": "libgcc-s1_14.2.0-19_i386.deb",
+      "sha256": "a4c71fd856d2a48a7505a087b4186e3cca23f94603c05e3fb7c799b27e72f761",
+      "size": 88164,
+      "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/gcc-14/libgcc-s1_14.2.0-19_i386.deb",
+      "copyright_from": {
+        "name": "gcc-14-base",
+        "file": "gcc-14-base_14.2.0-19_i386.deb",
+        "sha256": "cab3cc6782d6cd3445d184ad317bbd8cc46395eb2675ccd75f4b57147469887a",
+        "size": 49376,
+        "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_i386.deb"
+      },
+      "take": {
+        "usr/lib/i386-linux-gnu/libgcc_s.so.1": "lib/libgcc_s.so.1"
+      }
+    },
+    {
+      "name": "libclang-rt-22-dev",
+      "source": "llvm-toolchain-22",
+      "file": "libclang-rt-22-dev_22.1.8-1.deb13u5_i386.deb",
+      "sha256": "22705571df5f0de77a3a5c788600abac54ed2535cabaf8435b012fefeba2bc9f",
+      "size": 3915964,
+      "upstream": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/l/llvm-toolchain-22/libclang-rt-22-dev_22.1.8-1~deb13u5_i386.deb",
+      "take": {
+        "usr/lib/llvm-22/lib/clang/22/lib/linux/libclang_rt.builtins-i386.a": "lib/libclang_rt.builtins-i386.a",
+        "usr/lib/llvm-22/lib/clang/22/lib/linux/libclang_rt.asan-i386.a": "lib/libclang_rt.asan-i386.a",
+        "usr/lib/llvm-22/lib/clang/22/lib/linux/libclang_rt.asan_static-i386.a": "lib/libclang_rt.asan_static-i386.a"
+      }
+    }
+  ],
+  "sources": {
+    "gcc-14": {
+      "version": "14.2.0-19",
+      "folder": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/gcc-14/",
+      "files": {
+        "gcc-14_14.2.0-19.dsc": "7db1e202cce66617e9134a662c877a3a773de5b612fd52179815877e0ecfb847",
+        "gcc-14_14.2.0.orig.tar.gz": "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29",
+        "gcc-14_14.2.0-19.debian.tar.xz": "31cbab4bafa48aa1c540497bd8098cbcf98e673778f927651ed944709f687781"
+      }
+    },
+    "glibc": {
+      "version": "2.41-12+deb13u5",
+      "folder": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/g/glibc/",
+      "files": {
+        "glibc_2.41-12+deb13u5.dsc": "eba607a62d96947f8b7dbef8606d2e0c87f115393105bcf0f5bc1cee882a1e63",
+        "glibc_2.41.orig.tar.xz": "f24aa441021121a79266f0d75242706cab8843a47901fefe74527491807f1998",
+        "glibc_2.41-12+deb13u5.debian.tar.xz": "9f2cc9eaafec40954c7120e593376d6c964f531d596005529409dbaffdba16a6"
+      }
+    },
+    "linux": {
+      "version": "6.12.107-1",
+      "folder": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/l/linux/",
+      "files": {
+        "linux_6.12.107-1.dsc": "00f5874a383295a3237321cf59a0f172495084f16cb3dac24ee5aae6649d809a",
+        "linux_6.12.107.orig.tar.xz": "efc76d3c78a5d65f42724118c437d11db1c9f6309a5f024ee9a8b1978fdc6919",
+        "linux_6.12.107-1.debian.tar.xz": "d8c003ecac7c54f59c69dc61258f93d937dce90e70f53bb5a34dd58db13028ed"
+      }
+    },
+    "llvm-toolchain-22": {
+      "version": "1:22.1.8-1~deb13u5",
+      "folder": "https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/l/llvm-toolchain-22/",
+      "files": {
+        "llvm-toolchain-22_22.1.8-1~deb13u5.dsc": "9c068cd4b524aa975a0daf6c960c5d680b4818cea862d4146578da377922a5f4",
+        "llvm-toolchain-22_22.1.8.orig.tar.xz": "b49b9277aef97616320b2da259e1f8174c65b0ce2fbe2e8629644a97693402fe",
+        "llvm-toolchain-22_22.1.8-1~deb13u5.debian.tar.xz": "42f6bc9fdf0c6871561ea90887dfb543077d3a526d4712302956c4c92c1883a5"
+      }
+    }
+  }
+}
