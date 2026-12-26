@@ -110,8 +110,8 @@ pub(crate) fn unpacked(new: &[u8]) -> Option<(Vec<Vec<u8>>, usize)> {
 /// The most that an effect takes on the console while it is in use: its bytes and the game's objects for it, as `most_bytes` in
 /// `src/sdk/particle/pool.cpp` counts them.
 pub(crate) fn bytes_in_use(effect: &[u8]) -> usize {
-    let mut bytes = effect.len().next_multiple_of(4) + 333;
-    bytes += usize::from(effect[4]) * 64 + usize::from(effect[5]) * 8;
+    let mut bytes = effect.len().next_multiple_of(4) + 340;
+    bytes += usize::from(effect[4]) * 100 + usize::from(effect[5]) * 12;
     let mut at = 8;
     while let Some(block) = effect.get(at..).filter(|b| b.len() >= 8) {
         if block.starts_with(b"1PSB") {
@@ -604,7 +604,7 @@ mod tests {
         let first = &found[0];
         assert_eq!(
             bytes_in_use(first),
-            first.len() + 333 + 2 * 64 + 2 * 8 + 2 * 21 * 4
+            first.len() + 340 + 2 * 100 + 2 * 12 + 2 * 21 * 4
         );
     }
 

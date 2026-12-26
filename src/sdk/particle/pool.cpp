@@ -114,7 +114,7 @@ u32 most_bytes(const u8* effect, u32 raw) {
     constexpr u32 kFixed = up(sizeof(JPAResource)) + kShapes + kFunctions * sizeof(void*) + kLists * (kAlign - 1);
     constexpr u32 kForce = up(sizeof(JPAFieldBlock)) + kObject + sizeof(void*), kKey = up(sizeof(JPAKeyBlock)) + sizeof(void*);
     // The PC tool's census adds up what all effects would take: bytes_in_use() in prep/core/src/conv/jpc.rs
-    static_assert(kAlign != 4 || (kFixed == 333 && kForce == 64 && kKey == 8));
+    static_assert(kAlign != 4 || (up(kFixed) == 340 && kForce == 100 && kKey == 12));
     u32 bytes = up(up(raw) + kFixed + e.forces * kForce + e.keys * kKey);
     const u8* at = effect + sizeof(Effect);
     for (u32 i = 0; i < e.blocks; ++i) {
