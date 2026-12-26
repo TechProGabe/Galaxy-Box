@@ -17,6 +17,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - in the file select, the left stick moves the pointer as the right one does: the same pictures to the byte
   - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
@@ -27,11 +28,13 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     while a scene runs, and there is room in the list of files that a scene asks for
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
+  - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
   - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
     the new one before that one's own is seen. With work left out in undrawn steps (src/port/frame_skip.cpp) and without: the same
     state hash and the same pictures, with two and with up to four steps in a picture, and more pictures when the processor is slow
+  - the chip reads no texture, vertex or word that is still in the processor's cache (written.h), and with wbinvd switched off that is noticed
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -220,7 +223,6 @@ visit1+14 tap A
 visit1+17 tap A
 """
 VISITS = 10
-COINS_LIST = 2368 + 32  # the list's second buffer in the made-up pack, and the head of a block
 EGG_STAR, ASTRO = "R", "L"  # ten rows on or back in the list of the made-up pack, from one end to the other
 # Five misses are the end of the lives, and then the game asks whether to save. Where the pointer has to be: as above, from the middle
 FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
@@ -381,6 +383,15 @@ def cpu(s):
     spoken(s, [program(s, "test_cpu", [HERE / "xbox" / "cpu.cpp"], *CHECKED)])
 
 
+@step("cache")
+def cache(s):
+    """Every run looks whether the chip reads what is still in the processor's cache (written.h). Without any write-back it must find some."""
+    blind = play.play(s.suite.exe, s.suite.options.build, s.suite.pack("loud"), "title+0.5", 1, SCRIPT, None, ("wbinvd=0",))
+    for what in ("a texture", "vertices"):
+        if not any(f"reads {what} still in the processor's cache" in words for words in blind.notes):
+            s.fail(f"nobody notices {what} that the processor never wrote back: {blind.failed or blind.notes}")
+
+
 @step("divide")
 def divide(s):
     spoken(s, [program(s, "test_divide", [HERE / "xbox" / "cpu.cpp", HERE / "xbox" / "machine.cpp"], "-O2"), s.suite.options.build])
@@ -461,7 +472,7 @@ def the_start(s):
 @step("options")
 def options_screen(s):
     """The options screen over the file select."""
-    _, images, _ = s.start()
+    plain, images, _ = s.start()
     count = len(images)
     opened, more, took = s.run(1, until="file-select+3.5", script=OPTIONS)
     s.say(f"the options screen: {len(opened.stills)} pictures of it, {len(opened.pictures)} of the game, in {took:.1f} s")
@@ -476,9 +487,27 @@ def options_screen(s):
     said = [line for line in opened.log if line in ("[options] open", "[settings] saved", "[options] closed")]
     if said != ["[options] open", "[settings] saved", "[options] closed"]:
         s.fail(f"the options screen didn't open, save and close: {said}")
-    other = next((n for n in range(1, count + 1) if images[n] != more.get(n)), None)
+    # From where the logo scene has loaded its files. How many pictures come before that depends on when exactly that is: the loading
+    # screen's, and black ones, which the_start() looks at
+    ours, theirs = (next(p[0] for p in run.pictures if p[1] >= run.points["file-select-loads"]) for run in (plain, opened))
+    other = next((n for n in range(ours, count + 1) if images[n] != more.get(n - ours + theirs)), None)
     if other:
         s.fail(f"after the options screen, picture {other} isn't what it is without")
+
+
+@step("menu-stick")
+def menu_stick(s):
+    """In the file select the left stick moves the pointer exactly as the right one does."""
+    moved = {side: s.run(1, script=SCRIPT + f"file-select+0.6 stick {side} -0.5 0.4\nfile-select+0.9 stick {side} 0 0\n")[1]
+             for side in ("left", "right")}
+    still = s.start()[1]
+    other = sum(image != still.get(number) for number, image in moved["left"].items())
+    s.say(f"either stick moves the pointer in the file select: {len(moved['left'])} pictures, {other} not as without")
+    s.save("menu-stick", moved["left"][max(moved["left"])])
+    if moved["left"] != moved["right"]:
+        s.fail("the left stick doesn't do in the file select what the right one does")
+    if not other:
+        s.fail("the left stick does nothing in the file select")
 
 
 @step("silent")
@@ -590,18 +619,11 @@ def visits(s):
     wanted = [("AstroGalaxy:1" if n % 2 == 0 else "EggStarGalaxy:1", "title" if n == 5 else "miss") for n in range(1, VISITS)]
     if ends != wanted:
         s.fail(f"the visits from the list of stages ended otherwise: {ends}")
-    # After the first two a stage finds what it found before. The second is the first with coins, and has one block less free: the coin's
-    # model stays from scene to scene, but J3DDisplayListObj::single_To_Double gives its list a second buffer where the first model of it is
-    # made, in that scene's heap. Later scenes find it doubled already. By then the buffer is gone, and nothing uses it: such models are locked.
-    for first in (3, 4):
+    # The first comes from the title. After that each of the two stages finds what it found before
+    for first in (3, 2):
         found = {str(free.get(n)) for n in range(first, VISITS + 1, 2)}
         if len(found) != 1 or found == {"None"}:
             s.fail(f"a stage from the list doesn't find the same memory every time: {found}")
-    second, later = ([dict(re.findall(r"(\S+)=(\d+)", line)) for line in free.get(n, [])] for n in (2, 4))
-    for heaps in second:
-        heaps["scene.napa"] = str(int(heaps.get("scene.napa", 0)) + COINS_LIST)
-    if second != later:
-        s.fail(f"the first stage with coins finds other memory than later, beyond the {COINS_LIST} bytes of their list: {free.get(2)}, {free.get(4)}")
     s.say(f"{VISITS} visits from the list of stages, one with the end of the lives, in {took:.1f} s")
 
 
@@ -737,6 +759,47 @@ def a_crowd(s):
             s.fail("the flare after a scene change: " + flare)
     if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
         s.fail("undrawn steps leave nothing out")
+
+
+@step("shot", developer=True)
+def shots(s):
+    """Pictures of the screen, as files on E:. The ninth takes the first one's place, and a later run goes on counting."""
+    def files(folder):
+        found = {}
+        for path in Path(folder).glob("files*shot_*.bmp"):
+            data = path.read_bytes()
+            kind, size, number, at, _, width, height, _, bits = struct.unpack_from("<2s4I2i2H", data)
+            if (kind, size, at, width, height, bits) != (b"BM", len(data), 54, 640, -480, 32):
+                s.fail(f"{path.name} isn't the .bmp it should be")
+            found[path.name[-10:]] = number, bytes(b for i in range(54, len(data), 4) for b in (data[i + 2], data[i + 1], data[i]))
+        return found
+    normal = s.stage()[0]
+    with tempfile.TemporaryDirectory(prefix="gxb-drive-") as folder:
+        script = STAGE + "".join(f"stage+{0.5 + i * 0.25} tap BACK WHITE\n" for i in range(9))
+        first, images, took = s.run(1, f"drive={folder}", until="stage+3", script=script)
+        nine = files(folder)
+        second, more, again = s.run(1, f"drive={folder}", script=SCRIPT + "file-select+1 tap BACK WHITE\n")
+        ten = files(folder)
+    if {name: number for name, (number, _) in nine.items()} != {f"shot_{i}.bmp": i if i > 1 else 9 for i in range(1, 9)}:
+        s.fail(f"nine shots left {sorted((name, number) for name, (number, _) in nine.items())}")
+    if ten.get("shot_2.bmp", (0,))[0] != 10 or any(ten.get(name) != shot for name, shot in nine.items() if name != "shot_2.bmp"):
+        s.fail("the next run's shot isn't number 10 in the place of the oldest")
+    seen = {bytes(image[2]) for image in images.values()}
+    strange = [name for name, (_, pixels) in nine.items() if pixels not in seen]
+    if "shot_2.bmp" in ten and ten["shot_2.bmp"][1] not in {bytes(image[2]) for image in more.values()}:
+        strange.append("the next run's")
+    if strange:
+        s.fail(f"shots that are no picture of the game: {strange}")
+    difference = statehash.compare(statehash.read(normal.states, "without shots"), statehash.read(first.states, "with shots"))
+    if isinstance(difference, tuple) and set(difference[2]) == {"pad"}:
+        difference = None  # only what the pad says: the two buttons themselves
+    if difference or "[options] open" in first.log:
+        s.fail(f"a shot does something in the game: {difference or 'it opens the options'}")
+    words = [line for line in first.log + second.log if "color table" in line]
+    for part in ("video: color table NOT straight", "[shot] color table straight"):
+        if not any(part in line for line in words):
+            s.fail(f"the log doesn't say \"{part}\"")
+    s.say(f"Back + White: ten shots, the same as the pictures seen but for {len(strange)}; {difference or 'the same state'}, in {took + again:.1f} s")
 
 
 def main():

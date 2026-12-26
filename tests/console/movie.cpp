@@ -7,7 +7,6 @@
 // At the file select the game is told to play one after the other. Of each: are sound and pictures together as they come out of the
 // machine, are the colors right, does the story go on after it, and is nothing left over. The movies have numbers in their pictures and a
 // beep in each second. With out=, some pictures as PPM.
-#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -15,7 +14,6 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
-#include <set>
 #include <thread>
 #include <utility>
 
@@ -27,6 +25,7 @@
 #include "gxb/pad.h"
 #include "gxb/watchdog_core.h"
 #include "painter.h"
+#include "written.h"
 
 static Console* the_console;
 extern "C" void gxb_log(const char* format, ...) {
@@ -195,28 +194,10 @@ int main(int argc, char** argv) {
     Gpu& gpu = *k.gpu;
     const u64 word = gpu.ns_word, draw = gpu.ns_draw, picture = gpu.ns_picture, seek = k.seek_ns;
     painter.drawing = true;
-    // The console's graphics chip may not see what is still in the processor's cache. So a picture must be written back between the end of
-    // decode() and the draw that shows it.
-    bool in_cache = false, decoding = false;
+    gpu.method = [&](u32 at, u32 v) { painter.method(at, v, !gpu.library_done); };
+    look_for_unwritten(k, painter);  // a picture is decoded in the middle of the game's drawing
     int decoded = -1;               // the movie's last picture
-    u32 pictures_drawn = 0, drawn_too_early = 0, brightness[4] = {};  // of unit 0: place, format, -, is it on
-    Cpu::written_back = [&] { in_cache = false; };
-    std::set<u32> decode_ends;
-    k.observe("gxb::thp::Player::decode(int)", [&](Thread& t) {  // it first waits until the chip is done with the last picture
-        decoding = true;
-        decoded = static_cast<int>(k.arg(t, 0));
-        const u32 back = k.load<u32>(t.cpu.r[ESP]);
-        if (!decode_ends.insert(back).second) return;
-        k.observe_at(back, [&](Thread&) {  // the program also comes by here when no new picture is due
-            if (std::exchange(decoding, false)) in_cache = true;
-        });
-    });
-    gpu.method = [&](u32 at, u32 v) {
-        painter.method(at, v, !gpu.library_done);
-        if (at >= 0x1B00 && at < 0x1B10) brightness[(at - 0x1B00) / 4] = v;
-        if (at != 0x17FC || !v || brightness[1] != 0x00011B29u || !(brightness[3] >> 30 & 1)) return;  // set_textures() in player.cpp
-        ++pictures_drawn, drawn_too_early += in_cache;
-    };
+    k.observe("gxb::thp::Player::decode(int)", [&](Thread& t) { decoded = static_cast<int>(k.arg(t, 0)); });
 
     int now = -1;                   // the movie that runs
     size_t said = 0, saved = 0;
@@ -376,8 +357,6 @@ int main(int argc, char** argv) {
         printf("FAILED: %.3f s: %s\n", seconds(), failed.c_str()), fflush(stdout);
         _exit(1);
     }
-    printf("%u of %u draws of a picture came while it was still in the processor's cache\n", drawn_too_early, pictures_drawn);
-    check(pictures_drawn > 100 && !drawn_too_early, "the graphics chip draws pictures that the processor hasn't written back");
     for (const auto& [words, times] : painter.notes) check(false, words + text(" (%u times)", times));
     if (!parts.back().to) parts.back().to = seconds();
     for (const Part& p : parts) {

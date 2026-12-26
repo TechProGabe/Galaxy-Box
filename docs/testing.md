@@ -154,11 +154,17 @@ When several people test on one computer, its steps can be shared out that way. 
 - in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
-- a function doesn't return to where it was called from.
+- a function doesn't return to where it was called from;
+- the graphics chip reads a texture, a vertex or a word of commands that the processor wrote and hasn't written back from its cache.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
 convention: their caller returns with a stack that is off. The machine itself checks interrupt routines and DPCs. Not seen: a caller that takes its
 stack back from `ebp` before it returns, and the start function of a thread, which never returns to code of ours.
+
+**The processor's cache** (`Cache` in `xbox/cpu.h`, `written.h`): the made-up console keeps a list of the lines that were written since the last `wbinvd`, and looks at everything that the chip reads. What it finds is a
+`note` with the function that wrote it, so `tools/play.py` and `tools/owner/measure.py` say it too, with real files as well. The movies' dark dashes on the console were this ([renderer.md](renderer.md#buffers-and-waits)).
+Textures and vertices are looked at only in pictures that are drawn: use `--every 1`. A cache that is full writes lines back by itself, which isn't copied here, so a console may show less than this finds. Not seen: a write-back
+that comes after the commands were pushed, but before the made-up chip runs them. `wbinvd=0` for `play.cpp` makes the instruction do nothing, for the test that something is found then.
 
 `tests/dvd/test_dvd.py` uses the same console without the graphics chip.
 
@@ -167,7 +173,7 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 - **Speed.** Instructions take the same time here whether they hit the cache or not, and the chip's times are guesses. Only counts mean something:
   steps, draws, bytes, pixels.
 - **What Direct3D does with the TV encoder.** `Av...` functions of the kernel answer yes to everything: standard AV cable, NTSC, 60 Hz.
-- **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
+- **What the real chip does differently from the names of its registers.** The chip model knows no caches of its own, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
 - 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
@@ -276,6 +282,7 @@ In `E:\UDATA\47580001\`:
 |---|---|
 | `boot.log`, `boot_prev.log`, `boot_2.log` to `boot_8.log` | this run, the one before, and seven older ones; `boot_8.log` is the oldest. Each at most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
 | `crash.log`, `hang.log` | the last crash or hang: the facts every report needs, the last 8 KB of the log, the report. The report is in `boot.log` too |
+| `shot_1.bmp` to `shot_8.bmp` | developer builds: pictures of the screen, see below. 1.2 MB each |
 | `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally. It also notes at once when L + R are both down, see below |
 
 ```bash
@@ -327,6 +334,17 @@ report must name `test_inner`, `test_middle` and `test_outer`, in that order. No
 Tests without a console: `python3 tests/crash/test_crash.py`. **Does it start at all?** `python3 tests/boot/run.py` runs the last build on the
 made-up console from its entry point to its screens, with nothing replaced; with `--all` it makes and starts each kind of build. Run it after any
 change to the boot, the linking or `src/hw/`: the other tests on the made-up console take a shorter way to the game. Threads: `python3 tests/os/test_os.py`.
+
+### A picture of what the console drew
+
+In a developer build **Back + White** writes the picture that is on the screen to `shot_N.bmp`, as the GPU left it in the color buffer, 640x480. After
+eight the oldest one is replaced. `boot.log` gets two lines: the file, the stage, scenario and step, then the settings that aren't as delivered.
+The game stands still for a moment while it is written; the options screen doesn't open, and the game doesn't see White.
+
+It is for telling two kinds of wrong colors apart. `play.py` gives the same stage at the same step. If the two agree, the drawing is right and the
+difference comes after it: the chip's table of colors, the TV's signal, the TV. The line also says whether that table is `straight`, so that 0 to 255 go out as
+they are. The program sets it at its start, and `video: color table` says what the dashboard and Direct3D had left there. A photo of a TV can't
+show any of this.
 
 ## Tests that pass on a Mac and fail on Linux
 

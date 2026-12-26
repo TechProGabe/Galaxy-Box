@@ -110,8 +110,8 @@ void copy(const gx::Copy& c) {
     else copy_texture(c);
 }
 
-void change_texels(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
-    config.gpu.change(gpu, bytes, f, how);
+void change_texels(uint32_t from, uint32_t to, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
+    config.gpu.change(from, to, bytes, f, how);
     s.synced = false;   // once more, before the next words
 }
 
@@ -179,6 +179,7 @@ void start(const Config& c) {
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
     driver.data_written = data_written;
     driver.change_texels = c.gpu.change ? change_texels : nullptr;
+    driver.bends_gpu = c.bends_gpu, driver.bends_bytes = c.bends_bytes;
     driver.count_begin = c.gpu.count_begin, driver.count_end = !c.gpu.count_end ? nullptr : [](unsigned place) { config.gpu.count_end(place), gx::gx_kicked(); }, driver.counted = c.gpu.counted;
     driver.log = c.log;
     gx::gx_set_driver(&driver);

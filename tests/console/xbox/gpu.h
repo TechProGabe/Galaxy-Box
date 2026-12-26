@@ -17,6 +17,7 @@ class Gpu : public Io {
 
     // Called in the push buffer's order. Of the 3D class; anything else than the pattern color, which fences use, is a Fault.
     std::function<void(u32 method, u32 value)> method;
+    std::function<void(u32 at, u32 bytes, const char* what)> reads;  // told of the words that it runs
     struct Work {
         bool whole;    // up to the flip
         bool copies;   // draws into something that isn't the screen
@@ -39,6 +40,7 @@ class Gpu : public Io {
 
     void asked(u32 time);  // the program looks whether this fence is done, so it won't push more until it is
 
+    std::array<u8, 768> table;  // what the DAC makes of 0 to 255 in red, green and blue. The pictures here are from before it
     u32 reg(u32 offset) const { return m_.load<u32>(0xFD000000 + offset); }
 
     // Io
@@ -85,4 +87,5 @@ class Gpu : public Io {
     std::map<u32, std::array<u32, 2>> dpc_routines_;
     Thread* interrupts_ = nullptr;
     u32 wake_ = 0;      // the interrupt thread's event
+    u32 table_at_ = 0;
 };

@@ -814,6 +814,7 @@ u32 Machine::read_file(Thread& t) {
     t.wait_number = ++number_;
     after(disk_free_ - now, [this, &t, path = handle.path, status, to, offset, got, good] {
         if (good && got) memcpy(memory + to, view(path).data + offset, got);
+        if (good) cache.replaced(to, got);
         if (good && disk_gave) disk_gave(to, got);
         store<u32>(status, good ? 0 : 0xC0000185);
         store<u32>(status + 4, good ? got : 0);
@@ -972,7 +973,12 @@ void Machine::kernel() {
         return 0;
     });
     // memory
-    import(166, 5, [this](T t) { return take_contiguous(arg(t, 0), arg(t, 1), arg(t, 2), arg(t, 3)); });
+    import(166, 5, [this](T t) {
+        const u32 at = take_contiguous(arg(t, 0), arg(t, 1), arg(t, 2), arg(t, 3));
+        // PAGE_NOCACHE or PAGE_WRITECOMBINE
+        if (at) std::fill_n(cache.combined.begin() + (at - kCachedView) / kPage, blocks_[at], (arg(t, 4) & 0x600) != 0);
+        return at;
+    });
     import(165, 1, [this](T t) { return take_contiguous(arg(t, 0), 0, kRam - 1, 0); });
     import(171, 1, [this](T t) {
         const auto found = blocks_.find(arg(t, 0));

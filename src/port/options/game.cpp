@@ -14,6 +14,7 @@
 #include "gxb/options.h"
 #include "gxb/pack.h"
 #include "gxb/shaders.h"
+#include "gxb/shot.h"
 #include "gxb/skip.h"
 #include "gxb/video.h"
 #include "gxb/watchdog.h"
@@ -96,6 +97,7 @@ bool wanted;
 void between() {
     gxb_shaders_picture();
 #if GXB_DEVELOPER
+    gxb_shot_between();  // before anything is drawn over the picture
     gxb_stage_list_between(&kGame);
 #endif
     wanted = gxb_options_wanted() || wanted;

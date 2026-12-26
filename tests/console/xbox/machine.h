@@ -123,6 +123,7 @@ class Machine {
     u64 seek_ns = 12'000'000, bytes_per_second = 12'000'000;
     std::function<bool(u32 offset, u32 bytes)> disk_good;
     std::function<void(u32 to, u32 bytes)> disk_gave;
+    Cache cache{ram};
     u32 disk_reads = 0;
     u64 disk_bytes = 0;
 

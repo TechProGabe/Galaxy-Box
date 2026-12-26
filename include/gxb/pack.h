@@ -41,6 +41,7 @@ typedef struct GxbPackProblem {
     unsigned part;      /* which file: 0 is GALAXY.GXP, 1 is GALAXY.001 */
     unsigned parts;     /* how many there should be; 0 if not known */
     unsigned bad_parts; /* BAD_DATA: how many parts have damage. `part` is the first */
+    unsigned bad_chunks; /* and how many MiB, while gxb_pack_check() runs too */
     unsigned found, expected; /* PART_SIZE: bytes. OLD and NEW: format versions */
     char tool[17];      /* version of the prep tool that made it, "" if not known */
     char file[256];     /* BAD_DATA, DISK_ERROR: a file in the pack that has the bad place, "" if not known */
@@ -131,8 +132,8 @@ void gxb_pack_read_now(unsigned sector, unsigned offset, void* to, unsigned size
 /* --- checking ---------------------------------------------------------------------------------------------------------- */
 
 /* Compares the pack's data with its SHA-1s, one for each 1 MiB; sector_count 0 means all of it, names too. For a single file, pass its
- * sector and its size in sectors: the whole chunks around it are checked. Takes 264 KB while it runs. Calls gxb_watchdog_progress and
- * `progress` (may be null) after each chunk; if that returns 1 the check ends with STOPPED. Returns a GxbPackError. */
+ * sector and its size in sectors: the whole chunks around it are checked. Takes 264 KB while it runs. Calls gxb_watchdog_progress after
+ * each chunk and `progress` (may be null) after each read, up to 128 KB; if that returns 1 the check ends with STOPPED. Returns a GxbPackError. */
 int gxb_pack_check(unsigned first_sector, unsigned sector_count, int (*progress)(unsigned done, unsigned all), GxbPackProblem* problem);
 
 /* Whether a full check passed before and the files haven't changed since. A failed read takes the mark away. */
@@ -154,6 +155,8 @@ typedef struct GxbBootScreen {
     void (*show)(const char* step, int progress, const char* error);
     unsigned (*buttons)(void);  /* what is held now */
     int starts_game;            /* 0: a program that can do without a pack. Problems then are only lines in the log */
+    int quick;                  /* show() never waits, but with an error. So it is called after every read of the check, else twice a second */
+    void (*damaged)(int progress);  /* the check has found something, 0 to 1000 of its way. May be null */
 } GxbBootScreen;
 
 /* Opens the pack, runs the full check when it is due or asked for, looks at the room for saves, and says on the screen what is wrong

@@ -84,7 +84,7 @@ inline const Methods& methods() {
 /* ---- the chip ---- */
 
 enum : uint32_t { PUSH_GPU = 0x01000000, COLOR_A = 0x03C00000 - 640 * 480 * 8, COLOR_B = COLOR_A + 640 * 480 * 4, DEPTH = 0x03C00000,
-                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, SEGMENT = 32 * 1024 / 4 };
+                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, BENDS = 0x02B00000, SEGMENT = 32 * 1024 / 4 };
 
 struct Chip {
     rec::Machine m;                          /* the layer's registers, constants, programs and vertex fetch */
@@ -303,6 +303,9 @@ struct Chip {
 
 inline Chip* chip;
 
+inline uint8_t bends[64 * 1024];          /* as much as src/nv2a/device.cpp has */
+inline uint32_t bends_used = sizeof bends; /* of them */
+
 inline nv2a::Config config(Chip& c, uint8_t* copies = nullptr, uint32_t copies_bytes = 0) {
     chip = &c;
     nv2a::Config f = {};
@@ -322,7 +325,11 @@ inline nv2a::Config config(Chip& c, uint8_t* copies = nullptr, uint32_t copies_b
     f.gpu.sync = [] { chip->syncs++; };
     f.gpu.reg = [](uint32_t at) { return chip->mmio(at); };
     f.gpu.push = c.push.data(), f.gpu.push_gpu = PUSH_GPU, f.gpu.push_bytes = (uint32_t)c.push.size() * 4;
-    f.gpu.change = [](uint32_t gpu, uint32_t n, void (*g)(uint8_t*, uint32_t, unsigned), unsigned how) { g(const_cast<uint8_t*>(chip->m.fetch(gpu, n)), n, how); };
+    f.gpu.change = [](uint32_t from, uint32_t to, uint32_t n, void (*g)(uint8_t*, uint32_t, unsigned), unsigned how) {
+        uint8_t* const p = const_cast<uint8_t*>(chip->m.fetch(to, n));
+        if (to != from) memcpy(p, chip->m.fetch(from, n), n);
+        g(p, n, how);
+    };
     f.gpu.count_begin = [] { chip->count_begin(); };
     f.gpu.count_end = [](unsigned place) { chip->count_end(place); };
     f.gpu.counted = [](unsigned place, uint32_t* n) {
@@ -332,6 +339,8 @@ inline nv2a::Config config(Chip& c, uint8_t* copies = nullptr, uint32_t copies_b
     f.ring = c.m.ring.data(), f.ring_gpu = rec::RING_GPU, f.ring_bytes = (uint32_t)c.m.ring.size();
     f.copies = copies, f.copies_gpu = COPIES, f.copies_bytes = copies_bytes;
     if (copies) c.m.regions.push_back({COPIES, copies, copies_bytes});
+    f.bends_gpu = BENDS, f.bends_bytes = bends_used;
+    c.m.regions.push_back({BENDS, bends, sizeof bends});
     f.log = [](const char* line) {
         chip->log.push_back(line);
         if (getenv("GX_LOG")) printf("%s\n", line);
