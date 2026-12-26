@@ -42,6 +42,24 @@ struct Console : Machine {
         drive();
     }
 
+    // A controller in port 1 that holds `buttons` (GXB_PAD_ bits, include/gxb/pad.h) and presses `pressure` (A first). Before power_on().
+    u32 buttons = 0;
+    u8 pressure[8] = {};
+    void plug_in_pad() {
+        replace_simple("XGetDevices@4", [](Thread&) { return 1; }, 1);
+        replace_simple("XInputOpen@16", [](Thread&) { return 1; }, 4);
+        replace_simple("XInputClose@4", [](Thread&) { return 0; }, 1);
+        replace_simple("XInputSetState@8", [](Thread&) { return 0; }, 2);
+        replace_simple("XInputGetState@8", [this](Thread& t) {
+            const u32 state = arg(t, 1);
+            memset(memory + state, 0, 22);
+            store<u32>(state, ++pad_reads_);
+            store<u16>(state + 4, static_cast<u16>(buttons));
+            memcpy(memory + state + 6, pressure, sizeof pressure);
+            return 0;
+        }, 2);
+    }
+
     void power_on() {
         const u32 header = 0x10000;
         u32 entry = load<u32>(header + 0x128) ^ 0xA8FC57AB;  // the two keys that programs are made with
@@ -51,6 +69,7 @@ struct Console : Machine {
 
   private:
     bool booted_ = false;
+    u32 pad_reads_ = 0;
 
     // E: for the saves, in place of src/sdk/nand/disk_xbox.cpp and always in order. tests/nand has the drive that isn't.
     void drive() {
