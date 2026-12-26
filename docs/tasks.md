@@ -35,7 +35,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **P02** | Disc readers: RVZ, extracted folder, ISO and WBFS with the user's key; validation and messages. **OWNER** makes the manifest | `prep/core/src/disc/`, `prep/manifest/` | - | Made-up discs in every format; each failure has its message |
 | ☑ | **P03** | Archive, Yaz0 and table converters, and the rule that unknown types are errors | `prep/core/src/conv/{rarc,yaz0,bcsv,mod}.rs` | P01 | Round-trip tests |
 | ☑ | **P04** | Textures: all GX formats to NV2A formats, swizzle, mips, resize, exceptions, quality score | `prep/core/src/conv/tex/` | P01 | Decoded output compared with a reference decoder |
-| ☐ | **P05** | Models to NV2A buffers; animation formats; `main.dol` data | `prep/core/src/conv/j3d/`, `.../dol.rs` | P03, P04, G02 | Made-up model matches a reference vertex stream |
+| ☑ | **P05** | Models to NV2A buffers; animation formats; `main.dol` data | `prep/core/src/conv/j3d/`, `.../dol.rs` | P03, P04, G02 | Made-up model matches a reference vertex stream |
 | ☑ | **P06** | Collision, particles, text, layouts, fonts, cameras, movies | `prep/core/src/conv/{kcl,jpc,bmg,lyt,font,cam,thp}.rs` | P03 | A test per type |
 | ☐ | **P07** | The page: drop, check, pick, progress, done. WASM and workers inside one HTML file | `prep/web/` | P01, P02 | Playwright run from `file://` with zero network requests |
 | ☐ | **P08** | Writing 2 GB and more in Chrome and Edge; split downloads for Safari and Firefox; test on a default-settings Mac and PC. **OWNER** confirms | `prep/web/src/save/` | P07 | No security prompt on either system; memory stays under 1 GB |
