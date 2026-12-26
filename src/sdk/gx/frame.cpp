@@ -143,7 +143,8 @@ uint32_t gx_count_end() {
 Counted gx_counted(uint32_t number, uint32_t* pixels) {
     if (!hw.drv || !hw.drv->counted || !number || counts_asked - number >= kCounts) return COUNT_LOST;
     if ((int32_t)(counts_passed - number) < 0) return COUNT_LATER;
-    return hw.drv->counted(number % kCounts, pixels) ? COUNT_THERE : COUNT_LOST;
+    /* The chip writes the count before the fence. Should it ever be seen later than the fence, there is another look in the next step */
+    return hw.drv->counted(number % kCounts, pixels) ? COUNT_THERE : COUNT_LATER;
 }
 
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]) {

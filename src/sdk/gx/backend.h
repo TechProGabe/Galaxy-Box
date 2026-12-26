@@ -106,7 +106,7 @@ struct Target {
  * steps it comes in the same step however fast the GPU was. */
 bool gx_count_begin();                 /* false: the driver can't, or a display list is being recorded */
 uint32_t gx_count_end();
-enum Counted { COUNT_LATER, COUNT_LOST, COUNT_THERE };   /* LOST: kCounts others came after it, or the driver has nothing */
+enum Counted { COUNT_LATER, COUNT_LOST, COUNT_THERE };   /* LOST: kCounts others came after it, or there is no driver */
 Counted gx_counted(uint32_t number, uint32_t* pixels);
 
 void gx_set_driver(const Driver* d);   /* before GXInit. NULL: calls keep state, draws are dropped and logged */
