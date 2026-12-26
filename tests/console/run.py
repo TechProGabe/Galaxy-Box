@@ -350,7 +350,9 @@ def main():
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)
             count = len(stage.pictures)
-            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            in_air = next((p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4), None)
+            if in_air is None:  # as with the octree of its CollisionArea the wrong way round: lines then look for it for seconds
+                sys.exit(f"the stage's pictures stop {stage.pictures[-1][1] - stage.points['stage']:.1f} s after its start")
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
             problems += late(stage.log)
