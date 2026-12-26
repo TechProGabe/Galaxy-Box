@@ -183,7 +183,7 @@ void cut_erase() {
 void long_life() {
     size_now = 3000;
     int cuts = 0, silent = 0, worn = 0;
-    for (unsigned seed = 1; seed <= 40u / static_cast<unsigned>(every) + 1; ++seed) {
+    for (unsigned seed = 1; seed <= 200u / static_cast<unsigned>(every) + 1; ++seed) {
         std::mt19937 random(seed);
         auto disk = fresh(100, seed);
         const bool lies = seed % 4 == 0;  // about flushing. Such a drive doesn't destroy sectors as well here
@@ -198,12 +198,7 @@ void long_life() {
             if (random() % 3 == 0) disk->cut_at = disk->steps + static_cast<long>(random() % 14);
             try {
                 ++version;
-                if (boot->write(version) != Status::kOk) {  // the cuts have made three folders unreadable
-                    disk->cut_at = -1;
-                    CHECK(Boot().load() == sure);
-                    ++worn;
-                    break;
-                }
+                CHECK(boot->write(version) == Status::kOk);
                 disk->cut_at = -1;
                 sure = version;
             } catch (PowerCut) {
@@ -218,10 +213,18 @@ void long_life() {
                 sure = version = static_cast<unsigned>(found);
                 ++version;
                 ++cuts;
+                // Cuts that destroy folders have left one copy. The next save has to make new files, which writes to the file
+                // table that all copies hang on: a cut that destroys that sector too takes everything. No more is promised.
+                int places = 0;
+                for (const char* file : kFiles) places += !disk->sectors_of(file).empty();
+                if (places < 2) {
+                    ++worn;
+                    break;
+                }
             }
         }
     }
-    printf("long life: %d power cuts, %d of them lost a save because the drive lied, %d drives ran out of places\n", cuts, silent, worn);
+    printf("long life: %d power cuts, %d of them lost a save because the drive lied, %d drives lost three copies' folders to cuts\n", cuts, silent, worn);
 }
 
 // A save touches its own copy and the date in that copy's folder. Nothing else, so nothing else can break.

@@ -94,3 +94,101 @@ information only; nothing in the game depends on it. PrometheOS is GPL-3.0, so i
 Tests: `python3 tests/clock/test_clock.py` runs all of it on a made-up console with the CPU and the timer up to 20% off. On a real one: a stock
 console, a real overclock, and a debug build with an empty file `clocktest.txt` beside `default.xbe`. That makes the clock run 20% fast and changes code in
 two places the way BIOSes do; the log has to show both repaired.
+
+## Saves
+
+Code: `src/sdk/nand/`. Tests: `python3 tests/nand/run.py`. Nothing here has run on a console yet.
+
+The game writes one file, `GameData.bin` of 48,640 bytes, whole every time. On the Xbox there are four copies of it, and a
+save goes over an old one. **It never touches the newest copy, so a power cut at any step leaves the last save as it was.**
+
+```
+E:\UDATA\47580001\
+  TitleMeta.xbx              the game's name for the dashboard. XAPI writes it at start; we do if it isn't there
+  42E8D9C1B38C\              the save's folder. The name is XAPI's hash of "Galaxy-Box"
+    1\GameData.bin           four copies of 64 KB, each in a folder of its own
+    2\GameData.bin
+    3\GameData.bin
+    4\GameData.bin
+    SaveImage.xbx            the picture, 64 x 64 DXT1, from our assets/save_image.png (save_image.py)
+    SaveMeta.xbx             "Name=Galaxy-Box". Without it the dashboard says that the save is damaged. Written last
+```
+
+It takes 24 blocks of 16 KB, all of them at the first start. Later saves need no room, so a drive that fills up can't stop them.
+
+### Writing
+
+1. Take a copy that is empty or damaged, else the oldest. Never the newest whole one.
+2. Write the game's data into it, flush, read all of it back and compare.
+3. Write the header, one sector with the next number and the data's CRC-32. Flush, read back, compare. **This is the swap.**
+
+If any of that fails, the next copy is tried. If all fail, the player is told and the last save is still there.
+
+Why no new file with a rename at the end: a new file and a rename write to the file table and to folders that everything else
+hangs on. Writing into a file that is there already writes to that file, and to the date in its own folder.
+
+### What FATX promises
+
+Little, so the rule above only counts on this: a write to one sector doesn't change another.
+
+| fact | source |
+|---|---|
+| One file table, no second copy and no journal. 64-byte folder entries, eight to a sector, with size and dates | [fat.h and fatx.h](https://github.com/Team-Resurgent/RXDK-Libs/tree/1c4b97e17530a9554edab2ba15af57bdd6ff492d/libs/libxapi/support/fatx) in RXDK-Libs; [File Allocation Table](https://en.wikipedia.org/wiki/File_Allocation_Table) |
+| 16 KB clusters on the hard drive | [FATX](https://xboxdevwiki.net/FATX) |
+| What the dashboard needs in a save's folder | [Xbox Savegame System](https://xboxdevwiki.net/Xbox_Savegame_System) |
+
+No source says in which order the kernel or the drive writes, whether `FlushFileBuffers` reaches the platter, or that a sector
+is written whole. So the tests assume none of it. If a drive only says that it has flushed, up to two saves can be on their way
+when the power goes. That is why there are more than two copies.
+
+A new file shows what was on the drive before, which can be a deleted save. So a copy is made as `GameData.bin.new`, filled with
+zeros and flushed, and gets its name last.
+
+### At start
+
+Each copy's header is read, then the data of the newest. The first line that fits counts.
+
+| found | then |
+|---|---|
+| A copy that a later version made, newer than any we can read, which says that this one can't read it | A message. Nothing is written |
+| At least one whole copy | The one with the highest number. If something newer was damaged, a message says that the one before it is used |
+| Nothing but empty copies, or no files | A new game |
+| No copy can be read at all | "The hard drive can't be used". Try again, or go on without saving |
+| Damaged copies and no whole one | "Delete it and start again?" Nothing is written until the player says yes |
+
+- A copy whose write was cut still has its old header, whose number is low, so it isn't looked at. Nobody is told about it.
+- A cut in the header's own sector can make that copy look damaged. Then the message comes once, and the last save is loaded.
+- Each header also names the copies that were damaged or unreadable when it was written. So the message doesn't come again.
+- A copy whose folder is lost is not made again while two others are left, because new files write to the shared file table.
+- Deleting clears the headers from the oldest to the newest, so a cut in the middle can't bring an older save back.
+
+What is not covered: a cut in the very first seconds, while the files are made, on a drive that writes in the wrong order can
+break the save's folder. There is no save to lose then, but saving fails until the save is deleted in the dashboard.
+
+### The header
+
+First sector of each file, little-endian like the rest. The game writes its numbers and checksums in the processor's order, and
+nothing else reads them, so there is no reason to swap. For the same reason a Wii save can't be copied over.
+
+| at | what |
+|---|---|
+| 0 | `GXSV` |
+| 4, 8 | our version, 1, and the oldest version that can read the file |
+| 12 | number of this save |
+| 16, 20 | bytes of the game's data, and their CRC-32. 0 bytes: deleted |
+| 24 | when, in seconds since 1 January 2000 |
+| 28 | which copies were damaged, by bit |
+| 32 | zeros |
+| 508 | CRC-32 of the 508 bytes before |
+
+The rest of the first 4 KB is zeros, free for later cards. The game's data starts at 4096. A later version that only adds
+something raises the first version number and leaves the second at 1.
+
+### While the game runs
+
+- A thread of ours does the work (16 KB stack). The game's save thread sleeps, the drawing thread goes on. The
+  "Saving" window stays at least two seconds anyway, as on the Wii.
+- One save is 13 writes and 2 flushes, plus the reading back. The log has the time: `[save] written: ok, N ms`.
+- The quit combo and the HOME menu wait until a save has ended: `isPreparedReset()` says no while one runs. A crash or a hang is
+  the same as a power cut.
+- No message stops the game for good. With a full, broken or read-only drive the player can go on without saving.
