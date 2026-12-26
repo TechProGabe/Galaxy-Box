@@ -574,9 +574,6 @@ void Cpu::escape_0f(u8 prefix) {
         case 0x09: return;  // wbinvd
         case 0x18:
         case 0x1F: return modrm();
-        case 0x31: {
-            throw Fault(text("rdtsc at %08x", instruction_start));
-        }
         case 0xA2:  // cpuid: a Pentium III without a name
             r[EAX] = r[EAX] ? 0x68A : 2;
             r[EBX] = 0;

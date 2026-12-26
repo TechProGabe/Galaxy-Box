@@ -38,6 +38,7 @@ set(GXB_HOST_REPLACED
 set(xbox_only ${GXB_SOURCES})
 list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
+list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
 foreach(pair IN LISTS GXB_HOST_REPLACED)
   string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
   set(stand_in ${CMAKE_MATCH_2})
