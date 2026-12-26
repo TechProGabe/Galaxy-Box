@@ -71,7 +71,7 @@ struct Entry {
 };
 Entry entries[kCopies];
 // Copies that draws bend, by the game's pointer. The chip's bump matrix ends at 8, in the texture's own coordinates, which are
-// pixels in a linear one. So these are made swizzled, where 1 is the whole picture, if bend_copy says so.
+// pixels in a linear one. So these are made swizzled, where 1 is the whole picture, unless bend_copy says no.
 struct Bends {
     const void* dest;
     bool said;                // by the game's code: this copy is for bending
@@ -325,7 +325,7 @@ Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
 }  // namespace
 
 bool read_depth;
-BendCopy bend_copy = BEND_LINEAR;
+BendCopy bend_copy = BEND_565;
 
 void copy_reset() {
     memset(entries, 0, sizeof entries);
