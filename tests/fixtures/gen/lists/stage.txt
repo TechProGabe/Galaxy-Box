@@ -251,7 +251,7 @@ archives ObjectData DemoSheet
   table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
   table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
 # The rest: only a model with the archive's name.
-archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn WoodBox TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
+archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
   model $
 archives ObjectData LensFlare
   model $
@@ -427,7 +427,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark
+  effects TitleLogoLight{,B,C,D,E,F,G} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark Break BreakWater CoinGet CoinSpinBlur Death DeathSmokeKuribo ElectricDeath FireDown Hit KarikariCrystalBreak KarikariCrystalLight KarikariSmokeLand Land LavaFall Ripple SearchSmoke SmokeLand TakoboDeath Touch
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -437,6 +437,41 @@ archives ParticleData Effect
     | TitleLogo TitleLogoLightE - - TitleLogo TitleLogoLightE - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightF - - TitleLogo TitleLogoLightF - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | Kuribo DeathSmokeKuribo - - - DeathSmokeKuribo - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Kuribo Hit - - - Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Kuribo Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Takobo TakoboDeath - - - TakoboDeath - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Takobo Hit - - Center Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Takobo Touch - - - Touch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon KarikariCrystalBreak - - - KarikariCrystalBreak - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon KarikariCrystalLight - - - KarikariCrystalLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon KarikariSmokeLand - - - KarikariSmokeLand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon Hit - - - Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon Touch - - - Touch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon SmokeLand - - - SmokeLand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon ElectricDeath - - - ElectricDeath - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Karipon Death - - - Death - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo Ripple - - - Ripple - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo SearchSmoke - - - SearchSmoke - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo Death - - - Death - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo ElectricDeath - - - ElectricDeath - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Unizo Hit - - - Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | UnizoBreak Break - - - Break - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | UnizoBreak FireDown - - - FireDown - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | UnizoBreak ElectricDeath - - - ElectricDeath - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | SpinningBox Break - - - Break - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | SpinningBox Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | WoodBox Break - - - Break - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | WoodBox BreakWater - - - BreakWater - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | WoodBox Hit - - - Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Dossun Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Dossun SmokeLand - - - SmokeLand - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Coin CoinGet - - - CoinGet - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Coin LavaFall - - - LavaFall - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Coin Blur - - - Blur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Coin CoinSpinBlur - - - CoinSpinBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -560,9 +595,9 @@ archives UsEnglish/MessageData Message
     > Layout_StoryDemoPeachTalk000
     > Layout_StoryDemoKameckTalk000
     > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
-    > GalaxyName_EggStarGalaxy Test Galaxy
-    > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
-    > ScenarioName_EggStarGalaxy{1,2,3} A Test
+    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy} Test Galaxy
+    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,Unknown,New}
+    > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy}{1,2,3} A Test
     > CometName_{Red,Purple} Comet
 
 # The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
@@ -610,7 +645,7 @@ archives StageData BeltConveyerExGalaxy/BeltConveyerExGalaxyScenario BreakDownPl
     | CocoonExGalaxy
     | FlipPanelExGalaxy
     | FloaterOtaKingGalaxy
-archives StageData HeavensDoorGalaxy/HeavensDoorGalaxyScenario HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario OceanFloaterLandGalaxy/OceanFloaterLandGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
+archives StageData HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario OceanFloaterLandGalaxy/OceanFloaterLandGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
   table ZoneList.bcsv ZoneName:s

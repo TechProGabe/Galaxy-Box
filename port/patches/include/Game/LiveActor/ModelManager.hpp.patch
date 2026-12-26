@@ -1,0 +1,11 @@
+diff --git a/include/Game/LiveActor/ModelManager.hpp b/include/Game/LiveActor/ModelManager.hpp
+--- a/include/Game/LiveActor/ModelManager.hpp
++++ b/include/Game/LiveActor/ModelManager.hpp
+@@ -81,4 +81,7 @@ public:
+     /* 0x1C */ J3DModel* mModel;
+     /* 0x20 */ ResourceHolder* mModelResourceHolder;
+     /* 0x24 */ DisplayListMaker* mDisplayListMaker;
++#ifdef GXB_PORT
++    bool mIsLateDL;  // an undrawn step left out updateDL()
++#endif
+ };
