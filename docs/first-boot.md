@@ -169,3 +169,13 @@ Only after the first boot worked. Use the newest normal build; it needs no game 
 4. Plug and unplug in all four ports, also while **X** rumbles, and once with a pad already in at power-on. Watch for a hitch.
 5. Hold **L + R + Back + Black**. The dashboard should come up with no motor left running.
 6. Send back `boot.log` and which pads you used.
+
+## Later: video modes (S08)
+
+Only after the first boot worked. Use the newest normal build; it needs no game files.
+
+1. Start it with your usual dashboard settings. The loading screen should look as before, and `boot.log` should have a line
+   `video: 640x480p 60 Hz` (or `480i`).
+2. Do the same with 480p turned off in the dashboard, and once with widescreen turned on.
+3. If you have a PAL console, do it with 50 Hz set: the line should say `480i 50 Hz`.
+4. Send back each `boot.log`, named after the setting, and say if the picture was missing, cut off or stretched.

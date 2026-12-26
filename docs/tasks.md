@@ -54,7 +54,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens; a pack flag for files inside archives, so their table entries (about 0.5 MB, a guess) can be dropped at boot. `gxb_watchdog_loading(1)` and `(0)` around loads, `gxb_watchdog_progress()` per chunk in long checks | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed. *Built; waiting for the owner: the made-up pack in [first-boot.md](first-boot.md)* |
 | ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them. Try it on `gxfixture --size stage`. The pack's files lie beside `default.xbe`. The same watchdog calls around loads. Waiting for the disc: sleep with an `OS*` call and wake with a line, never wait in the kernel ([threads.md](threads.md)) | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
 | ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, written to a new file and then swapped; save icon. `NANDErrorSequence.cpp` still has the Wii's messages and a freeze that never ends | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save |
-| ☐ | **S08** | Video modes, frame pacing, two steps per draw. Direct3D allows one vertical blank callback: it must also call `gxb_clock_vblank`. Read the clock once a frame. `gxb_watchdog_frame()` per picture shown; then `gxb_watchdog_loading(1)` before the game starts can go. The Remote's sample count takes one `GameSystem::update` per sixtieth of a second (`kStepsPerSecond` in `src/sdk/wpad/remote.h`) | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
+| ☐ | **S08** | Video modes, frame pacing, two steps per draw. Direct3D allows one vertical blank callback: it must also call `gxb_clock_vblank`. Read the clock once a frame. `gxb_watchdog_frame()` per picture shown; then `gxb_watchdog_loading(1)` before the game starts can go. The Remote's sample count takes one `GameSystem::update` per sixtieth of a second (`kStepsPerSecond` in `src/sdk/wpad/remote.h`) | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate. *Built; waiting for the owner: video modes in [first-boot.md](first-boot.md)* |
 
 ## M. Memory
 
@@ -62,7 +62,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
 | ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where. Starting sizes are in [memory.md](memory.md), from S03 | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
-| ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09 | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
+| ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09. `stationed.gddr` has 2,081,280 bytes free: the Wii's three frame buffers are no longer allocated | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
 | ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x20000 gives back 384 KB: G05 uses 115,712 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☐ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
@@ -87,7 +87,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha isn't drawn yet: check if the shadows need it | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
 | ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have | `src/fx/misc/` | G08 | As in the renderer doc |
-| ☐ | **G14** | Depth and color reads through visibility tests | `src/fx/query.cpp` | G03 | No GPU stall |
+| ☐ | **G14** | Depth and color reads through visibility tests. Draw-sync answers arrive one picture later (S08) | `src/fx/query.cpp` | G03 | No GPU stall |
 | ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
 | ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
 

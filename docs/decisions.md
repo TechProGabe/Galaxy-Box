@@ -30,6 +30,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-24 | Title ID `47580001` ("GX", 1), defined once in `CMakeLists.txt` | lead | No retail title uses the `GX` publisher code. It names the save and log folder, so it can't change once people have saves |
 | D-25 | The project as a whole is GPL-3.0-**only**, so that Nebula's code can be used, with its notice and credit kept | Gabe: "whatever licence gets us the most code and ahead the fastest" | Nebula already solved many of the same problems. Rules in [sources.md](sources.md#other-galaxy-ports) |
 | D-26 | The Wii's thread scheduler runs in software on kernel threads; the Xbox kernel never chooses which game thread runs | lead | The game relies on the Wii's exact rules. Checked step by step against Petari's scheduler. Details in [threads.md](threads.md) |
+| D-27 | The game runs 59.94 steps a second (1001/60000 s each) by the clock, on 50 Hz consoles too: normally 2 steps per picture, at most 4. Below 15 pictures a second it slows down instead of catching up | lead | 59.94 is the Wii's own rate. A cap keeps one slow moment from causing the next. Details in [performance.md](performance.md), "Pacing" |
 
 ## Note on D-02: using RXDK
 
