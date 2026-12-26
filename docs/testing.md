@@ -225,6 +225,9 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
   that one program with `--driver-mode=gcc -lstdc++ -lm`. The runner's clang is version 18: options of newer ones may do nothing there.
 - **`calloc` and `delete[]`.** Only Linux's address sanitizer complains when memory from one is given back with the other. A test whose game
   heaps are `calloc` sets `alloc_dealloc_mismatch=0`, or brings its own `operator delete`.
+- **A copy of nothing.** Linux's `memcpy`, `memmove`, `memset` and `memcmp` may never get a null pointer, not even with 0 bytes, and the
+  sanitizer stops there. An empty `std::vector` gives one: use `std::copy`. To see it on a Mac, declare the four again with
+  `__attribute__((nonnull))` in a header, and add it with `-include` through `CXX=`.
 - **Wider numbers.** `std::mt19937` gives an `unsigned long` of 64 bits on Linux. In a list of `u32`, as in `call("...", {...})`, that
   doesn't compile: write `u32(dice() % 20)`.
 - **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops on Linux. The Wii goes on, and so does the game's code on the console, but not ours
