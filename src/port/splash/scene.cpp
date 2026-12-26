@@ -6,7 +6,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "gx/vp/vp_ops.h"
+#include "port/splash/rows.h"
 
 // The first loading screen keeps its font to itself, so its file is compiled here once more under another name.
 #define gxb gxb_splash_text
@@ -16,15 +16,10 @@
 namespace gxb::splash {
 namespace {
 
-using namespace gxb::vp;
-
 constexpr uint32_t kStars = 5200, kSky = 420;
 constexpr uint32_t kTextMost = 3600, kCubeMost = 8 * 3 * (4 + 8);
+constexpr uint32_t kChanging = kTextMost + kCubeMost + kMostBad + 4;  // from picture to picture
 constexpr float kPi = 3.14159265f, kSkyDeep = 6.0f;
-
-// Constant rows
-enum { C_VIEW = 0, C_BIRTH = 4, C_WAY = 5, C_STREAK = 6, C_FLASH = 7, C_LIGHT = 8, C_NUMBERS = 9, C_SIDE = 10, C_FADE = 11, C_ROWS = 12 };
-constexpr int kColorSlot = 3, kEndSlot = 9;
 
 float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 float smooth(float v) { return v = clamp01(v), v * v * (3 - 2 * v); }
@@ -39,70 +34,25 @@ struct Chance {
     float around() { return next() + next() + next() - 1.5f; }  // near 0 mostly
 };
 
+float winding(float radius) { return 2.05f * logf(radius / 0.07f); }  // of the arms, as an angle
+
 uint32_t rgb(float r, float g, float b) {
     const auto n = [](float v) { return static_cast<uint32_t>(clamp01(v) * 255.0f + 0.5f); };
     return 0xFF000000u | n(r) << 16 | n(g) << 8 | n(b);
 }
 
-// How far along its way from the cube to its place a star is follows from its birth and the progress. On the way it swings around
-// the middle. A star near the camera or too far off fades, so that none jumps.
-// `room` is for making it, and free again afterwards.
-struct Room { Work work; VpProgram made; };
-uint32_t make_program(uint32_t* out, uint32_t most_words, Room& room) {
-    Work& work = room.work;
-    VpProgram& made = room.made;
-    work.n = work.overflow = 0;
-    const Src none = {};
-    const auto op = [&](uint8_t mac, uint8_t ilu, Dst d, Src a, Src b, Src c) { work.op[work.n++] = Op{mac, ilu, d, {a, b, c}}; };
-    const auto mul = [&](Dst d, Src a, Src b) { op(MAC_MUL, ILU_NOP, d, a, b, none); };
-    const auto mad = [&](Dst d, Src a, Src b, Src c) { op(MAC_MAD, ILU_NOP, d, a, b, c); };
-    const auto least = [&](Dst d, Src a, Src b) { op(MAC_MIN, ILU_NOP, d, a, b, none); };
-    const auto most = [&](Dst d, Src a, Src b) { op(MAC_MAX, ILU_NOP, d, a, b, none); };
-    enum { AGE, WAY, AT, BENT, CLIP, OVER, LIGHT, SEEN };
-    const Src zero = C(C_NUMBERS).s(XXXX), one = C(C_NUMBERS).s(YYYY), two = C(C_NUMBERS).s(ZZZZ), three = C(C_NUMBERS).s(WWWW);
-    mad(T(AGE, MX), V(0).s(WWWW), C(C_BIRTH).s(XXXX), C(C_BIRTH).s(YYYY));
-    most(T(AGE, MX), R(AGE).s(XXXX), zero);
-    least(T(AGE, MX), R(AGE).s(XXXX), one);
-    mul(T(AGE, MY), R(AGE).s(XXXX), R(AGE).s(XXXX));
-    mad(T(AGE, MZ), R(AGE).s(XXXX), -two, three);
-    mul(T(WAY, MX), R(AGE).s(YYYY), R(AGE).s(ZZZZ));
-    mad(T(WAY, MY), R(WAY).s(XXXX), -R(WAY).s(XXXX), R(WAY).s(XXXX));
-    mad(T(WAY, MZ), R(WAY).s(XXXX), C(C_WAY).s(YYYY), C(C_WAY).s(XXXX));
-    mul(T(WAY, MW), R(WAY).s(YYYY), C(C_WAY).s(ZZZZ));
-    mul(T(AT, MXYZ), V(0), R(WAY).s(ZZZZ));
-    mul(T(BENT, MXYZ), V(0).s(swz(2, 1, 0, 3)), C(C_SIDE));
-    mad(T(AT, MXYZ), R(BENT), R(WAY).s(WWWW), R(AT));
-    mad(T(AT, MXYZ), V(kEndSlot).s(XXXX), C(C_STREAK), R(AT));
-    for (int i = 0; i < 4; ++i) op(MAC_DPH, ILU_NOP, T(CLIP, 1 << i), R(AT), C(C_VIEW + i), none);
-    mad(T(SEEN, MX), R(CLIP).s(WWWW), C(C_FADE).s(XXXX), C(C_FADE).s(YYYY));
-    mad(T(SEEN, MY), R(CLIP).s(WWWW), C(C_FADE).s(ZZZZ), C(C_FADE).s(WWWW));
-    least(T(SEEN, MX), R(SEEN).s(XXXX), R(SEEN).s(YYYY));
-    least(T(SEEN, MX), R(SEEN).s(XXXX), one);
-    most(T(SEEN, MX), R(SEEN).s(XXXX), zero);
-    most(T(OVER, MW), R(CLIP).s(WWWW), C(C_STREAK).s(WWWW));
-    op(MAC_NOP, ILU_RCC, T(OVER, MX), none, none, R(OVER).s(WWWW));
-    mul(O(O_POS, MXYZ), R(CLIP), R(OVER).s(XXXX));
-    op(MAC_MOV, ILU_NOP, O(O_POS, MW), R(OVER), none, none);
-    mad(T(AGE, MY), R(AGE).s(XXXX), -R(AGE).s(XXXX), R(AGE).s(XXXX));
-    mul(T(LIGHT, MXYZ), V(kColorSlot), C(C_LIGHT));
-    mul(T(LIGHT, MXYZ), R(LIGHT), R(AGE).s(XXXX));
-    mad(T(LIGHT, MXYZ), C(C_FLASH), R(AGE).s(YYYY), R(LIGHT));
-    mul(O(O_D0, MXYZ), R(LIGHT), R(SEEN).s(XXXX));
-    op(MAC_MOV, ILU_NOP, O(O_D0, MW), one, none, none);
-    if (work.overflow || !optimize(&work, &made) || made.n * 4u > most_words) return 0;
-    memcpy(out, made.words, made.n * 16u);
-    return made.n;
-}
+// tests/splash makes this from the program as it is written down there, and says when they differ.
+const uint32_t kProgram[][4] = {
+#include "port/splash/program.inc"
+};
 
 }  // namespace
 
 // --- what never changes -------------------------------------------------------------------------------------------------------
 
-bool Scene::start(void* memory, void* streamed, uint32_t gpu) {
-    static_assert((2 * kStars + kSky + 2 * (kTextMost + kCubeMost)) * sizeof(Vertex) <= kMemory && sizeof(Room) <= kMemory, "kMemory");
-    streamed_ = static_cast<uint8_t*>(streamed), gpu_ = gpu;
-    program_length_ = make_program(program_, sizeof program_ / 4, *static_cast<Room*>(memory));
-    if (!program_length_) return false;
+void Scene::start(void* memory, uint32_t gpu) {
+    static_assert((2 * kStars + kSky + 2 * kChanging) * sizeof(Vertex) <= kMemory, "kMemory");
+    memory_ = static_cast<uint8_t*>(memory), gpu_ = gpu;
     Chance chance;
     Vertex* to = static_cast<Vertex*>(memory);
     // Two arms with a thin veil of stars between them, and a round core. The larger points come last (picture())
@@ -117,7 +67,7 @@ bool Scene::start(void* memory, void* streamed, uint32_t gpu) {
             radius = 0.07f + 0.93f * (0.35f * along + 0.65f * along * along);
             const bool arm = kind < 0.84f;
             const float spread = arm ? 0.62f * chance.around() * (0.45f + 0.55f * chance.next()) : kPi * chance.around();
-            angle = (chance.next() < 0.5f ? 0 : kPi) + 2.05f * logf(radius / 0.07f) + spread;
+            angle = (chance.next() < 0.5f ? 0 : kPi) + winding(radius) + spread;
             height = 0.020f * chance.around(), bright = arm ? 0.80f : 0.38f;
             bright *= 1.1f - 0.45f * radius;
         }
@@ -133,14 +83,26 @@ bool Scene::start(void* memory, void* streamed, uint32_t gpu) {
     }
     to += 2 * kStars;
     for (uint32_t i = 0; i < kSky; ++i) {
-        const float cold = chance.next(), bright = 0.18f + 0.5f * chance.next() * chance.next();
+        const float cold = chance.next(), bright = 0.18f + 0.38f * chance.next() * chance.next();
         to[i] = {5.0f * (chance.next() - 0.5f), 4.0f * (chance.next() - 0.5f), kSkyDeep * chance.next(), -1,
                  rgb(bright * (0.75f + 0.25f * cold), bright * 0.95f, bright * (1.0f - 0.2f * cold)), 0};
     }
-    return true;
 }
 
 // --- words ----------------------------------------------------------------------------------------------------------------------
+
+uint32_t piece(const uint32_t* words, uint32_t n, uint32_t most) {
+    uint32_t ends = 0;
+    bool inside = false;
+    for (uint32_t at = 0; at < n;) {
+        const uint32_t next = at + 1 + (words[at] >> 18 & 0x7FF);
+        if (next > most) break;
+        if ((words[at] & 0x1FFC) == 0x17FC) inside = words[at + 1] != 0;
+        at = next;
+        if (!inside) ends = at;
+    }
+    return ends;
+}
 
 class Scene::Words {
   public:
@@ -211,7 +173,7 @@ uint32_t Scene::cube(Vertex* to, const Look& look, const Camera& eye) const {
             float p[3], v[3];
             for (int k = 0; k < 3; ++k) p[k] = s[k] * half * ((c >> k & 1 ? 1.0f : 0.035f) + away);
             for (int k = 0; k < 3; ++k) v[k] = m[k][0] * p[0] + m[k][1] * p[1] + m[k][2] * p[2];
-            const float over = 1 / (eye.far + v[2]);
+            const float over = 1 / (eye.distance + v[2]);
             x[c] = eye.middle_x + eye.across * v[0] * over, y[c] = eye.middle_y - eye.down * v[1] * over;
         }
         Vertex *quad = to, *line = to + 12;
@@ -248,6 +210,16 @@ uint32_t Scene::cube(Vertex* to, const Look& look, const Camera& eye) const {
     return 8;
 }
 
+// On the arms, where the progress was when each was found
+uint32_t Scene::burning(Vertex* to, const Look& look) const {
+    const uint32_t n = look.bad_count < kMostBad ? look.bad_count : kMostBad;
+    for (uint32_t i = 0; i < n; ++i) {
+        const float radius = 0.10f + 0.90f * clamp01(look.bad[i]), angle = winding(radius) + (i & 1 ? kPi : 0);
+        to[i] = {radius * cosf(angle), 0, radius * sinf(angle), 0, 0xFFFF2814, 0};
+    }
+    return n;
+}
+
 // --- words on the screen ----------------------------------------------------------------------------------------------------------
 
 // A point for every pixel of the font. Centered between the safe borders, 52 to 588
@@ -276,9 +248,9 @@ uint32_t Scene::text(Vertex* to, uint32_t room, const char* words, int y, int sc
 // --- a picture ----------------------------------------------------------------------------------------------------------------------
 
 uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
-    const uint32_t fixed = 2 * kStars + kSky, mine = fixed + turn_ * (kTextMost + kCubeMost);
+    const uint32_t fixed = 2 * kStars + kSky, mine = fixed + turn_ * kChanging;
     turn_ ^= 1;
-    Vertex* const changing = reinterpret_cast<Vertex*>(streamed_) + mine;
+    Vertex* const changing = reinterpret_cast<Vertex*>(memory_) + mine;
     Words w(words);
 
     // Everything the picture depends on, each time: nobody has to keep the chip's state for it. As in nv2a/targets.cpp.
@@ -295,7 +267,7 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     w.set(0x1D9C, 479u << 16), w.set(0x1D98, 639u << 16), w.set(0x1D90, 0xFF000000), w.set(0x1D94, 0xF0);
 
     w.set(0x1E94, 6), w.set(0x1E98, 0), w.set(0x1E9C, 0);
-    for (uint32_t i = 0; i < program_length_; ++i) w.many(0x0B00, program_ + i * 4, 4);
+    for (const auto& one : kProgram) w.many(0x0B00, one, 4);
     w.set(0x1EA0, 0);
     for (uint32_t i = 0; i < 16; ++i) {
         const uint32_t kind = i == 0 ? 0x42 : i == kColorSlot ? 0x40 : i == kEndSlot ? 0x12 : 0;
@@ -311,7 +283,7 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     };
 
     const float wide = look.wide ? 0.75f : 1.0f, dive = clamp01(look.dive), rush = dive * dive;
-    const float light = (look.error ? 0.22f : 1.0f) * (1 - smooth((dive - 0.72f) / 0.28f)), open = smooth(look.open);
+    const float light = (look.error ? 0.35f : 1.0f) * (1 - smooth((dive - 0.72f) / 0.28f)), open = smooth(look.open);
     float rows[C_ROWS][4] = {};
     rows[C_NUMBERS][1] = 1, rows[C_NUMBERS][2] = 2, rows[C_NUMBERS][3] = 3;
     rows[C_SIDE][0] = 1, rows[C_SIDE][2] = -1;
@@ -334,6 +306,15 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     };
     const auto lit = [&](float r, float g, float b) { rows[C_LIGHT][0] = r, rows[C_LIGHT][1] = g, rows[C_LIGHT][2] = b; };
     const auto flash = [&](float v) { rows[C_FLASH][0] = 0.25f * v, rows[C_FLASH][1] = 1.0f * v, rows[C_FLASH][2] = 0.45f * v; };
+
+    const auto flat = [&](float v) {  // vertices are in pixels
+        for (int i = 0; i < 4; ++i) {
+            for (int k = 0; k < 4; ++k) rows[i][k] = i == k && i != 2;
+        }
+        rows[C_WAY][0] = 1, rows[C_WAY][1] = rows[C_WAY][2] = 0;
+        rows[C_STREAK][0] = rows[C_STREAK][1] = rows[C_STREAK][2] = 0;
+        fade(0.1f, 0.2f, 50, 60), lit(v, v, v);
+    };
 
     w.set(0x0304, 1), w.set(0x0344, 1), w.set(0x0348, 1), w.set(0x0350, 0x8006);  // light adds up
 
@@ -383,14 +364,32 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
         w.rows(0, rows, C_ROWS);
         stars();
         flash(0), rows[C_BIRTH][0] = 0, rows[C_BIRTH][1] = 1;
+        if (look.error) {
+            // The core is many stars on top of each other, and white even with little light. So all of it gets darker once more: times
+            // the color of one quad
+            float stars_rows[C_ROWS][4];
+            memcpy(stars_rows, rows, sizeof rows);
+            flat(1);
+            w.rows(0, rows, C_ROWS);
+            const uint32_t at = kChanging - 4;
+            for (int i = 0; i < 4; ++i) changing[at + static_cast<uint32_t>(i)] = {i == 1 || i == 2 ? 640.0f : 0, i > 1 ? 480.0f : 0, 0, -1, 0xFF606060, 0};
+            stream(mine, 1);
+            w.set(0x0344, 0), w.set(0x0348, 0x0300);  // nothing, and the source's color
+            w.draw(8, at, 4);
+            w.set(0x0344, 1), w.set(0x0348, 1);
+            memcpy(rows, stars_rows, sizeof rows);
+        }
+        if (const uint32_t burn = burning(changing + kCubeMost, look)) {
+            lit(1, 1, 1);  // an error dims everything but these
+            w.rows(0, rows, C_ROWS);
+            stream(mine, 1);
+            w.set(0x043C, 5 * 8), w.draw(1, kCubeMost, burn);
+        }
     }
 
     // From here on in pixels
     const uint32_t pieces = cube(changing, look, {across, down, 320.0f, middle_y, far});
-    camera(still, 1);
-    for (int i = 0; i < 2; ++i) rows[i][0] = i == 0, rows[i][1] = i == 1, rows[i][2] = rows[i][3] = 0;
-    rows[C_WAY][0] = 1, rows[C_WAY][1] = rows[C_WAY][2] = 0, rows[C_STREAK][0] = rows[C_STREAK][1] = rows[C_STREAK][2] = 0;
-    fade(0.1f, 0.2f, 50, 60), lit(light, light, light);
+    flat(light);
     w.rows(0, rows, C_ROWS);
     stream(mine, 1);
     w.set(0x0304, 0), w.set(0x0380, 2 * 8);
@@ -398,12 +397,14 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
 
     const float words_light = 1 - smooth(dive * 5);
     if (words_light <= 0) return w.count();
-    lit(words_light, words_light, words_light);
+    const bool first = look.first && look.first_light > 0 && !look.error;
+    const float letters = first ? words_light * clamp01(look.first_light) : words_light;
+    lit(letters, letters, letters);
     w.rows(C_LIGHT, rows + C_LIGHT, 1);
-    uint32_t at = kCubeMost;
+    uint32_t at = kCubeMost + kMostBad;
     const auto say = [&](const char* what, int y, int scale, uint32_t color, int lines) {
         if (!what || !*what) return;
-        const uint32_t n = text(changing + at, kCubeMost + kTextMost - at, what, y, scale, color, lines);
+        const uint32_t n = text(changing + at, kChanging - 4 - at, what, y, scale, color, lines);
         w.set(0x043C, static_cast<uint32_t>(scale) * 8);
         w.draw(1, at, n);
         at += n;
@@ -414,6 +415,10 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
         const int scale = gxb_splash_text::count_lines(look.error, length, 22) <= 8 ? 3 : 2, lines = gxb_splash_text::count_lines(look.error, length, 67 / scale);
         say(look.error, 236 - lines * 5 * scale, scale, 0xFFF0F0F0, 280 / (10 * scale));
         say(look.step, 412, 2, 0xFF8A93A0, 1);
+        return w.count();
+    }
+    if (first) {
+        say(look.first, 400, 2, 0xFF8A93A0, 1);
         return w.count();
     }
     say(look.title, 366, 3, 0xFFF0F0F0, 1);

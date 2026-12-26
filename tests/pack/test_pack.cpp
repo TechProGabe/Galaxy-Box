@@ -618,11 +618,12 @@ static void test_errors(const Parts& parts) {
 // --- the start of the program -------------------------------------------------------------------------------------------
 
 static std::string shown, last_step;
-static int pictures;
+static int pictures, quick;
+static std::vector<int> burning;
 static std::function<unsigned()> press;
 static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> buttons) {
     shown.clear(), last_step.clear(), sim::log.clear();
-    pictures = 0;
+    pictures = 0, burning.clear();
     press = buttons;
     sim::parts = parts;
     const GxbBootScreen screen = {[](const char* step, int progress, const char* error) {
@@ -632,7 +633,7 @@ static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> 
                                       last_step = step;
                                       if (error) shown = error;
                                   },
-                                  [] { return press(); }, starts_game};
+                                  [] { return press(); }, starts_game, quick, [](int progress) { burning.push_back(progress); }};
     return gxb_boot_check(&screen);
 }
 static bool logged(const char* text) { return sim::log.find(text) != std::string::npos; }
@@ -647,7 +648,8 @@ static void test_boot(const Parts& good) {
         CHECK(second && second - text <= 33 && strlen(second + 1) <= 33 && !strchr(second + 1, '\n'), "too long for the screen: %s", text);
     }
     auto nothing = [] { return 0u; };
-    auto then = [](unsigned button) { return [button, n = 0]() mutable { return ++n > 20 ? button : 0u; }; };
+    // Some time after the message has come
+    auto then = [](unsigned button) { return [button, n = 0]() mutable { return !shown.empty() && ++n > 20 ? button : 0u; }; };
     // A program without the game: a line in the log, no screen, and on it goes.
     CHECK(boot({}, 0, nothing) && !pictures && logged("P01 no GALAXY.GXP"), "no pack");
     Parts bad = good;
@@ -676,6 +678,12 @@ static void test_boot(const Parts& good) {
     bad = good;
     bad.back().data[4096] ^= 1;
     CHECK(boot(bad, 1, then(GXB_BOOT_A)) && shown.find("is damaged") != std::string::npos && gxb_pack_is_open(), "A");
+    CHECK(burning.size() == 1 && burning[0] > 0 && burning[0] <= 1000, "%zu damaged pieces shown", burning.size());
+    close_all();
+    // A screen that never waits is told of every read
+    quick = 1;
+    CHECK(boot(copied, 1, nothing) && pictures >= static_cast<int>((copied.back().data.size() >> 20)) && pictures > 1, "%d pictures", pictures);
+    quick = 0;
     close_all();
     int asked = 0;
     CHECK(!boot(bad, 1, [&] { return ++asked < 60 ? GXB_BOOT_A : GXB_BOOT_QUIT; }) && asked == 60, "A held from before, %d", asked);
@@ -688,7 +696,7 @@ static void test_boot(const Parts& good) {
     CHECK(!boot({}, 1, then(GXB_BOOT_QUIT)) && shown.find("GALAXY.GXP is missing") == 0 && shown.find("P01") != std::string::npos, "%s", shown.c_str());
 
     sim::room_kb = 100;
-    CHECK(boot(good, 1, [n = 0]() mutable { return n++ > 20 ? unsigned(GXB_BOOT_A) : 0u; }) && shown.find("P14") != std::string::npos, "%s", shown.c_str());
+    CHECK(boot(good, 1, then(GXB_BOOT_A)) && shown.find("P14") != std::string::npos, "%s", shown.c_str());
     close_all();
     CHECK(boot(good, 0, nothing) && !pictures && logged("P14"), "room without the game");
     close_all();

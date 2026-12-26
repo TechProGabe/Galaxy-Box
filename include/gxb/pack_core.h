@@ -847,7 +847,13 @@ class Reader {
             const uint32_t done = r.size / kSector;
             asked += ask(work, r, now, asked, end);
             at += done;
-            if (at % kChunkSectors && at != end) continue;
+            if (at % kChunkSectors && at != end) {
+                if (progress && progress(at / kChunkSectors - chunk, chunk_end - chunk)) {
+                    for (GxbPackRead& other : reads) cancel(other), wait(other);
+                    return problem.bad_parts ? GXB_PACK_BAD_DATA : GXB_PACK_STOPPED;
+                }
+                continue;
+            }
 
             const uint32_t number = (at - 1) / kChunkSectors, in_batch = (number - chunk) % batch;
             if (in_batch == 0) {
@@ -868,6 +874,7 @@ class Reader {
                     memcpy(problem.file, name, sizeof name);
                 }
                 if (part != last_bad_part) ++problem.bad_parts;
+                ++problem.bad_chunks;
                 last_bad_part = part;
             }
             gxb_watchdog_progress();

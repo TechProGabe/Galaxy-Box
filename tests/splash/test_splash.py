@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Host test for the first loading screen (U01).
+"""Host test for the two loading screens.
 
+The first one (U01):
 Builds the harness with warnings as errors and ASan + UBSan, runs it, checks that the screen's object
 file needs no outside symbols, and writes PNGs of a few screens. Needs clang++ or g++ (set CXX to
 choose). Output goes to build/splash/.
+
+The final one (U05): draws src/port/splash/ with the made-up console's graphics chip, tests/console/painter.cpp, and looks at it.
+  --program   writes src/port/splash/program.inc anew, from the vertex program in test_scene.cpp
 """
 import os
 import shutil
@@ -67,16 +71,33 @@ def check_standalone(cxx):
     return ok
 
 
+def build_scene(cxx):
+    exe = OUT / ("test_scene.exe" if os.name == "nt" else "test_scene")
+    sources = [ROOT / "tests" / "splash" / "test_scene.cpp", ROOT / "tests" / "console" / "painter.cpp", ROOT / "src" / "port" / "splash" / "scene.cpp",
+               *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
+    run([cxx, "-std=c++20", "-O2", "-g", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-fsanitize=address,undefined",
+         "-fno-sanitize-recover=all", *(f for path in ("include", "src", "tests/console") for f in ("-I", ROOT / path)), *sources, "-o", exe])
+    return exe
+
+
 def main():
     cxx = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
     if not cxx:
         print("no C++ compiler found; set CXX")
         return 1
     OUT.mkdir(parents=True, exist_ok=True)
+    table = ROOT / "src" / "port" / "splash" / "program.inc"
+    if "--program" in sys.argv[1:]:
+        table.touch()
+        text = subprocess.run([build_scene(cxx), "program"], check=True, capture_output=True, text=True).stdout
+        table.write_text(text, encoding="utf-8", newline="\n")
+        print(f"{text.count('{')} instructions")
+        return 0
     exe = OUT / ("test_splash.exe" if os.name == "nt" else "test_splash")
     run([cxx, *WARNINGS, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
          "-I", SOURCE.parent, SOURCE, HARNESS, "-o", exe])
     harness = subprocess.run([str(exe), str(OUT)]).returncode
+    harness |= subprocess.run([build_scene(cxx), OUT]).returncode
     for raw in OUT.glob("*.raw"):
         write_png(raw)
     standalone = check_standalone(cxx)

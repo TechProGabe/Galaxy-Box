@@ -213,15 +213,34 @@ sound mode, and with the widescreen and 480p that `src/hw/video.cpp` really set,
 **First version (U01, day one).** Black screen, "GALAXY-BOX" in a free bitmap font, the current step, a bar, version, CPU speed and memory
 found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 
-**Final version (U05).** Original art, all generated in code:
+**Final version (U05).** `src/port/splash/` makes the picture, `src/hw/splash.cpp` brings it to the screen. Original art, all generated in code:
 
-- Deep black, with a starfield that slowly drifts toward the viewer.
-- A dark cube turns at the center, green light leaking along its edges.
-- The cube cracks open as loading starts, and thousands of points pour out into a spiral galaxy that turns around it.
-- **The galaxy is the progress bar.** Its arms fill in from the core outward, green to white-gold.
-- While checking files, each checked chunk is one star lighting up. A bad chunk burns red and stays lit.
-- At 100% the camera dives through the core, the stars stretch into lines, and it fades to the game.
-- Errors use the same scene, stopped and dimmed, with the message in large plain text.
+- Deep black, with a starfield that slowly drifts toward the viewer. A dark cube turns at the center, green light leaking along its edges.
+- "TechProGabe Presents..." stands alone under the closed cube, in the small gray letters, and fades. Then come the name GALAXY-BOX and the step
+  (STARTING, or how long the check still takes). The name is `look.title` in `open()`: null takes it out.
+- The cube cracks open, and thousands of points pour out into a spiral galaxy that turns around it. **The galaxy is the progress bar.** Its
+  arms fill in from the core outward, green to white-gold.
+- While checking files, each checked chunk is a part of the arms lighting up. A bad chunk burns red where the progress was, and stays lit.
+- At the end the camera dives through the core and the stars stretch into lines, without any text. The last picture is dim and stays until
+  the game's first one.
+- Errors use the same scene, stopped and dark, with the message in large plain text and no wait before it.
 
-Point sprites through one vertex program: under 1 ms of CPU and 512 KB, all of it freed before the game starts. Minimum time on screen 2
-seconds, any button skips the wait. No characters, logos, music or fonts from Nintendo or Microsoft.
+| | At most | When loading is over sooner |
+|---|---|---|
+| Cube closed, first line | 3.0 s | until then, but 1.0 s |
+| Cube opens | 2.0 s | 0.8 s |
+| Galaxy | as long as the check takes | full when the screen has been up for 2.0 s |
+| Dive | 1.5 s | the same |
+
+So a normal start shows it for 3.6 s, while the pack opens. The first version took 4.0 s for its steps, and opened the pack after that. Any
+button skips to the dive. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
+or when asked for.
+
+It is points, lines and a few faces through one vertex program of 29 instructions. Its numbers are made by `tests/splash/test_splash.py
+--program` from the program in `tests/splash/test_scene.cpp`, so the console doesn't need the memory to make them. It takes no memory of its
+own: 440 KB of vertices are in the block that is the driver's vertex ring afterwards (`frame.ring`), and the words of a picture in the last
+5 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
+says how many pictures there were and what the CPU needed for one ("loading screen:"). The limit is 1 ms.
+
+Tests, the sound test, the cache test and the live screen keep the first version. So does a start without memory for the game. No characters,
+logos, music or fonts from Nintendo or Microsoft.

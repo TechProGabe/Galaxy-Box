@@ -40,6 +40,8 @@ struct PartName {
 const GxbBootScreen* screen;
 uint64_t next_picture;
 unsigned long long started;
+const GxbPackProblem* checking;
+unsigned bad_seen;
 
 // Two lines of 33 characters are all that the screen has room for at 640x480 (splash_simple.cpp). More, and the second is lost.
 void progress_text(unsigned left, char* text, size_t size) {
@@ -52,14 +54,20 @@ void progress_text(unsigned left, char* text, size_t size) {
 int show_progress(unsigned done, unsigned all) {
     const uint64_t now = gxb_time_ns();
     const unsigned held = screen->buttons();
+    const int progress = static_cast<int>(static_cast<uint64_t>(done) * 1000 / all);
+    if (checking->bad_chunks != bad_seen) {
+        bad_seen = checking->bad_chunks;
+        if (screen->damaged) screen->damaged(progress);
+    }
+    static char text[96];  // the screen keeps the pointer
     if (now >= next_picture) {
         next_picture = now + 500000000u;
-        static char text[96];  // the screen keeps the pointer
         unsigned seconds = static_cast<unsigned>((now - started) / 1000000000u);
         unsigned left = seconds >= 3 ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
         progress_text(left, text, sizeof text);
-        screen->show(text, static_cast<int>(static_cast<uint64_t>(done) * 1000 / all), nullptr);
+        if (!screen->quick) screen->show(text, progress, nullptr);
     }
+    if (screen->quick) screen->show(text, progress, nullptr);
     return (held & (GXB_BOOT_B | GXB_BOOT_QUIT)) != 0 && (held & GXB_BOOT_CHECK) == 0;
 }
 
@@ -191,6 +199,7 @@ extern "C" int gxb_boot_check(const GxbBootScreen* with) {
     if (!error && strict && (asked || !gxb_pack_was_checked())) {
         started = gxb_time_ns();
         next_picture = 0;
+        checking = &problem, bad_seen = problem.bad_chunks;
         gxb_watchdog_loading(1);
         error = gxb_pack_check(0, 0, show_progress, &problem);
         gxb_watchdog_loading(0);

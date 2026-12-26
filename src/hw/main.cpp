@@ -19,9 +19,11 @@
 #include "gxb/pack.h"
 #include "gxb/pad.h"
 #include "gxb/settings.h"
+#include "gxb/video.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "hw/audio_test.h"
+#include "hw/splash.h"
 #include "hw/video.h"
 #include "nv2a/device.h"
 #include "nv2a/gfx_test.h"
@@ -95,6 +97,19 @@ void show_step(const char* text, int32_t progress) {
     screen.progress = progress;
 }
 
+void show_steps(bool logging) {
+    char text[64];
+    show_step(logging ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);
+    snprintf(text, sizeof text, "KERNEL %u.%u.%u", XboxKrnlVersion.Major, XboxKrnlVersion.Minor, XboxKrnlVersion.Build);
+    show_step(text, 400);
+    snprintf(text, sizeof text, "VIDEO %s", gxb::video::text);
+    show_step(text, 600);
+    gxb_pad_poll();
+    show_step(gxb_pad_describe(text, sizeof text) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
+    if (gxb_settings_problems()) show_step("SETTINGS REPAIRED, SEE THE LOG", 900);
+    show_step("READY", 1000);
+}
+
 // For 10 seconds, or until A. Two lines of 33 characters are all there is room for. A crash can leave the sound chip stuck, and only its power helps.
 void show_no_sound() {
     screen.step = gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
@@ -113,7 +128,10 @@ void show_no_sound() {
 }
 
 // --- the pack: the screen and buttons of src/port/boot_check.cpp ---
+bool splash;  // the final loading screen is up. It is there to start a game; the tests and the first programs keep the first one
+
 void show_boot(const char* step, int progress, const char* error) {
+    if (splash) return gxb::splash::show(step, progress, error);
     screen.step = step;
     screen.progress = progress;
     screen.error = error;
@@ -125,6 +143,11 @@ unsigned boot_buttons() {
     const uint32_t held = gxb_pad_any(), check = GXB_PAD_L | GXB_PAD_R | GXB_PAD_Y;
     return (held & GXB_PAD_A ? GXB_BOOT_A : 0) | (held & GXB_PAD_B ? GXB_BOOT_B : 0) |
            ((held & check) == check ? GXB_BOOT_CHECK : 0) | (gxb_pad_quit() ? GXB_BOOT_QUIT : 0);
+}
+
+bool any_button() {
+    gxb_pad_poll();
+    return gxb_pad_any() != 0;
 }
 
 }  // namespace
@@ -301,16 +324,11 @@ static void run(void*) {
         gxb_float_mode_set();
     }
 
-    char text[64];
-    show_step(logging ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);
-    snprintf(text, sizeof text, "KERNEL %u.%u.%u", XboxKrnlVersion.Major, XboxKrnlVersion.Minor, XboxKrnlVersion.Build);
-    show_step(text, 400);
-    snprintf(text, sizeof text, "VIDEO %s", gxb::video::text);
-    show_step(text, 600);
-    gxb_pad_poll();
-    show_step(gxb_pad_describe(text, sizeof text) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
-    if (gxb_settings_problems()) show_step("SETTINGS REPAIRED, SEE THE LOG", 900);
-    show_step("READY", 1000);
+    splash = GXB_START_GAME && !GXB_GFX_TEST && !GXB_SOUND_TEST && !GXB_CACHE_TEST && 
+             // What the first screen shows step by step is in the log. On this one is only what the player should know
+             gxb::splash::open(gxb_video()->wide, !logging                ? "NO LOG FILE: DISK NOT WRITABLE"
+                                                  : gxb_settings_problems() ? "SETTINGS REPAIRED, SEE THE LOG" : nullptr);
+    if (!splash) show_steps(logging);
     if (GXB_CACHE_TEST) {
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
         gxb_mem_cache_test(device, gxb_time_ns);
@@ -329,7 +347,7 @@ static void run(void*) {
         quit_to_dashboard("the sound test could not start");
     }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
-    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME};
+    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME, splash, gxb::splash::damaged};
     if (!gxb_boot_check(&boot)) quit_to_dashboard("the pack can't be used");
     screen.error = nullptr;
     gxb_mem_report();
@@ -340,7 +358,9 @@ static void run(void*) {
         // the watchdog writes down where every thread is.
         gxb_log("starting the game");
         // Asked here and not when the game's sound begins, because from its first picture on the screen is the game's.
-        if (!gxbAudioStart()) show_no_sound();
+        const bool sound = gxbAudioStart();
+        if (splash) gxb::splash::finish(any_button), splash = false;
+        if (!sound) show_no_sound();
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_os_init();
         gxb::nv2a::device_rest(gxb_frame_rest);
