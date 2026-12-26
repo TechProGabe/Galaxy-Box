@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [wbinvd=0]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -27,6 +27,8 @@
 // after "saves" for the game's (console.h) or "files" for the rest.
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
+// music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
+// volume: the settings' music volume, in percent.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -130,7 +132,8 @@ int main(int argc, char** argv) {
     std::string less;
     int freed = -1;
     size_t held_most = 64;
-    std::string poke, prof;
+    std::string poke, prof, music;
+    u32 disk = 0, volume = 100;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
     bool fills = false;
     std::set<u32> keep;
@@ -142,6 +145,9 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
+        if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
+        if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
+        if (!strncmp(argv[i], "disk=", 5)) disk = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
         if (!strncmp(argv[i], "freed=", 6)) freed = atoi(argv[i] + 6) & 255;
@@ -208,6 +214,9 @@ int main(int argc, char** argv) {
         snprintf(end, sizeof end, ".%03d", i);
         if (!part(first.substr(0, first.size() - 4) + end, std::string("GALAXY") + end)) break;
     }
+    if (!music.empty() && !part(music, "LOADING.GXM")) return printf("failed there's no music at %s\n", music.c_str()), 2;
+    k.music_volume = volume;
+    if (disk) k.bytes_per_second = disk * 1024ull;
     the_console = &k;
     if (!drive.empty()) {
         for (const auto& entry : std::filesystem::directory_iterator(drive)) {

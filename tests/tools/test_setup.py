@@ -158,6 +158,24 @@ class SetupTest(unittest.TestCase):
         upstream = self.server({"/tool.zip": self.archive})
         self.assertEqual(self.run_main(self.pins(upstream.url + "/tool.zip"))[0], 3)
 
+    def test_music_comes_from_its_own_release(self):
+        song = b"a tone"
+        pins = {**self.pins(), "music": {"mirror_tag": "m-1", "file": "song", "sha256": hashlib.sha256(song).hexdigest(), "size": len(song)}}
+        release = {"/repos/o/r/releases/tags/m-1": json.dumps({"assets": [{"id": 8, "name": "song"}]}).encode(),
+                   "/repos/o/r/releases/assets/8": song + b"changed"}
+        api = self.server(release)
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(setup, "API", api.url):
+            self.assertRaisesRegex(setup.SetupError, "needs GH_TOKEN", setup.install_music, pins)
+            os.environ["GH_TOKEN"] = TOKEN
+            self.assertRaises(setup.HashMismatch, setup.install_music, pins)
+            self.assertFalse(setup.music_path(pins).exists())
+            release["/repos/o/r/releases/assets/8"] = song
+            self.assertEqual(setup.install_music(pins).read_bytes(), song)
+            asked = len(api.seen)
+            self.assertEqual(setup.install_music(pins), setup.music_path(pins))
+        self.assertEqual(len(api.seen), asked, "the second time must not download")
+        self.assertEqual(list((self.cache / "tmp").iterdir()), [])
+
     def test_falls_back_to_upstream_unless_mirror_only(self):
         upstream = self.server({"/tool.zip": self.archive})
         api = self.server({})

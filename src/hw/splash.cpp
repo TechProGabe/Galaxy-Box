@@ -10,6 +10,7 @@
 #include "gxb/mem.h"
 #include "gxb/video.h"
 #include "gxb/watchdog.h"
+#include "hw/loading_music.h"
 #include "hw/video.h"
 #include "port/splash/scene.h"
 #include "sdk/gx/backend.h"
@@ -95,6 +96,7 @@ void draw() {
     ++s.pictures;
     s.cpu += took;
     if (took > s.most) s.most = took;
+    music::work(step);  // the picture is on its way, so this may take a little
 }
 
 void draw_next() {
@@ -129,6 +131,9 @@ bool open(bool wide, const char* note) {
 void show(const char* step, int progress, const char* error) {
     s.look.step = step ? step : s.note, s.look.error = error;
     s.target = static_cast<float>(progress) * 0.001f;
+    // Only a check has steps to tell. Any other start is over too soon for music
+    if (step && !error) music::play();
+    if (error) music::fade_out();
     if (error) draw_next();
     else if (ready()) draw();
 }
@@ -142,7 +147,11 @@ void finish(bool (*skip)()) {
     s.hurry = true;
     const float gone = now() + kFades;
     if (s.opens > gone) s.opens = gone > kClosedLeast ? gone : kClosedLeast;
-    const float until = s.opens + kBreaksFast > kLeast ? s.opens + kBreaksFast : kLeast;
+    float until = s.opens + kBreaksFast > kLeast ? s.opens + kBreaksFast : kLeast;
+    if (music::playing()) {  // before the dive
+        music::fade_out();
+        if (until < now() + music::kFadeOut) until = now() + music::kFadeOut;
+    }
     bool skipped = false;
     while (s.look.seconds < until && !skipped) {
         // So that the last star is lit when the time is over
@@ -159,6 +168,7 @@ void finish(bool (*skip)()) {
         if (s.look.dive > kLast) s.look.dive = kLast;
         draw_next();
     }
+    music::close();
     D3DDevice_BlockUntilIdle();
     gxb_log("loading screen: %u pictures in %u ms, %u us of CPU for one, at most %u", static_cast<unsigned>(s.pictures),
             static_cast<unsigned>((gxb_time_ns() - s.start) / 1000000u), static_cast<unsigned>(s.cpu / s.pictures / 1000u),

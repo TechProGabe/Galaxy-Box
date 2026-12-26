@@ -306,6 +306,28 @@ def install_sdk(pins):
     return final
 
 
+def music_path(pins):
+    return cache_dir() / f"music-{pins['music']['sha256'][:12]}" / pins["music"]["file"]
+
+
+def install_music(pins):
+    """The loading screen's music, for tools/build.py --music. It has a release of its own, and nobody else has it."""
+    final = music_path(pins)
+    if final.exists():
+        return final
+    music = pins["music"]
+    temp = temp_folder("music")
+    try:
+        path = fetch({**pins, "mirror": {**pins["mirror"], "tag": music["mirror_tag"]}}, music, temp, mirror_only=True)
+        final.parent.mkdir(parents=True, exist_ok=True)
+        copy = temp / "copy"
+        shutil.copyfile(path, copy)  # it may be the mirror folder's own
+        publish(copy, final)
+    finally:
+        remove_tree(temp)
+    return final
+
+
 # --- mirror ----------------------------------------------------------------------------------------
 
 def make_mirror(pins):
