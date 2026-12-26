@@ -437,7 +437,9 @@ BOOL WPADIsSpeakerEnabled(s32 chan) {
 }  // extern "C"
 
 #ifdef GXB_HOST
-// The host build has no pads. A script or a test defines the real ones.
+// The host build has no game to ask (pointer_game.cpp).
+__attribute__((weak)) void gxb_pointer_scene(int, gxb::PointerScene*) {}
+// It has no pads either. A script or a test defines the real ones.
 extern "C" {
 __attribute__((weak)) void gxb_pad_poll() {}
 __attribute__((weak)) const GxbPad* gxb_pad_get(int) {
