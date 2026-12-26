@@ -116,7 +116,7 @@ class Counts(unittest.TestCase):
         for name in ("train_a", "train_b"):
             listing = run(llvm("clang++"), "--target=i686-pc-windows-gnu", "-O2", *TRAIN, "-S", "-emit-llvm", HERE / f"{name}.cpp", "-o", "-")
             for function, number in re.findall(r"^@__profc_(\S+) = .*?\[(\d+) x i64\]", listing, re.M):
-                function = function.strip('"').replace(f"{name}.cpp__", "")
+                function = function.strip('"').replace(f"{name}.cpp_", "")
                 found[f"{name}.cpp;{function}" if function.startswith("_ZL") else function] = int(number)
         return found
 
