@@ -1369,7 +1369,7 @@ void send_vertices(const Source& s, uint32_t* first) {
         const uint32_t off = s.gpu - made.vb_base;
         if (off % s.stride == 0 && off / s.stride + s.count <= 0xFFFF) base = made.vb_base, *first = off / s.stride;
     }
-    if (ring.moved || gx_ring_guard & RING_ALWAYS) {
+    if (ring.moved) {
         method(0x1710, 0);        /* BREAK_VERTEX_BUFFER_CACHE: it goes by address */
         ring.moved = false;
     }
@@ -1698,7 +1698,9 @@ void draw_flush() {
 
 /* The GPU fetches vertices by lines of memory and keeps them. When it runs into the last words in the middle of a picture, it has
  * fetched the end of the last vertices, and with it memory where the next ones aren't written yet. It would draw those from what it
- * kept: on the console single corners were somewhere else, wherever a count had made Direct3D start the GPU (G17). */
+ * kept: on the console single corners were somewhere else, wherever a count had made Direct3D start the GPU, and with either of these
+ * two they weren't (G17). Both are needed: a break is sent once, and vertices written after it would still join the shape before them.
+ * The end of a picture starts the GPU too, so memory that is written again between two pictures is never drawn from old lines. */
 uint8_t gx_ring_guard = RING_BREAK | RING_GAP;
 void gx_kicked() {
     if (gx_ring_guard & RING_BREAK) ring.moved = true;

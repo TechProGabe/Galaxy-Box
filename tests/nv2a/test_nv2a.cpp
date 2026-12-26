@@ -571,10 +571,12 @@ void pages() {
     t.c.finish();
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
     for (unsigned page = 0, way = 0; page < nv2a::test_pages(); page++) {
-        /* here the GPU starts in the middle of a picture. The page takes turns with what is done about it, the third is nothing */
+        /* the GPU starts in the middle of a picture at each count. That is drawn four times, the second time as before G17 */
         const bool counting = !strcmp(nv2a::test_name(page), "VISIBILITY COUNTS");
-        const float seconds = counting ? 1.3f + 5 * (float)way : 1.3f;
-        t.c.eager = t.c.m.caches = counting;
+        static const uint8_t guards[4] = {gx::RING_BREAK | gx::RING_GAP, 0, gx::RING_BREAK, gx::RING_GAP};
+        const float seconds = 1.3f;
+        gx::gx_ring_guard = guards[way];
+        t.c.eager = t.c.m.caches = true, t.c.m.stale = 0;
         const int bad_before = bad;
         screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
         if (counting) nv2a::test_draw(page, seconds, "");     /* it shows the answers of the frame before */
@@ -602,11 +604,23 @@ void pages() {
             printf("  %s, %s: %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, worst, c.tolerance);
         }
         if (counting) {
-            printf("  way %u: %d cells wrong\n", way + 1, bad - bad_before);
-            if (way == 2) CHECK(bad > bad_before), bad = bad_before;      /* so the model has what the console did */
-            if (++way < 5) { page--; continue; }
+            printf("  way %u: %d cells wrong, %u vertices from old lines\n", way + 1, bad - bad_before, t.c.m.stale);
+            if (way == 1) CHECK(bad > bad_before && t.c.m.stale), bad = bad_before, t.c.m.stale = 0;      /* so the model has what the console did */
+            if (++way < 4) { CHECK(!t.c.m.stale); page--; continue; }
+            way = 0;
         }
+        CHECK(!t.c.m.stale);
         printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
+    }
+    /* and while the vertices drift through the whole ring: 120 pictures are more than eight rounds of it */
+    t.c.m.on_draw = [&](const rec::Nv& nv, const rec::DrawCall& d) { for (const uint32_t i : d.index) picture::Screen::fetch(t.c, nv, i); };
+    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+        if (strcmp(nv2a::test_name(page), "VISIBILITY COUNTS")) continue;
+        t.c.eager = t.c.m.caches = true, t.c.m.stale = 0;
+        const uint32_t before = gx::gx_stats.ring_bytes;
+        for (int i = 0; i < 120; i++) nv2a::test_draw(page, 1.3f, ""), t.c.finish();
+        printf("  120 pictures with counts: %u bytes of the ring, %u vertices from old lines\n", (unsigned)(gx::gx_stats.ring_bytes - before), t.c.m.stale);
+        CHECK(!t.c.m.stale);
     }
     CHECK(gx::gx_note_count("tex_unknown") == unknown);
     if (fog) printf("  KNOWN FAULT, not in src/nv2a: %d fog cells are wrong, because src/sdk/gx/draw.cpp sends FOG_PARAMS (1, 1, 0).\n"

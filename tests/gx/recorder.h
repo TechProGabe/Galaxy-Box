@@ -80,6 +80,7 @@ struct Machine {
      * seen until BREAK_VERTEX_BUFFER_CACHE. How large and how many they are on the console isn't known: here none ever goes. */
     enum { LINE = 64, AHEAD = 1 };
     bool caches = false;
+    uint32_t stale = 0;                           /* vertices drawn from a line that has changed since */
     std::map<uint32_t, std::array<uint8_t, LINE>> lines;
     uint8_t vertex_[LINE];
     const uint8_t* vertex(uint32_t gpu, uint32_t n) {
@@ -94,6 +95,7 @@ struct Machine {
             const auto it = lines.find((gpu + i) / LINE);
             vertex_[i] = it == lines.end() ? now[i] : it->second[(gpu + i) % LINE];
         }
+        stale += memcmp(vertex_, now, n) != 0;
         return vertex_;
     }
 

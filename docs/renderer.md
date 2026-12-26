@@ -242,6 +242,11 @@ one may be dropped while the GPU still draws with it. The ring is cut into 8 par
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
+**Vertices written while the GPU runs.** It fetches them by lines of memory and keeps the lines. Whatever starts it in the middle of a picture (a visibility count,
+`GXDrawDone`, `GXFlush`, a full segment of the push buffer, a fence) lets it fetch the end of the last vertices, and with it memory where the next ones aren't written
+yet. On the console single corners of later shapes then came from what lay there before (G17). So after each start the next vertices begin at least 128 bytes on, and the GPU
+forgets its lines (`NV097_BREAK_VERTEX_BUFFER_CACHE`) before it draws them. Swapping the pictures is such a start too, so no line lives longer than a picture.
+
 ### Programs made while a stage loads
 
 Card G16. A new state costs a moment when it is first drawn, so what a stage needed is noted, kept on the drive, and made during its next load.

@@ -1409,6 +1409,47 @@ void page_skin(float seconds) {
 // --- page: bent pictures, normal maps, fur --------------------------------------------------------------------------
 constexpr int kNormals[4][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {-24, 0, 0}};      // S, T, U in T_NORMALS, by quarter
 constexpr float kSpin[2][3] = {{0.0625f, 0.1875f, 0.3125f}, {0.1875f, 0.0625f, -0.0625f}};
+// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512
+void bent_screen() {
+    static char name[32];
+    const Place soft = cell("SCREEN SOFT", 9), far = cell("SCREEN BENT", 9);
+    const Rgba from = {40, 200, 90, 255}, to = {200, 40, 170, 255};
+    // from left to right without a step, because 512 columns can't show one where it was. Both begin outside the cell for the same reason
+    const auto slope_at = [&](float x) { return mix(from, to, x / 80); };
+    const auto ramp = [&](float x, float left, float right) {
+        const Rgba a = slope_at(left), b = slope_at(right);
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+        corner(x, soft.y, 0, a), corner(x + right - left, soft.y, 0, b), corner(x + right - left, soft.y + kHigh, 0, b), corner(x, soft.y + kHigh, 0, a);
+    };
+    const auto stripes = [&](float x, float w, int first, int n) {
+        for (int i = 0; i < n; i++) box(x, far.y + static_cast<float>(i) * 8, w, 8, patches(static_cast<uint32_t>(first + i) & 7, static_cast<uint32_t>(first + i) >> 3));
+    };
+    ramp(soft.x - 8, 0, 80), stripes(far.x - 8, 80, 0, 12);
+    gxb_copy_bends(name, 1);
+    GXSetTexCopySrc(0, 0, 640, 480);
+    GXSetTexCopyDst(640, 480, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(name, GX_FALSE);
+    const Rgba back = {16, 18, 28, 255};
+    box(soft.x - 8, soft.y, 80, kHigh, back), box(far.x - 8, far.y, 80, 96, back);
+    box(soft.x, soft.y, kHalf, kHigh, kWhite), box(far.x, far.y, kHalf, kHigh, kWhite);      // must disappear
+    show_copy(name, 640, COLOR);
+    picture(soft.x, soft.y, kHalf, kHigh, soft.x / 640, soft.y / 480, (soft.x + kHalf) / 640, (soft.y + kHigh) / 480);
+    // 32 lines down, four times what the chip's matrix allows in pixels
+    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 120, 0, 0}};
+    bent(T_FAR, down);
+    GXTexObj o;
+    GXInitTexObj(&o, name, 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&o, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&o, GX_TEXMAP0);
+    picture(far.x, far.y, kHalf, kHigh, far.x / 640, far.y / 480, (far.x + kHalf) / 640, (far.y + kHigh) / 480);
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+    plain();
+    ramp(soft.right(), 8, 72), stripes(far.right(), kHalf, 4, 8);
+    text(kLeft, 262, "SOFT AND BENT USE A NEW KIND OF SCREEN COPY.");
+    text(kLeft, 280, "FAILED: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
+    text(kLeft, 298, "PLEASE TAKE A PHOTO THEN. OR DID IT FREEZE?");
+    gxb_copy_done(name);
+}
 void page_bent(float) {
     // S and T change places on their way
     Place p = cell("BEND TURNED", 3);
@@ -1473,6 +1514,7 @@ void page_bent(float) {
         const float l = ceilf(4 + in - 0.5f), r = ceilf(60 - in - 0.5f);
         box(p.right() + l, p.y + 16 + static_cast<float>(i), r - l, 1, {240, 200, 60, 255});
     }
+    bent_screen();
 }
 
 // --- page: visibility counts ----------------------------------------------------------------------------
@@ -1480,14 +1522,8 @@ void page_bent(float) {
 void bits_of(float x, float y, uint32_t v) {
     for (int i = 0; i < 16; i++) box(x + static_cast<float>(i) * 4, y, 4, kHigh / 2, v >> (15 - i) & 1 ? kWhite : Rgba{40, 40, 60, 255});
 }
-struct { const char* name; uint8_t guard; } const kGuards[] = {{"1 BREAK", gx::RING_BREAK}, {"2 GAP", gx::RING_GAP}, {"3 OLD", 0}, {"4 BOTH", gx::RING_BREAK | gx::RING_GAP},
-                                                              {"5 ALWAYS", gx::RING_ALWAYS}};
-void page_counts(float seconds) {
-    // Each count starts the GPU in the middle of the picture. Until the console has shown which way is right, all take turns
-    const auto& way = kGuards[static_cast<unsigned>(seconds / 5) % 5];
-    gx::gx_ring_guard = way.guard;
-    text(kLeft + 40, 220, way.name);
-    plain();
+void page_counts(float) {
+    // Each count starts the GPU in the middle of the picture, with the vertices behind it still to be written (gx_kicked() in draw.cpp)
     static unsigned points, raw[2];
     static GxbDepth depths[4];
     GXDrawDone();
@@ -1653,7 +1689,6 @@ void test_draw(unsigned page, float seconds, const char* status) {
     GXSetCurrentMtx(GX_PNMTX0);
     plain();
     ortho();
-    gx::gx_ring_guard = gx::RING_BREAK | gx::RING_GAP;      // a page may choose another way, for the text below it too
     p.draw(seconds);
     text(kLeft, kTop, p.name, {255, 220, 90, 255});
     for (int i = 0; i < 3; i++) text(kLeft, 382 + static_cast<float>(i) * 18, p.look[i], {190, 210, 230, 255});
