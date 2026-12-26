@@ -89,6 +89,39 @@ fn split(name: String, s: &Split) -> Vec<String> {
     row
 }
 
+/// The console makes an effect when an emitter needs it. A scene has at most 512 emitters, so its pool never needs more than the sum of
+/// the largest 512.
+fn effects(out: &mut String, c: &Census) {
+    if c.effects.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "## Particle effects\n");
+    let _ = writeln!(
+        out,
+        "In the file before packing, and at most while in use, with the game's objects. A scene has 256, 384 or 512 emitters.\n"
+    );
+    let mut used: Vec<_> = c.effects.iter().map(|e| e.1).collect();
+    used.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    let count = used.len();
+    let sum = |n: usize| used.iter().take(n).sum::<usize>().to_string();
+    let rows = [
+        ("effects", count.to_string()),
+        (
+            "bytes in the file",
+            c.effects.iter().map(|e| e.0).sum::<usize>().to_string(),
+        ),
+        ("bytes if all were in use", sum(count)),
+        ("the largest", sum(1)),
+        ("the middle one", used[count / 2].to_string()),
+        ("the 32 largest", sum(32)),
+        ("the 256 largest", sum(256)),
+        ("the 384 largest", sum(384)),
+        ("the 512 largest", sum(512)),
+    ];
+    let rows = rows.into_iter().map(|(what, n)| vec![what.into(), n]);
+    table(out, &["what", "number"], rows);
+}
+
 /// The waves of each bank, and what the stages need of them.
 fn sounds(out: &mut String, c: &Census) {
     let s = &c.sounds;
@@ -346,6 +379,8 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         row
     });
     table(out, &["archive", "CPU", "GPU", "both", "of a scene"], rows);
+
+    effects(out, c);
 
     let _ = writeln!(out, "## Scenes against memory\n");
     let _ = writeln!(out, "Scenes as in the scene list given to the pack writer. Scene 0 is every file not in the list, not one scene's load.\n");

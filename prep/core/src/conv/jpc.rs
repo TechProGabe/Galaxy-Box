@@ -6,7 +6,7 @@ use super::lyt::{emit_split, put_u32, Swap};
 use super::tex::file::{Bti, Split};
 use super::tex::record::RECORD_SIZE;
 use super::tex::{Options, TextureSet};
-use super::{ConvertError, Converter, Emit, Input};
+use super::{yaz0, ConvertError, Converter, Emit, Input};
 use crate::pack::format::Kind;
 use crate::squeeze;
 
@@ -78,6 +78,50 @@ fn packed(data: &[u8], effects: &[usize]) -> Result<Vec<u8>, String> {
     put_u32(&mut new, 12, textures);
     new.extend(&data[effects[count]..]);
     Ok(new)
+}
+
+/// The effects of a packed file, each with its bytes, and where the textures start. For the census and the tests.
+pub(crate) fn unpacked(new: &[u8]) -> Option<(Vec<Vec<u8>>, usize)> {
+    let u16_at = |d: &[u8], at: usize| {
+        let b = d.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    let u32_at = |d: &[u8], at: usize| Some(u16_at(d, at)? | u16_at(d, at + 2)? << 16);
+    let count = u16_at(new, 8)?;
+    let table = 20 + (count * 2).next_multiple_of(4);
+    let mut found = Vec::new();
+    for group in 0..u32_at(new, 16)? {
+        let entry = table + group * 8;
+        let packed = new.get(u32_at(new, entry)?..u32_at(new, entry + 8)?)?;
+        let group = yaz0::decompress(packed).ok()?;
+        let mut at = 0;
+        while at < group.len() {
+            let from = at;
+            at += 8;
+            for _ in 0..u16_at(&group, from + 2)? {
+                at += u32_at(&group, at + 4)?;
+            }
+            found.push(group.get(from..at)?.to_vec());
+        }
+    }
+    (found.len() == count).then_some((found, u32_at(new, 12)?))
+}
+
+/// The most that an effect takes on the console while it is in use: its bytes and the game's objects for it, as `most_bytes` in
+/// `src/sdk/particle/pool.cpp` counts them.
+pub(crate) fn bytes_in_use(effect: &[u8]) -> usize {
+    let mut bytes = effect.len().next_multiple_of(4) + 333;
+    bytes += usize::from(effect[4]) * 64 + usize::from(effect[5]) * 8;
+    let mut at = 8;
+    while let Some(block) = effect.get(at..).filter(|b| b.len() >= 8) {
+        if block.starts_with(b"1PSB") {
+            let frames = usize::from(u16::from_le_bytes([block[0x24], block[0x25]]));
+            let tables = (block[0x21] & 0x0A).count_ones() as usize;
+            bytes += tables * (frames + 1) * 4;
+        }
+        at += u32::from_le_bytes([block[4], block[5], block[6], block[7]]).max(8) as usize;
+    }
+    bytes
 }
 
 /// Same layout, except that each `TEX1` block ends after its `ResTIMG`, whose `mImageDataOffset` leads to a texture
@@ -298,7 +342,7 @@ mod tests {
     use super::super::lyt::tests::{
         block, check, error, glue, see_record, see_source, unglue, Big, Reader,
     };
-    use super::super::{yaz0, Output};
+    use super::super::Output;
     use super::*;
     use crate::pack::format::FLAG_GPU;
 
@@ -516,36 +560,6 @@ mod tests {
         assert_eq!(pixels.len(), 2 * 128);
     }
 
-    /// As `pool.cpp` finds them: the bytes of each effect, by the table of numbers.
-    fn unpacked(new: &[u8]) -> (Vec<Vec<u8>>, &[u8]) {
-        let r = Reader::new(new, true);
-        assert!(r.is(4, "2-1G"));
-        let (count, groups) = (r.u16(8), r.u32(16));
-        let table = 20 + (count * 2).next_multiple_of(4);
-        let mut found = Vec::new();
-        let mut end = table + (groups + 1) * 8;
-        for g in 0..groups {
-            let entry = table + g * 8;
-            assert_eq!((r.u32(entry), r.u16(entry + 4)), (end, found.len()));
-            end = r.u32(entry + 8);
-            let group = yaz0::decompress(&new[r.u32(entry)..end]).unwrap();
-            assert!(group.len() <= ROOM);
-            let inside = Reader::new(&group, true);
-            let mut at = 0;
-            for _ in found.len()..r.u16(entry + 12) {
-                let from = at;
-                assert_eq!(inside.u16(at), r.u16(20 + found.len() * 2));
-                let blocks = inside.u16(at + 2);
-                at += 8;
-                (0..blocks).for_each(|_| at += inside.u32(at + 4));
-                found.push(group[from..at].to_vec());
-            }
-            assert_eq!(at, group.len());
-        }
-        assert_eq!((found.len(), r.u32(12)), (count, end));
-        (found, &new[end..])
-    }
-
     #[test]
     fn effects_are_packed_in_groups() {
         let ((data, _), two) = to_little_endian("x", &sample()).unwrap();
@@ -570,11 +584,13 @@ mod tests {
             packed(&file, &effects).map(|new| (new, file, effects))
         };
         let (new, file, effects) = grow(ROOM).unwrap();
-        let (found, rest) = unpacked(&new);
+        let (found, textures) = unpacked(&new).unwrap();
+        let numbers = Reader::new(&new, true);
         for (i, effect) in found.iter().enumerate() {
             assert_eq!(effect, &file[effects[i]..effects[i + 1]]);
+            assert_eq!(numbers.u16(20 + i * 2), 1000 + i * 3 + 111 * (i / 41));
         }
-        assert_eq!(rest, &data[two[2]..]);
+        assert_eq!(new[textures..], data[two[2]..]);
         assert!(Reader::new(&new, true).u32(16) > 3);
         assert!(new.len() < file.len() / 4);
         error(grow(ROOM + 4).map(drop), "effect 41 has 12292 bytes");
@@ -582,7 +598,14 @@ mod tests {
         let mut none = sample();
         none[8..10].copy_from_slice(&[0, 0]);
         let ((data, _), effects) = to_little_endian("x", &none).unwrap();
-        assert!(unpacked(&packed(&data, &effects).unwrap()).0.is_empty());
+        let new = packed(&data, &effects).unwrap();
+        assert!(unpacked(&new).unwrap().0.is_empty());
+        // By hand: two forces, two curves, two color tables for 20 frames, and what every effect has.
+        let first = &found[0];
+        assert_eq!(
+            bytes_in_use(first),
+            first.len() + 333 + 2 * 64 + 2 * 8 + 2 * 21 * 4
+        );
     }
 
     #[test]

@@ -734,6 +734,26 @@ and calls a display list. Here `gxb_draw_particles` (`src/sdk/particle/draw.cpp`
 - Colors and textures that the source leaves over from the emitter before (ropes whose first particle is hidden) are left over here too.
 - **Files are checked** when they are opened (`check.cpp`): sizes, kinds, indices, key order. A broken one is a crash report that says what and where.
 
+### Effects in use
+
+M11, `src/sdk/particle/pool.cpp`. The Wii kept every effect in memory, with its objects and color tables. Here the file stays packed
+([its format](prep-tool.md#effects)), and `JPAEmitterManager` takes an effect from a pool when an emitter begins, and leaves it when the emitter ends.
+
+- **The pool** comes from the scene's heap and goes with it: 384 bytes for each emitter that the scene may have (96 to 192 KB for 256 to 512).
+  Each manager has its own, since a scene is built while the one before still plays.
+- **An effect that isn't there** is unpacked with its group of about 8 KB, and copied and built in its place by the game's constructors. The next one of the same group
+  needs no unpacking: the last group stays unpacked, in 12 KB that all share.
+- **One without emitters stays** until its place is needed. The one that had none for the longest time goes first. One with emitters never moves.
+- **Nothing is left out.** If all have emitters and one more is asked for, the pool gets another 16 KB from the scene's heap, with a line in the log. An empty heap ends in the
+  usual report. Raise `kForEmitter` when that line comes up.
+- **While a scene loads** the game starts and ends each effect of each thing once, to see if it goes on for ever (`scanParticleEmitter`). So much of the
+  pool is filled before the first picture.
+- **The log** has a line when the scene is there and one every 600 pictures: emitters, how many effects were unpacked and how long it took, the most in one picture, the most
+  effects at once with their bytes, and how many different ones the scene had.
+- What the game sees is the same: emitters in the same order, the same random numbers.
+
+`tests/particle` (`pool`) starts and ends emitters of 200 effects 3,000 times in a small pool and in one that holds all: the same particles, the same pictures.
+
 ### Why not a vertex program
 
 A program could turn one particle into four corners. Each of the four vertices would need the middle, size, sine and cosine, color and corner: 40 bytes, 160 a particle against 96.

@@ -1,0 +1,17 @@
+diff --git a/src/Game/Effect/EffectSystem.cpp b/src/Game/Effect/EffectSystem.cpp
+--- a/src/Game/Effect/EffectSystem.cpp
++++ b/src/Game/Effect/EffectSystem.cpp
+@@ -101,7 +101,13 @@ EffectSystem::~EffectSystem() {
+ }
+ 
+ void EffectSystem::entry(ParticleResourceHolder* pResourceHolder, u32 particleCount, u32 emitterCount) {
++#ifdef GXB_PORT
++    // The places for particles, and the pool of effects: in the scene's other heap, which has more room. A heap without another keeps them
++    JKRHeap* const pOther = MR::getHeapGDDR3(MR::getCurrentHeap());
++    mEmitterManager = new JPAEmitterManager(particleCount, emitterCount, pOther != nullptr ? pOther : MR::getCurrentHeap(), 9, 1);
++#else
+     mEmitterManager = new JPAEmitterManager(particleCount, emitterCount, MR::getCurrentHeap(), 9, 1);
++#endif
+     mEmitterManager->entryResourceManager(pResourceHolder->mResourceMgr, 0);
+     mEmitterHolder = new ParticleEmitterHolder(this, emitterCount);
+     pResourceHolder->swapTexture(MR::getScreenResTIMG(), "IndDummy");

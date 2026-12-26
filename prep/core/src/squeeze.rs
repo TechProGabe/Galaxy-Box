@@ -308,7 +308,10 @@ mod tests {
         }
         fn count(from: &mut &[u8], first: usize) -> usize {
             let mut all = first;
-            while first == 15 {
+            if first < 15 {
+                return all;
+            }
+            loop {
                 let b = take(from);
                 all += b;
                 if b < 255 {

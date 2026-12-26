@@ -109,10 +109,13 @@ constexpr u32 largest() {
 u32 most_bytes(const u8* effect, u32 raw) {
     const Effect& e = *reinterpret_cast<const Effect*>(effect);
     constexpr u32 kLists = 7, kFunctions = 4 + 2 + 12 + 4 + 8 + 4 + 5;
-    constexpr u32 kForce = up(largest<JPAFieldGravity, JPAFieldAir, JPAFieldMagnet, JPAFieldNewton, JPAFieldVortex, JPAFieldRandom, JPAFieldDrag, JPAFieldConvection, JPAFieldSpin>());
-    u32 bytes = up(raw) + up(sizeof(JPAResource)) + kFunctions * sizeof(void*) + kLists * (kAlign - 1);
-    bytes += e.forces * (up(sizeof(JPAFieldBlock)) + kForce + sizeof(void*)) + e.keys * (up(sizeof(JPAKeyBlock)) + sizeof(void*));
-    bytes += up(sizeof(JPADynamicsBlock)) + up(sizeof(JPABaseShape)) + up(sizeof(JPAExtraShape)) + up(sizeof(JPAChildShape)) + up(sizeof(JPAExTexShape));
+    constexpr u32 kObject = up(largest<JPAFieldGravity, JPAFieldAir, JPAFieldMagnet, JPAFieldNewton, JPAFieldVortex, JPAFieldRandom, JPAFieldDrag, JPAFieldConvection, JPAFieldSpin>());
+    constexpr u32 kShapes = up(sizeof(JPADynamicsBlock)) + up(sizeof(JPABaseShape)) + up(sizeof(JPAExtraShape)) + up(sizeof(JPAChildShape)) + up(sizeof(JPAExTexShape));
+    constexpr u32 kFixed = up(sizeof(JPAResource)) + kShapes + kFunctions * sizeof(void*) + kLists * (kAlign - 1);
+    constexpr u32 kForce = up(sizeof(JPAFieldBlock)) + kObject + sizeof(void*), kKey = up(sizeof(JPAKeyBlock)) + sizeof(void*);
+    // The PC tool's census adds up what all effects would take: bytes_in_use() in prep/core/src/conv/jpc.rs
+    static_assert(kAlign != 4 || (kFixed == 333 && kForce == 64 && kKey == 8));
+    u32 bytes = up(up(raw) + kFixed + e.forces * kForce + e.keys * kKey);
     const u8* at = effect + sizeof(Effect);
     for (u32 i = 0; i < e.blocks; ++i) {
         if (reinterpret_cast<const Block*>(at)->magic == 'BSP1') {

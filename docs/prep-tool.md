@@ -481,7 +481,7 @@ as numbers (`'lyt1'`, `'FLD1'`) are swapped too; `ANDOCANM`, `MESGbmg1` and `THP
 | file | left out or changed | needs a patch |
 |---|---|---|
 | `.kcl` | padding at the end; bit 0 of the first word is set | done, D07 |
-| `.jpc` | texels, palettes. Each `TEX1` block is 0x40 bytes, its `ResTIMG` leads to a [texture record](texture-format.md#files) behind the last block | one line, G09 |
+| `.jpc` | texels, palettes. Each `TEX1` block is 0x40 bytes, its `ResTIMG` leads to a [texture record](texture-format.md#files) behind the last block. The effects are [packed](#effects) | one place, G09, M11 |
 | `.bmg` | `FLI1` (never read), text that no message uses | see below |
 | `.brlyt`, `.brlan` | `usd1`, `pat1`, `pah1`: the game skips them | no |
 | `.brfnt` | `GLGR` (skipped), texels. `sheetImage` leads to one texture record per sheet, `sheetSize` is 64 | no |
@@ -492,6 +492,23 @@ as numbers (`'lyt1'`, `'FLD1'`) are swapped too; `ANDOCANM`, `MESGbmg1` and `THP
 | `.thp` | nothing: checked, then copied, still big-endian | the player, G15 |
 
 Pixels are a part, `<path>/pixels`, as for every texture. Before the game sees a `.jpc` or `.brfnt`, S06 fills in `rt_gpu_address` in its records.
+
+#### Effects
+
+`Particles.jpc` is always loaded and has far more effects than a scene shows, so they are packed (M11). The console makes one when an emitter needs it
+([renderer.md](renderer.md#effects-in-use)). `src/sdk/particle/packed.h` is the other side of this:
+
+| at | what |
+|---|---|
+| 0x00 | `JPAC`, then the version as a number: `'2-1G'`, not the Wii's `'2-10'` |
+| 0x08 | u16 effects, u16 textures, u32 where the textures start, u32 groups |
+| 0x14 | u16 the number of each effect, filled up to 4 bytes |
+| then | for each group u32 where it starts, u16 its first effect, u16 0; and one more for the end |
+| then | the groups, each a Yaz0 file on 4 bytes: whole effects in the game's layout, as many as fit into 8 KB. One may have 12 KB if it is alone |
+| then | the textures and their records, not packed |
+
+Yaz0 because the program has an unpacker for it already. It looks back 4 KB, so bigger groups would gain little and cost time. The census report has a table
+"Particle effects": how many there are, their bytes, and what the largest 32 to 512 take while they are in use.
 
 **Collision** (`KCollision.cpp`; also read through `KCollisionServer` by `CollisionParts`, `HitInfo` and others)
 

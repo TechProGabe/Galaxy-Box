@@ -26,8 +26,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
-    convert_with, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
-    LEFT_OUT,
+    convert_with, jpc, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output,
+    CONVERTERS, LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
 use crate::pack::format::{canonical_path, path_hash, Kind, FLAG_GPU};
@@ -344,6 +344,8 @@ pub struct Census {
     /// The largest archives: bytes in memory, path, CPU and GPU bytes.
     archives: BTreeSet<(u64, String, u64, u64)>,
     archive_count: u64,
+    /// Of each particle effect: its bytes in the file before packing, and the most that it takes while it is in use.
+    effects: Vec<(usize, usize)>,
     /// Every file of the disc that is loaded whole: its size on the Wii once unpacked, then CPU and GPU bytes here.
     loaded: BTreeMap<String, [u64; 3]>,
     /// Path hash of every output, for what the pack writer would refuse.
@@ -487,7 +489,13 @@ impl Census {
                 self.textures(&o.path, &o.data);
             }
             Kind::MODEL => self.colors.vertices(&o.path, &o.data),
-            Kind::TEXTURE | Kind::PARTICLES | Kind::FONT if o.flags & FLAG_GPU == 0 => {
+            Kind::PARTICLES => {
+                let (found, _) = jpc::unpacked(&o.data).unwrap_or_default();
+                let sizes = found.iter().map(|e| (e.len(), jpc::bytes_in_use(e)));
+                self.effects.extend(sizes);
+                self.textures(&o.path, &o.data);
+            }
+            Kind::TEXTURE | Kind::FONT if o.flags & FLAG_GPU == 0 => {
                 self.textures(&o.path, &o.data);
             }
             _ => {}
