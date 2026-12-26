@@ -28,13 +28,19 @@ namespace kernel {
 
 #ifdef GXB_HOST
 KernelThread self();
+#ifdef GXB_OS_SHAKE
+void seam();  // for tests: now and then the CPU goes to another thread right here, before a shared word is read or written
+#else
+inline void seam() {}
+#endif
 inline bool take(KernelThread* word, KernelThread me) {
+    seam();
     KernelThread none = nullptr;
     return __atomic_compare_exchange_n(word, &none, me, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
-template <class T> inline void put(T* word, T value) { __atomic_store_n(word, value, __ATOMIC_SEQ_CST); }
-template <class T> inline T get(const T* word) { return __atomic_load_n(word, __ATOMIC_SEQ_CST); }
-inline void add(int* word, int by) { __atomic_fetch_add(word, by, __ATOMIC_SEQ_CST); }
+template <class T> inline void put(T* word, T value) { seam(); __atomic_store_n(word, value, __ATOMIC_SEQ_CST); }
+template <class T> inline T get(const T* word) { seam(); return __atomic_load_n(word, __ATOMIC_SEQ_CST); }
+inline void add(int* word, int by) { seam(); __atomic_fetch_add(word, by, __ATOMIC_SEQ_CST); }
 #else
 // One CPU: an instruction can't be interrupted halfway, so none of these needs the slow bus lock. Interrupts see every
 // store in program order; volatile keeps the compiler from changing that.
