@@ -69,11 +69,26 @@ struct Entry {
     GxbTexture record;
 };
 Entry entries[kCopies];
-// Copies that a draw has bent by more than 8 pixels, by the game's pointer. The chip's bump matrix ends at 8, in the texture's own
-// coordinates, which are pixels in a linear one. So these are made swizzled, where 1 is the whole picture.
+// Copies that draws bend, by the game's pointer. The chip's bump matrix ends at 8, in the texture's own coordinates, which are
+// pixels in a linear one. So these are made swizzled, where 1 is the whole picture.
 constexpr bool kSwizzled = true;      // the one line to change if a console can't draw into such a surface
-const void* bends[4];
+struct Bends {
+    const void* dest;
+    bool said;                // by the game's code: this copy is for bending
+    bool on;                  // said so, or a draw has bent it by more than 8 pixels since
+} bends[4];
 uint32_t next_bends;
+Bends& bends_of(const void* dest) {
+    for (Bends& b : bends)
+        if (b.dest == dest) return b;
+    Bends& b = bends[next_bends++ % 4];
+    return b = {dest, false, false}, b;
+}
+bool is_bent(const void* dest) {
+    for (const Bends& b : bends)
+        if (b.dest == dest) return b.on;
+    return false;
+}
 uint32_t turns;
 bool told_depth, told_full, told_none, told_outside, told_early, told_unread;
 
@@ -100,18 +115,6 @@ bool place(uint32_t bytes, uint32_t* at) {
         }
     *at = best;
     return found;
-}
-
-// The same, without anybody giving way. mine: this copy's old place counts as free
-bool fits(const void* mine, uint32_t bytes) {
-    Entry* old = nullptr;
-    for (Entry& e : entries)
-        if (e.dest == mine) old = &e;
-    if (old) old->dest = nullptr;
-    uint32_t at;
-    const bool yes = place(bytes, &at);
-    if (old) old->dest = mine;
-    return yes;
 }
 
 void once(bool& told, const char* what, const gx::Copy& c) {
@@ -265,11 +268,12 @@ Entry* find(const void* image) {
 // Memory and a texture record for a picture that is about to be drawn
 Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height, bool may_swizzle) {
     uint32_t pitch = (width * look.bytes + 63) & ~63u, bytes = pitch * height, x = 0, y = 0;
-    if (kSwizzled && may_swizzle && look.texture == k565.texture && width <= 1024 && height <= 512 && (c.dest == bends[0] || c.dest == bends[1] || c.dest == bends[2] || c.dest == bends[3])) {
+    if (kSwizzled && may_swizzle && look.texture == k565.texture && width <= 1024 && height <= 512 && is_bent(c.dest)) {
         while (1u << x < width) x++;
         while (1u << y < height) y++;
-        // In a place of the next power of two, sharp. If only half of that is free, all of the picture in it, a little softer
-        if (!fits(c.dest, 2u << (x + y))) x--;
+        // The screen would be 1024 x 512, and the pool has no room for that beside a picture's other copies. So 640 columns are
+        // made to fit in 512, a little softer, which a bent picture hardly shows, and all of it is smaller than a linear one
+        if (2u << (x + y) > bytes) x--;
         bytes = 2u << (x + y);
     }
     const bool whole = 1u << x < width;     // made to fit
@@ -339,21 +343,20 @@ void copy_done(const void* image) {
     if (Entry* const e = find(image)) e->dest = nullptr;
 }
 
-void copy_bends(const void* image) {
-    for (const void* const b : bends)
-        if (b == image) return;
-    bends[next_bends++ % 4] = image;
+void copy_bends(const void* image, bool yes) {
+    Bends& b = bends_of(image);
+    if (b.said != yes) b.said = b.on = yes;       // the same said again doesn't change what a draw has found out since
 }
 
 bool copy_bent_far(uint32_t gpu) {
     if (!kSwizzled) return false;
     for (const Entry& e : entries) {
         if (!e.dest || e.record.rt_gpu_address != gpu || !(e.record.flags & GXB_TEX_LINEAR) || e.record.nv_format >> 8 != (0x00010029u >> 8 | k565.texture)) continue;
-        for (const void* const b : bends)
-            if (b == e.dest) return true;
+        Bends& b = bends_of(e.dest);
+        if (b.on) return true;
+        b.on = true;
         log_line("copy: %u x %u, format %u, is bent by more than 8 pixels: from the next one on with coordinates of 0 to 1", e.record.width, e.record.height,
                  e.record.gx_format);
-        copy_bends(e.dest);
         return true;
     }
     return false;

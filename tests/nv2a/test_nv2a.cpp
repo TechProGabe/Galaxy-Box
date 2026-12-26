@@ -377,12 +377,13 @@ void copies() {
                         if (fabs(got[i] - sum[i]) > off[i]) printf("format %x half %d at %d %d: wanted %g, got %g\n", f.format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
                 }
         }
-    /* one that a draw bends by more than 8 pixels: from the next copy on it is swizzled, sharp in 128 x 64 with its edge repeated, and
-     * where that doesn't fit, all of it in 64 x 64 */
+    /* one that a draw bends by more than 8 pixels: from the next copy on it is swizzled. Where the power of two costs no more memory, as it
+     * is with its edge repeated, else in half the columns */
     for (int tight = 0; tight < 2; tight++) {
-        nv2a::start(chip::config(t.c, copy_memory, tight ? 64 * 64 * 2 + 128 : ROOM));
+        nv2a::start(chip::config(t.c, copy_memory, ROOM));
+        const int wide = tight ? 90 : 126, tall = tight ? 40 : 64;
         gx::Copy c = {};
-        c.dest = names + 1, c.x = 101, c.y = 57, c.w = 90, c.h = 40, c.full_w = 100, c.full_h = 40, c.format = 4;
+        c.dest = names + 1, c.x = 101, c.y = 57, c.w = (uint16_t)wide, c.h = (uint16_t)tall, c.full_w = (uint16_t)(wide + 10), c.full_h = c.h, c.format = 4;
         nv2a::copy_texture(c);
         const GxbTexture* r = find(names + 1);
         CHECK(r && r->flags & GXB_TEX_LINEAR && !nv2a::copy_bent_far(r->rt_gpu_address + 128) && nv2a::copy_bent_far(r->rt_gpu_address));
@@ -391,12 +392,12 @@ void copies() {
         const int across = tight ? 64 : 128;
         CHECK(r && !(r->flags & GXB_TEX_LINEAR) && r->flags & GXB_TEX_PADDED && !nv2a::copy_bent_far(r->rt_gpu_address));
         CHECK((r->nv_format >> 20 & 15) == (tight ? 6u : 7u) && (r->nv_format >> 24 & 15) == 6 && r->pixel_size == (uint32_t)across * 64 * 2);
-        /* what coordinates of 0..1 are multiplied by: the game believes in 100 pixels, the screen had 90 */
-        CHECK(fabsf((float)r->src_width / r->width - (tight ? 100.0f / 90 : 100.0f / 128)) < 1e-6f && r->src_height == 40 && r->height == 64);
+        /* what coordinates of 0..1 are multiplied by: the game believes in 10 pixels more than the screen had */
+        CHECK(fabsf((float)r->src_width / r->width - (tight ? 100.0f / 90 : 136.0f / 128)) < 1e-6f && r->src_height == tall && r->height == 64);
         for (int y = 0; y < 64; y++)
             for (int x = 0; x < across; x++) {
-                const double from = tight ? (x + 0.5) * 90 / 64 - 0.5 : x < 90 ? x : 89;
-                const int a = std::max((int)floor(from), 0), b = std::min(a + 1, 89), row = 57 + std::min(y, 39);
+                const double from = tight ? (x + 0.5) * wide / 64 - 0.5 : std::min(x, wide - 1);
+                const int a = std::max((int)floor(from), 0), b = std::min(a + 1, wide - 1), row = 57 + std::min(y, tall - 1);
                 const picture::Rgba8 p = screen.look(t.c.back, 101 + a, row), q = screen.look(t.c.back, 101 + b, row);
                 const double part = std::max(from - a, 0.0), want[3] = {p.r + (q.r - p.r) * part, p.g + (q.g - p.g) * part, p.b + (q.b - p.b) * part};
                 double got[4];
@@ -404,6 +405,18 @@ void copies() {
                 for (int i = 0; i < 3; i++)
                     if (fabs(got[i] - want[i]) > 5.2) printf("tight %d at %d %d: wanted %g, got %g\n", tight, x, y, want[i], got[i]), rec::fail("a swizzled copy is wrong", i);
             }
+    }
+    /* the game may say so before: then the first copy is right too, and what a draw finds out holds until the game says something else */
+    {
+        gx::Copy c = {};
+        c.dest = names + 2, c.w = 90, c.h = 40, c.format = 4;
+        const auto linear = [&](bool yes) {
+            nv2a::copy_bends(names + 2, yes), nv2a::copy_texture(c);
+            const GxbTexture* const r = find(names + 2);
+            return r && r->flags & GXB_TEX_LINEAR;
+        };
+        CHECK(!linear(true) && !linear(true) && linear(false) && linear(false));
+        CHECK(nv2a::copy_bent_far(find(names + 2)->rt_gpu_address) && !linear(false) && !linear(false) && !linear(true) && linear(false));
     }
     nv2a::start(chip::config(t.c, copy_memory, ROOM));
     CHECK(t.c.reg(0x0210) == t.c.back && t.c.reg(0x0214) == chip::DEPTH && t.c.reg(0x020C) == (2560 | 2560 << 16) && t.c.reg(0x0200) == 640u << 16);

@@ -76,6 +76,7 @@ struct Driver {
     /* A draw bends this texture, a copy, farther than the GPU can with coordinates in pixels. From now on copy() makes it with
      * coordinates of 0 to 1. False: it isn't a copy, or it already has them */
     bool (*bent_far)(uint32_t gpu);
+    void (*copy_bends)(const void* image, bool yes); /* may be NULL. Said before a copy: draws will bend it, or not */
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
     /* Visibility counts: all three or none. What passes the depth test between the first two, which don't wait, is counted
      * into a place, 0 to kCounts - 1. Nothing says when it is there but a fence after it; false: not yet */

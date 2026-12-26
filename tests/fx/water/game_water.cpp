@@ -190,7 +190,6 @@ void w_capture() {
     if (!director) director = new CaptureScreenDirector();
     director->capture();
 }
-const void* w_captured() { return director->getTexImage(); }
 void w_grow(float part) { MR::setRailCoord(road, part * length()), nerve = part < 1 ? reinterpret_cast<const Nerve*>(&rail) : nullptr; }
 void w_far(int far) {
     if (ring) ring->mIsClipped = far;
