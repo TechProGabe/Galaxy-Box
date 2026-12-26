@@ -3,7 +3,7 @@
 # Links an executable target the way RXDK needs and turns it into <build>/default.xbe with default.map.
 
 # libcppnothrow, never libcpp: that one carries about 200 KB of exception tables. What's missing is in cxxabi.cpp.
-set(GXB_LIBRARIES cppnothrow c xapi d3d8 xgraphics kernel)
+set(GXB_LIBRARIES cppnothrow c xapi d3d8 xgraphics dsound kernel)
 
 # Objects come before the libraries, so a function we define replaces the library's.
 set(CMAKE_CXX_LINK_EXECUTABLE

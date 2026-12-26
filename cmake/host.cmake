@@ -30,6 +30,8 @@ set(GXB_HOST_REPLACED
   src/nv2a/targets.cpp=none
   src/nv2a/tiles.cpp=none
   src/hw/pad.cpp=src/sdk/wpad/kpad.cpp
+  src/hw/audio.cpp=src/sdk/ax/host_audio.cpp
+  src/hw/audio_test.cpp=none
   src/hw/code_repair.cpp=none  # Linux loads the program itself
   src/hw/log.cpp=src/host/log.cpp
   src/hw/crash.cpp=src/host/log.cpp  # Linux reports a crash itself
