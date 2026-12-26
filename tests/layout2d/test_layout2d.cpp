@@ -10,6 +10,7 @@
 #include <csetjmp>
 #include <csignal>
 #include <random>
+#include <utility>
 
 #include "../nv2a/chip.h"
 #include "../nv2a/picture.h"

@@ -179,6 +179,7 @@ void Player::begin(unsigned char* memory) {
     movie.start(opened, file.size, memory);
     gxb_log("[movie] %d x %d, %u pictures, %d in 1,000 s, sound: %d x %d Hz", opened.width, opened.height, opened.frames, static_cast<int>(opened.rate * 1000 + 0.5f),
             opened.channels, opened.hertz);
+    gxb_log("[movie] uses %u bytes of its heap, frames of %u at most", this->memory(), opened.buffer_bytes);
     const int on = OSDisableInterrupts();
     movie.sound_plays(movie.has_sound() && gxb_audio_is_open());
     state = State::kPlaying;

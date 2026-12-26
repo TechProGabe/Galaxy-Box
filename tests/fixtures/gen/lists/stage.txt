@@ -161,6 +161,7 @@ archives ObjectData Koura
   model $
   bck Wait SwimFlutterboard CarryWait BulletWater Bullet BulletSearch Drop YRotation
   btk KouraShine
+  brk $
 archives ObjectData SuperSpinDriver SuperSpinDriverEmpty
   model $ joints=Root,Outside
   bck NonActive Appear Wait SuperSpinDriverCapture SuperSpinDriverStart SuperSpinDriverShoot
@@ -172,7 +173,8 @@ archives ObjectData Butler
   bck Wait Talk
 archives ObjectData Butterfly
   model $ joints=buttBody
-  bck Wait
+  bck Wait $
+  brk $
 archives ObjectData TicoLow TicoMiddle Tico
   model $ joints=Root,Body
   bck Wait Talk Fly Spin Turn Reaction Appear Metamorphosis CoreWait

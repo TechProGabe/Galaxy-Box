@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <utility>
 
 namespace {
@@ -22,7 +23,7 @@ const struct More { const char* id; u32 region, bytes; } kMore[] = {
 
 }  // namespace
 
-Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8) {
+Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8), exp_(k_.symbol("vtable for JKRExpHeap") + 8) {
     more_room(more, less);
     k_.observe("gxb_mem_watch", [this](Thread& t) {
         const u32 at = Machine::arg(t, 1);
@@ -72,6 +73,27 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
     k_.observe("JKRSolidHeap::do_freeTail()", [this](Thread& t) {
         gave(k_.load<u32>(t.cpu.r[ECX] + kSolidTail), k_.load<u32>(t.cpu.r[ECX] + kEnd));
     });
+    const char* const parser = "ScenarioDataParser::ScenarioDataParser(char const*)";
+    if (k_.has(parser)) k_.observe(parser, [this](Thread& t) { scenarios_ = t.cpu.r[ECX]; });
+    for (const char* name : {"gxbLoadFile(char const*, unsigned char*, JKRHeap*, bool)", "gxbLoadArchive(long, JKRHeap*, bool)"}) {
+        if (!k_.has(name)) continue;
+        k_.observe(name, [this](Thread& t) {
+            const u32 back = k_.load<u32>(t.cpu.r[ESP]);
+            if (!returns_.insert(back).second) return;
+            k_.observe_at(back, [this](Thread& s) {
+                if (!s.cpu.r[EAX]) return;
+                // "[load] PATH: 12 bytes in 1 files, ...", which is the last that it does
+                for (size_t i = k_.log.size(); i-- > 0 && i + 8 > k_.log.size();) {
+                    const std::string& line = k_.log[i];
+                    const size_t end = line.find(": ");
+                    if (line.compare(0, 7, "[load] ") || end == std::string::npos || line.find(" bytes in ", end) == std::string::npos) continue;
+                    files_[s.cpu.r[EAX]] = line.substr(7, end - 7);
+                    return;
+                }
+            });
+        });
+    }
+    watch_pools();
     // Whole sectors go straight from the disk to where they stay; the ends of a file, and small ones, are copied there.
     k_.disk_gave = [this](u32 to, u32) { filled(to); };
     const char* const submit = "gxb::pack::Reader<gxb::pack::Os>::submit(GxbPackRead&)";
@@ -80,10 +102,10 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
 
 Census::Room Census::room(u32 heap) const {
     Room room = {k_.load<u32>(heap + kSize), 0, 0};
-    if (k_.load<u32>(heap) == solid_) {
-        room.free = room.piece = k_.load<u32>(heap + kSolidFree);
-        return room;
-    }
+    const u32 kind = k_.load<u32>(heap);
+    if (kind == solid_) room.free = room.piece = k_.load<u32>(heap + kSolidFree);
+    // Another kind has no list of what is free: a heap that isn't finished yet, or the one of src/sdk/particle/pool.cpp, which only fills a place
+    if (kind != exp_) return room;
     for (u32 block = k_.load<u32>(heap + kFreeList); block; block = k_.load<u32>(block + kBlockNext)) {
         room.free += k_.load<u32>(block + kBlockSize);
         room.piece = std::max(room.piece, k_.load<u32>(block + kBlockSize));
@@ -153,14 +175,134 @@ void Census::print(const std::string& scene) {
     for (auto& [at, heap] : heaps_) {
         const Room now = room(at);
         const u32 used = in_use(at);
-        u32 biggest = 0;  // what takes a heap whole, to share it out itself, is seen by this
-        for (auto block = blocks_.lower_bound(k_.load<u32>(at + kStart)); block != blocks_.end() && block->first < k_.load<u32>(at + kEnd); ++block) {
-            biggest = std::max(biggest, block->second.bytes);
+        u32 piece = now.piece;  // or in a heap inside of it: the sound system puts all that is left of audio.heap into one of its own
+        for (auto one = inner_.lower_bound(k_.load<u32>(at + kStart)); one != inner_.end() && *one < k_.load<u32>(at + kEnd); ++one) {
+            piece = std::max(piece, room(*one).piece);
         }
-        printf("heap %s %s has=%lld size=%u peak=%u peak_files=%u used=%u files=%u free=%u piece=%u blocks=%u biggest=%u\n", scene.empty() ? "-" : scene.c_str(),
-               heap.id.c_str(), static_cast<long long>(heap.has), now.size, heap.peak, heap.peak_files, used, heap.files, now.free, now.piece, heap.allocations, biggest);
+        printf("heap %s %s has=%lld size=%u peak=%u peak_files=%u used=%u files=%u free=%u piece=%u blocks=%u\n", scene.empty() ? "-" : scene.c_str(),
+               heap.id.c_str(), static_cast<long long>(heap.has), now.size, heap.peak, heap.peak_files, used, heap.files, now.free, piece, heap.allocations);
         heap.peak = used, heap.peak_files = heap.files, heap.peak_number = number_, heap.allocations = 0;
     }
+    for (const auto& [name, all] : pools_) {
+        u64 size = 0, peak = 0;
+        Pool fullest = {1, 0};
+        for (const auto& [at, pool] : all) {
+            size += pool.size, peak += pool.peak;
+            if (u64{pool.peak} * fullest.size >= u64{fullest.peak} * pool.size) fullest = pool;
+        }
+        printf("pool %s size=%llu peak=%llu count=%zu full_size=%u full_peak=%u name=%s\n", scene.empty() ? "-" : scene.c_str(),
+               static_cast<unsigned long long>(size), static_cast<unsigned long long>(peak), all.size(), fullest.size, fullest.peak, name.c_str());
+    }
+    pools_.clear();
+}
+
+// An archive in memory is its list, as src/sdk/dvd/archive.h has it, and then its files.
+std::string Census::file_at(u32 at) const {
+    auto file = files_.upper_bound(at);
+    if (file == files_.begin()) return "";
+    --file;
+    const auto block = blocks_.find(file->first);
+    if (block == blocks_.end() || at - file->first >= block->second.bytes) return "";
+    std::string path = file->second;
+    u32 list = file->first;
+    for (int depth = 0; depth < 4; ++depth) {
+        if (memcmp(k_.memory + list, "GXAR", 4)) break;
+        const u32 entries = list + 32 + k_.load<u16>(list + 6) * 12u, count = k_.load<u16>(list + 8), names = entries + (count + k_.load<u16>(list + 10)) * 20u;
+        u32 inside = 0, best = 0;
+        std::string name;
+        for (u32 entry = entries; entry < names; entry += 20) {
+            const u32 to = k_.load<u32>(entry + 12);
+            if (k_.load<u8>(entry + 19) & 2 || at < to || at - to >= std::max(k_.load<u32>(entry + 8), 1u) || to < best) continue;  // 2: a folder
+            // A part for the GPU belongs to the entry with its number
+            const u32 owner = entry < entries + count * 20 ? entry : entries + k_.load<u16>(entry + 16) * 20u;
+            best = to, name = k_.string(names + k_.load<u32>(owner + 4)), inside = k_.load<u8>(entry + 19) & 4 ? to : 0;
+        }
+        if (!best) return path + ", its list";
+        path += "/" + name;
+        list = best;
+        if (!inside) break;
+    }
+    return path + ", byte " + std::to_string(at - list);
+}
+
+void Census::print_near() const {
+    const Thread* t = k_.current;
+    if (!t) return;
+    std::vector<u32> words(t->cpu.r, t->cpu.r + 8);
+    const auto& frames = t->cpu.frames;
+    const u32 end = frames.size() > 8 ? frames[frames.size() - 8].place : t->stack_high;
+    for (u32 at = t->cpu.r[ESP] & ~3u; at < end && at < t->stack_high && words.size() < 1024; at += 4) words.push_back(k_.load<u32>(at));
+    std::set<std::string> told;
+    for (const u32 word : words) {
+        const std::string file = file_at(word);
+        const std::string path = file.substr(0, file.rfind(", "));
+        if (file.empty() || told.size() == 3 || !told.insert(path).second) continue;
+        printf("near %s\n", file.c_str());
+    }
+}
+
+// The stages that the disc's tables have, with the number of their stars: what a `stage` line of a script may ask for. Known from the logo on.
+void Census::print_stages() const {
+    if (!scenarios_) return;
+    constexpr u32 kMost = 64;
+    const u32 list = scenarios_ + 0x0C, count = std::min(k_.load<u32>(list + kMost * 4), kMost);  // ScenarioDataParser::mScenarioData
+    u32 wanted = 0;
+    for (const char c : std::string("PowerStarId")) wanted = wanted * 31 + static_cast<u32>(c);
+    for (u32 i = 0; i < count; ++i) {
+        const u32 galaxy = k_.load<u32>(list + i * 4), info = k_.load<u32>(galaxy), table = info ? k_.load<u32>(info) : 0;
+        if (!table) continue;
+        // JMapData: rows, fields, where the rows begin, bytes of one; then a hash, a mask, a place, a shift and a type for each field
+        const u32 rows = k_.load<u32>(table), fields = k_.load<u32>(table + 4), first = table + k_.load<u32>(table + 8), bytes = k_.load<u32>(table + 12);
+        u32 stars = 0;
+        for (u32 field = table + 16; field < table + 16 + fields * 12; field += 12) {
+            if (k_.load<u32>(field) != wanted) continue;
+            for (u32 row = 0; row < rows; ++row) stars += (k_.load<u32>(first + row * bytes + k_.load<u16>(field + 8)) & k_.load<u32>(field + 4)) != 0;
+        }
+        printf("stage %u %s\n", stars, k_.string(k_.load<u32>(galaxy + 4)).c_str());
+    }
+}
+
+// Places for a fixed number of things, by the function that takes one, or for particles the one that moves them. What the linker put into
+// its callers isn't watched, and then there is no line for it.
+void Census::watch_pools() {
+    const auto watch = [this](const char* name, const char* function, std::function<void(u32 self, const char* name)> f) {
+        if (k_.has(function)) k_.observe(function, [name, f](Thread& t) { f(t.cpu.r[ECX], name); });
+    };
+    const auto fill = [this](const char* name, u32 at, u32 size, u32 used) {
+        Pool& pool = pools_[name][at];
+        pool.size = size, pool.peak = std::max(pool.peak, used);
+    };
+    // JPAEmitterManager: two lists of what is free, then how many there are
+    watch("particles", "JPAEmitterManager::calc(unsigned char)", [this, fill](u32 self, const char* name) {
+        const u32 emitters = k_.load<u32>(self + 0x24), particles = k_.load<u32>(self + 0x28);
+        fill(name, self, particles, particles - k_.load<u32>(self + 0x18));
+        fill("emitters", self, emitters, emitters - k_.load<u32>(self + 0x0C));
+    });
+    // GxbEffects: the bytes of its pool, and the most that effects with emitters had. The others in it are only kept for the next time
+    const char* const step = "gxb_effects_step(GxbEffects*)";
+    if (k_.has(step)) {
+        k_.observe(step, [this, fill](Thread& t) {
+            const u32 pool = Machine::arg(t, 0);
+            fill("effect bytes", pool, k_.load<u32>(pool), k_.load<u32>(pool + 4));
+        });
+    }
+    // NameObjHolder: the array, its size, how many
+    watch("objects", "NameObjHolder::add(NameObj*)", [this, fill](u32 self, const char* name) {
+        fill(name, self, k_.load<u32>(self + 4), k_.load<u32>(self + 8) + 1);
+    });
+    if (k_.has("vtable for AllLiveActorGroup")) {
+        const u32 actors = k_.symbol("vtable for AllLiveActorGroup") + 8;
+        watch("actors", "NameObjGroup::registerObj(NameObj*)", [this, fill, actors](u32 self, const char* name) {
+            fill(k_.load<u32>(self) == actors ? name : "groups", self, k_.load<u32>(self + 0x0C), k_.load<u32>(self + 0x10) + 1);
+        });
+    }
+    watch("hit sensors", "SensorGroup::add(HitSensor*)", [this, fill](u32 self, const char* name) {
+        fill(name, self, k_.load<u32>(self), k_.load<u32>(self + 4) + 1);
+    });
+    // DrawBufferExecuter: one for each model, with a list of the actors that show it
+    watch("draw buffers", "DrawBufferExecuter::add(LiveActor*)", [this, fill](u32 self, const char* name) {
+        fill(name, self, k_.load<u32>(self + 4), k_.load<u32>(self + 8) + 1);
+    });
 }
 
 // The game asks for its two regions and for the size of each heap; the last one in a region gets what is left. With `more` both answers

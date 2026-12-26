@@ -113,7 +113,7 @@ The hook is `gxb::remote_hooks.pointer` (see "The Remote the game sees"). Tilt s
 built on top of a class named `SpherePadController`, so check first whether the stick version already does the job.
 
 Rumble maps to both motors with a strength setting. On-screen prompts that show a Wii Remote get Xbox button
-art that we draw ourselves.
+art that we draw ourselves (card U07, low priority).
 
 ## Port options
 

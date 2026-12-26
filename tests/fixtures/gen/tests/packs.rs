@@ -15,13 +15,13 @@ const WAITING: [(Kind, &str); 1] = [(Kind::RAW, "nobody: only for packs made wit
 const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Tiny,
-        "c4c0e96cba92b830f7a566505f0f17e933cb9108",
-        "78711f222c5b2bbe2c91bf98739a713ec05f270d",
+        "1a654d2b4d055d1246983ad7f8d84fbea5e3bc3a",
+        "f579567c0797e0208e0ce8720ec543c8ec56d11d",
     ),
     (
         Size::Stage,
-        "23015229a51d78a64ab93d8b24fb2cc8180e792f",
-        "b5d9a02797492479ad7539acea61b1d62242a72a",
+        "c9b8c2e76c068ae6ca57583f3054f04744408c7c",
+        "d67aa17fdc3d4456e9d09a492a2b4c2627afdfd8",
     ),
 ];
 

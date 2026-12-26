@@ -7,8 +7,8 @@
 
 The game stops at the first file that it refuses. This goes on, so one run shows them all. The checks are the program's own code, run on
 the made-up console as the game calls them: archive lists, textures and meshes as at the end of a load, models and animations, layouts,
-their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. For
-collision, cameras, tables of numbers and texts the console has no check; they are counted at the end. Most of those are the tables of
+their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. Of
+collision the game has no check, so lines are shot through each of them with the game's own function. For cameras, tables of numbers and texts the console has no check; they are counted at the end. Most of those are the tables of
 what stands where in a map (jmp/placement/... in a map's archive), which have names without an ending on the disc too. A file is good if nothing is
 said about it here, but the game can still trip over it. The pack is only read.
 
@@ -35,13 +35,13 @@ SECTOR, HEADER = 2048, 4096  # docs/prep-tool.md, "The pack"
 ARCHIVE = 2                  # the kind of a list of files
 PARTS = ("pixels", "vertices", "commands")
 # As tests/console/checks.cpp numbers them
-LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, TABLES = range(12)
+LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, COLLISION, TABLES = range(13)
 CHECKS = {LIST: "archive list", TEXTURES: "textures", MODEL: "model", ANIMATION: "animation", LAYOUT: "layout", MOVES: "layout animation", FONT: "font",
-          PARTICLES: "particles", PALETTE: "texture list", SOUND: "banks and wave tables", PACKED: "packed sequence"}
+          PARTICLES: "particles", PALETTE: "texture list", SOUND: "banks and wave tables", PACKED: "packed sequence", COLLISION: "collision"}
 SOUND_TABLES = (".bme", ".bmt", ".cit", ".brs", ".bct", ".csw")  # GxbTable's order. A .bmt elsewhere is a model's materials
 CHECKS.update({TABLES + i: f"sound's {name}" for i, name in enumerate(SOUND_TABLES)})
 BY_START = {b"2D3J": MODEL, b"1D3J": ANIMATION, b"CAPJ": PARTICLES, b"JPAC": PARTICLES}
-BY_NAME = {".brlyt": LAYOUT, ".brlan": MOVES, ".brfnt": FONT, ".tpl": PALETTE, ".jpc": PARTICLES}
+BY_NAME = {".brlyt": LAYOUT, ".brlan": MOVES, ".brfnt": FONT, ".tpl": PALETTE, ".jpc": PARTICLES, ".kcl": COLLISION}
 
 
 class Pack:
@@ -139,9 +139,30 @@ class Console:
             self.process = None
 
 
+def levels(model):
+    """How deep the joints of a converted model hang on each other: what its functions need of the stack goes by that."""
+    at = 32
+    while at + 24 <= len(model):
+        name, size = struct.unpack_from("<4sI", model, at)
+        if name == b"1FNI":
+            place, level, most = at + struct.unpack_from("<I", model, at + 20)[0], 0, 0
+            while place + 4 <= min(at + size, len(model)):
+                kind = struct.unpack_from("<H", model, place)[0]
+                level += (kind == 1) - (kind == 2)
+                most = max(most, level)
+                if not kind:
+                    break
+                place += 4
+            return most
+        if size < 8:
+            break
+        at += size
+    return 0
+
+
 def look_at(pack, exe, build, only=(), jobs=None):
-    """[(path, check, message)] of what was refused, {check: files}, {ending: files without a check}"""
-    refused, checked, unchecked = [], collections.Counter(), collections.Counter()
+    """[(path, check, message)] of what was refused, {check: files}, {ending: files without a check}, [(levels, model)]"""
+    refused, checked, unchecked, deep = [], collections.Counter(), collections.Counter(), []
     own = threading.local()
     consoles = []
 
@@ -156,6 +177,8 @@ def look_at(pack, exe, build, only=(), jobs=None):
             own.console = Console(exe, build)
             consoles.append(own.console)
         data = [pack.read(sector, size), *(pack.read(*piece[1:]) if piece else b"" for piece in pieces)]
+        if check == MODEL:
+            deep.append((levels(data[0]), path))
         return path, check, own.console.ask(check, data)
 
     def is_part(path):
@@ -176,7 +199,7 @@ def look_at(pack, exe, build, only=(), jobs=None):
     finally:
         for console in consoles:
             console.close()
-    return refused, checked, unchecked
+    return refused, checked, unchecked, deep
 
 
 def endings(unchecked):
@@ -187,7 +210,7 @@ def endings(unchecked):
     return kinds.most_common()
 
 
-def report(refused, checked, unchecked):
+def report(refused, checked, unchecked, deep=()):
     lines = [f"refused: {len(refused)} of {sum(checked.values())} files that the console checks"]
     same = collections.defaultdict(list)
     for path, check, words in refused:
@@ -198,6 +221,7 @@ def report(refused, checked, unchecked):
         lines += ["", f"{len(files)} times, {CHECKS[check]}: {words}"]
         lines += [f"  {path}: {text}" for path, text in files]
     lines += ["", "looked at:", *(f"  {count:6} {CHECKS[check]}" for check, count in sorted(checked.items()))]
+    lines += ["", "the models with the most levels in their hierarchy:", *(f"  {n:6} {path}" for n, path in sorted(deep, reverse=True)[:5])]
     lines += ["", "the console has no check for:", "  " + (", ".join(f"{count} {end}" for end, count in endings(unchecked)) or "nothing")]
     return lines
 

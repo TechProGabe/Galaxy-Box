@@ -105,7 +105,8 @@ int gxb_autopad_stage(const char* name, int scenario) {
     for (ScenarioDataIter iter = MR::makeBeginScenarioDataIter(); !iter.isEnd(); iter.goNext()) {
         const GalaxyStatusAccessor galaxy = iter.makeAccessor();
         if (!MR::isEqualString(galaxy.getName(), name)) continue;
-        if (scenario > galaxy.getScenarioNum()) return -1;  // the observatory has scenarios without a star
+        // The observatory has scenarios without a star, and some stages have none at all and are there all the same.
+        if (scenario > 1 && scenario > galaxy.getScenarioNum()) return -1;
         MR::copyString(wanted, name, sizeof wanted);
         MR::requestChangeStageInGameWithSyncGameData(name, scenario);
         return 1;

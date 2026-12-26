@@ -215,8 +215,13 @@ Shape ground(float w, float d, int n) {
 /* A board or a ball that shows the screen's copy where it stands, bent by a map that moves: HeatHazeEffect's ShimmerBoard, and what
  * most things with "IndDummy" are */
 void haze() {
-    for (int soft = 0; soft < 2; soft++)
+    /* First as every build is until a console has drawn into a swizzled surface: the copy stays linear, and a bend is cut at 8 pixels, the
+     * end of the chip's matrix. Nothing it refuses is sent, the log says that it is cut, and the picture is NOT GX's */
+    for (int way = 0; way < 3; way++)
     for (int kind = 0; kind < 6; kind++) {                /* a board, one that leans, a ball, the board at 16:9, a floor that goes on behind the camera */
+        const bool cut = way == 0, soft = way == 2;
+        nv2a::bend_copy = cut ? nv2a::BEND_LINEAR : nv2a::BEND_565;
+        const unsigned noted = gx::gx_note_count("ind_far");
         Machine m;
         Model behind = scenery(m), front;
         front.joints = {{"root", -1, {}, {0}}};
@@ -237,8 +242,10 @@ void haze() {
         f.place({{{1, 1, 1}}, {{0, kind == 1 ? 9000 : 0, 0}}, {{0, 0, 150}}}), f.step(), g_update(setter), f.look(), f.draw();
         const char* const names[] = {"haze_board", "haze_leaning", "haze_ball", "haze_wide", "haze_floor", "haze_floor_cut"};
         /* our copy has 512 columns for GX's 640: the edges in it are softer, and nothing else is different */
-        d.compare(std::string(names[kind]) + (soft ? ", both soft" : ""), 8, kind == 4 ? 1000000 : soft ? 400 : (int)real.drawn / 150);
+        d.compare(std::string(names[kind]) + (cut ? ", cut at 8 pixels" : soft ? ", both soft" : ""), 8, cut || kind == 4 ? 1000000 : soft ? 400 : (int)real.drawn / 150);
         CHECK(real.most_bend > 5);
+        CHECK((gx::gx_note_count("ind_far") > noted) == (cut && real.most_bend > 8));
+        nv2a::bend_copy = nv2a::BEND_565;
     }
 }
 
@@ -718,6 +725,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> only;
     setvbuf(stdout, nullptr, _IOLBF, 0);
     b_stop = stop;
+    nv2a::bend_copy = nv2a::BEND_565;                     /* what is wanted once a console has shown it. haze() has the other too */
     start_memory();
     g_start();
     for (int i = 1; i < argc; i++) {

@@ -31,17 +31,18 @@ pub fn effects(extras: &[(usize, bool)], textures: &[(&str, Picture)]) -> Vec<u8
     b.0
 }
 
-/// Emits a particle a frame from a point upwards, for a second or for ever.
+/// Emits about a particle a frame from a point upwards, for a second or for ever. With variations: the order of the random numbers counts.
 fn emitter(forever: bool) -> Vec<u8> {
     let mut b = Big::new();
     b.u32(0).u32(0); // flags, unused
     b.f32s(&[1.0, 1.0, 1.0]); // scale
     b.f32s(&[0.0; 3]); // position
     b.f32s(&[0.0, 1.0, 0.0]); // direction
-    b.f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0]); // starting speeds
-    b.f32s(&[0.0; 3]); // spread, variation
-    b.f32s(&[1.0, 0.0, 0.0, 0.0]); // rate and its variation
-    b.u16s(&[0, 0, 0, if forever { 0 } else { 60 }, 30, 0, 0, 1]); // turns, frames, lifetime, size, divisions, step
+    b.f32s(&[0.0, 0.0, 0.5, 5.0]); // starting speeds: from the middle, from the axis, in any direction, in the emitter's
+    b.f32s(&[0.1, 0.5]); // spread, variation of the speed
+    b.f32s(&[1.0, 0.5, 0.5]); // rate and its variation, variation of the lifetime
+    b.f32s(&[1.0, 0.0, 0.0, 0.0]); // the part of the volume it comes from, air
+    b.u16s(&[0, 0, 0, if forever { 0 } else { 60 }, 0, 30, 0, 0]); // turns, frames, the first one, lifetime, size, divisions
     b.bytes(&[0; 4]);
     block("BEM1", &b)
 }

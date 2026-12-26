@@ -20,6 +20,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "cpu.h"
@@ -157,8 +158,10 @@ class Machine {
         return v;
     }
     static constexpr int kWhole = 60;
-    std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first. Found by looks, so an old one may be among them
-    std::string all_threads() const;                         // the running one first, with all of its stack
+    std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first, by the CPU's own list of calls (Cpu::Frame)
+    u32 stack_used(const Thread& t) const;                   // the most it ever was. An array that nobody wrote to, at the deepest place, doesn't show
+    std::string registers(const Cpu& cpu) const;
+    std::string all_threads() const;                         // the running one first, with all of its stack and its registers
     void say(const std::string& line);
 
     // A division that the CPU refuses. As the kernel does, the handlers in the list at fs:[0] are asked, then this one if there is any.

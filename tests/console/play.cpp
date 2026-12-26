@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [patience=S] [wall=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -11,7 +11,8 @@
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
 // less: one heap gets this size, for tests.
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
-// may give them out again. Whoever still uses one then fails, and not only now and then.
+// may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
+// the heaps are exactly as full as on a console.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
@@ -25,8 +26,11 @@
 //   sound RATE FRAMES             followed by 16-bit samples, left and right, from the start on; at the end, if the game opened the chip
 //   voices STARTED REFUSED STUCK
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
-//   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks= biggest=
-//                                 since the change of scene before. has: what it has on a console, piece: the largest free one, biggest: the largest block
+//   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks=
+//                                 since the change of scene before. has: what it has on a console, piece: the largest free one
+//   near PATH, byte N      when it failed: a file that the running thread has the address of. At most three
+//   stage STARS NAME       every stage that the pack's tables have
+//   pool SCENE size= peak= count= full_size= full_peak= name=WORDS    all of a kind together, how many there are, and the fullest of them
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
 //   details BYTES, and the bytes: its state.txt
@@ -62,7 +66,7 @@ static Console* the_console;
 
 // For freed=: JKRHeap, as in census.cpp, and the head of a block of a JKRExpHeap: 'HM' while it's in use, its size at 4.
 enum : u32 { kStart = 0x30, kEnd = 0x34, kBlock = 16, kInUse = 0x484D };
-constexpr u32 kHeld = 64, kHeldBytes = 1024;  // of each heap: too little to matter for its size
+constexpr u32 kHeldBytes = 1024;  // no bigger block is held back
 
 extern "C" void gxb_log(const char* format, ...) {  // of the sound chip's model
     char words[300];
@@ -107,6 +111,7 @@ int main(int argc, char** argv) {
     double patience = 0, wall = 0;
     std::string less;
     int freed = -1;
+    size_t held_most = 64;
     std::string poke, prof;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
@@ -118,6 +123,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
         if (!strncmp(argv[i], "freed=", 6)) freed = atoi(argv[i] + 6) & 255;
+        if (!strncmp(argv[i], "held=", 5)) held_most = static_cast<size_t>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
@@ -206,7 +212,7 @@ int main(int argc, char** argv) {
             std::deque<u32>& waits = held[heap];
             u32 instead = 0;
             if (std::find(waits.begin(), waits.end(), at) == waits.end()) waits.push_back(at);  // else it was given back twice
-            if (waits.size() > kHeld) instead = waits.front(), waits.pop_front();
+            if (waits.size() > held_most) instead = waits.front(), waits.pop_front();
             k.store<u32>(t.cpu.r[ESP] + 4, instead);
         });
         // When it's done: before that it calls the destructors of what lies in the heap.
@@ -340,7 +346,8 @@ int main(int argc, char** argv) {
         code = 1, failed = e.what();
     }
     log();
-    if (census) census->print("now");
+    if (census) census->print("now"), census->print_stages();
+    if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
     if (gxb_audio_is_open()) {
         const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
@@ -370,6 +377,9 @@ int main(int argc, char** argv) {
         }
         printf("%s %zu\n", name, bytes.size());
         fwrite(bytes.data(), 1, bytes.size(), stdout);
+    }
+    for (const auto& t : k.threads) {
+        if (t->stack_high - t->stack_low > 64) printf("stack %u %u %s\n", k.stack_used(*t), t->stack_high - t->stack_low, printable(t->name).c_str());
     }
     printf("methods %zu\n", painter.methods.size());
     if (!code && !no_stage.empty()) code = 1, failed = no_stage;

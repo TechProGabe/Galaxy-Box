@@ -81,7 +81,7 @@ lines wait with it. Buttons:
 ### Developer builds
 
 `GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
-200 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
+160 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
 file, the program is like a normal one.
 
 - **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
@@ -110,6 +110,7 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
   come on once, or comes and goes, or still shines after a change to another stage; that stage, with a crowd of enemies, has another state or other
   pictures when undrawn steps do all of their work. With another build it says `NOT RUN`;
+- in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
 - a function doesn't return to where it was called from.
@@ -183,9 +184,36 @@ One command, one file back. Python, so they work the same on Mac and Windows.
 |---|---|
 | `tools/owner/test.py` | lists the tests of [first-boot.md](first-boot.md). With a name: builds, lays out the folder, and afterwards reads the logs and packs them |
 | `tools/deploy.py` | copies a build to the Xbox by FTP and fetches the logs. It never deletes |
+| `tools/owner/measure.py` | plays the owner's pack on the made-up console and writes down how much memory each heap needs, and how each run ended. See below |
 | `gxprep census` | what is in the real dump: counts and sizes ([prep-tool.md](prep-tool.md)) |
 
 Reports go in `reports/` as text. Screenshots and packs never do.
+
+### The game's memory with the real files
+
+`python3 tools/owner/measure.py --pack <folder> --out <folder outside the repository> title fileselect EggStarGalaxy:2` runs each target by itself on
+the [made-up console](#pictures-without-a-console), so a crash costs only its own run. `stages` is scenario 1 of every stage in the disc's tables, `all` every scenario,
+`EggStarGalaxy:all` those of one stage. `--jobs 4` plays four at a time. After a stop the same command goes on where it was: results
+of the same program, pack and limits are kept (`--again` ignores them). `--build` takes another branch's developer build. It needs one; nothing in the program is changed or
+added for this, `tests/console/census.cpp` watches its heaps from outside.
+
+- **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
+  sensors and draw buffers got; how it ended, and if early, the stack (the made-up CPU's own list of calls, so nothing old is in it), the files that the innermost functions have
+  an address of, the last ones that were loaded and the program's own last `[mem]` lines.
+- **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
+- **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
+  negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
+- A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
+
+**Before that, every file:** `python3 tools/owner/check_pack.py --pack <folder>` gives all files of the pack to the program's own checks, on the same made-up console without the
+game, and lists what they refuse: a real pack takes under a minute. The game itself stops at the first one. It needs
+`GXB_START_GAME=1 GXB_DEVELOPER=1 python3 tools/build.py --debug`. That a file passes doesn't mean that the game gets along with it.
+
+**Freed memory.** In every run of `measure.py`, `play.py` and `tests/console` the made-up console overwrites what the game gives back to a heap with the byte `dd`, and in all
+but `measure.py` it keeps up to 64 small blocks a heap from being given out again at once. So an address like `dddddddd` in a crash is something that was used after it was freed. A
+console doesn't do that: there it would go wrong now and then.
+
+What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
 ## Logs on the console
 

@@ -240,8 +240,8 @@ static inline uint32_t gxb_mesh_format_word(const GxbMeshLayout* l, unsigned slo
     return f == GXB_NV_OFF ? f : f | (uint32_t)l->stride << 8;
 }
 
-/* words from BEGIN to END, without the RETURN after them: what to copy when a
- * segment is copied into the push buffer instead of called */
+/* words from BEGIN to END, without the RETURN after them: what to copy into the push buffer. The GPU
+ * can't call them where they lie (docs/renderer.md) */
 static inline uint32_t gxb_mesh_cmd_words(uint32_t index_count) {
     uint32_t pairs = index_count / 2;
     return 4 + pairs + (pairs + GXB_CMD_MAX_WORDS - 1) / GXB_CMD_MAX_WORDS + (index_count & 1) * 2;

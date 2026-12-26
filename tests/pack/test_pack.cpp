@@ -8,6 +8,7 @@
 #include <map>
 #include <random>
 #include <sstream>
+#include <utility>
 
 #include "../../src/port/boot_check.cpp"
 #include "../../src/port/splash_simple.cpp"

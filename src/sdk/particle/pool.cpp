@@ -137,15 +137,18 @@ constexpr u32 kReportPictures = 600;
 }  // namespace
 
 struct GxbEffects {
+    // tests/console/census.cpp reads these two from outside
+    u32 bytes;           // of all pieces
+    u32 most_live_bytes; // for the log too
     Shelf shelf;
     JKRHeap* heap;
     Piece* pieces;
     JPAResource* chains[kChains];  // by the number's last digits
     u32* seen;                     // a bit for each effect that this scene had
-    u32 now, bytes;                // of all pieces
+    u32 now;
     u32 held, held_bytes, live, live_bytes;
     // For the log
-    u32 most_live, most_live_bytes, different, different_bytes;
+    u32 most_live, different, different_bytes;
     u32 emitters, made, made_ns;
     u32 picture, picture_made, picture_ns, most_made, most_ns, reported;
     bool started;
@@ -263,6 +266,8 @@ JPAResource* make(GxbEffects& e, const u8* file, u16 number) {
 }
 
 }  // namespace
+
+static_assert(offsetof(GxbEffects, bytes) == 0 && offsetof(GxbEffects, most_live_bytes) == 4, "as tests/console/census.cpp has them");
 
 GxbEffects* gxb_effects_open(JKRHeap* heap, u32 emitters) {
     // A new heap makes itself the current one if that was the first of all

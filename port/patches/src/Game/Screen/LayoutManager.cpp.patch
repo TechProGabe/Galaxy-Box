@@ -1,7 +1,17 @@
 diff --git a/src/Game/Screen/LayoutManager.cpp b/src/Game/Screen/LayoutManager.cpp
 --- a/src/Game/Screen/LayoutManager.cpp
 +++ b/src/Game/Screen/LayoutManager.cpp
-@@ -131,8 +131,8 @@ namespace {
+@@ -4,6 +4,9 @@
+ #include "Game/Screen/LayoutPaneCtrl.hpp"
+ #include "Game/System/Language.hpp"
+ #include "Game/System/LayoutHolder.hpp"
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ #include "Game/Util/DrawUtil.hpp"
+ #include "Game/Util/FileUtil.hpp"
+ #include "Game/Util/HashUtil.hpp"
+@@ -131,8 +134,8 @@ namespace {
  LayoutManager::LayoutManager(const char* pLayoutName, bool useArchiveNamePrefix, u32 rootPaneAnimLayerNum, u32 textBoxBufferLength)
      : mLayoutHolder(), mLayout(), mAnimTransList(), mDrawInfo(), mIsScreenHidden(), _61(true), mIndDummyTexMap(), mPaneCount(), mPaneInfoList(),
        mGroupCtrlCount(), mGroupCtrlList(), mLayoutName() {
@@ -11,3 +21,17 @@ diff --git a/src/Game/Screen/LayoutManager.cpp b/src/Game/Screen/LayoutManager.c
          char fileNameFromPrefix[0x80];
          MR::makeLayoutArchiveFileNameFromPrefix(fileNameFromPrefix, sizeof(fileNameFromPrefix), pLayoutName, true);
          MR::removeExtensionString(fileNameWithoutExtension, sizeof(fileNameWithoutExtension), fileNameFromPrefix);
+@@ -209,7 +212,13 @@ void LayoutManager::draw() const {
+     }
+ 
+     MR::setupDrawForNW4RLayout(1.0f, true);
++#ifdef GXB_PORT
++    gxb_draws(mLayoutHolder->mLayoutRes.getResName(static_cast< u32 >(0)), nullptr);
++#endif
+     mLayout->Draw(mDrawInfo);
++#ifdef GXB_PORT
++    gxb_draws(nullptr, nullptr);
++#endif
+ }
+ 
+ void LayoutManager::addPaneCtrl(LayoutPaneCtrl* pPaneCtrl) {

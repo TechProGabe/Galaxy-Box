@@ -48,6 +48,8 @@ license file, so take the idea and write our own code.
 - **Ours**: RXDK's threads have no exception handler, and `SetUnhandledExceptionFilter` does nothing. A crash in a thread that doesn't start in
   `gxb_crash_guard()` (S01) is a silent freeze.
 - **Ours**: Direct3D takes one vertical blank callback. Whoever sets it must also call `gxb_clock_vblank()` (S02).
+- **Ours**: never call in the push buffer. The chip comes back once and stops at the second call; only the console shows it
+  ([renderer.md](renderer.md), "The GPU can't call"). Jumps are fine.
 - `CreateFile` crashes on a `std::thread` thread. Do file work only on `CreateThread` threads.
 - **Ours**: RXDK's `libcpp.lib` carries about 200 KB of exception tables; `libcppnothrow.lib` and every other library we link has none. Link only
   the second. It has only `new` and `delete`; `cmake/cxxabi.cpp` supplies the few other C++ symbols the USB pad code needs (F02).

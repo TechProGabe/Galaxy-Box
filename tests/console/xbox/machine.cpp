@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -366,16 +367,31 @@ std::string Machine::name_of(u32 address) const {
 std::string Machine::where(const Thread& t, int deep) const {
     std::string out = text("%08x %s", t.cpu.ip, name_of(t.cpu.ip).c_str());
     int found = 0;
-    for (u32 at = t.cpu.r[ESP] & ~3u; at < t.stack_high && at >= t.stack_low && found < deep; at += 4) {
-        const u32 v = load<u32>(at);
-        if (!is_code(v) || !is_code(v - 6)) continue;
-        const u8* p = memory + v;
-        if (p[-5] != 0xE8 && !(p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) && !(p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) &&
-            !(p[-6] == 0xFF && (p[-5] & 0x38) == 0x10)) {
-            continue;
-        }
-        out += "\n    " + name_of(v);
+    for (auto frame = t.cpu.frames.rbegin(); frame != t.cpu.frames.rend() && found < deep; ++frame) {
+        if (frame->place < t.cpu.r[ESP] || !is_code(frame->back)) continue;  // returned from, or called by the machine
+        out += "\n    " + name_of(frame->back);
         ++found;
+    }
+    return out;
+}
+
+// What the registers were, and the 16 numbers at each that is an address.
+std::string Machine::registers(const Cpu& cpu) const {
+    static constexpr const char* kNames[] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
+    std::string out;
+    for (int i = 0; i < 8; ++i) {
+        std::string there;
+        if (cpu.r[i] < 0xFD000000) {  // above are the chips
+            u32 words[16];
+            if (!sigsetjmp(bad_access, 0)) {
+                running = 1;
+                memcpy(words, memory + cpu.r[i], sizeof words);
+                running = 0;
+                for (const u32 word : words) there += text(" %08x", word);
+            }
+            running = 0;
+        }
+        out += text("    %s %08x", kNames[i], cpu.r[i]) + (there.empty() ? "" : ":" + there) + "\n";
     }
     return out;
 }
@@ -387,7 +403,7 @@ std::string Machine::all_threads() const {
         const bool running = t.get() == current;
         (running ? first : rest) += text("  thread %08x %s, priority %d, %s\n    ", t->object, t->name.c_str(), t->priority,
                                          running ? "running" : t->state == Thread::kReady ? "ready" : text("waits for %08x", t->waits_for).c_str()) +
-                                    where(*t, running ? kWhole : 14) + "\n";
+                                    where(*t, running ? kWhole : 14) + "\n" + (running ? registers(t->cpu) : "");
     }
     return first + rest;
 }
@@ -605,6 +621,13 @@ void Machine::finish(Thread& t) {
     free_pages += (t.stack_high - t.stack_low) / kPage + 1;
     signal(t.object);
     reschedule();
+}
+
+u32 Machine::stack_used(const Thread& t) const {
+    u32 at = t.stack_low + 64;  // include/gxb/crash.h: the program marks the lowest 64 bytes
+    const u32 fill = load<u32>(at);  // ours, or what src/sdk/os/sched.cpp puts there
+    while (at < t.stack_high && load<u32>(at) == fill) at += 4;
+    return t.stack_high - at;
 }
 
 void Machine::show_threads() {

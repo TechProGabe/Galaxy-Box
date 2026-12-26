@@ -175,6 +175,10 @@ Picture seen(Machine& m) {
     }
     return p;
 }
+// Every build until a console has drawn into a swizzled surface (nv2a.h, bend_copy): the screen's copy stays linear, and bends of the
+// ocean, the road and the whirlpool are cut at 8 pixels, the end of the chip's matrix. Then the picture isn't GX's, and how far off it is
+// is only printed. The runs with the copy that is wanted keep their limits
+bool cut;
 // The contours are a pixel wide and may lie a pixel apart, so a few pixels may differ a lot: `apart` in a thousand by more than 32
 void difference(const Picture& got, const Picture& want, const char* what, unsigned apart) {
     unsigned over8 = 0, over32 = 0, edges = 0, worst = 0;
@@ -186,6 +190,7 @@ void difference(const Picture& got, const Picture& want, const char* what, unsig
         over8 += off > 8, over32 += off > 32, worst = std::max(worst, off), mean += off;
     }
     printf("  %-26s mean %.3f, worst %u, over 8: %u, over 32: %u (%u at edges)\n", what, mean / (640 * 480), worst, over8, over32, edges);
+    if (cut) return;
     if (apart) CHECK(over32 * 1000 <= apart * want.edge.size() && mean / (640 * 480) < 0.075 * apart);
     else CHECK(over8 <= 5 && mean / (640 * 480) < 0.5);
 }
@@ -282,10 +287,18 @@ int main(int argc, char** argv) {
             return 0;
         } else only.push_back(a);
     }
+    nv2a::bend_copy = nv2a::BEND_565;                     /* what is wanted once a console has shown it: nv2a.h */
     start_memory();
     art = new Art;
     w_texture = [](const char* name) { return art->find(name); };
     for (const Scene& s : kScenes)
         if (only.empty() || std::find(only.begin(), only.end(), s.name) != only.end()) run(s);
+    if (kOriginal || blind) return 0;
+    cut = true, nv2a::bend_copy = nv2a::BEND_LINEAR;
+    const unsigned noted = gx::gx_note_count("ind_far");
+    printf("with bends cut at 8 pixels:\n");
+    for (const Scene& s : kScenes)
+        if (only.empty() || std::find(only.begin(), only.end(), s.name) != only.end()) run(s);
+    if (only.empty() || std::find(only.begin(), only.end(), "bowl") != only.end()) CHECK(gx::gx_note_count("ind_far") > noted);     // it bends by 12.7
     return 0;
 }

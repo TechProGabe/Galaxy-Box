@@ -7,7 +7,15 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
  #include "Game/Screen/MoviePlayerSimple.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Screen/THPSimplePlayerWrapper.hpp"
-@@ -49,6 +51,7 @@ MoviePlayerSimple::~MoviePlayerSimple() {
+@@ -16,6 +18,7 @@
+ #include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JKernel/JKRDisposer.hpp>
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
++#include <JSystem/JKernel/JKRSolidHeap.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ 
+ namespace {
+@@ -49,6 +52,7 @@ MoviePlayerSimple::~MoviePlayerSimple() {
      SingletonHolder< GameSystem >::get()->mHomeButtonStateNotifier->unregisterMoviePlayerSimple(this);
      mPlayerWrapper->quit();
      delete mPlayerWrapper;
@@ -15,7 +23,19 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
      JKRHeap::destroy(mHeap);
  }
  
-@@ -93,9 +96,13 @@ void MoviePlayerSimple::draw() const {
+@@ -58,7 +62,11 @@ void MoviePlayerSimple::init(const JMapInfoIter& rIter) {
+     mPlayerWrapper = new THPSimplePlayerWrapper("THPシンプルプレイヤーのラッパ");
+     mPlayerWrapper->init(0);
+ 
++#ifdef GXB_PORT  // 1.7 MB: the heap of the scene's objects has no room for it
++    mHeap = JKRExpHeap::create(calcNeedMemoryForMovieWorks(), MR::getSceneHeapGDDR3(), true);
++#else
+     mHeap = JKRExpHeap::create(calcNeedMemoryForMovieWorks(), MR::getCurrentHeap(), true);
++#endif
+ 
+     initNerve(GET_NERVE_ANON(MoviePlayerSimpleOff));
+     kill();
+@@ -93,9 +101,13 @@ void MoviePlayerSimple::draw() const {
  }
  
  void MoviePlayerSimple::startMovie(const char* pMovieName, bool a2) {
@@ -29,7 +49,7 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
  
      mMovie->mMovieName = pMovieName;
      mMovie->_18 = a2;
-@@ -168,6 +175,20 @@ void MoviePlayerSimple::exeOpen() {
+@@ -168,6 +180,20 @@ void MoviePlayerSimple::exeOpen() {
          mPlayerWrapper->open(mMovie->mMovieName);
      }
  
@@ -50,7 +70,7 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
      if (mPlayerWrapper->_9) {
          mPlayerWrapper->getVideoInfo(&mMovie->mVideoInfo);
          mMovie->_20 = 0;
-@@ -190,6 +211,13 @@ void MoviePlayerSimple::exePreload() {
+@@ -190,6 +216,13 @@ void MoviePlayerSimple::exePreload() {
  }
  
  void MoviePlayerSimple::exePlaying() {
@@ -64,7 +84,7 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
      if (mMovie->mCurrentFrame + 1 == mPlayerWrapper->getTotalFrame()) {
          mMovie->_24 = 0;
  
-@@ -229,7 +257,11 @@ void MoviePlayerSimple::exeSimpleSuspend() {
+@@ -229,7 +262,11 @@ void MoviePlayerSimple::exeSimpleSuspend() {
  }
  
  void MoviePlayerSimple::control() {
@@ -76,7 +96,7 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
  }
  
  void MoviePlayerSimple::play(bool a1) {
-@@ -242,8 +274,13 @@ void MoviePlayerSimple::play(bool a1) {
+@@ -242,8 +279,13 @@ void MoviePlayerSimple::play(bool a1) {
  void MoviePlayerSimple::stop() {
      mPlayerWrapper->loadStop();
      mPlayerWrapper->close();

@@ -149,7 +149,7 @@ File load(uint32_t size) {
     t.gx_palette = 0xFF, t.gx_format = 6;
     t.rt_gpu_address = (gpu_of(at(f.owner)) + size / 2) & ~127u;
     memcpy(at(f.owner), &t, sizeof t);
-    /* commands long enough to be called where they lie: the GPU reads them there, much later */
+    /* commands of a mesh, which are copied when it's drawn, whatever then becomes of the file */
     uint32_t w[COMMANDS] = {1u << 18 | 0x17FC, 5, 0x40000000u | (COMMANDS - 6) << 18 | 0x1800};
     for (uint32_t i = 3; i < COMMANDS - 3; i++) w[i] = i * 2 % 4 | (i * 2 + 1) % 4 << 16;
     w[COMMANDS - 3] = 1u << 18 | 0x17FC, w[COMMANDS - 1] = 0x00020000;
@@ -168,7 +168,7 @@ void draw_file(const File& f, const File* commands = nullptr) {   /* its own, or
     if (!careless && (commands || r(2))) {
         const File& from = commands ? *commands : f;
         const uint8_t* const own = at(from.owner) + from.commands();
-        m.words = (const uint32_t*)own, m.nwords = COMMANDS - 1, m.words_gpu = gpu_of(own);
+        m.words = (const uint32_t*)own, m.nwords = COMMANDS - 1;
     }
     wanted.push_back({f.owner});                                 /* before: the GPU may get there within the call */
     const uint32_t dropped = gx::gx_stats.dropped;
@@ -303,7 +303,6 @@ Counts play(uint32_t seed, int changes, double speed, bool finish_first) {
     });
     run_threads();
     GXFlush(), c.finish();
-    if (!careless && !gx::gx_stats.calls) fail("no commands were called where they lie");
     for (const std::string& line : c.log) if (line.find("tex_unknown") != std::string::npos) fail("a texture is missing");
     if (!careless && blocks.size() != before) fail("blocks are left over", (long)blocks.size(), (long)before);
     if (nv2a::most.copies_bytes > pool.size()) fail("the pool has grown");

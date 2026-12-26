@@ -1,0 +1,23 @@
+diff --git a/src/nw4r/lyt/lyt_material.cpp b/src/nw4r/lyt/lyt_material.cpp
+--- a/src/nw4r/lyt/lyt_material.cpp
++++ b/src/nw4r/lyt/lyt_material.cpp
+@@ -8,6 +8,9 @@
+ #include "nw4r/math/types.h"
+ #include "nw4r/ut/inlines.h"
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ const GXColorS10 DefaultBlackColor = {0, 0, 0, 0};
+ 
+@@ -651,6 +654,9 @@ namespace nw4r {
+             bool useVtxColor = true;
+             bool useMatColor = false;
+ 
++#ifdef GXB_PORT
++            gxb_draws_part(mName);
++#endif
+             GXSetNumChans(1);
+ 
+             if (IsChanCtrlCap()) {
