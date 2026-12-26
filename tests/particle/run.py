@@ -88,7 +88,8 @@ def build(cxx, folder, name, jparticle, chip, checked):
     game = [*jparticle, *(PETARI / path for path in REST), HERE / "game_side.cpp"]
     if chip:
         game += [*sorted((ROOT / "src/sdk/particle").glob("*.cpp")), ROOT / "src/sdk/layout/tpl.cpp"]
-        host = [HERE / "test_particle.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/copy.cpp", ROOT / "src/nv2a/tiles.cpp",
+        host = [HERE / "test_particle.cpp", ROOT / "tests/nv2a/vp_run.cpp",
+                *(path for path in (ROOT / f"src/nv2a/{name}.cpp" for name in ("driver", "copy", "targets", "tiles")) if path.exists()),
                 *sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp")))]
     else:
         host = [HERE / "wii_gx.cpp"]
