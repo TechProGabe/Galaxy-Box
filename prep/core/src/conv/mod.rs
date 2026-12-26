@@ -20,6 +20,8 @@ pub mod yaz0;
 pub mod tex;
 
 // P05
+pub mod dol;
+pub mod j3d;
 
 // P06
 
@@ -34,7 +36,10 @@ pub static CONVERTERS: &[&dyn Converter] = &[
     // P04
     &tex::file::TextureFile,
     // P05
-
+    &dol::Program,
+    &j3d::Animation,
+    &j3d::Model,
+    &j3d::SoundAnimation,
     // P06
 
     // P10

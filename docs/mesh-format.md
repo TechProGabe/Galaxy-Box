@@ -35,9 +35,9 @@ Each section starts 32-byte aligned and its size is a multiple of 32, padded wit
 section's. Loading is: read the three sections to their places, call `gxb_mesh_validate`, store the two GPU addresses in
 `rt_gpu_base` and `rt_cmd_base`. Nothing else is written, and all instances of a model share one mesh.
 
-**In a converted model file** (default; P05 and G06 may agree on another): `VTX1` and `SHP1` are gone, and a block takes their
-place, starting 32-byte aligned: `u32 'MSH1'` (0x4D534831), `u32` block size, `u32` GPU section offset, `u32` CMD section offset, 16 zero
-bytes, then the CPU section. The two offsets count from the start of the file. The GPU section follows the last J3D block, and CMD follows it.
+**In a converted model file**: `VTX1` and `SHP1` are gone, and a block takes their place, starting 32-byte aligned: `u32 'MSH1'`
+(0x4D534831), `u32` block size, 24 zero bytes, then the CPU section. The other two sections are pack files of their own,
+`<path>/vertices` and `<path>/commands`, because each goes to its own kind of memory. The rest: [model-format.md](model-format.md).
 
 **CPU table order**: header, shapes, layouts, batches, palette, source positions, no gaps. Readers use the offsets, not the order.
 
@@ -50,7 +50,7 @@ reserved fields are 0.
 
 One `GxbMeshShape` per entry of `SHP1`, in **shape number** order (after `SHP1`'s index table), including shapes that draw nothing.
 
-- `gx_attrs`: bit n set when the shape's descriptor list has GXAttr n with a type other than `GX_NONE`.
+- `gx_attrs`: bit n set when the shape's descriptor list has GXAttr n with a type other than `GX_NONE`. Except NBT: GXAttr 25, but bit 21 here.
 - `mtx_type`, `src_group_count`: `mShapeMtxType`, `mMtxGroupNum`.
 - `cull_center`, `cull_radius`: if every batch of the shape uses the same single matrix, a sphere around the decoded vertices: center =
   middle of their box, rounded to `f32`; radius = largest distance from that `f32` center in `f64`, rounded up to the next `f32`. For
@@ -58,16 +58,22 @@ One `GxbMeshShape` per entry of `SHP1`, in **shape number** order (after `SHP1`'
 - `SHP1`'s own radius, min and max are dropped. The decompiled code copies them into `J3DShape` and never reads them.
   G06 sets those fields from the sphere. Joint boxes, which the game does use, stay in `JNT1`.
 
-A shape with more than 65,535 vertices is a conversion error.
+A shape with more than 65,535 vertices is a conversion error, since a shape has one vertex offset and 16-bit indices. So is a matrix group
+whose chosen primitive has over 131,070 indices, since groups aren't split.
 
 ### Decoding the source
 
-GX arrays: position 3 values, normal 3, NBT 9 (normal, binormal, tangent, one index), texture coordinate 2, color 4 bytes. Integers are divided by
-2^frac from the model's format list. As in the game, s16 and f32 are the only number types, and colors are RGBA8. Anything else is a
-conversion error. A missing component (XY positions, S-only coordinates, RGB) decodes as 0, alpha as 255. Primitives other than
+GX arrays: position 3 values, normal 3, NBT 9 (normal, binormal, tangent), texture coordinate 2, color 4 bytes. NBT has one index, or three with
+`GX_NRM_NBT3`: then the binormal and tangent are the second and third vector of their own index's element. NBT uses the format list's entry for
+the normal. Integers are divided by 2^frac from that list, but normals have a fixed scale: 2^14 for s16, 2^6 for s8.
+
+`J3DShape` sets an array's stride from f32 or not: 12 or 6 bytes for a position, 8 or 4 for a coordinate, 4 for a color. So the game's
+models should have s16, f32 and RGBA8. The converter also reads u8, s8, u16 and the other color formats, at those strides. A missing component (XY positions, S-only coordinates, RGB) decodes as 0, alpha as 255. Primitives other than
 triangles, strips, fans and quads are errors.
 
-Convert only vertices that a display list uses. Read a list until its size runs out or a 0 command byte.
+Convert only vertices that a display list uses. A vertex has its attributes in GXAttr order, NBT in the normal's place, whatever the order of the
+descriptor list. Read a list until its size runs out or a 0 command byte; anything but zeros after that is an error. So is the highest
+index (0xFF, 0xFFFF), which makes GX skip the vertex.
 
 ### Attributes
 
@@ -75,8 +81,8 @@ In this order in the vertex, each present only if the source shape has it:
 
 | slot | attribute | format | when |
 |---|---|---|---|
-| 0 | position | `S16X4` = x, y, z, row; `pos_frac` = the source's frac | source is s16 |
-| | | `F32X4` = x, y, z, row | f32, shape has `PNMTXIDX` |
+| 0 | position | `S16X4` = x, y, z, row; `pos_frac` = the source's frac | source is s16, s8 or u8 |
+| | | `F32X4` = x, y, z, row | f32 or u16, shape has `PNMTXIDX` |
 | | | `F32X3` | f32, shape has none |
 | 2 | normal | `CMP` | every normal, binormal and tangent the shape uses is within 1/32 of length 1, or is 0 |
 | 5, 6 | binormal, tangent | `F32X3`, all three alike | otherwise |
@@ -119,7 +125,7 @@ must equal that vertex's `PNMTXIDX` or `PNMTXIDX` + 30; anything else is an erro
 Triangle order never changes: blended materials depend on it.
 
 **Triangle list**: strip triangle i is (i, i+1, i+2), or (i+1, i, i+2) for odd i; fan (0, i+1, i+2); quad (0, 1, 2), (0, 2, 3). Leave out
-triangles with two equal output indices.
+triangles with two equal output indices, here and in the strip's runs of 3. GX strips stay whole.
 
 **Strip**: each GX strip is a run; each fan, quad or list triangle is a run of 3. Join runs by repeating the last index, then the new run's
 first; repeat that first one again if the strip had an odd length before joining. Every run then starts at an even place, which keeps its
@@ -128,7 +134,7 @@ winding.
 A GX primitive with fewer than 3 vertices (4 for a quad) adds nothing to either.
 
 **Choose** the strip if `4 * strip_length <= 3 * list_length`, else the list. After all merging is done, a batch whose list is empty is
-dropped. A shape left with no batches stores no vertices; in any other shape every vertex stays, drawn or not.
+dropped. A shape left with no batches stores no vertices, and its formats are chosen as if it never had any; in any other shape every vertex stays, drawn or not.
 
 GX front faces are kept as they are; the cull mode belongs to the state layer (G05).
 
@@ -151,7 +157,7 @@ Little-endian 32-bit words, packed in batch order with no gaps:
 - `draw_mtx_count` = `DRW1`'s matrix count minus `EVP1`'s envelope count, as `J3DModelLoader::readDraw` does.
 - `first_pos`, `first_nrm`: element 0 of the source arrays, decoded, 0 if there is no array. `MirrorCamera` takes a mirror's plane from them.
 - **Source positions** (`GXB_MESH_HAS_SRC_POS`): each output vertex's source position index, for all shapes. Written only for models with a
-  material name containing `Fur`, the test the game itself uses, plus any on P05's exception list. `src_pos_count` is `INF1`'s vertex count for every model.
+  material name containing `Fur`, the test the game itself uses. `src_pos_count` is `INF1`'s vertex count for every model.
 
 ## Drawing
 
@@ -267,7 +273,7 @@ D3D8 keeps for itself (G03, G04).
 | question | default until then |
 |---|---|
 | Are there f32 positions worth storing as s16? | No, keep f32: planets are large and errors show as cracks |
-| Do any shapes exceed 65,535 vertices, use U8/S8/U16 data, or lack a first matrix? | Conversion error that names the shape |
+| Do any shapes exceed 65,535 vertices, or lack a first matrix? | Conversion error that names the shape |
 | Do attributes exist that the shape's material never reads (often color)? | Kept: the game swaps materials |
 | Are many color arrays one constant value? | Kept, 4 bytes a vertex |
 | Would reordering opaque triangles for the vertex cache pay? | Source order. O09 decides with console numbers |
