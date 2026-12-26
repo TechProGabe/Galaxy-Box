@@ -135,28 +135,5 @@ __DSP_remove_task
 # A05: sound for the Remote's speaker
 WENCGetEncodeData
 
-# I02: Remote and Nunchuk
-KPADInit
-KPADRead
-KPADReset
-KPADSetAccParam
-KPADSetBtnRepeat
-KPADSetDistParam
-KPADSetHoriParam
-KPADSetPosParam
-KPADSetSensorHeight
-WPADCanSendStreamData
-WPADControlMotor
-WPADControlSpeaker
-WPADDisconnect
-WPADGetSensorBarPosition
-WPADGetSpeakerVolume
-WPADIsSpeakerEnabled
-WPADRegisterAllocator
-WPADSendStreamData
-WPADSetAutoSleepTime
-WPADSetConnectCallback
-WPADSetExtensionCallback
-
 # nobody: game code Petari has no body for, and the meaning isn't established
 _ZN4nw4r3lyt4PaneC2Ev
