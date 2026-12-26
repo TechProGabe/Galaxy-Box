@@ -155,7 +155,14 @@ uint32_t materials(const Block& b, uint32_t textures) {
     uint32_t records = 0;
     for (uint32_t i = 0; i < count; ++i) {
         const uint32_t r = b.u16(remap + i * 2);
-        records = r + 1 > records ? r + 1 : records;
+        if (r + 1 >= records) {
+            records = r + 1;
+            continue;
+        }
+        // J3D counts the different ones by the highest so far, and the game makes room for that many.
+        uint32_t before = 0;
+        while (before < i && b.u16(remap + before * 2) != r) ++before;
+        if (before == i) b.bad("a material out of order", i);
     }
     const uint32_t first = b.table(0x0C, records, record, 2, "materials");
     // J3D takes "none" for 255 stages, and for a way to cull that isn't one.
