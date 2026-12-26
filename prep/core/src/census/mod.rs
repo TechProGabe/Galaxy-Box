@@ -11,6 +11,7 @@
 //! file is held at a time (an archive with everything in it), never the disc.
 
 mod bend;
+mod colors;
 mod placed;
 mod report;
 mod sound;
@@ -333,6 +334,7 @@ pub struct Census {
     textures: BTreeMap<(&'static str, &'static str, u32), Sum>,
     bad_records: u64,
     texture_list: String,
+    colors: colors::Shapes,
     models: Models,
     materials: tev::Materials,
     sounds: sound::Sounds,
@@ -472,10 +474,11 @@ impl Census {
             Kind::ARCHIVE => self.archive(&o),
             Kind::SOUND_BANK => self.sounds.add(&o.path, &o.data),
             Kind::MODEL if o.flags & FLAG_GPU == 0 => {
-                self.model(&o.data);
+                self.model(&o.path, &o.data);
                 self.materials.add(&o.data);
                 self.textures(&o.path, &o.data);
             }
+            Kind::MODEL => self.colors.vertices(&o.path, &o.data),
             Kind::TEXTURE | Kind::PARTICLES | Kind::FONT if o.flags & FLAG_GPU == 0 => {
                 self.textures(&o.path, &o.data);
             }
@@ -551,10 +554,11 @@ impl Census {
     }
 
     /// Reads the mesh a converted model holds in its `MSH1` block (`include/gxb/mesh.h`).
-    fn model(&mut self, data: &[u8]) {
+    fn model(&mut self, path: &str, data: &[u8]) {
         let Some(mesh) = block(data, b"MSH1").and_then(|b| b.get(32..)) else {
             return;
         };
+        self.colors.model(path, mesh);
         if self.mesh(mesh).is_none() {
             self.models.unreadable += 1;
         }
@@ -630,6 +634,11 @@ impl Census {
             "# From gxprep census. Bytes on the Wii for the same levels, bytes here, GX format, stored as, size on the disc, size as\n\
              # stored, levels, flags and pixel offset (hex; the same offset in one file is one picture), number in the file, path\n",
         ) + &self.texture_list
+    }
+
+    /// What one color for a whole shape would save, by file.
+    pub fn colors_list(&self) -> String {
+        self.colors.list()
     }
 
     /// The objects that each stage places. It has names of objects.
