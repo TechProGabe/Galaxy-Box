@@ -70,14 +70,15 @@ struct Console : Machine {
   private:
     bool booted_ = false;
     u32 pad_reads_ = 0;
+    std::map<u32, std::string> opened_;
 
     // E: for the saves, in place of src/sdk/nand/disk_xbox.cpp and always in order. tests/nand has the drive that isn't.
     void drive() {
         enum : u32 { kOk, kMissing };
         const auto file = [this](u32 handle) -> std::vector<u8>& {
-            for (auto& [name, data] : saves)
-                if (handle == handle_of(name)) return data;
-            throw Fault("a save's file that isn't open");
+            const auto found = saves.find(opened_[handle]);
+            if (found == saves.end()) throw Fault("a save's file that isn't open");
+            return found->second;
         };
         replace_simple("gxb::save::disk_folder(char const*)", [](Thread&) { return kOk; });
         replace_simple("gxb::save::disk_room(unsigned int&)", [this](Thread& t) { return store<u32>(arg(t, 0), 1u << 30), kOk; });
@@ -90,7 +91,9 @@ struct Console : Machine {
         replace_simple("gxb::save::disk_open(char const*, bool, void*&, unsigned int&)", [this](Thread& t) {
             const auto found = saves.find(string(arg(t, 0)));
             if (found == saves.end()) return kMissing;
-            store<u32>(arg(t, 2), handle_of(found->first));
+            const u32 handle = 0x7000 + static_cast<u32>(opened_.size()) * 4;  // not one of the kernel's, so that closing it does nothing
+            opened_[handle] = found->first;
+            store<u32>(arg(t, 2), handle);
             store<u32>(arg(t, 3), static_cast<u32>(found->second.size()));
             return kOk;
         });
@@ -105,8 +108,6 @@ struct Console : Machine {
             return memcpy(data.data() + arg(t, 1), memory + arg(t, 2), arg(t, 3)), kOk;
         });
     }
-    // Not one of the kernel's, so that closing it does nothing.
-    u32 handle_of(const std::string& name) const { return 0x7000 + static_cast<u32>(std::distance(saves.begin(), saves.find(name))) * 4; }
 
     u32 boot(Script& s) {
         s.t.name = "main";

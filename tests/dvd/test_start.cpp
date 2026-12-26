@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The start of the game (card S06): default.xbe from its entry point through gxbGameMain, the logo scene, the permanent archives and
-// the title screen to the file select, on the made-up console. Nothing in between is replaced, so it also runs the converted models,
+// the title screen to the file select, on the made-up console. No part of the game is replaced, so it also runs the converted models,
 // effects, layouts and saves of the made-up pack.
 //
 //   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit]
