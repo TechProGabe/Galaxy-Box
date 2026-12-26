@@ -1,0 +1,40 @@
+diff --git a/src/Game/Animation/XanimePlayer.cpp b/src/Game/Animation/XanimePlayer.cpp
+--- a/src/Game/Animation/XanimePlayer.cpp
++++ b/src/Game/Animation/XanimePlayer.cpp
+@@ -1,6 +1,9 @@
+ #include "Game/Animation/XanimePlayer.hpp"
+ #include "Game/Animation/XanimeCore.hpp"
+ #include "Game/Animation/XanimeResource.hpp"
++#ifdef GXB_PORT
++#include "Game/Util/HashUtil.hpp"
++#endif
+ #include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
+ #include <JSystem/J3DGraphAnimator/J3DJoint.hpp>
+ #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
+@@ -501,6 +504,26 @@ bool XanimePlayer::isRun(const char* pName) const {
+         return mResourceTable->findResMotion(pName) == getSimpleGroup()->_20[0];
+     }
+ 
++#ifdef GXB_PORT
++    return isRun(pName, MR::getHashCode(pName));
++}
++
++// With the name's hash. The animation that runs has the hash of its own, so most names are known not to be its without a search. 0: it is
++// the group for single files.
++bool XanimePlayer::isRun(const char* pName, u32 hash) const {
++    if (mCurrentAnimation == nullptr || (mCurrentAnimation->mHash != hash && mCurrentAnimation->mHash != 0)) {
++        return false;
++    }
++
++    if (mCurrentAnimation == getSimpleGroup()) {
++        return mResourceTable->findResMotion(pName) == getSimpleGroup()->_20[0];
++    }
++
++    if (const XanimeGroupInfo* pInfo = mResourceTable->getGroupInfoFromHash(hash)) {
++        return mCurrentAnimation == pInfo;  // two animations of a table may have one hash
++    }
++#endif
++
+     return mCurrentAnimation == mResourceTable->getGroupInfo(pName);
+ }
+ 

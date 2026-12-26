@@ -145,7 +145,7 @@ Only after the profiler points there. Each has a plain C version and a test that
 
 ## Searches in every step
 
-Card O14. The game looks for things by name in every step. Instructions a picture (two steps) in a made-up stage with 120 simple objects, on the made-up console,
+Cards O14 and O15. The game looks for things by name in every step. Instructions a picture (two steps) in a made-up stage with 120 simple objects, on the made-up console,
 each with all that it calls:
 
 | | before | now | how |
@@ -160,11 +160,17 @@ each with all that it calls:
   is only read by `MR::isOperatingWPad`, so `isBalanced()` works it out when asked. The samples themselves are kept as before: spins and shakes come from them.
 - **`AudSoundNameConverter::getSoundID`** went through all names from the first of its kind to the end of the table, for every `startLevelSound` of every actor in
   each step. Now a chain for each last byte of the hash: 512 bytes and 2 for each name, in `stationed.napa`. The made-up sound table is too short to show it.
+- **"Is this animation running?"** (O15), 320 times a picture while Mario runs and jumps: `XanimePlayer::isRun` with the ways to it cost 78,100, now at most 7,500. The movement
+  and animation of all objects together are 71,700 less, in a stage of six seconds. The state hash of another run, 1,488 steps of jumps, spins and ground pounds, is the same.
+  - The compiler makes the hash of a name that is written in the call (`gxb::names::game_hash`): `isAnimationRun` has an overload for literals, so none of its callers changed.
+  - The running animation has the hash of its own name. If it is another, the answer is no after 16 instructions. Only the rest is searched for, as before.
+  - A name that comes through a variable (`_728`, the callbacks) is a constant too, and the last one's hash is kept with its address. **Don't give this function a name
+    in memory that is written again**: it would get the old hash.
+  - `findResMotion` searched twice, once to see whether the file is there.
 - `tests/search/run.py` asks Petari's original code and ours the same: every string in the game's source, changed copies of all names in the tables, and made-up tables.
+  For the animations: Mario's table with every entry running, all names in it and all literals in the source, equal names, and different names with one hash.
 
 Left, and not as clear:
-- **`XanimePlayer::isRun`**, 82,000 for 352 calls: Mario asks "is this animation running" by name, and most of it is the hash of that name. Every name is a constant in
-  the program, so its hash could be too, but the callers would have to change (`isAnimationRun`, about 260 places).
 - `JUTNameTab::getIndex`, 10,600 for 56 calls, and `nw4r::lyt::Pane::FindPaneByName`, 11,300 for 152: joints and panes by name, in short lists.
 - `MarioActor`'s shadow makes all joints of the simple model visible in each picture, 8,100.
 - `HitSensorKeeper::getSensor` and `EffectKeeper::getEmitter` compare hashes in lists of a few entries. With real bosses these may grow; a profile will say.
