@@ -393,7 +393,7 @@ Model snake(Machine& m, int reach, bool floats) {
     t.shapes[0].floats = floats;
     return t;
 }
-/* Turns in steps of 32, which the game's table of sines has exactly */
+/* Turns that the game's table of sines has exactly */
 void bend(Actor& a, int turn) {
     a.poses.clear();
     for (size_t i = 0; i < a.model.joints.size(); i++) {
@@ -532,7 +532,7 @@ void joints() {
                     const double v = keyed ? value(tracks[i][k], frame) : values[i][k][(size_t)(frame + 0.5f)];
                     CHECK(fabs(v - real[k]) < (k >= 3 && k < 6 ? 2 : 0.01));
                     if (k < 3) p.scale[k] = (float)v;
-                    else if (k < 6) p.turn[k - 3] = (int)v;
+                    else if (k < 6) p.turn[k - 3] = (int)real[k] & ~3;      /* the game's table of sines has a step for each 4 */
                     else p.place[k - 6] = (float)v;
                 }
                 a.poses.push_back(p);
