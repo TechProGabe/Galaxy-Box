@@ -72,6 +72,9 @@ def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
 
     for name in RESULTS:
         shutil.copyfile(folder / name, OUT / name)
+    music, beside = setup.music_path(pins), OUT / pins["music"]["file"]
+    if music.exists() and not beside.exists():  # one of the player's own stays
+        shutil.copyfile(music, beside)
     data = (OUT / "default.xbe").read_bytes()
     # Bytes of RAM the kernel loads the program into, from the XBE header.
     image = int.from_bytes(data[0x10C:0x110], "little")

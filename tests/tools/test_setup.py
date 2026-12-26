@@ -158,6 +158,33 @@ class SetupTest(unittest.TestCase):
         upstream = self.server({"/tool.zip": self.archive})
         self.assertEqual(self.run_main(self.pins(upstream.url + "/tool.zip"))[0], 3)
 
+    def test_music_is_only_on_the_mirror_and_not_needed(self):
+        song = b"a tone"
+        pins = {**self.pins(), "music": {"file": "tool.zip", "sha256": hashlib.sha256(song).hexdigest(), "size": len(song)}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(setup.install_music(pins))  # nobody to ask
+            self.mirror(song + b"changed")
+            self.assertRaises(setup.HashMismatch, setup.install_music, pins)
+            api, _ = self.mirror(song)
+            self.assertEqual(setup.install_music(pins).read_bytes(), song)
+            asked = len(api.seen)
+            self.assertEqual(setup.install_music(pins), setup.music_path(pins))
+        self.assertEqual(len(api.seen), asked, "the second time must not download")
+        self.assertEqual(list((self.cache / "tmp").iterdir()), [])
+
+    def test_the_mirror_has_the_music_too(self):
+        upstream = self.server({"/tool.zip": self.archive})
+        pins = {**self.pins(upstream.url + "/tool.zip"), "licenses": [],
+                "music": {"file": "song", "sha256": hashlib.sha256(b"a tone").hexdigest(), "size": 6}}
+        pins["tools"]["tool"].update(version="1", source="somewhere")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertRaisesRegex(setup.SetupError, "put song into", setup.make_mirror, pins)
+            (setup.mirror_dir(pins) / "song").write_bytes(b"another")
+            self.assertRaises(setup.HashMismatch, setup.make_mirror, pins)
+            (setup.mirror_dir(pins) / "song").write_bytes(b"a tone")
+            setup.make_mirror(pins)
+        self.assertIn("  song\n", (setup.mirror_dir(pins) / "SHA256SUMS").read_text())
+
     def test_falls_back_to_upstream_unless_mirror_only(self):
         upstream = self.server({"/tool.zip": self.archive})
         api = self.server({})

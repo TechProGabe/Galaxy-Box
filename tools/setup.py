@@ -306,6 +306,32 @@ def install_sdk(pins):
     return final
 
 
+def music_path(pins):
+    return cache_dir() / f"music-{pins['music']['sha256'][:12]}" / pins["music"]["file"]
+
+
+def install_music(pins):
+    """The loading screen's music. Only our mirror has it, and the game does without: None if it can't be had. A wrong file is an error."""
+    final = music_path(pins)
+    if final.exists():
+        return final
+    temp = temp_folder("music")
+    try:
+        try:
+            path = fetch(pins, pins["music"], temp, mirror_only=True)
+        except HashMismatch:
+            raise
+        except SetupError:
+            return None
+        final.parent.mkdir(parents=True, exist_ok=True)
+        copy = temp / "copy"
+        shutil.copyfile(path, copy)  # it may be the mirror's own
+        publish(copy, final)
+    finally:
+        remove_tree(temp)
+    return final
+
+
 # --- mirror ----------------------------------------------------------------------------------------
 
 def make_mirror(pins):
@@ -322,10 +348,15 @@ def make_mirror(pins):
                 publish(path, folder / asset["file"])
         finally:
             remove_tree(temp)
+    music = pins["music"]  # nobody else has it, so it is put there by hand
+    if not (folder / music["file"]).exists():
+        raise SetupError(f"put {music['file']} into {folder} first (tools/loading_music.py makes it)")
+    check_hash(folder / music["file"], music, str(folder))
+    assets[music["file"]] = music
     sources = "".join(f"{name} {tool['version']}\n  source: {tool['source']}\n" +
                       "".join(sorted({f"  {a['file']} from {a['upstream']}\n" for a in tool["assets"].values()}))
                       for name, tool in pins["tools"].items())
-    (folder / "SOURCES.txt").write_bytes(("Unmodified copies of these upstream files.\n\n" + sources).encode())
+    (folder / "SOURCES.txt").write_bytes(("Unmodified copies of these upstream files.\n\n" + sources + f"{music['file']}\n  the loading screen's music: see NOTICE\n").encode())
     sums = "".join(f"{a['sha256']}  {a['file']}\n" for a in sorted(assets.values(), key=lambda a: a["file"]))
     (folder / "SHA256SUMS").write_bytes(sums.encode())
     expected = {*assets, "SOURCES.txt", "SHA256SUMS"}
@@ -360,6 +391,8 @@ def main(argv=None):
         for name in names:
             path = install_sdk(pins) if name == "sdk" else install_tool(pins, name, host, args.mirror_only)
             print(f"{name:7} {path}", flush=True)
+        if not args.only:
+            print(f"music   {install_music(pins) or 'not available: the loading screen will be silent'}", flush=True)
     except (SetupError, OSError, zipfile.BadZipFile, tarfile.TarError) as error:
         print(f"setup failed: {error}", file=sys.stderr)
         return getattr(error, "exit_code", 1)

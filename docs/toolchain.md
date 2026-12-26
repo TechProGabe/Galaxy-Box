@@ -25,9 +25,12 @@ license files and `SOURCES.txt`. RXDK-SDK is an ordinary git checkout at its com
 A file that doesn't match stops setup with exit code 3; nothing is installed. Tool folders have the pin in their name, so changing a pin
 installs next to the old one and worktrees with different pins can share the cache.
 
+`LOADING.GXM`, the loading screen's music, comes from our release only, and nothing needs it: if it isn't to be had, `setup.py` says so
+and goes on. `build.py` puts it beside `default.xbe`, unless there is one already. More in [controls-and-ui.md](controls-and-ui.md#loading-screen).
+
 **Changing a pin:** edit `pins.json` and raise the mirror tag (`toolchain-2`), since released files are never replaced. Then run
 `python3 tools/setup.py --make-mirror`, which collects all files, licenses, `SOURCES.txt` and `SHA256SUMS` in one folder, and upload that
-folder's contents as the new release before pushing.
+folder's contents as the new release before pushing. Only `LOADING.GXM` has to be put there by hand; it says where.
 
 The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the newer repos above.
 
