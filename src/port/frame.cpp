@@ -47,7 +47,7 @@ struct Frames {
 };
 Frames frames;
 void (*between)();
-void (*before_show)();
+void (*before_show[GXB_SHOW_PLACES])();
 
 uint32_t blanks() { return static_cast<uint32_t>(VIGetRetraceCount()); }
 void wait_blank() {
@@ -117,7 +117,9 @@ void gxb_frame_show(void* xfb) {
         while (blanks() - f.start_blank < hold);
         f.report.blank_us += to_us(gxb_time_ns() - from);
     }
-    if (before_show) before_show();
+    for (void (*const fn)() : before_show) {
+        if (fn) fn();
+    }
     gxb_video_next();
     GXCopyDisp(xfb, 0);  // the driver flips, and tells the watchdog
     ++f.report.pictures;
@@ -130,7 +132,7 @@ void gxb_frame_show(void* xfb) {
 }
 
 void gxb_frame_between(void (*fn)(void)) { between = fn; }
-void gxb_frame_before_show(void (*fn)(void)) { before_show = fn; }
+void gxb_frame_before_show(int place, void (*fn)(void)) { before_show[place] = fn; }
 
 void gxb_frame_wait(void) {
     if (between) between();  // a long stay in there counts as a pause: the pacer starts no burst after it

@@ -78,6 +78,9 @@ BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalax
 # Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
 # is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
 LATE = {}
+# Begins with a camera that flies around, and then Mario flies in, 9 s together. SKIP holds Start in both of them
+WATCH = play.stage_line("EggStarGalaxy:4") + "stage+13 state\n"
+SKIP = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
@@ -636,7 +639,7 @@ def state_hash(s):
         s.say(f"  {asked} of them with the function that asked for it")
         if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
             s.fail("who asked for the memory in scene.napa isn't known for enough of it")
-        if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
+        if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 4:
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
 
 
@@ -719,6 +722,39 @@ def list_with_a_controller(s):
     if min(parts) < 500:
         s.fail(f"the music stops while the list is open: {parts}")
     s.say(f"with a controller: through the pause menu back to the list, no save written, in {took:.1f} s; the music meanwhile {min(parts)} to {max(parts)}")
+
+
+def actors(details):
+    """state.txt: of every actor its name, its flags, and where it is."""
+    lines = [line.split() for line in details.decode().splitlines()]
+    return [(bytes.fromhex(line[3].rstrip("-")).decode("cp932"), line[4], struct.unpack(">3f", bytes.fromhex("".join(line[8:11])))) for line in lines]
+
+
+@step("skip", developer=True)
+def skip(s):
+    """The camera and the flight that a galaxy begins with, watched and skipped with Start: afterwards everything is the same."""
+    watched, _, took = s.run(0, "heaps=1", until="stage+13.2", script=WATCH)
+    skipped, images, more = s.run(6, "heaps=1", until="stage+13.2", script=SKIP)
+    times = [sum(line.startswith("[skip] ") for line in run.log) for run in (watched, skipped)]
+    if times != [0, 2]:
+        s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
+    start = skipped.points["stage"]
+    hints = [number for number, at, *_ in skipped.pictures if number in images and images[number][2][(418 * 640 + 295) * 3:][:9] == bytes(9) and start + 1.1 < at < start + 1.9]
+    if not hints:
+        s.fail("no picture has the hint in it")
+    else:
+        s.save("skip", images[hints[-1]])
+    a, b = actors(watched.details), actors(skipped.details)
+    if [one[:2] for one in a] != [one[:2] for one in b]:
+        s.fail(f"after skipping, other actors are there, or they are otherwise: {set(x[:2] for x in a) ^ set(x[:2] for x in b)}")
+    # Skipped, the flight lets go of Mario where it would have ended, standing. Watched, he comes out of it with a small jump
+    far = {name: max(abs(p - q) for p, q in zip(at, to)) for (name, _, at), (_, _, to) in zip(a, b)}
+    if not a or max(far.values()) > 100:
+        s.fail(f"after skipping, something is elsewhere: {far}")
+    used = [{name: (numbers["used"], numbers["blocks"]) for scene, name, numbers in run.heaps if scene == "now"} for run in (watched, skipped)]
+    if used[0] != used[1] or not used[0]:
+        s.fail(f"after skipping, other memory is in use: {used}")
+    s.say(f"a galaxy's first camera and flight, watched and skipped: {len(a)} actors and {len(used[0])} heaps are the same, in {took + more:.1f} s")
 
 
 @step("save", developer=True)

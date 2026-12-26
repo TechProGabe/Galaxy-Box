@@ -1,7 +1,12 @@
 diff --git a/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp b/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
 --- a/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
 +++ b/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
-@@ -83,7 +83,9 @@ void GameSceneScenarioOpeningCameraState::exePlay() {
+@@ -1,3 +1,4 @@
++#include <gxb/skip.h>
+ #include "Game/Scene/GameSceneScenarioOpeningCameraState.hpp"
+ #include "Game/AudioLib/AudSystem.hpp"
+ #include "Game/AudioLib/AudWrap.hpp"
+@@ -83,7 +84,9 @@ void GameSceneScenarioOpeningCameraState::exePlay() {
          }
  
          if (MR::isStep(this, MR::getStartAnimCameraFrame() - 20)) {
@@ -12,3 +17,15 @@ diff --git a/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp b/src/Game/S
          }
  
          if (MR::isStartAnimCameraEnd() && MR::isStopCinemaFrame()) {
+@@ -98,5 +101,11 @@ bool GameSceneScenarioOpeningCameraState::trySkipTrigger() const {
+         return false;
+     }
+ 
++#ifdef GXB_PORT  // also at the first time (U10)
++    if (gxb_skip()) {
++        return true;
++    }
++#endif
++
+     return !MR::isAlreadyVisitedCurrentStageAndScenario() ? false : MR::testSystemPadTriggerDecide();
+ }

@@ -64,6 +64,7 @@ def remote(cxx, folder):
     (folder / "overlay.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
     flags += ["-ivfsoverlay", folder / "overlay.json"]
     sources = [HERE / "test_remote.cpp", HERE / "game_parts.cpp", ROOT / "src/sdk/wpad/kpad.cpp", ROOT / "src/sdk/wpad/remote.cpp",
+               ROOT / "src/port/skip.cpp",
                *(PETARI / name for name in GAME)]
     jobs = [[cxx, "-x", "c++", *flags, "-c", source] for source in sources]
     jobs.append([cxx, "-x", "c++", *flags, *(f"-D{name}=ref_{name}" for name in RENAMED), "-include", "mem.h", "-c", PETARI / "src/RVL_SDK/kpad/KPAD.c"])
