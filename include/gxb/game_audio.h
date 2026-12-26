@@ -89,7 +89,7 @@ bool gxbWavesBusy(const JASWaveArc* file);
 
 struct GxbWaveStats {
     unsigned notes, late, missed, read_kb, broken, worst_ms;  // since the last line in the log
-    unsigned there, waves, used;                              // bytes and waves in memory, and by how many voices they are used
+    unsigned there, waves, used, no_place;                              // bytes and waves in memory, and by how many voices they are used
 };
 const GxbWaveStats& gxbWaveStats();
 

@@ -120,7 +120,8 @@ struct Loads {
         }
     }
     void next(One& one) {
-        one.read.sector = random() % static_cast<uint32_t>(test_file_count) * TEST_FILE_SECTORS + random() % 0x8000;
+        one.read.sector = random() % static_cast<uint32_t>(test_file_count) * TEST_FILE_SECTORS;
+        one.read.sector += random() % 0x8000;
         one.read.to = one.to.data(), one.read.size = size, one.read.priority = GXB_PACK_LOAD;
         drive.submit(&one.read);
     }
