@@ -107,7 +107,7 @@ struct Link {
     uint16_t record;     // bytes
     uint8_t most[4];     // what the first bytes of a record can be, where J3D looks something up by them; 0: anything
 };
-enum { kTexGens = 5, kTexNumbers = 6, kTevOrders = 7, kCoords = 8 };
+enum { kTexGens = 5, kTexNumbers = 6, kTevOrders = 7, kCoords = 8, kFog = 16 };
 constexpr Link kLinks[] = {
     {{0x1C, 0x18}, {0x01, 0x01}, 1, 1, 4, {3}},           // cull mode
     {{0x20, 0x1C}, {0x08, 0x08}, 2, 2, 4, {}},            // material color
@@ -133,6 +133,18 @@ constexpr Link kLinks[] = {
     {{0x7C, 0x70}, {0x07, 0x07}, 1, 1, 1, {1}},           // dither
     {{0x80, 0x74}, {0x14A, 0x136}, 2, 1, 16, {1}},        // bump scale
 };
+
+// GX keeps far / (far - near) as a fraction and a shift without a sign. From a quarter down the shift would be below zero, and only a
+// near plane behind the camera gives that.
+bool fog_fits(const Block& b, uint32_t at) {
+    float v[4];  // start, end, near, far
+    __builtin_memcpy(v, b.at + at + 4, sizeof v);
+    for (float x : v)
+        if (!(x > -1e18f && x < 1e18f)) return false;
+    if (v[3] == v[2] || v[1] == v[0]) return true;
+    const float part = v[3] / (v[3] - v[2]);
+    return part <= 0 || part >= 0.25f;
+}
 
 uint32_t materials(const Block& b, uint32_t textures) {
     const int old = b.kind == tag("MAT2");
@@ -167,6 +179,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
                 b.need(at, 1, l.record, "a material's number");
                 for (uint32_t v = 0; v < 4; ++v)
                     if (l.most[v] && b.u8(at + v) > l.most[v]) b.bad("a material's value", at + v);
+                if (n == kFog && !fog_fits(b, at)) b.bad("a material's fog", k);
                 if (n == kTexNumbers && b.u16(at) != kNone && b.u16(at) >= textures) b.bad("a material's texture", b.u16(at));
                 if (n == kTevOrders && ((b.u8(at) > 7 && b.u8(at) != 0xFF) || (b.u8(at + 1) > 7 && b.u8(at + 1) != 0xFF) || (b.u8(at + 2) > 8 && b.u8(at + 2) != 0xFF)))
                     b.bad("a stage's input", at);

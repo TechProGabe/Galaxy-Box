@@ -81,9 +81,7 @@ def build(cxx, folder, checked, name):
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}",
                   "-ivfsoverlay", str(folder / "overlay.json"), *extra]
     flags = [*layout2d.game_flags(folder), "-fno-sized-deallocation", "-include", str(HERE / "memory.h"), *extra]
-    if checked:     # a damaged number may not fit where the game puts it, and then is just another wrong number
-        flags.append("-fno-sanitize=float-cast-overflow,shift")
-    else:
+    if not checked:
         flags[flags.index("-O1")] = "-O2"
     jobs, objects = [], []
     for source, command in [*((path, [cxx, "-x", "c++", *flags]) for path in game), *((path, [cxx, *host_flags]) for path in host),
