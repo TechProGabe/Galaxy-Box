@@ -1,24 +1,61 @@
 diff --git a/src/JSystem/JParticle/JPAResourceLoader.cpp b/src/JSystem/JParticle/JPAResourceLoader.cpp
 --- a/src/JSystem/JParticle/JPAResourceLoader.cpp
 +++ b/src/JSystem/JParticle/JPAResourceLoader.cpp
-@@ -11,6 +11,9 @@
+@@ -11,7 +11,12 @@
  #include "JSystem/JParticle/JPAResourceManager.hpp"
  
  JPAResourceLoader::JPAResourceLoader(u8 const* data, JPAResourceManager* mgr) {
 +#ifdef GXB_PORT
 +    gxb_check_particles(data);
-+#endif
++    if (*(u32*)(data + 4) == '2-1G') {  // the effects are packed: src/sdk/particle/packed.h
++#else
      if (*(u32*)(data + 4) == '2-10') {
++#endif
          load_jpc(data, mgr);
      }
-@@ -24,6 +27,10 @@ struct JPAResourceHeader {
+ }
+@@ -24,6 +29,14 @@ struct JPAResourceHeader {
      /* 0x6 */ u8 mTDB1Num;
  };
  
 +#ifdef GXB_PORT
 +static_assert(sizeof(JPAResourceHeader) == 8);
-+#endif
 +
++// One effect when it is needed, from its unpacked bytes
++JPAResource* gxb_make_effect(u8 const* data, JKRHeap* heap) {
++    u32 offset = 0;
++    {
++#else
  void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
      JKRHeap* heap = mgr->mpHeap;
      mgr->mResMax = *(u16*)(data + 8);
+@@ -33,6 +46,7 @@ void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
+ 
+     u32 offset = 0x10;
+     for (int i = 0; i < *(u16*)(data + 8); i++) {
++#endif
+         JPAResourceHeader* header = (JPAResourceHeader*)(data + offset);
+         JPAResource* res = new (heap, 0) JPAResource();
+         res->mFieldBlockNum = header->mFieldBlockNum;
+@@ -82,8 +96,21 @@ void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
+         }
+ 
+         res->init(heap);
++#ifdef GXB_PORT
++        return res;
++    }
++}
++
++void JPAResourceLoader::load_jpc(u8 const* data, JPAResourceManager* mgr) {
++    JKRHeap* heap = mgr->mpHeap;
++    u32 offset;
++    mgr->gxbFile = data;
++    mgr->mTexMax = *(u16*)(data + 0xA);
++    mgr->mpTexArr = new (heap, 0) JPATexture*[mgr->mTexMax];
++#else
+         mgr->registRes(res);
+     }
++#endif
+ 
+     offset = *(u32*)(data + 0xC);
+     for (int i = 0; i < *(u16*)(data + 0xA); i++) {

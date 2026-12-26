@@ -84,7 +84,7 @@ inline const Methods& methods() {
 /* ---- the chip ---- */
 
 enum : uint32_t { PUSH_GPU = 0x01000000, COLOR_A = 0x03C00000 - 640 * 480 * 8, COLOR_B = COLOR_A + 640 * 480 * 4, DEPTH = 0x03C00000,
-                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, BENDS = 0x02B00000, SEGMENT = 32 * 1024 / 4 };
+                  COPIES = 0x02800000, TEST_MEMORY = 0x02A00000, BENDS = 0x027F0000, SEGMENT = 32 * 1024 / 4 };
 
 struct Chip {
     rec::Machine m;                          /* the layer's registers, constants, programs and vertex fetch */

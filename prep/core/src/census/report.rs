@@ -89,6 +89,95 @@ fn split(name: String, s: &Split) -> Vec<String> {
     row
 }
 
+/// The console makes an effect when an emitter needs it. A scene has at most 512 emitters, so its pool never needs more than the sum of
+/// the largest 512.
+fn effects(out: &mut String, c: &Census) {
+    if c.effects.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "## Particle effects\n");
+    let _ = writeln!(
+        out,
+        "In the file before packing, and at most while in use, with the game's objects. A scene has 256, 384 or 512 emitters.\n"
+    );
+    let mut used: Vec<_> = c.effects.iter().map(|e| e.1).collect();
+    used.sort_unstable_by_key(|n| std::cmp::Reverse(*n));
+    let count = used.len();
+    let sum = |n: usize| used.iter().take(n).sum::<usize>().to_string();
+    let rows = [
+        ("effects", count.to_string()),
+        (
+            "bytes in the file",
+            c.effects.iter().map(|e| e.0).sum::<usize>().to_string(),
+        ),
+        ("bytes if all were in use", sum(count)),
+        ("the largest", sum(1)),
+        ("the middle one", used[count / 2].to_string()),
+        ("the 32 largest", sum(32)),
+        ("the 256 largest", sum(256)),
+        ("the 384 largest", sum(384)),
+        ("the 512 largest", sum(512)),
+    ];
+    let rows = rows.into_iter().map(|(what, n)| vec![what.into(), n]);
+    table(out, &["what", "number"], rows);
+}
+
+/// What less.rs counted.
+fn less(out: &mut String, c: &Census) {
+    let (kinds, n) = (&c.parts.less, &c.parts.normals);
+    if kinds.iter().all(|k| k.0 == 0) {
+        return;
+    }
+    let _ = writeln!(out, "## Less without a loss\n");
+    let _ = writeln!(
+        out,
+        "Counted only, nothing is stored so. Whole files, each time one is on the disc; `tools/stage_parts.py` has the stages.\n"
+    );
+    let ways = [
+        (
+            "collision",
+            "normals from two parts",
+            "edges from their faces",
+        ),
+        (
+            "joint animations",
+            "times in one or two bytes",
+            "no zero tangents, equal tracks once",
+        ),
+        (
+            "tables",
+            "equal columns once",
+            "small numbers in small types",
+        ),
+    ];
+    let rows = kinds.iter().zip(ways).map(|((count, l), (what, a, b))| {
+        let number = |n: usize| n.to_string();
+        vec![
+            what.into(),
+            number(*count),
+            number(l.now),
+            a.into(),
+            number(l.first),
+            b.into(),
+            number(l.second),
+        ]
+    });
+    let head = [
+        "files", "number", "bytes", "first", "bytes", "also", "bytes",
+    ];
+    table(out, &head, rows);
+    let rows = [
+        ("normals", n.all),
+        ("follow from two parts", n.two_parts),
+        ("edges of one face, corrections up to 7 steps", n.edges[0]),
+        ("up to 127", n.edges[1]),
+        ("up to 32767", n.edges[2]),
+        ("edges of several faces", n.of_several),
+    ];
+    let rows = rows.map(|(what, n)| vec![what.into(), n.to_string()]);
+    table(out, &["what", "number"], rows);
+}
+
 /// The waves of each bank, and what the stages need of them.
 fn sounds(out: &mut String, c: &Census) {
     let s = &c.sounds;
@@ -277,6 +366,62 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         rows,
     );
     let _ = writeln!(out, "Records that did not parse: {}\n", c.bad_records);
+    let _ = writeln!(
+        out,
+        "Textures that move another one, in every file that has them. They are never stored compressed. A layout's is a file of its own.\n"
+    );
+    let rows = c.log.movers.iter().map(|((kind, (gx, w, h)), n)| {
+        vec![
+            kind.to_string(),
+            gx.to_string(),
+            format!("{w}x{h}"),
+            n.to_string(),
+        ]
+    });
+    table(out, &["in", "GX format", "size", "textures"], rows);
+    let _ = writeln!(
+        out,
+        "Of these, the ones that are drawn as a picture too: models, effects and layouts. They are stored twice, as a picture and as \
+         offsets. Bytes of the second by scene: {}\n",
+        c.both_in_scenes
+            .iter()
+            .map(|(scene, bytes)| format!("{scene}: {bytes}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let rows = c.both.iter().map(|((kind, names), [picture, offsets])| {
+        let names = [kind.as_str()].into_iter().chain(*names).map(String::from);
+        let numbers = [picture.files, picture.bytes, offsets.bytes].map(|n| n.to_string());
+        names.chain(numbers).collect()
+    });
+    table(
+        out,
+        &[
+            "in",
+            "GX format",
+            "picture",
+            "offsets",
+            "textures",
+            "picture bytes",
+            "offsets bytes",
+        ],
+        rows,
+    );
+    let found = c.log.swapped.find();
+    let _ = writeln!(
+        out,
+        "Animations of textures (.btp): {} tracks. {} of them put {} textures on a map that an indirect stage of a model in the same archive \
+         reads; those are marked. {} pairs of an animation and a model in another archive could do the same, and are not marked: the list of bends has them. \
+         Looked at: {} materials, {} of them with an indirect stage; {} tracks have their material in the same archive; {} files could not be read.\n",
+        found.tracks,
+        found.inside,
+        found.textures,
+        found.outside.len(),
+        found.materials,
+        found.bending,
+        found.known,
+        found.unread
+    );
 
     let m = &c.models;
     let _ = writeln!(out, "## Models\n");
@@ -346,6 +491,9 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         row
     });
     table(out, &["archive", "CPU", "GPU", "both", "of a scene"], rows);
+
+    effects(out, c);
+    less(out, c);
 
     let _ = writeln!(out, "## Scenes against memory\n");
     let _ = writeln!(out, "Scenes as in the scene list given to the pack writer. Scene 0 is every file not in the list, not one scene's load.\n");

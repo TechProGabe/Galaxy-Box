@@ -12,6 +12,8 @@
 #include "hw.h"
 #include "shader_list.h"
 
+int (*gxb_picture_shared)(uint32_t gpu);
+
 namespace gxb {
 namespace gx {
 
@@ -384,6 +386,8 @@ void resolve_texture(unsigned m) {
         r = hw.drv->texture ? hw.drv->texture(q) : nullptr;
         hw.tex_asked |= (uint8_t)(1u << m);
         if (!r) note(N_tex_unknown, q.width, q.height, q.format);
+    } else if (made.ind_maps >> m & 1 && r->flags & GXB_TEX_BOTH) {
+        r++;                                                      /* the converter stored it twice */
     }
     if (r && !r->rt_gpu_address) {
         note(N_tex_no_pixels, r->width, r->height);
@@ -480,7 +484,7 @@ uint32_t second_place(uint32_t bytes) {
 void resolve_drawn(Texture& t, const GxbTexture* r) {
     if (!(r->flags & GXB_TEX_RT_DRAWN)) const_cast<GxbTexture*>(r)->flags |= GXB_TEX_RT_DRAWN;
     Changed* const c = changed.n ? changed_texels(t.offset) : nullptr;
-    if (!c || c->second == SECOND_BENDS) return;
+    if (!c || c->offsets == OFFSETS_NO || c->second == SECOND_BENDS) return;
     if (!c->second) {
         const bool lost = c->how == 0x05 || c->how == 0x06;       /* a color gave way in these */
         const uint32_t at = lost ? 0 : second_place(r->pixel_size);
@@ -493,11 +497,11 @@ void resolve_drawn(Texture& t, const GxbTexture* r) {
 }
 
 /* Makes a map's texture one that offsets can be read from. The pixels are changed once, the first time they are needed. That is done
- * where they are, but for a texture that was drawn as a picture: the bubble that brings Mario back is a ring that also bends. */
+ * where they are, but for one that was drawn as a picture and that the converter didn't store twice. */
 void resolve_offsets(unsigned m, const GxbTexture* r) {
     Texture& t = made.tex[m];
     if (!t.ok || !hw.drv->change_texels) return;
-    static const uint8_t swizzled[][2] = {{0x13, 0x00}, {0x1B, 0x01}, {0x1F, 0x19}, {0x20, 0x1A}, {0x11, 0x05}, {0x12, 0x06}};
+    static const uint8_t swizzled[][2] = {{0x13, 0x00}, {0x1B, 0x01}, {0x1F, 0x19}, {0x20, 0x1A}, {0x11, 0x05}, {0x12, 0x06}, {0x17, 0x28}};
     const uint32_t format = t.format >> 8 & 0xFF;
     uint32_t kind = format;
     for (const auto& f : swizzled)
@@ -513,6 +517,7 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     case 0x19: from(FROM_BLUE, FROM_FULL, FROM_FULL), to = linear ? 0x1B : 0x01; break;              /* A8, which is white */
     case 0x1A: from(FROM_GREEN, FROM_BLUE, FROM_BLUE), to = linear ? 0x17 : 0x28; break;             /* A8Y8 as G8B8 */
     case 0x05: from(FROM_FULL, FROM_BLUE, FROM_GREEN), to = linear ? 0x17 : 0x28; break;             /* R5G6B5, the same */
+    case 0x28: from(FROM_FULL, FROM_BLUE, FROM_GREEN); break;                                        /* G8B8 already */
     case 0x06:
         if (need == (NEED_S | NEED_T | NEED_U | NEED_CONSTANT)) offsets = OFFSETS_THREE;
         else kept = !(need & NEED_S) || (need & 6) == 6 ? NEED_T | NEED_U : need & NEED_U ? NEED_S | NEED_U : NEED_S | NEED_T;
@@ -522,12 +527,19 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     Changed* c = changed_texels(t.offset);
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
-        const uint32_t at = r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
+        /* The converter marks what it sees being read for offsets, and archives never share that. One it couldn't see stays as it is. */
+        const bool shared = !(r->flags & GXB_TEX_OFFSETS) && gxb_picture_shared && gxb_picture_shared(t.offset);
+        const uint32_t at = shared || r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
         c = &changed.list[changed.n++];
+        if (shared && !at) {
+            *c = Changed{t.offset, OFFSETS_NO, 0, SECOND_NO, 0, 0, 0};
+            return note(N_ind_not_marked, t.offset, r->width, r->height);
+        }
         *c = Changed{t.offset, offsets, kept, (uint8_t)(at ? SECOND_BENDS : SECOND_NO), (uint8_t)kind, at, at ? r->pixel_size : 0};
         done();                                                   /* the words that use them have to come after the driver's word on it */
         hw.drv->change_texels(t.offset, at ? at : t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
     }
+    if (c->offsets == OFFSETS_NO) return;
     if (kind == 0x06 && c->offsets == OFFSETS_SIGNED)
         from(c->kept & NEED_S ? (c->kept & NEED_T ? FROM_GREEN : FROM_BLUE) : FROM_NOWHERE, c->kept & NEED_T ? FROM_BLUE : FROM_NOWHERE,
              c->kept & NEED_U ? FROM_GREEN : FROM_NOWHERE);

@@ -299,7 +299,11 @@ class Runner:
             if plain:
                 lines += [f"the last picture has a single color; last-not-plain.png is number {plain}", ""]
             runs_done.append((more, result, ending))
-            short.append(("with more room: " if more else "") + f"got to {got_to(result)}, " + ("it plays" if ending.kind == "plays" else ending.words + ending.near))
+            short.append(("with more room: " if more else "") + f"got to {got_to(result)}, " + ("it plays" if ending.kind == "plays" else ending.words + ending.near)
+                         + (f"; the game wrote to tables, whose columns can share bytes: {', '.join(result.wrote)}" if result.wrote else ""))
+            missed = sorted({line for line in result.log if "ind_not_marked" in line})
+            if missed:
+                short.append("the converter missed textures that are read for offsets: " + "; ".join(missed))
             if ending.kind != "memory":
                 break
         (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

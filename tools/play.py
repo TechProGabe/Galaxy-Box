@@ -88,6 +88,7 @@ class Played:
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.broken = 0  # the player itself ended, or somebody ended it: its exit code
+        self.tables, self.wrote = 0, []  # tables of numbers in memory at most, and those that the game wrote to, with the option heaps=
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
@@ -149,6 +150,10 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "by":
                     scene, heap, how, size, blocks, name = rest.split(" ", 5)
                     result.callers.append((scene, heap, how, int(size), int(blocks), name))
+                elif kind == "tables":
+                    result.tables = max(result.tables, int(rest))
+                elif kind == "wrote":
+                    result.wrote.append(rest)
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":

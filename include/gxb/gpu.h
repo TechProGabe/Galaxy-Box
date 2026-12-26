@@ -4,6 +4,8 @@
 #ifndef GXB_GPU_H
 #define GXB_GPU_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -70,9 +72,15 @@ void gxb_draws_with(GxbFindNames find, const void* of, const void* part);
 #ifdef __cplusplus
 }
 
+/* Whether archives can share the picture at this address, so that nobody may write to it. src/sdk/dvd/shared.cpp sets it, src/sdk/gx/draw.cpp
+ * asks. NULL: none are shared */
+extern int (*gxb_picture_shared)(uint32_t gpu);
+
 /* A block of a heap of the game (NULL: whichever holds it), before JKRHeap::free. src/sdk/mem/let_go.cpp */
 class JKRHeap;
 void gxbBlockLetGo(void* block, JKRHeap* heap);
 void gxbHeapLetGo(JKRHeap* heap);      /* all of it, before freeAll() or destroy() */
+/* All files in it and in the other heap of its pair, before they are freed one by one: archives share pictures (src/sdk/dvd/shared.h) */
+void gxbFilesLetGo(JKRHeap* heap);
 #endif
 #endif

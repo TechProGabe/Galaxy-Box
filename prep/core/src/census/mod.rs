@@ -13,9 +13,12 @@
 mod bank;
 mod bend;
 mod colors;
+mod less;
+mod parts;
 mod placed;
 mod report;
 mod sound;
+mod swapped;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -23,10 +26,10 @@ use std::fmt::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
+use crate::conv::tex::record::{Record, BOTH, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
-    convert_with, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
-    LEFT_OUT,
+    convert_with, jpc, lyt, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output,
+    CONVERTERS, LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
 use crate::pack::format::{canonical_path, path_hash, Kind, FLAG_GPU};
@@ -112,6 +115,9 @@ struct Log {
     bends: Vec<bend::Bend>,
     unread_bends: u64,
     bend_animations: BTreeSet<String>,
+    /// Textures that indirect stages read: the kind of file, and how the disc stores them.
+    movers: BTreeMap<(&'static str, bend::Mover), u64>,
+    swapped: swapped::Swapped,
     placed: placed::Placed,
     /// The disc's file that is being converted, and its size once unpacked.
     whole: (String, u64),
@@ -125,6 +131,23 @@ impl Log {
 
     /// Looks into a file for the lists that aren't counts.
     fn look(&mut self, input: &Input, converter: &str) {
+        if matches!(converter, "model" | "animation") {
+            self.swapped.add(input.path, input.data);
+        }
+        let movers = match converter {
+            "model" => bend::model_movers(input.data).map(|m| ("model", m)),
+            "jpc" => bend::particle_movers(input.data).map(|m| ("effects", m)),
+            "brlyt" => {
+                let [names, _] = lyt::texture_uses(input.data);
+                Some(("layout", vec![("?", 0, 0); names.len()]))
+            }
+            _ => None,
+        };
+        if let Some((kind, found)) = movers {
+            for m in found {
+                *self.movers.entry((kind, m)).or_default() += 1;
+            }
+        }
         let found = match converter {
             "model" => bend::model(input.path, input.data),
             "jpc" => bend::particles(input.path, input.data),
@@ -333,15 +356,23 @@ pub struct Census {
     scenes: BTreeMap<u32, Split>,
     /// GX format, stored format and size class to textures and pixel bytes.
     textures: BTreeMap<(&'static str, &'static str, u32), Sum>,
+    /// Those that move another one and are drawn too, by the kind of file on the disc, GX format and stored format; and the bytes of
+    /// them by scene. The console keeps a second form of each while its scene lasts.
+    /// Textures stored as a picture and as offsets, by file type, GX format and the two formats: both sizes.
+    both: BTreeMap<(String, [&'static str; 3]), [Sum; 2]>,
+    both_in_scenes: BTreeMap<u32, u64>,
     bad_records: u64,
     texture_list: String,
     colors: colors::Shapes,
+    parts: parts::Parts,
     models: Models,
     materials: tev::Materials,
     sounds: sound::Sounds,
     /// The largest archives: bytes in memory, path, CPU and GPU bytes.
     archives: BTreeSet<(u64, String, u64, u64)>,
     archive_count: u64,
+    /// Of each particle effect: its bytes in the file before packing, and the most that it takes while it is in use.
+    effects: Vec<(usize, usize)>,
     /// Every file of the disc that is loaded whole: its size on the Wii once unpacked, then CPU and GPU bytes here.
     loaded: BTreeMap<String, [u64; 3]>,
     /// Path hash of every output, for what the pack writer would refuse.
@@ -445,10 +476,12 @@ impl Census {
         };
         let list: [&dyn Converter; 1] = [&watch];
         lock(log).whole = (input.path.into(), 0);
+        self.parts.begin(input.path);
         let mut memory = Split::default();
         let result = convert_with(&list, input, &mut |o| {
             if o.kind != FAILED && o.kind != LEFT_OUT {
                 memory.add(&o, true);
+                self.parts.add(input.path, &o);
             }
             self.output(log, o, scene);
             Ok(())
@@ -480,11 +513,17 @@ impl Census {
             Kind::MODEL if o.flags & FLAG_GPU == 0 => {
                 self.model(&o.path, &o.data);
                 self.materials.add(&o.data);
-                self.textures(&o.path, &o.data);
+                self.textures(&o.path, &o.data, scene);
             }
             Kind::MODEL => self.colors.vertices(&o.path, &o.data),
-            Kind::TEXTURE | Kind::PARTICLES | Kind::FONT if o.flags & FLAG_GPU == 0 => {
-                self.textures(&o.path, &o.data);
+            Kind::PARTICLES => {
+                let (found, _) = jpc::unpacked(&o.data).unwrap_or_default();
+                let sizes = found.iter().map(|e| (e.len(), jpc::bytes_in_use(e)));
+                self.effects.extend(sizes);
+                self.textures(&o.path, &o.data, scene);
+            }
+            Kind::TEXTURE | Kind::FONT if o.flags & FLAG_GPU == 0 => {
+                self.textures(&o.path, &o.data, scene);
             }
             _ => {}
         }
@@ -518,7 +557,7 @@ impl Census {
     }
 
     /// Finds the texture records in a converted file. They start on 4 bytes and check themselves.
-    fn textures(&mut self, path: &str, data: &[u8]) {
+    fn textures(&mut self, path: &str, data: &[u8], scene: u32) {
         let mut at = 0;
         let mut number = 0;
         while at + RECORD_SIZE <= data.len() {
@@ -532,6 +571,15 @@ impl Census {
                     let key = (r.gx_format.name(), r.format.name(), side);
                     let sum = self.textures.entry(key).or_default();
                     sum.add(u64::from(r.pixel_size));
+                    let second = data.get(at + RECORD_SIZE..).map(Record::parse);
+                    if let (true, Some(Ok(second))) = (r.flags & BOTH != 0, second) {
+                        let names = [key.0, key.1, second.format.name()];
+                        let sums = self.both.entry((file_type(path), names)).or_default();
+                        sums[0].add(r.pixel_size.into());
+                        sums[1].add(second.pixel_size.into());
+                        *self.both_in_scenes.entry(scene).or_default() +=
+                            u64::from(second.pixel_size);
+                    }
                     let (w, h) = (r.src_width.into(), r.src_height.into());
                     let levels = u32::from(r.levels) + u32::from(r.dropped);
                     let _ = writeln!(
@@ -629,7 +677,8 @@ impl Census {
 
     /// The materials that bend the screen's copy, and by how much. Unlike everything else this has names out of the files.
     pub fn bends(&self) -> String {
-        bend::write(&self.log.bends, self.log.unread_bends)
+        let bends = bend::write(&self.log.bends, self.log.unread_bends);
+        bends + "\n" + &swapped::write(&self.log.swapped.find())
     }
 
     /// Every texture record, a line each.
@@ -643,6 +692,11 @@ impl Census {
     /// What one color for a whole shape would save, by file.
     pub fn colors_list(&self) -> String {
         self.colors.list()
+    }
+
+    /// What is inside each file of the disc, packed sizes, and what is there more than once.
+    pub fn parts(&self) -> String {
+        self.parts.list()
     }
 
     /// The objects that each stage places. It has names of objects.

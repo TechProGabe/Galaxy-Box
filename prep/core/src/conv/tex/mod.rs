@@ -125,7 +125,11 @@ impl Options {
     /// With the exception list applied. A texture inside a model is called `<model path>:<texture name>`.
     pub fn named(self, name: &str) -> Self {
         Options {
-            rule: exceptions::rule_for(name).or(self.rule),
+            // The list may know that it moves another, and the file that it is drawn as well.
+            rule: match exceptions::rule_for(name) {
+                Some(Rule::Offsets) if self.rule == Some(Rule::Both) => self.rule,
+                listed => listed.or(self.rule),
+            },
             ..self
         }
     }
@@ -152,7 +156,8 @@ struct Level<'a> {
     cmpr: Option<&'a [u8]>,
 }
 
-/// Converts one texture. It must be a real picture: [`Rule::KeepGx`] is for whole files and is an error here.
+/// Converts one texture. It must be a real picture: [`Rule::KeepGx`] is for whole files and is an error here. Of [`Rule::Both`] this is
+/// the picture; [`TextureSet::convert`] adds the other.
 pub fn convert(src: &Source, opt: &Options) -> Result<Texture, TexError> {
     if src.width == 0 || src.height == 0 || src.width > MAX_SIDE || src.height > MAX_SIDE {
         return Err(TexError("size is not 1 to 1024"));
@@ -247,6 +252,12 @@ pub fn convert(src: &Source, opt: &Options) -> Result<Texture, TexError> {
     if content.binary {
         flags |= record::BINARY_ALPHA;
     }
+    if opt.rule.is_some_and(Rule::offsets) {
+        flags |= record::OFFSETS;
+    }
+    if opt.rule == Some(Rule::Both) {
+        flags |= record::BOTH;
+    }
     let best = choose(src, opt, &levels, &content, keep)?;
     let (top, _) = best.shape.top(&levels);
     let mut pixels = best.pixels;
@@ -326,7 +337,7 @@ impl Content {
             NvFormat::A1r5g5b5 => binary && red_blue & green & FIVE != 0,
             NvFormat::A4r4g4b4 => red_blue & green & alpha & FOUR != 0,
             NvFormat::A8r8g8b8 => true,
-            NvFormat::Dxt1 | NvFormat::Dxt5 | NvFormat::P8 => false,
+            NvFormat::Dxt1 | NvFormat::Dxt5 | NvFormat::G8b8 | NvFormat::P8 => false,
         };
         Content {
             opaque,
@@ -404,10 +415,11 @@ fn choose(
     if let Some(Rule::Format(format)) = opt.rule {
         return Ok(go(format));
     }
-    let exact_only = opt.rule == Some(Rule::Exact);
+    let offsets = opt.rule.is_some_and(Rule::offsets);
+    let exact_only = offsets || opt.rule == Some(Rule::Exact);
     // Copied blocks lose nothing, so there is nothing to compare: only transparent texels can force a bigger format.
     // Scaled ones came from 4 bits a texel and don't deserve more than DXT either.
-    if src.format == GxFormat::Cmpr {
+    if src.format == GxFormat::Cmpr && !offsets {
         let copied = levels.iter().all(|l| l.cmpr.is_some());
         let holes = loses_hole_colors(src, levels);
         if !holes && (copied || !exact_only) {
@@ -422,8 +434,16 @@ fn choose(
     let mut add = |format: NvFormat, lossy: bool| {
         order.push((shape(format, keep, levels).top(levels).1, lossy, format));
     };
-    for f in &content.exact {
+    for f in content
+        .exact
+        .iter()
+        .filter(|f| !offsets || f.holds_offsets())
+    {
         add(*f, false);
+    }
+    // S is alpha, T blue and U green
+    if opt.rule == Some(Rule::OnlyOffsets) && content.opaque {
+        add(NvFormat::G8b8, false);
     }
     if !exact_only {
         let lossy: &[NvFormat] = if content.opaque {
@@ -557,6 +577,11 @@ fn encode(shape: Shape, levels: &[Level], content: &Content) -> Encoded {
         if flags & record::ALPHA_FROM_BLUE != 0 {
             got.iter_mut().for_each(|p| p[3] = p[2]);
         }
+        if format == NvFormat::G8b8 {
+            got.iter_mut()
+                .zip(texels)
+                .for_each(|(p, from)| (p[0], p[3]) = (from[0], from[3])); // left out on purpose
+        }
         if format == NvFormat::Dxt1 && level.cmpr.is_some_and(dxt::has_colored_holes) {
             flags |= record::BLACK_HOLES;
         }
@@ -625,12 +650,12 @@ pub fn halve_sheets(sheets: &mut [Texture]) {
     }
 }
 
-/// The textures of one file. Pixels that are the same are stored once.
+/// The textures of one file. Pixels that are the same are stored once, but offsets, which the console changes, never with a picture.
 #[derive(Default)]
 pub struct TextureSet<'a> {
     records: Vec<Record>,
     pixels: Vec<u8>,
-    by_hash: BTreeMap<[u8; 20], u32>,
+    by_hash: BTreeMap<([u8; 20], bool), u32>,
     done: Vec<(Source<'a>, Options, usize)>,
 }
 
@@ -640,25 +665,31 @@ impl<'a> TextureSet<'a> {
     }
 
     /// Converts a texture and returns its number in the set. The same source with the same options isn't converted
-    /// again, as models often list one image under several names.
+    /// again, as models often list one image under several names. [`Rule::Both`] makes two records, and the number is the first one's.
     pub fn convert(&mut self, src: &Source<'a>, opt: &Options) -> Result<usize, TexError> {
         if let Some((_, _, n)) = self.done.iter().find(|(s, o, _)| o == opt && s.same(src)) {
             return Ok(*n);
         }
         let n = self.add(convert(src, opt)?)?;
+        if opt.rule == Some(Rule::Both) {
+            let rule = Some(Rule::OnlyOffsets);
+            self.add(convert(src, &Options { rule, ..*opt })?)?;
+        }
         self.done.push((*src, *opt, n));
         Ok(n)
     }
 
     pub fn add(&mut self, texture: Texture) -> Result<usize, TexError> {
-        let offset = match self.by_hash.get(&sha1(&texture.pixels)) {
+        let offsets = texture.record.flags & record::OFFSETS != 0;
+        let key = (sha1(&texture.pixels), offsets);
+        let offset = match self.by_hash.get(&key) {
             Some(at) => *at,
             None => {
                 let at = u32::try_from(self.pixels.len())
                     .ok()
                     .filter(|at| at.checked_add(texture.record.pixel_size).is_some())
                     .ok_or(TexError("too many textures in one file"))?;
-                self.by_hash.insert(sha1(&texture.pixels), at);
+                self.by_hash.insert(key, at);
                 self.pixels.extend_from_slice(&texture.pixels);
                 at
             }

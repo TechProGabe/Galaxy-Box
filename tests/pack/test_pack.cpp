@@ -504,8 +504,8 @@ static void test_shapes(const Parts& good, const Parts& other) {
             if (end < size) with([&] { p[i].data.resize(end); }, GXB_PACK_PART_SIZE, i, "cut");
         }
         with([&] { p[i].data.push_back(0); }, GXB_PACK_PART_SIZE, i, "one byte too many");
-        for (uint32_t version : {1u, 3u}) {
-            with([&] { memcpy(p[i].data.data() + 8, &version, 4), sign(p[i].data); }, version == 1 ? GXB_PACK_OLD : GXB_PACK_NEW, i, "other version");
+        for (uint32_t version : {1u, kVersion - 1, kVersion + 1}) {
+            with([&] { memcpy(p[i].data.data() + 8, &version, 4), sign(p[i].data); }, version < kVersion ? GXB_PACK_OLD : GXB_PACK_NEW, i, "other version");
         }
         for (uint32_t at : {0u, 4096u, size - 2048}) {  // header, data, names
             p = good;

@@ -1,0 +1,11 @@
+diff --git a/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp b/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp
+--- a/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAResourceManager.hpp
+@@ -34,4 +34,7 @@ public:
+     /* 0x0E */ u16 mResNum;
+     /* 0x10 */ u16 mTexMax;
+     /* 0x12 */ u16 mTexNum;
++#ifdef GXB_PORT
++    const u8* gxbFile;  // mpResArr stays empty: gxb_effect_take()
++#endif
+ };

@@ -33,6 +33,23 @@ struct Entry {
     uint8_t attr, flags;
 };
 static_assert(sizeof(List) == 32 && sizeof(Folder) == 12 && sizeof(Entry) == 20);
+
+// After the names of a list whose pictures other archives may have too (card M11): the pictures of its "pixels" parts, one after another as
+// they lie there, so that nothing between them is left out. shared.h says what is done with them.
+struct Pictures {
+    uint32_t count, rt_next, rt_heap, rt_life;  // the last three are 0 on the disk
+};
+struct Picture {
+    uint32_t id[2];     // equal in all pictures that are equal, with size and format. 0: this one is never shared
+    uint32_t size;
+    uint32_t rt_at;     // 0 on the disk. Once loaded, the address
+    uint32_t rt_next;   // 0 on the disk
+    uint16_t part;      // the number of its part in the list
+    uint16_t same;      // an earlier row of this list has the same picture: its number + 1. It counts once in gpu_size
+};
+constexpr uint16_t kBorrowed = 0xFFFF;  // `same` once loaded: the picture is another archive's
+static_assert(sizeof(Pictures) == 16 && sizeof(Picture) == 24);
+constexpr uint16_t kListVersion = 2;
 enum { kGpu = 1, kFolder = 2, kArchive = 4 };
 
 // Addresses are 32 bits wide in the list. Everywhere but in a test on a 64-bit computer that is a pointer.
@@ -63,24 +80,65 @@ inline Folder* folders(List* list) { return reinterpret_cast<Folder*>(list + 1);
 inline Entry* entries(List* list) { return reinterpret_cast<Entry*>(folders(list) + list->folder_count); }
 inline Entry* parts(List* list) { return entries(list) + list->entry_count; }
 
+// How much of the list's `size` the pictures take, and where they begin. 0: it has none. After check_head().
+inline uint32_t names_end(const List& list) {
+    return sizeof(List) + list.folder_count * sizeof(Folder) + (uint32_t{list.entry_count} + list.part_count) * sizeof(Entry) + list.names_size;
+}
+inline Pictures* pictures(List* list, uint32_t size) {
+    return size > names_end(*list) ? reinterpret_cast<Pictures*>(reinterpret_cast<uint8_t*>(list) + names_end(*list)) : nullptr;
+}
+inline Picture* rows(Pictures* p) { return reinterpret_cast<Picture*>(p + 1); }
+
 // The first 32 bytes, which say how much memory the rest needs. `size`: of the list, from the table of contents or the outer
 // list. Null, or what is wrong.
 inline const char* check_head(const List& list, uint32_t size) {
     if (size < sizeof(List) || list.magic[0] != 'G' || list.magic[1] != 'X' || list.magic[2] != 'A' || list.magic[3] != 'R')
         return "it isn't a file list";
-    if (list.version != 1) return "its list has another version";
+    if (list.version != kListVersion) return "its list has another version";
     const uint64_t rows = uint64_t{list.folder_count} * sizeof(Folder) + (uint64_t{list.entry_count} + list.part_count) * sizeof(Entry);
-    if (!list.folder_count || sizeof(List) + rows + list.names_size != size) return "its list has the wrong size";
+    const uint64_t end = sizeof(List) + rows + list.names_size;
+    if (!list.folder_count || end > size) return "its list has the wrong size";
+    if (end < size && (end % 4 || size - end <= sizeof(Pictures) || (size - end - sizeof(Pictures)) % sizeof(Picture)))
+        return "its list has the wrong size";
     if (list.root_name >= list.names_size) return "a name is outside its list";
     if ((list.cpu_size | list.gpu_size) >> 28 || list.sectors >> 20) return "its sizes make no sense";
     if (list.cpu_size % kAlignCpu || list.gpu_size % kAlignGpu) return "its sizes make no sense";
     return nullptr;
 }
 
+// The pictures fill the parts that they are in. `size`: of all that is said about them. `twice`: the bytes that need no room.
+inline const char* check_pictures(List* list, const Pictures& p, uint32_t size, uint64_t& twice) {
+    if (p.count != (size - sizeof(Pictures)) / sizeof(Picture) || p.rt_next || p.rt_heap || p.rt_life) return "its pictures are miscounted";
+    const Picture* row = reinterpret_cast<const Picture*>(&p + 1);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < p.count; ++i) {
+        const Picture& one = row[i];
+        if (!left) {
+            if (one.part >= list->part_count || (i && one.part <= row[i - 1].part)) return "a picture belongs to nothing";
+            const Entry& part = parts(list)[one.part];
+            if (part.flags != kGpu || part.name_hash != name_hash("pixels")) return "a picture belongs to nothing";
+            left = part.size;
+        } else if (one.part != row[i - 1].part) {
+            return "a part has more than its pictures";
+        }
+        if (!one.size || one.size % kAlignGpu || one.size > left) return "a picture is outside its part";
+        if (one.rt_at || one.rt_next) return "a picture has an address on the disk";
+        if (one.same) {
+            if (one.same > i) return "a picture is the same as none";
+            const Picture& first = row[one.same - 1];
+            if (first.same || first.size != one.size || first.id[0] != one.id[0] || first.id[1] != one.id[1] || !(one.id[0] | one.id[1]))
+                return "a picture is the same as none";
+            twice += one.size;
+        }
+        left -= one.size;
+    }
+    return left ? "a part has more than its pictures" : nullptr;
+}
+
 // Everything else, once the whole list is there. After this no number in it can lead anywhere outside.
 inline const char* check(List* list, uint32_t size) {
     if (const char* wrong = check_head(*list, size)) return wrong;
-    if (reinterpret_cast<const char*>(list)[size - 1]) return "its last name has no end";
+    if (!list->names_size || reinterpret_cast<const char*>(list)[names_end(*list) - 1]) return "its last name has no end";
     for (uint32_t i = 0; i < list->folder_count; ++i) {
         const Folder& f = folders(list)[i];
         if (f.first_entry + f.entry_count > list->entry_count) return "a folder reaches past its list";
@@ -107,8 +165,11 @@ inline const char* check(List* list, uint32_t size) {
         (e.flags & kGpu ? gpu : cpu) += room_for(e.size, e.flags & kGpu ? kAlignGpu : kAlignCpu);
     }
     // Archives inside need more, which their own lists say.
-    if (cpu > list->cpu_size || gpu > list->gpu_size) return "it is bigger than its list says";
-    return nullptr;
+    uint64_t twice = 0;
+    if (const Pictures* p = pictures(list, size)) {
+        if (const char* wrong = check_pictures(list, *p, size - names_end(*list), twice)) return wrong;
+    }
+    return cpu > list->cpu_size || gpu - twice > list->gpu_size ? "it is bigger than its list says" : nullptr;
 }
 
 // --- walking through the files in the order of the pack -------------------------------------------------------------------
@@ -128,7 +189,8 @@ struct Room {
 };
 
 // Usage: enter() a list that is in memory; then next() until it says kEnd, reading each file it names. After a file with
-// `list` set, enter() that before going on.
+// `list` set, enter() that before going on. Of a part whose pictures the list names, those that have an address already, and
+// those that are the same as an earlier one, aren't read and get no room.
 class Walk {
   public:
     enum Step { kRead, kEnd, kBad };
@@ -136,6 +198,7 @@ class Walk {
         uint32_t sector, size;
         uint8_t* to;
         bool list;
+        uint32_t offset;  // from the sector on
     };
 
     const char* wrong = nullptr;
@@ -145,7 +208,7 @@ class Walk {
         wrong = depth_ == kDepth ? "too many archives inside each other" : check(list, size);
         if (!wrong && depth_ && list->sectors > levels_[depth_ - 1].end - base) wrong = "an archive inside is bigger than all of it";
         if (wrong) return false;
-        levels_[depth_++] = {list, base, base + list->sectors, 0, 0};
+        levels_[depth_++] = {list, base, base + list->sectors, 0, 0, pictures(list, size), 0};
         return true;
     }
 
@@ -153,6 +216,33 @@ class Walk {
     Step next(Room& room, File& file) {
         while (depth_) {
             Level& level = levels_[depth_ - 1];
+            if (part_) {
+                Picture* const all = rows(level.pictures);
+                Picture* row = all + level.picture;
+                const auto more = [&] { return row != all + level.pictures->count && parts(level.list) + row->part == part_; };
+                for (; more() && (row->rt_at || row->same); ++row) {
+                    if (!row->rt_at) row->rt_at = all[row->same - 1].rt_at;
+                    offset_ += row->size;
+                }
+                // Those that lie together in one read
+                uint32_t bytes = 0;
+                for (; more() && !row->rt_at && !row->same; ++row) {
+                    row->rt_at = address_of(room.gpu + bytes);
+                    bytes += row->size;
+                }
+                level.picture = static_cast<uint32_t>(row - all);
+                if (!bytes) {
+                    part_ = nullptr;
+                    continue;
+                }
+                file = {level.base + part_->data, bytes, room.take(bytes, true), false, offset_};
+                if (!file.to) {
+                    wrong = "it is bigger than its list says";
+                    return kBad;
+                }
+                offset_ += bytes;
+                return kRead;
+            }
             Entry* entry = nullptr;
             while (level.entry < level.list->entry_count && entries(level.list)[level.entry].flags & kFolder) ++level.entry;
             if (level.entry < level.list->entry_count) entry = entries(level.list) + level.entry;
@@ -164,6 +254,10 @@ class Walk {
             if (!entry || (part && part->data < entry->data)) {
                 entry = part;
                 ++level.part;
+                if (level.pictures && level.picture < level.pictures->count && parts(level.list) + rows(level.pictures)[level.picture].part == part) {
+                    part_ = part, offset_ = 0;
+                    continue;
+                }
             } else {
                 ++level.entry;
             }
@@ -175,6 +269,7 @@ class Walk {
             file.sector = level.base + entry->data;
             file.size = entry->size;
             file.list = entry->flags & kArchive;
+            file.offset = 0;
             entry->data = address_of(file.to);
             return kRead;
         }
@@ -185,9 +280,13 @@ class Walk {
     struct Level {
         List* list;
         uint32_t base, end, entry, part;
+        Pictures* pictures;
+        uint32_t picture;  // the next one
     };
     Level levels_[kDepth];
     int depth_ = 0;
+    Entry* part_ = nullptr;  // the one that is being read picture by picture
+    uint32_t offset_ = 0;    // how far
 };
 
 // --- files that stay packed -----------------------------------------------------------------------------------------------
@@ -236,6 +335,18 @@ constexpr const char* kPartNames[kPartKinds] = {"pixels", "vertices", "commands"
 // A file's parts for the GPU: physical addresses and sizes. Size 0: it has none.
 struct GpuParts {
     uint32_t at[kPartKinds], size[kPartKinds];
+    // Of the pixels, if they lie apart: from this row on they are the part's
+    const Picture* row;
+    uint32_t (*physical)(const void*);
+
+    // The caller has checked that they are inside the part. False: they are in more than one picture
+    bool pixels(uint32_t offset, uint32_t bytes, uint32_t& address) const {
+        if (!row) return address = at[0] + offset, true;
+        const Picture* one = row;
+        for (; offset >= one->size; ++one) offset -= one->size;
+        if (bytes > one->size - offset) return false;
+        return address = physical(at_address(one->rt_at)) + offset, true;
+    }
 
     bool set(uint32_t hash, uint32_t physical, uint32_t bytes) {
         for (int i = 0; i < kPartKinds; ++i) {
@@ -250,7 +361,8 @@ struct GpuParts {
 
 // Gives every texture record in a file its address. The records are found by their magic number: they lie on 4 bytes in every
 // kind of file, and only files that have pixels are searched.
-inline const char* fill_textures(uint8_t* file, uint32_t size, uint32_t pixels, uint32_t pixels_size) {
+inline const char* fill_textures(uint8_t* file, uint32_t size, const GpuParts& gpu) {
+    const uint32_t pixels_size = gpu.size[kPixels];
     uint32_t found = 0;
     for (uint32_t at = 0; size >= sizeof(GxbTexture) && at <= size - sizeof(GxbTexture); at += 4) {
         GxbTexture* t = reinterpret_cast<GxbTexture*>(file + at);
@@ -258,7 +370,7 @@ inline const char* fill_textures(uint8_t* file, uint32_t size, uint32_t pixels, 
         if (t->version != GXB_TEX_VERSION || !t->levels || t->levels > 11 || t->pixel_offset % 128 || t->pixel_size % 128 || !t->pixel_size ||
             t->palette > GXB_TEX_PALETTE_I4_HIGH || (t->palette != 0) != ((t->nv_format >> 8 & 0xFF) == GXB_TEX_P8) || t->pixel_offset > pixels_size || t->pixel_size > pixels_size - t->pixel_offset)
             return "a texture has no pixels";
-        t->rt_gpu_address = pixels + t->pixel_offset;
+        if (!gpu.pixels(t->pixel_offset, t->pixel_size, t->rt_gpu_address)) return "a texture lies in two pictures";
         ++found;
         at += sizeof(GxbTexture) - 4;
     }
@@ -287,25 +399,34 @@ inline const char* fill_mesh(uint8_t* file, uint32_t size, const GpuParts& gpu) 
 }
 
 inline const char* fill_file(uint8_t* file, uint32_t size, const GpuParts& gpu) {
-    const char* wrong = gpu.size[kPixels] ? fill_textures(file, size, gpu.at[kPixels], gpu.size[kPixels]) : nullptr;
+    const char* wrong = gpu.size[kPixels] ? fill_textures(file, size, gpu) : nullptr;
     if (!wrong && (gpu.size[kVertices] || gpu.size[kCommands])) wrong = fill_mesh(file, size, gpu);
     return wrong;
 }
 
 // For a whole archive after its last read, archives inside included. `physical` turns an address into the GPU's.
-inline const char* fill_archive(List* list, uint32_t (*physical)(const void*), int depth = 0) {
+// `size`: the list's.
+inline const char* fill_archive(List* list, uint32_t size, uint32_t (*physical)(const void*), int depth = 0) {
     for (uint32_t i = 0; i < list->entry_count; ++i) {
         const Entry& e = entries(list)[i];
         if (!(e.flags & kArchive)) continue;
         if (depth == kDepth) return "too many archives inside each other";
-        if (const char* wrong = fill_archive(reinterpret_cast<List*>(at_address(e.data)), physical, depth + 1)) return wrong;
+        if (const char* wrong = fill_archive(reinterpret_cast<List*>(at_address(e.data)), e.size, physical, depth + 1)) return wrong;
     }
+    Pictures* const apart = pictures(list, size);
+    uint32_t picture = 0;
     for (uint32_t i = 0; i < list->part_count;) {
         const uint32_t id = parts(list)[i].id;
         const Entry& main = entries(list)[id];
         GpuParts gpu = {};
         for (; i < list->part_count && parts(list)[i].id == id; ++i) {
             const Entry& p = parts(list)[i];
+            if (apart && picture < apart->count && rows(apart)[picture].part == i) {
+                gpu.row = rows(apart) + picture, gpu.physical = physical;
+                gpu.size[kPixels] = p.size;
+                while (picture < apart->count && rows(apart)[picture].part == i) ++picture;
+                continue;
+            }
             if (!(p.flags & kGpu) || !gpu.set(p.name_hash, physical(at_address(p.data)), p.size)) return "a file has a part of an unknown kind";
         }
         if (const char* wrong = fill_file(at_address(main.data), main.size, gpu)) return wrong;

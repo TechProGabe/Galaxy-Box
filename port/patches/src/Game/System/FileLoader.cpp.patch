@@ -1,13 +1,14 @@
 diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 --- a/src/Game/System/FileLoader.cpp
 +++ b/src/Game/System/FileLoader.cpp
-@@ -1,7 +1,25 @@
+@@ -1,7 +1,26 @@
  #include "Game/System/FileLoader.hpp"
 +#include "Game/System/FileRipper.hpp"
  #include "Game/Util/MemoryUtil.hpp"
  #include "Game/Util/StringUtil.hpp"
  #include <JSystem/JKernel/JKRExpHeap.hpp>
 +#include <JSystem/JKernel/JKRSolidHeap.hpp>
++#include "gxb/gpu.h"
 +#include "gxb/log.h"
 +#if GXB_DEVELOPER
 +#include "gxb/autopad.h"
@@ -27,7 +28,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  
  FileLoader::FileLoader() {
      mLoaderThread = nullptr;
-@@ -19,6 +37,7 @@ FileLoader::FileLoader() {
+@@ -19,6 +38,7 @@ FileLoader::FileLoader() {
  }
  
  void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHeap, JKRDvdRipper::EAllocDirection direction, bool jam) {
@@ -35,7 +36,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -38,6 +57,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+@@ -38,6 +58,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
  }
  
  void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam) {
@@ -43,7 +44,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -65,26 +85,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
+@@ -65,26 +86,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
  }
  
  void* FileLoader::receiveFile(const char* pName) {
@@ -94,7 +95,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      }
  }
  
-@@ -97,16 +134,69 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+@@ -97,16 +135,70 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
  }
  
  void FileLoader::clearRequestFileInfo(bool) {
@@ -143,6 +144,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +        }
 +    }
 +
++    gxbFilesLetGo(pHeap);  // all at once, before the holder frees them one by one
      mFileHolder->removeIfIsEqualHeap(pHeap);
      mArchiveHolder->removeIfIsEqualHeap(pHeap);
  }
@@ -166,7 +168,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  }
  
  bool FileLoader::isNeedToLoad(const char* pName) const {
-@@ -131,9 +221,16 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
+@@ -131,9 +223,16 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
  
  // string load is in the wrong spot for some reason
  RequestFileInfo* FileLoader::addRequest(const char* pName) {

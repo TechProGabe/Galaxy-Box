@@ -256,6 +256,7 @@ int main(int argc, char** argv) {
             const u32 heap = t.cpu.r[ECX], at = Machine::arg(t, 0);
             if (at < k.load<u32>(heap + kStart) + kBlock || at >= k.load<u32>(heap + kEnd) || k.load<u16>(at - kBlock) != kInUse) return;
             const u32 bytes = k.load<u32>(at - kBlock + 4);
+            if (census) census->forget_tables(at, at + bytes);
             memset(k.memory + at, freed, bytes);
             if (bytes > kHeldBytes) return;
             // The heap gets the block that has waited longest instead, or null, which it ignores.

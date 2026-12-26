@@ -22,7 +22,11 @@ pub const MIPS_MADE: u32 = 1 << 5;
 pub const HAS_ALPHA: u32 = 1 << 6;
 /// Alpha is only ever 0 or 255.
 pub const BINARY_ALPHA: u32 = 1 << 7;
-const FLAGS_KNOWN: u32 = 0xFF;
+/// The console may write to these texels, to move another picture by them. Never shared between archives.
+pub const OFFSETS: u32 = 1 << 8;
+/// Its offsets are the next record, for the indirect stages that read it.
+pub const BOTH: u32 = 1 << 9;
+const FLAGS_KNOWN: u32 = 0x3FF;
 
 /// Sampler settings, as GX has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,6 +254,7 @@ impl Record {
         ];
         let longest = record.width.max(record.height);
         if flags & !FLAGS_KNOWN != 0
+            || flags & (OFFSETS | BOTH) == OFFSETS | BOTH
             || record.linear() != linear
             || record.palette.is_some() != (format == NvFormat::P8)
             || !sides.into_iter().all(side_ok)
