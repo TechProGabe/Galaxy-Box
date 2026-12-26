@@ -51,7 +51,9 @@ def replaced(folder):
 
     texts = {
         J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\w*[^{;]*\{.*?\n\};", narrow, t, flags=re.S),
-        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm(?!VtxColorIndex)\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        # Here an address does go into the file. The upper half of all of the test's addresses is the same (game_side.cpp).
+        PETARI / "src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp": lambda t: re.sub(r"\(void\*\)\(\(s32\)(indexPtr[01]) \+ \(s32\)", r"(u32)((uintptr_t)\1 + ", t),
         # The game asks whether a pointer is one by its size.
         J3D / "J3DGraphBase/J3DMaterial.hpp": lambda t: t.replace("reinterpret_cast< uintptr_t >(mMaterialAnm) < 0xC0000000 ? mMaterialAnm : nullptr", "mMaterialAnm"),
         J3D / "JKernel/JKRDvdRipper.hpp": lambda t: t.replace("unsigned long", "unsigned int").replace("RAM(long", "RAM(int"),

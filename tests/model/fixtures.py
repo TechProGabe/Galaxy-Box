@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SECTOR, HEAD = 2048, 4096       # docs/pack-format.md
-KINDS = ("bdl", "bmd", "bmt", "bck", "bca", "btk", "brk", "bpk", "bpa", "btp", "bva", "blk", "bla")
+KINDS = ("bdl", "bmd", "bmt", "bck", "bca", "btk", "brk", "bpk", "bpa", "btp", "bva", "blk", "bla", "bxk", "bxa")
 PARTS = ("pixels", "vertices", "commands")
 
 

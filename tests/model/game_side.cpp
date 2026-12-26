@@ -153,7 +153,11 @@ void b_entry(void* const* models, int count, int sort) {
     j3dSys.mDrawMode = 4, clear->draw();
 }
 
-void* b_animation(const void* file) { return J3DAnmLoaderDataBase::load(file); }
+static const u8* opened;  // the last animation, for b_read()
+void* b_animation(const void* file) {
+    opened = static_cast<const u8*>(file);
+    return J3DAnmLoaderDataBase::load(file);
+}
 void b_attach(void* d, void* animation, int kind) {
     J3DModelData* const data = data_of(d);
     J3DMaterialTable& table = data->mMaterialTable;
@@ -211,6 +215,29 @@ void b_read(void* a) {
         for (u16 i = 0; i < static_cast<J3DAnmTevRegKey*>(base)->getCRegUpdateMaterialNum(); ++i) static_cast<J3DAnmTevRegKey*>(base)->getTevColorReg(i, &wide);
         for (u16 i = 0; i < static_cast<J3DAnmTevRegKey*>(base)->getKRegUpdateMaterialNum(); ++i) static_cast<J3DAnmTevRegKey*>(base)->getTevKonstReg(i, &color);
         break;
+    case 12:
+    case 13: {
+        // J3D doesn't keep how many there are.
+        const u16 count = *reinterpret_cast<const u16*>(opened + 0x20 + 0x0C);
+        volatile f32 weight = 0;
+        for (u16 i = 0; i < count; ++i) weight = static_cast<J3DAnmCluster*>(base)->getWeight(i);
+        (void)weight;
+        break;
+    }
+    case 14:
+    case 15: {
+        J3DAnmVtxColor* const own = static_cast<J3DAnmVtxColor*>(base);
+        volatile u16 vertex = 0;
+        for (u8 set = 0; set < 2; ++set)
+            for (u16 i = 0; i < own->mAnmTableNum[set]; ++i) {
+                own->getColor(set, i, &color);
+                const J3DAnmVtxColorIndexData& to = own->mAnmVtxColorIndexData[set][i];
+                const u16* const list = reinterpret_cast<const u16*>((reinterpret_cast<uintptr_t>(opened) & ~uintptr_t(0xFFFFFFFF)) | to.mpData);
+                for (u16 n = 0; n < to.mNum; ++n) vertex = list[n];
+            }
+        (void)vertex;
+        break;
+    }
     case 6:
         for (u16 i = 0; i < static_cast<J3DAnmVisibilityFull*>(base)->mUpdateMaterialNum; ++i) static_cast<J3DAnmVisibilityFull*>(base)->getVisibility(i, &seen);
         break;

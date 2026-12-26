@@ -383,7 +383,28 @@ void animation(const Block& b) {
     case tag("VAF1"):
         b.need(0, 1, 0x18, "its header");
         return single(b, 4, false, {0x14, 1});
-    default:  // cluster weights and vertex colors: the game has none
+    case tag("CLK1"):
+    case tag("CLF1"):
+        b.need(0, 1, 0x18, "its header");
+        return single(b, b.kind == tag("CLK1") ? 6 : 4, b.kind == tag("CLK1"), {0x14, 4});
+    case tag("VCK1"):
+    case tag("VCF1"):
+        b.need(0, 1, 0x40, "its header");
+        for (uint32_t set = 0; set < 2; ++set) {
+            const uint32_t count = b.u16(0x0C + set * 2), field = set * 4;
+            colors(b, 0x18 + field, count, b.kind == tag("VCK1"), 0x30, false);
+            // Which vertices a track colors: how many, and the first in a list of numbers. J3D writes an address over the second one, so
+            // a file that is opened twice ends here.
+            const uint32_t at = b.table(0x20 + field, count, 8, 4, "colored vertices");
+            for (uint32_t i = 0; i < count; ++i) {
+                const uint32_t many = b.u16(at + i * 8), first = b.u32(at + i * 8 + 4), list = b.table(0x28 + field, many, 2, 2, "a list of vertices");
+                if (!many) continue;
+                if (first > b.size / 2) b.bad("a list of vertices", first);
+                b.need(list + first * 2, many, 2, "a list of vertices");
+            }
+        }
+        return;
+    default:
         return;
     }
 }
