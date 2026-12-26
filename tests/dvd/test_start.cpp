@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The start of the game (card S06): default.xbe from its entry point through gxbGameMain to the logo scene, and on through the permanent
-// archives to the first model (card G06), on the made-up console.
+// The start of the game (card S06): default.xbe from its entry point through gxbGameMain, the logo scene, the permanent archives and
+// the title screen to the file select, on the made-up console. Nothing in between is replaced, so it also runs the converted models,
+// effects, layouts and saves of the made-up pack.
 //
 //   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit]
 //
@@ -9,6 +10,7 @@
 // trace: print the log, and the first time each part of the start runs.
 #include <algorithm>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include <fstream>
@@ -32,6 +34,13 @@ const char* const steps[] = {
     "LogoScene::update()",
     "LogoScene::calcAnim()",
     "LogoScene::draw() const",
+    "StageDataHolder::initPlacement()",
+    "MarioActor::init(JMapInfoIter const&)",
+    "FileSelector::init(JMapInfoIter const&)",
+    "NrvFileSelector::FileSelectorNrvTitle::execute(Spine*) const",
+    "(anonymous namespace)::TitleSequenceProductLogoDisplay::execute(Spine*) const",
+    "NrvFileSelector::FileSelectorNrvTitleEnd::execute(Spine*) const",
+    "NrvFileSelector::FileSelectorNrvFileSelect::execute(Spine*) const",
 };
 
 }  // namespace
@@ -58,6 +67,10 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // The title waits for A and B together, and only a press counts.
+    console.plug_in_pad();
+    const auto press = [&console](u8 how_far) { console.pressure[0] = console.pressure[1] = how_far; };
+    u64 selecting = 0;  // when the file select came up
     for (const char* step : steps) {
         if (what == "quit") break;  // the other run looks at these
         // GameSystem::init() may be inlined, and then there's nothing to watch.
@@ -70,6 +83,9 @@ int main(int argc, char** argv) {
             while (next < std::size(steps) && console.names_with(steps[next]).empty()) ++next;
             if (next >= std::size(steps) || strcmp(steps[next], step) != 0) throw std::runtime_error(std::string(step) + " came too early");
             ++next;
+            if (strstr(step, "LogoDisplay")) press(255);
+            if (strstr(step, "TitleEnd")) press(0);
+            if (next == std::size(steps)) selecting = console.now;
         });
     }
     bool left = false;
@@ -84,18 +100,6 @@ int main(int argc, char** argv) {
     std::ifstream file(argv[2], std::ios::binary);
     console.files["GALAXY.GXP"] = {std::istreambuf_iterator<char>(file), {}};
 
-    // Models are card G06's. In place of the first one, the thread does what comes after all of them: the game's own parser reads the
-    // scenario data. The galaxy's name must have its capitals back, which the pack's paths don't have.
-    std::string galaxy;
-    console.replace("J3DModelLoaderDataBase::loadBinaryDisplayList(void const*, unsigned long)", [&](Script& s) {
-        const u32 parser = s.room(0x200);  // a NameObj, then ScenarioData* [64]
-        memset(s.m.memory + parser, 0, 0x200);
-        s.call("ScenarioDataParser::ScenarioDataParser(char const*)", {s.string("parser")}, parser);
-        const u32 first = s.m.load<u32>(parser + 0x0C);
-        galaxy = first ? s.m.string(s.m.load<u32>(first + 4)) : "missing";
-        for (;;) s.sleep_ms(1000);
-        return 0u;
-    });
     const auto lines = [&](const char* words) {
         return std::count_if(console.log.begin(), console.log.end(), [&](const std::string& line) { return line.find(words) != std::string::npos; });
     };
@@ -108,16 +112,17 @@ int main(int argc, char** argv) {
             fflush(stdout);
             _exit(0);
         }
-        // The scenario data is the last thing that comes from the pack here, found through the list of /StageData's folders.
-        console.run([&] { return console.now > 20'000'000'000ull || !galaxy.empty(); });
+        // Two more seconds of the file select: its camera, its numbers and the hand that shows how to point.
+        console.run([&] { return console.now > 20'000'000'000ull || (selecting && console.now > selecting + 2'000'000'000ull); });
         if (next != std::size(steps)) throw std::runtime_error(std::string("the start never got to ") + steps[next]);
         if (!lines("Scenario.arc: ")) throw std::runtime_error("the start never got to the scenario data");
         if (!lines("the game's first picture")) throw std::runtime_error("no picture");
-        if (galaxy != "FileSelect") throw std::runtime_error("the galaxy's name is '" + galaxy + "'");
+        // The pack's paths have no capitals; ScenarioDataParser.cpp gets them back from the list of zones.
+        if (lines("so its capitals are unknown")) throw std::runtime_error("a galaxy's name has no capitals");
         for (const std::string& line : console.log) {
             if (line.find("isn't in the pack") != std::string::npos && line.find("/AudioRes/") == std::string::npos) throw std::runtime_error(line);
         }
-        printf("%sthe start: the logo scene runs, %ld loads, %u pictures, %.1f s of the made-up console's time\n", order.c_str(),
+        printf("%sthe start: the file select runs, %ld loads, %u pictures, %.1f s of the made-up console's time\n", order.c_str(),
                static_cast<long>(lines("[load] ")), console.pictures, static_cast<double>(console.now) / 1e9);
         code = 0;
     } catch (const std::exception& e) {
