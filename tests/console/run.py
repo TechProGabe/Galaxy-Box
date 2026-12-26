@@ -32,6 +32,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
     the new one before that one's own is seen. With work left out in undrawn steps (src/port/frame_skip.cpp) and without: the same
     state hash and the same pictures, with two and with up to four steps in a picture, and more pictures when the processor is slow
+  - the chip reads no texture, vertex or word that is still in the processor's cache (written.h), and with wbinvd switched off that is noticed
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -216,7 +217,6 @@ visit1+14 tap A
 visit1+17 tap A
 """
 VISITS = 10
-COINS_LIST = 2368 + 32  # the list's second buffer in the made-up pack, and the head of a block
 EGG_STAR, ASTRO = "R", "L"  # ten rows on or back in the list of the made-up pack, from one end to the other
 # Five misses are the end of the lives, and then the game asks whether to save. Where the pointer has to be: as above, from the middle
 FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
@@ -375,6 +375,15 @@ def painter(s):
 @step("cpu")
 def cpu(s):
     spoken(s, [program(s, "test_cpu", [HERE / "xbox" / "cpu.cpp"], *CHECKED)])
+
+
+@step("cache")
+def cache(s):
+    """Every run looks whether the chip reads what is still in the processor's cache (written.h). Without any write-back it must find some."""
+    blind = play.play(s.suite.exe, s.suite.options.build, s.suite.pack("loud"), "title+0.5", 1, SCRIPT, None, ("wbinvd=0",))
+    for what in ("a texture", "vertices"):
+        if not any(f"reads {what} still in the processor's cache" in words for words in blind.notes):
+            s.fail(f"nobody notices {what} that the processor never wrote back: {blind.failed or blind.notes}")
 
 
 @step("divide")
@@ -592,18 +601,11 @@ def visits(s):
     wanted = [("AstroGalaxy:1" if n % 2 == 0 else "EggStarGalaxy:1", "title" if n == 5 else "miss") for n in range(1, VISITS)]
     if ends != wanted:
         s.fail(f"the visits from the list of stages ended otherwise: {ends}")
-    # After the first two a stage finds what it found before. The second is the first with coins, and has one block less free: the coin's
-    # model stays from scene to scene, but J3DDisplayListObj::single_To_Double gives its list a second buffer where the first model of it is
-    # made, in that scene's heap. Later scenes find it doubled already. By then the buffer is gone, and nothing uses it: such models are locked.
-    for first in (3, 4):
+    # The first comes from the title. After that each of the two stages finds what it found before
+    for first in (3, 2):
         found = {str(free.get(n)) for n in range(first, VISITS + 1, 2)}
         if len(found) != 1 or found == {"None"}:
             s.fail(f"a stage from the list doesn't find the same memory every time: {found}")
-    second, later = ([dict(re.findall(r"(\S+)=(\d+)", line)) for line in free.get(n, [])] for n in (2, 4))
-    for heaps in second:
-        heaps["scene.napa"] = str(int(heaps.get("scene.napa", 0)) + COINS_LIST)
-    if second != later:
-        s.fail(f"the first stage with coins finds other memory than later, beyond the {COINS_LIST} bytes of their list: {free.get(2)}, {free.get(4)}")
     s.say(f"{VISITS} visits from the list of stages, one with the end of the lives, in {took:.1f} s")
 
 

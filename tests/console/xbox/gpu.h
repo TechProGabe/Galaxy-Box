@@ -17,6 +17,7 @@ class Gpu : public Io {
 
     // Called in the push buffer's order. Of the 3D class; anything else than the pattern color, which fences use, is a Fault.
     std::function<void(u32 method, u32 value)> method;
+    std::function<void(u32 at, u32 bytes, const char* what)> reads;  // told of the words that it runs
     struct Work {
         bool whole;    // up to the flip
         bool copies;   // draws into something that isn't the screen
