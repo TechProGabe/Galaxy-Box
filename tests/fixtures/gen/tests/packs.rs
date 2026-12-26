@@ -16,7 +16,7 @@ const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Tiny,
         "cd18ac3bb5bbd42091f6cdc84426bf8911ff6128",
-        "b27e99c7f4b1f764f113ecd965082a257a47ee88",
+        "4dfda7b00e3dfb756bfc21405bbe93209111653a",
     ),
     (
         Size::Stage,

@@ -51,7 +51,7 @@ It is exactly as dense as the game's 4-bit format (9 bytes for 16 samples), so t
 | 0x18 | u32 | `mSampleLoopEnd` | multiple of 64, the first sample *after* the loop. With a loop it is also the end of the wave. 0 without one |
 | 0x1C | u32 | `mSampleCount` | multiple of 64: `mAWLength / 36 * 64` |
 | 0x20 | u16 | `mpLastSample` | not a sample any more: `(new rate / old rate - 1) * 32768`, rounded. 0 for most |
-| 0x22 | u16 | `mpPenultSample` | not a sample any more: how many samples at the end are padding, 0 to 63. 0 with a loop |
+| 0x22 | u16 | `mpPenultSample` | not a sample any more: how many samples at the end are padding: 0 to 63, or 64 for a wave without samples. The padding fades the last sample out. 0 with a loop |
 
 - As DirectSound wants it, in bytes: loop start `mSampleLoopStart / 64 * 36`, loop length `(mSampleLoopEnd - mSampleLoopStart) / 64 * 36`.
 - A loop has at least 256 samples. At the highest pitch the chip takes 128 samples in one step of 32, so it never has to jump twice in a step.
@@ -68,9 +68,11 @@ The disc's loops start and end anywhere. In this order:
 
 1. **Start**: a loop sounds the same from any point inside it. So the start moves forward to the next multiple of 64, and as many samples are added behind the end. Nothing is
    cut and no silence is added.
-2. **Length**: if it isn't a multiple of 64, two copies of the loop, or three, and so on up to 64, may be. If that costs little, it is done, and the samples stay as they are.
+2. **Length**: if it isn't a multiple of 64, two copies of the loop, or three, and so on up to 64, may be. If that takes less than 2,048 samples (1,152 bytes) more than step 3
+   would, it is done, and the samples stay as they are.
 3. Otherwise the **whole wave** is resampled to slightly more samples, so that the loop, or a few copies of it, fits. `mSampleRate` rises by the same ratio. The pitch is exact, not
-   rounded, and nothing is lost, because the rate only goes up. The filter has 32 points, and in the loop it reads around the end, so both sides of the jump are the same wave.
+   rounded, and nothing is lost, because the rate only goes up, by a third at most. The filter has 32 points, and in the loop it reads around the end, so both sides of the jump
+   are the same wave.
 
 What the Wii plays after its jump is the loop decoded from `mpLastSample` and `mpPenultSample`. The converter decodes the loop from those too, so the loop is
 the one that is heard on the Wii from the second time round.
@@ -128,8 +130,8 @@ stride = round_up(0x20 + 0x2760 * channels, 2048) = 10,240 * channels
 
 `BlockHeader`: `BLCK` as bytes, then u32 0x2760, then zeros: there is no decoder history.
 
-**Loops lie on whole blocks.** The start moves forward to the next block, as for waves, and the piece between start and end is resampled to whole blocks: at most 1.6 % more samples, and the rate
-rises by as much. After the last block comes block `loop_start / 17920`, and that is all there is to a loop. So of the game's ring:
+**Loops lie on whole blocks.** The start moves forward to the next block, as for waves, and the piece between start and end is resampled to whole blocks. In a loop of 35 seconds or more that is at most 1.6 % more
+samples, in a very short one up to a third, and the rate rises by as much. After the last block comes block `loop_start / 17920`, and that is all there is to a loop. So of the game's ring:
 
 - `load()` works with the new offset and stride, and its `mBlock > loop_end_block` is the whole loop.
 - The part of `updateChannel` that moves the end of the ring (`_0B8 + 400 >= mLoopEnd`, `_110`, `_114`, `_0C0`) isn't needed with a loop, and must go: it takes `mLoopEnd % block_samples`, and
@@ -164,3 +166,43 @@ Bank version 0 is refused. Petari can read it, but the game's banks are version 
 
 `.bms`, `.bme`, the `bms ` parts of the archive and everything in the effect collection behind its tables: byte for byte as on the disc, big-endian. That includes what lies inside
 them: envelopes (`cmdEnvSet`), filters (`cmdFIRSet`), jump tables. Envelopes in a **bank** are little-endian. So code that takes an envelope must know where it came from.
+
+## Quality, size and speed
+
+Our own encoder follows the best four ways through each block, with a free choice of the first step index. Signal over error, with made-up sounds at 32 kHz
+(`cargo test -p gxprep-core quality -- --nocapture`):
+
+| sound | dB |
+|---|---|
+| low tone, 110 Hz | 54 |
+| tone, 440 Hz | 41 |
+| high tone, 3,520 Hz | 19 |
+| chord | 39 |
+| chord with soft noise | 35 |
+| soft noise | 27 |
+| hit, white noise | 17 |
+
+The error of loud high sounds is itself loud and high, and mostly hidden behind them. Eight ways instead of four gain 0.4 dB on the high tone, 0.2 dB or less on the rest, for twice the work.
+
+**No click.** The test `no_click_over_many_loops` plays eleven loops ten times over as the chip does, and compares with what the sound's formula gives there. In the 32 samples around each jump
+the error may have no sharper corner than anywhere else in the loop, and at most twice its size, each plus 32 (of 32,768: -60 dB, which nobody hears over the sound itself). So a jump is no
+louder than the noise that 4-bit samples have all the time. Measured: at a jump at most 0.96 of the most elsewhere. The same test fails if a loop is off by two samples, or if a trace of
+what was before the loop is in it.
+
+**Size.** 4-bit waves of the disc stay as big as they are, but for the end of a block and for loops. 2-bit waves grow to 1.8 times, 8-bit ones shrink to 0.56 and 16-bit ones to 0.28.
+So all samples at once would need about the Wii's 14 MB. `audio.aram` has 3,276,800 bytes; with the streams' 725,760 taken off, 2,551,040 remain for the waves of a scene. Loading
+them by scene is A04's work, and `gxprep census` on a real disc tells how much each file has.
+
+**Speed.** 31 MB of stream a second with all threads of an M-series Mac, 7.6 MB on one, 4 to 6 MB in each of the page's workers (V8, while other work ran). How big a real disc's sound folder is, nobody here
+has measured. If it is 250 MB, that is 8 seconds with `gxprep`, and 10 to 16 in the page if four workers share it evenly.
+
+## Files that need another file
+
+A `.aw` can only be converted with the wave tables in `SMR.szs`: see [prep-tool.md](prep-tool.md#conversion).
+
+## What only a real disc can show
+
+- That the decoder of 2-bit waves and the sign of 8-bit ones are right: the DSP's program isn't in Petari, and Petari's names say nothing about them.
+- That the history of a loop is the last sample and the one before it, in that order, and that a loop's end isn't part of the loop.
+- That every archive command, bank and sound item is of a known kind. Anything else is an error that names the file and the place.
+- How big the waves of each scene are.
