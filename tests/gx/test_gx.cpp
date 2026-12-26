@@ -822,7 +822,11 @@ void meshes() {
 /* Strips and lists of any length arrive as the same triangles, turned the same way, however they are cut */
 void long_meshes() {
     Setup t;
+    Game g(seed, t.mem, t.check);
+    g.fifo = t.fifo;
+    g.begin();
     std::mt19937 rng(seed);
+    GXSetNumTevStages(1), GXSetTevOp(0, GX_PASSCLR), GXSetNumChans(1);
     alignas(16) static uint8_t vertices[4096];
     t.m.regions.push_back(rec::Region{0x05000000, vertices, sizeof vertices});
     GxbMeshLayout l;
@@ -836,6 +840,8 @@ void long_meshes() {
             to.push_back({x[i + odd], x[i + !odd], x[i + 2]});
         }
     };
+    float m[3][4], n[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    g.matrix(m), gx_load_slot(12, m, n);
     std::vector<std::array<uint32_t, 3>> want, got;
     t.m.on_draw = [&](const rec::Nv&, const rec::DrawCall& c) { triangles(got, c.prim, c.index); };
     for (int turn = 0; turn < 400; turn++) {
