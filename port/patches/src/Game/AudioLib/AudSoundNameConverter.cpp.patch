@@ -5,9 +5,9 @@ diff --git a/src/Game/AudioLib/AudSoundNameConverter.cpp b/src/Game/AudioLib/Aud
  
  void AudSoundNameConverter::initDataTable(const JAUSoundNameTable* pTable) {
      mGroupItemOffsets = new u32[17];
-+#ifdef GXB_PORT  // a kind of sound that the archive doesn't have: no name is found there
++#ifdef GXB_PORT  // a kind of sound that the archive doesn't have: a place behind all names
 +    for (s32 i = 0; i < 17; i++) {
-+        mGroupItemOffsets[i] = 0x7fffffff;
++        mGroupItemOffsets[i] = 1 << 24;
 +    }
 +#endif
      mNumItems = 0;

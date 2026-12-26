@@ -37,9 +37,15 @@ impl Size {
 
     pub fn list(self) -> &'static str {
         match self {
-            Size::Tiny => concat!(include_str!("../lists/tiny.txt"), include_str!("../lists/sound.txt")),
+            Size::Tiny => concat!(
+                include_str!("../lists/tiny.txt"),
+                include_str!("../lists/sound.txt")
+            ),
             Size::Stage => include_str!("../lists/stage.txt"),
-            Size::Loud => concat!(include_str!("../lists/stage.txt"), include_str!("../lists/sound.txt")),
+            Size::Loud => concat!(
+                include_str!("../lists/stage.txt"),
+                include_str!("../lists/sound.txt")
+            ),
         }
     }
 }
