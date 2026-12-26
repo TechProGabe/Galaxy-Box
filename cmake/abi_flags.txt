@@ -1,0 +1,32 @@
+# Compiler flags that everything in the XBE must share, or the parts stop fitting together: our code in src/ and the game.
+# Read by cmake/rxdk.cmake and CMakeLists.txt, and by tools/parse_petari.py for the game's files.
+#
+# One flag per line, after a word that says where it goes:
+#   target   compiling and linking, C and C++. CMake keeps these, so run tools/build.py --clean after a change
+#   all      compiling C and C++
+#   c++      compiling C++ only
+#
+# Not here: anything only our own code needs (RXDK's headers and defines), and optimization levels and LTO.
+
+target --target=i686-pc-windows-gnu
+target -march=pentium3
+# Also drops clang's own headers; both readers add them back.
+target -nostdinc
+
+all -mlong-double-64
+all -fms-extensions
+all -fms-compatibility
+all -femulated-tls
+all -fno-exceptions
+all -fdwarf-exceptions
+all -fno-unwind-tables
+all -fno-asynchronous-unwind-tables
+all -fno-stack-protector
+all -fno-math-errno
+all -ffunction-sections
+all -fdata-sections
+
+# Statics inside functions get no lock, as on the Wii; the lock's code is in the library we don't link.
+c++ -fno-threadsafe-statics
+c++ -fno-rtti
+c++ -fcheck-new

@@ -1,0 +1,13 @@
+diff --git a/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp b/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
+--- a/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
++++ b/libs/JSystem/include/JSystem/JMath/JMATrigonometric.hpp
+@@ -163,6 +163,9 @@ namespace JMath {
+         T _1000;
+     };
+ 
++    template <>
++    f32 TAtanTable< 1024, f32 >::atan2_(f32, f32) const;
++
+     extern TSinCosTable< 14, f32 > sSinCosTable;
+     extern TAtanTable< 1024, f32 > sAtanTable;
+     extern TAsinAcosTable< 1024, f32 > sAsinAcosTable;

@@ -1,0 +1,12 @@
+diff --git a/libs/nw4r/include/nw4r/lyt/types.h b/libs/nw4r/include/nw4r/lyt/types.h
+--- a/libs/nw4r/include/nw4r/lyt/types.h
++++ b/libs/nw4r/include/nw4r/lyt/types.h
+@@ -634,7 +634,7 @@ namespace nw4r {
+             bool mbDisable;
+         };
+ 
+-#ifdef __MWERKS__
++#if defined(__MWERKS__) || defined(GXB_PORT)
+         typedef ut::LinkList< AnimationLink, offsetof(AnimationLink, mLink) > AnimationList;
+ #else
+         typedef ut::LinkList< AnimationLink, 0 > AnimationList;

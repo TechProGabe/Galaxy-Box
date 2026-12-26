@@ -1,0 +1,14 @@
+diff --git a/libs/MSL_C/include/new b/libs/MSL_C/include/new
+--- a/libs/MSL_C/include/new
++++ b/libs/MSL_C/include/new
+@@ -2,8 +2,9 @@
+ #define NEW_H
+ 
+ #include "ansi_params.h"
++#include "size_t.h"
+ 
+-inline void* operator new(unsigned long, void* ptr) _MSL_THROW { 
++inline void* operator new(size_t, void* ptr) _MSL_THROW { 
+     return ptr; 
+ }
+ 

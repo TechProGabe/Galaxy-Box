@@ -1,0 +1,12 @@
+diff --git a/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h b/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
+--- a/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
++++ b/libs/nw4r/include/nw4r/lyt/arcResourceAccessor.h
+@@ -24,7 +24,7 @@ namespace nw4r {
+         };
+ 
+         namespace detail {
+-            #ifdef __MWERKS__
++            #if defined(__MWERKS__) || defined(GXB_PORT)
+             typedef ut::LinkList<FontRefLink, offsetof(FontRefLink, mLink)>  FontRefList;
+             #else
+             typedef ut::LinkList<FontRefLink, 0> FontRefList;

@@ -1,0 +1,30 @@
+diff --git a/src/Game/Player/MarioCollision.cpp b/src/Game/Player/MarioCollision.cpp
+--- a/src/Game/Player/MarioCollision.cpp
++++ b/src/Game/Player/MarioCollision.cpp
+@@ -952,7 +952,7 @@ const TVec3f& Mario::getSideWallNorm() const {
+         return *mSideWallTriangle->getNormal(0);
+     }
+ 
+-    return TVec3f(gZeroVec);
++    return reinterpret_cast< const TVec3f& >(gZeroVec);
+ }
+ 
+ const TVec3f& Mario::getFrontWallNorm() const {
+@@ -960,7 +960,7 @@ const TVec3f& Mario::getFrontWallNorm() const {
+         return *mFrontWallTriangle->getNormal(0);
+     }
+ 
+-    return TVec3f(gZeroVec);
++    return reinterpret_cast< const TVec3f& >(gZeroVec);
+ }
+ 
+ const TVec3f& Mario::getBackWallNorm() const {
+@@ -968,7 +968,7 @@ const TVec3f& Mario::getBackWallNorm() const {
+         return *mBackWallTriangle->getNormal(0);
+     }
+ 
+-    return TVec3f(gZeroVec);
++    return reinterpret_cast< const TVec3f& >(gZeroVec);
+ }
+ 
+ const TVec3f& Mario::getWallPos() const {

@@ -1,0 +1,22 @@
+diff --git a/libs/MSL_C/include/ctype.h b/libs/MSL_C/include/ctype.h
+--- a/libs/MSL_C/include/ctype.h
++++ b/libs/MSL_C/include/ctype.h
+@@ -9,7 +9,18 @@ extern const unsigned char __lower_mapC[0x100];
+ extern const unsigned char __upper_mapC[0x100];
+ extern const unsigned short __ctype_mapC[0x100];
+ 
++#ifdef __MWERKS__
+ int tolower(int);
++#else
++/* Not RXDK's: the game passes Shift-JIS bytes as negative numbers, which index outside RXDK's tables. */
++GXB_INLINE int isdigit(int c) { return c >= '0' && c <= '9'; }
++GXB_INLINE int isupper(int c) { return c >= 'A' && c <= 'Z'; }
++GXB_INLINE int isalpha(int c) { return isupper(c) || (c >= 'a' && c <= 'z'); }
++GXB_INLINE int isspace(int c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
++GXB_INLINE int isxdigit(int c) { return isdigit(c) || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'); }
++GXB_INLINE int toupper(int c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; }
++GXB_INLINE int tolower(int c) { return isupper(c) ? c - 'A' + 'a' : c; }
++#endif
+ 
+ #ifdef __cplusplus
+ }

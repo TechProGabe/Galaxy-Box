@@ -1,0 +1,150 @@
+diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+--- a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
++++ b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
+@@ -22,7 +22,11 @@ namespace JGeometry {
+     }
+ 
+ #else
+-    inline void negateInternal(const f32* rSrc, f32* rDest);
++    inline void negateInternal(const f32* rSrc, f32* rDest) {
++        rDest[0] = -rSrc[0];
++        rDest[1] = -rSrc[1];
++        rDest[2] = -rSrc[2];
++    }
+ #endif
+ 
+ #ifdef __MWERKS__
+@@ -41,7 +45,11 @@ namespace JGeometry {
+     }
+ 
+ #else
+-    static void subInternal(const f32* vec1, const f32* vec2, f32* dst);
++    inline static void subInternal(const f32* vec1, const f32* vec2, f32* dst) {
++        dst[0] = vec1[0] - vec2[0];
++        dst[1] = vec1[1] - vec2[1];
++        dst[2] = vec1[2] - vec2[2];
++    }
+ #endif
+ 
+ #ifdef __MWERKS__
+@@ -58,7 +66,11 @@ namespace JGeometry {
+     }
+ 
+ #else
+-    void mulInternal(const f32* vec1, const f32* vec2, f32* dst);
++    inline void mulInternal(const f32* vec1, const f32* vec2, f32* dst) {
++        dst[0] = vec1[0] * vec2[0];
++        dst[1] = vec1[1] * vec2[1];
++        dst[2] = vec1[2] * vec2[2];
++    }
+ #endif
+ 
+     template < typename T >
+@@ -147,13 +159,13 @@ namespace JGeometry {
+             y = rA.y - rB.y;
+         }
+ 
+-        inline TVec2& subInline(const TVec2< T >& other) const {
++        inline TVec2 subInline(const TVec2< T >& other) const {
+             TVec2 ret = *this;
+             ret.sub(other);
+             return ret;
+         }
+ 
+-        inline const TVec2& subOperatorInline(const TVec2& rOther) const {
++        inline const TVec2 subOperatorInline(const TVec2& rOther) const {
+             TVec2 ret(*this);
+             ret.x -= rOther.x;
+             ret.y -= rOther.y;
+@@ -257,7 +269,7 @@ namespace JGeometry {
+     };
+ 
+     template <>
+-    TVec2< f32 >::TVec2() {
++    inline TVec2< f32 >::TVec2() {
+     }
+ 
+     template < typename T >
+@@ -275,7 +287,9 @@ namespace JGeometry {
+             z = _z;
+         }
+ 
++#ifdef __MWERKS__
+         TVec3< T >(int x, int y, int Z);
++#endif
+ 
+         inline TVec3(T val) {
+             x = val;
+@@ -344,7 +358,11 @@ namespace JGeometry {
+         }
+ 
+ #else
+-        TVec3(const Vec& vec);
++        TVec3(const Vec& vec) {
++            x = vec.x;
++            y = vec.y;
++            z = vec.z;
++        }
+ #endif
+ #ifdef __MWERKS__
+         // Used inlined and non-inlined?
+@@ -365,7 +383,11 @@ namespace JGeometry {
+         }
+ 
+ #else
+-        TVec3(const TVec3< f32 >& vec);
++        TVec3(const TVec3< f32 >& vec) {
++            x = vec.x;
++            y = vec.y;
++            z = vec.z;
++        }
+ #endif
+ 
+         template < typename T >
+@@ -422,6 +444,10 @@ namespace JGeometry {
+             stfs b_x, 8(v_b)
+             }
+             ;
++#else
++            x = vec.x;
++            y = vec.y;
++            z = vec.z;
+ #endif
+         }
+ 
+@@ -640,7 +666,11 @@ namespace JGeometry {
+         }
+ 
+ #else
+-        void setPSZeroVec();
++        inline void setPSZeroVec() {
++            x = gZeroVec.x;
++            y = gZeroVec.y;
++            z = gZeroVec.z;
++        }
+ #endif
+         f32 dot(const TVec3& rOther) const NO_INLINE {
+             // TODO: this is *never* uninlined except in the specific
+@@ -666,6 +696,8 @@ namespace JGeometry {
+             }
+ 
+             return _fp1;
++#else
++            return x * rOther.x + (y * rOther.y + z * rOther.z);
+ #endif
+         }
+ 
+@@ -808,7 +840,12 @@ namespace JGeometry {
+             return sqdist;
+         };
+ #else
+-        f32 squared(const TVec3& rB) const;
++        f32 squared(const TVec3& rB) const {
++            f32 dx = x - rB.x;
++            f32 dy = y - rB.y;
++            f32 dz = z - rB.z;
++            return dx * dx + dy * dy + dz * dz;
++        }
+ #endif
+ 
+         bool isZero() const {

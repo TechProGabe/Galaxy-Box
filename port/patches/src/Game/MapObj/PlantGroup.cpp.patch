@@ -1,0 +1,18 @@
+diff --git a/src/Game/MapObj/PlantGroup.cpp b/src/Game/MapObj/PlantGroup.cpp
+--- a/src/Game/MapObj/PlantGroup.cpp
++++ b/src/Game/MapObj/PlantGroup.cpp
+@@ -179,10 +179,12 @@ s32 PlantGroup::placeOnCollisionFormCircle(TVec3f* pCenter, const TVec3f& rGravi
+         offset.scale(radius);
+         TVec3f start(mPosition);
+         start += offset;
+-        const TVec3f* pUp = &(rGravity * 100.0f);
++        const TVec3f& rUp = rGravity * 100.0f;
++        const TVec3f* pUp = &rUp;
+         start -= *pUp;
+ 
+-        const TVec3f* pRay = &(rGravity * ::sCheckLineLength);
++        const TVec3f& rRay = rGravity * ::sCheckLineLength;
++        const TVec3f* pRay = &rRay;
+ 
+         if (MR::getFirstPolyOnLineToMap(&mMembers[i]->mPosition, nullptr, start, *pRay)) {
+             *pCenter += mMembers[i]->mPosition;

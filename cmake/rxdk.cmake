@@ -13,8 +13,18 @@ set(CMAKE_AR ${GXB_LLVM}/bin/llvm-ar${GXB_EXE} CACHE FILEPATH "")
 set(CMAKE_RANLIB ${GXB_LLVM}/bin/llvm-ranlib${GXB_EXE} CACHE FILEPATH "")
 set(GXB_CLANG_LIB ${GXB_LLVM}/lib/clang/24)
 
-# -nostdinc also drops clang's own headers; CMakeLists.txt adds them back.
-set(CMAKE_C_FLAGS_INIT "-target i686-pc-windows-gnu -march=pentium3 -nostdinc")
+# The flags marked WHERE in abi_flags.txt, as a list.
+function(gxb_abi_flags WHERE OUT)
+  file(STRINGS ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/abi_flags.txt flags REGEX "^${WHERE} ")
+  if(NOT flags)
+    message(FATAL_ERROR "cmake/abi_flags.txt has no '${WHERE}' flags")
+  endif()
+  list(TRANSFORM flags REPLACE "^${WHERE} +" "")
+  set(${OUT} "${flags}" PARENT_SCOPE)
+endfunction()
+
+gxb_abi_flags(target GXB_ABI_TARGET)
+list(JOIN GXB_ABI_TARGET " " CMAKE_C_FLAGS_INIT)
 set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT}")
 
 # Windows can't take a command line with the game's 1,800 object files.

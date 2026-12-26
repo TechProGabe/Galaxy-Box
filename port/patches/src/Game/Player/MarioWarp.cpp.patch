@@ -1,0 +1,29 @@
+diff --git a/src/Game/Player/MarioWarp.cpp b/src/Game/Player/MarioWarp.cpp
+--- a/src/Game/Player/MarioWarp.cpp
++++ b/src/Game/Player/MarioWarp.cpp
+@@ -9,7 +9,7 @@
+ #include "Game/Util/MathUtil.hpp"
+ 
+ // The Shield's newer compiler (Wii/1.0) rejects redeclaring a member outside its class
+-#if (VERSION != SHIELD)
++#if (VERSION != SHIELD) && defined(__MWERKS__)
+ namespace JGeometry {
+     TVec3< f32 > TVec3< f32 >::operator*(f32) const NO_INLINE;
+ };  // namespace JGeometry
+@@ -536,7 +536,7 @@ bool MarioWarp::close() {
+         break;
+     }
+ 
+-    case 3:
++    case 3: {
+         MR::endGlobalEventCamera("引き戻し", -1, true);
+         if (getPlayerMode() != 1) {
+             mActor->_A6E = 0;
+@@ -552,6 +552,7 @@ bool MarioWarp::close() {
+         player->_42A = 0;
+         player->_430 = 0;
+         break;
++    }
+     case 1:
+         if (getPlayerMode() != 1) {
+             mActor->_A6E = 0;

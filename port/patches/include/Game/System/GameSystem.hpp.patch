@@ -1,0 +1,13 @@
+diff --git a/include/Game/System/GameSystem.hpp b/include/Game/System/GameSystem.hpp
+--- a/include/Game/System/GameSystem.hpp
++++ b/include/Game/System/GameSystem.hpp
+@@ -16,6 +16,9 @@ class SystemWipeHolder;
+ 
+ #ifdef __MWERKS__
+ void main(void);
++#else
++// The Xbox entry point is in src/hw/main.cpp and calls this.
++void gxbGameMain();
+ #endif
+ 
+ class GameSystem : public NerveExecutor {

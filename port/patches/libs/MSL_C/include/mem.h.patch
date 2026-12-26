@@ -1,0 +1,17 @@
+diff --git a/libs/MSL_C/include/mem.h b/libs/MSL_C/include/mem.h
+--- a/libs/MSL_C/include/mem.h
++++ b/libs/MSL_C/include/mem.h
+@@ -1,10 +1,12 @@
+ #pragma once
+ 
++#include "size_t.h"
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+ 
+-void* memset(void *, int, int);
++void* memset(void *, int, size_t);
+ 
+ #ifdef __cplusplus
+ }

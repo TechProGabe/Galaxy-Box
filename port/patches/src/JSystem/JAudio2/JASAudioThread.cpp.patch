@@ -1,0 +1,18 @@
+diff --git a/src/JSystem/JAudio2/JASAudioThread.cpp b/src/JSystem/JAudio2/JASAudioThread.cpp
+--- a/src/JSystem/JAudio2/JASAudioThread.cpp
++++ b/src/JSystem/JAudio2/JASAudioThread.cpp
+@@ -11,7 +11,13 @@
+ #include <revolution/dsp.h>
+ #include <stdint.h>
+ 
+-inline JASAudioThread::JASAudioThread(int stackSize, int msgCount, u32 threadPriority)
++#ifdef __MWERKS__
++inline
++#else
++// The game replaces this one in Overwrite.cpp.
++__attribute__((weak))
++#endif
++    JASAudioThread::JASAudioThread(int stackSize, int msgCount, u32 threadPriority)
+     : JKRThread(JASDram, threadPriority, msgCount, stackSize), JASGlobalInstance< JASAudioThread >(true) {
+     sbPauseFlag = false;
+     OSInitThreadQueue(&sThreadQueue);
