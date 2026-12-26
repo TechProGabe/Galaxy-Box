@@ -256,16 +256,16 @@ Always there: banks 0 to 8 and 11, and 34 for the player. The stages, from the g
 | SkullShark | 14 19 9 | - | - |
 | CocoonEx, TeresaMario2D, BreakDownPlanet, CubeBubbleExLv1, CubeBubbleExLv2, FlipPanelEx, SnowCapsule | - | - | - |
 
-**Only the real files can say how much of this fits.** The census of the real disc (P12) says: every stage needs 12.4 to 13.5 MB, 435 to 472% of the room, 12.4 MB of it for the banks that are always loaded. So the scheme below is always at work, in every stage. The numbers below come from made-up banks with many short waves and a few long ones, all 41 different stages in turn with
+**Only the real files can say how much of this fits.** The census of the real disc (P12) says: every stage needs 12.4 to 13.5 MB, 435 to 472% of the room (which was 72 KB bigger then), 12.4 MB of it for the banks that are always loaded. So the scheme below is always at work, in every stage. The numbers below come from made-up banks with many short waves and a few long ones, all 41 different stages in turn with
 notes all the time, and the drive of the streams' simulation:
 
 | a stage has | notes that waited | at most | missed | the game waits for up to |
 |---|---|---|---|---|
 | 1.3 to 2.6 MB: all fits | 0 % | - | 0 | 0.7 s |
-| 1.5 to 3.2 MB: a few are too big | 0.6 % | 37 ms | 0 | 2.0 s |
-| 3.3 to 6.6 MB | 14 % | 60 ms | 0 | 1.6 s |
-| 6.0 to 13.8 MB, all that a Wii could hold | 29 % | 97 ms | 0 | 3.0 s |
-| the same, while the game loads without a pause and every read is the worst that a disk can do | 29 % | 355 ms | 0 | 11.8 s |
+| 1.5 to 3.2 MB: a few are too big | 0.8 % | 265 ms | 0 | 2.0 s |
+| 3.3 to 6.6 MB | 15 % | 72 ms | 0 | 1.8 s |
+| 6.0 to 13.8 MB, all that a Wii could hold | 30 % | 107 ms | 0 | 2.9 s |
+| the same, while the game loads without a pause and every read is the worst that a disk can do | 30 % | 210 ms | 0 | 12.0 s |
 
 In a stage that fits, no note waits once its waves have been read, whatever stage came before. There is one exception: a wave that a note of the last stage still plays can't be moved, and can leave no
 stretch that is long enough for a very long one. That one comes when it is played, and the log says so. The test checks this for each scene of five made-up discs; 500 discs were tried when it was written.

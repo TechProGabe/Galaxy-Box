@@ -273,6 +273,6 @@ mod tests {
         sounds.sizes.remove("14_0.aw");
         let needs = stages.needs(&sounds);
         assert_eq!(find(&needs, "OceanRingGalaxy", "*"), (with(10 + 11), 1));
-        assert!(stages.fits(2_763_960) && !stages.fits(2_763_961));
+        assert!(stages.fits(2_692_536) && !stages.fits(2_692_537));
     }
 }
