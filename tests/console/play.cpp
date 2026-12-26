@@ -2,11 +2,13 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
-// slow: a chip that takes N times as long, so that the program has to wait for it.
+// slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
+// an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
+// poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
 //   log SECONDS WORDS
@@ -18,6 +20,8 @@
 //   voices STARTED REFUSED STUCK
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
 //   methods NUMBER                how many different ones there were
+//   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
+//   details BYTES, and the bytes: its state.txt
 //   end SECONDS PICTURES | failed WORDS
 #include <algorithm>
 #include <cmath>
@@ -34,6 +38,8 @@
 
 #include "../audio/on_console.h"
 #include "console.h"
+#define GXB_DEVELOPER 1  // for the layout of a record
+#include "gxb/autopad.h"
 #include "gxb/pad_script.h"
 #include "painter.h"
 #include "second.h"
@@ -79,9 +85,13 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
+    std::string poke;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "compare=", 8)) compare = static_cast<u32>(atoi(argv[i] + 8));
+        if (!strncmp(argv[i], "cpu=", 4)) Machine::instruction_ns = static_cast<u32>(atoi(argv[i] + 4));
+        if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
@@ -107,7 +117,7 @@ int main(int argc, char** argv) {
     if (!script.read(words.c_str())) return printf("failed line %d of the script can't be understood\n", script.bad), 2;
     for (int i = 0; i < script.count; ++i) {
         if (!known(script.lines[i].when.point)) return printf("failed the script waits for %s, which nobody knows\n", script.lines[i].when.point), 2;
-        if (script.lines[i].what == pad_script::Line::STAGE && !plays) return printf("failed only a developer build can start a stage\n"), 2;
+        if (script.lines[i].what >= pad_script::Line::STAGE && !plays) return printf("failed only a developer build can start a stage or tell its state\n"), 2;
     }
 
     if (!until.read(argv[3]) || !known(until.point)) return printf("failed --until %s: no such time or place\n", argv[3]), 2;
@@ -147,6 +157,20 @@ int main(int argc, char** argv) {
         if (!line.compare(0, 15, "[script] place ")) point(line.substr(15));
         if (!line.compare(0, 26, "[script] there is no stage")) no_stage = line.substr(9);
     };
+    std::string states;
+    if (plays) {
+        k.observe("gxb_autopad_record", [&](Thread& t) {
+            states.append(reinterpret_cast<const char*>(k.memory + k.load<u32>(t.cpu.r[ESP] + 4)), sizeof(GxbStateRecord));
+        });
+    }
+    if (!poke.empty()) {
+        const size_t at = poke.rfind(',', poke.rfind(',', poke.rfind(',') - 1) - 1);  // a method's name has commas too
+        unsigned call = 0, where = 0, bits = 0;
+        if (at == std::string::npos || sscanf(poke.c_str() + at, ",%u,%u,%u", &call, &where, &bits) != 3) return 2;
+        k.observe(poke.substr(0, at), [&k, call, where, bits](Thread& t) mutable {
+            if (--call == 0) k.store<u32>(t.cpu.r[ECX] + where, k.load<u32>(t.cpu.r[ECX] + where) ^ bits);
+        });
+    }
     // The game's own steps since the last picture
     u32 steps = 0;
     std::set<u32> callers;
@@ -159,7 +183,7 @@ int main(int argc, char** argv) {
         const pad_script::Pad pad = script.at(reads++, [&](const char* name) {
             const auto found = points.find(name);
             return found == points.end() ? -1 : found->second.second;
-        }, [](const char*, int) { return false; });
+        }, [](const char*, int) { return false; }, [] {});
         k.buttons = pad.buttons & 0xFFFF;
         for (int i = 0; i < 8; ++i) k.pressure[i] = pad.buttons >> (16 + i) & 1 ? 255 : 0;
         for (int i = 0; i < 4; ++i) k.sticks[i] = static_cast<int16_t>(pad.stick[i / 2][i % 2] * 32767);
@@ -257,6 +281,20 @@ int main(int argc, char** argv) {
         GxbAudioStats stats;
         gxb_audio_stats(&stats);
         printf("voices %u %u %u\n", stats.started, stats.refused, stats.stuck);
+    }
+    for (const char* const name : {"states", "details"}) {
+        const std::string end = *name == 's' ? "\\state.bin" : "\\state.txt";  // in GXB_DATA_DIR on E:
+        const auto file = std::find_if(k.files.begin(), k.files.end(), [&end](const auto& f) {
+            return f.first.size() > end.size() && !f.first.compare(f.first.size() - end.size(), end.size(), end);
+        });
+        if (file == k.files.end()) continue;
+        std::string bytes(file->second.begin(), file->second.end());
+        if (*name == 's') {
+            if (bytes.size() < 16 || states.compare(0, bytes.size() - 16, bytes, 16)) code = 1, failed = "state.bin isn't what the program hashed";
+            bytes = bytes.substr(0, 16) + states;
+        }
+        printf("%s %zu\n", name, bytes.size());
+        fwrite(bytes.data(), 1, bytes.size(), stdout);
     }
     printf("methods %zu\n", painter.methods.size());
     if (!code && !no_stage.empty()) code = 1, failed = no_stage;

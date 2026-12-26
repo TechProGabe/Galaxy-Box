@@ -16,6 +16,8 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
     he should with his shadow, and does the same in a second run
+  - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
+    and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -36,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import play  # noqa: E402
+import statehash  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
 OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
@@ -228,6 +231,24 @@ def main():
             print(f"picture {in_air} drawn with tests/nv2a/picture.h: {again.compare}")
             if not again.compare or int(again.compare.split()[0]) > 3000:
                 problems.append("painter.cpp and picture.h don't agree about the stage")
+
+            def state(*more):
+                other, _, _ = run(0, *more, until="stage+3", script=STAGE)
+                return other, statehash.compare(statehash.read(stage.states, "the first run"), statehash.read(other.states, "the second"))
+
+            steps = len(statehash.read(stage.states, "the first run")[-1][1])
+            slow, difference = state("cpu=24")
+            most = max(p[2] for p in slow.pictures)
+            print(f"the state hash: {steps} steps in the stage; with a slow processor up to {most} steps in a picture; {difference or 'the same'}")
+            if difference or steps < 100 or most < 4:
+                problems.append("the state hash of a slow run isn't the same, or the run wasn't slow")
+            _, difference = state("dirt=0")
+            if difference:
+                problems.append(f"the state hash has something in it that nothing wrote: {difference}")
+            _, difference = state("poke=MarioActor::movement(),100,12,1")  # the last bit of mPosition.x
+            print(f"one bit changed in Mario's place: scene, step, parts {difference}")
+            if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
+                problems.append("a changed bit wasn't found where it was made")
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:

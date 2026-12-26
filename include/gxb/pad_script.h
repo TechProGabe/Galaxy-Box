@@ -50,7 +50,7 @@ struct When {
 };
 
 struct Line {
-    enum What { PRESS, RELEASE, TAP, STICK, STAGE } what;
+    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE } what;
     When when;
     uint32_t buttons;
     int which;                  // stick, or scenario
@@ -99,8 +99,9 @@ struct Script {
 
     // The pad at the read with the number `now`; they have to come in order. reached(place): the number of the read at which the
     // game got there, or less than 0. stage(name, scenario): a line that asks for a stage; false: not now, ask again.
-    template <typename Reached, typename Stage>
-    Pad at(int now, Reached reached, Stage stage) {
+    // state(): a line that asks for all of the state (H04)
+    template <typename Reached, typename Stage, typename State>
+    Pad at(int now, Reached reached, Stage stage, State state) {
         for (;;) {  // in the order of time; lines of the same time in the script's order
             int next = -1, soonest = 0;
             for (int i = 0; i < count; ++i) {
@@ -112,6 +113,7 @@ struct Script {
             Line& l = lines[next];
             if (l.what == Line::STAGE && !stage(l.stage, l.which)) break;  // what comes later waits with it
             l.done = true;
+            if (l.what == Line::STATE) state();
             if (l.what == Line::PRESS) pad_.buttons |= l.buttons;
             if (l.what == Line::RELEASE) pad_.buttons &= ~l.buttons;
             if (l.what == Line::STICK) pad_.stick[l.which][0] = l.x, pad_.stick[l.which][1] = l.y;
@@ -148,7 +150,12 @@ struct Script {
     }
     static bool one(char** words, int n, Line& to) {
         to = Line{};
-        if (n < 3 || !to.when.read(words[0])) return false;
+        if (n < 2 || !to.when.read(words[0])) return false;
+        if (!strcmp(words[1], "state")) {
+            to.what = Line::STATE;
+            return n == 2;
+        }
+        if (n < 3) return false;
         if (!strcmp(words[1], "stick")) {
             to.what = Line::STICK;
             to.which = !strcmp(words[2], "right");

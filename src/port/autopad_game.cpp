@@ -70,6 +70,8 @@ FileSelector* find_select() {
 
 extern "C" {
 
+int gxb_autopad_runs() { return runs(); }
+
 void gxb_autopad_step() {
     if (!runs()) {
         select = nullptr;

@@ -25,5 +25,21 @@ const struct GxbScriptPad* gxb_autopad_read(void);
 void gxb_autopad_step(void);                          // the game's next step begins
 void gxb_autopad_place(const char* name);             // the game is there. The first time counts
 int gxb_autopad_stage(const char* name, int scenario);  // 1: asked for. 0: not now. -1: there is no such stage
+int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
+
+// The state hash (H04): src/port/statehash.cpp makes it, autopad.cpp keeps it in the file state.bin
+enum { GXB_STATE_PAD, GXB_STATE_RANDOM, GXB_STATE_GAME, GXB_STATE_PLAYER, GXB_STATE_PLACES, GXB_STATE_SPEEDS, GXB_STATE_STATES, GXB_STATE_CAMERA,
+       GXB_STATE_PARTS };
+struct GxbStateRecord {        // as in the file, little-endian
+    unsigned scene, step;      // counted from 1 since the start, and from 0 since the scene runs
+    unsigned actors;
+    unsigned part[GXB_STATE_PARTS];
+};
+void gxb_statehash_step(void);     // the state as the last step left it
+void gxb_statehash_details(void);  // all of it, for a script's "state" line
+const struct GxbScriptPad* gxb_autopad_last(void);  // what the last read gave
+void gxb_autopad_scene(unsigned number, const char* scene, const char* stage);
+void gxb_autopad_record(const struct GxbStateRecord* record);
+void gxb_autopad_details(const char* line, unsigned length);
 }
 #endif

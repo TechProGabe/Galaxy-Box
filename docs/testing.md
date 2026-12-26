@@ -6,7 +6,7 @@
 | Prep tool in a browser | CI, Playwright | page opens from `file://`, makes a pack from a made-up disc, makes no network requests |
 | Host build | CI and any Linux machine | the game code itself, as a 32-bit Linux program with no graphics. Catches crashes, bad struct sizes, missing functions |
 | Made-up console | CI, Mac and Linux | the real `default.xbe` from its entry point to the file select and into a stage, with its pictures. No console, no real pack |
-| State hash | host build and console | an optimization didn't change the game |
+| State hash | made-up console and console | an optimization didn't change the game |
 | xemu | owner's computer | boot, screens, memory. Needs a BIOS we can't ship, so never in CI. Its speed means nothing |
 | Console | owner | speed, sound, clock, real drives. The only place gates M0, M2, M3 and M5 pass |
 
@@ -20,7 +20,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, and a galaxy with one planet. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -64,6 +64,7 @@ the console.
 ```
 title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds only
 stage+3       stick left 0 1
+stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
@@ -85,10 +86,10 @@ file, the program is like a normal one.
 - **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
 - **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
 - **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
-- **Memory**: 25 KB in the image, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+- **Memory**: 35 KB in the image, with the state hash, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
-It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it is
-in a build; it is part of `binary`, so don't expect a developer build to pass that.
+It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it, or of
+`src/port/statehash.cpp`, is in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
 
@@ -100,8 +101,8 @@ in a build; it is part of `binary`, so don't expect a developer build to pass th
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
-- in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ. With
-  another build it says `NOT RUN`;
+- in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
+  changes with the processor's speed or with what was in memory at the start, or misses a changed bit. With another build it says `NOT RUN`;
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
@@ -122,9 +123,39 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 
 ## State hash
 
-Every N steps, hash the player's position, speed and state, the random seed and each actor's position and state. The same input must give the same hashes
-before and after an optimization. Compare host with host and console with console: x87 and SSE rounding may differ between builds with different
-flags, so a reference is only good for the same math flags.
+A developer build that plays a script writes down the state of the game at each step, as eight numbers. Two runs with the same numbers went the same
+way. That is how to show that an optimization changes nothing but the speed:
+
+```bash
+GXB_DEVELOPER=1 python3 tools/build.py                                    # before the change
+python3 tools/play.py --out ~/before --stage EggStarGalaxy --press pad.txt --until stage+60 --every 0
+GXB_DEVELOPER=1 python3 tools/build.py                                    # after it
+python3 tools/play.py --out ~/after --stage EggStarGalaxy --press pad.txt --until stage+60 --every 0
+python3 tools/statehash.py ~/before ~/after
+```
+
+It says `the same`, or the first step that differs and in which part: `pad`, `random`, `game`, `player`, `places`, `speeds`, `states`, `camera`
+(`tools/statehash.py --help` says what is in each). The part that differs first is where to look; the others follow. For the actors themselves, add the
+line that it prints, such as `EggStarGalaxy+227f state`, to the script of both runs: `state.txt` then has every living actor at that step, and the
+tool names those that differ, with their values.
+
+- **O07, work skipped on undrawn steps**: compare as above, and also a normal run with a slow one: the player's option `cpu=24` makes an instruction
+  take 24 ns instead of 2, so that four steps go into a picture instead of two. `tests/console/run.py` does this and shows how. What a step leaves
+  out because nobody sees it must not be in the numbers.
+- **O08, collision and gravity**: compare before and after, in a stage and with a script that touch the changed code. The made-up pack's stage is one
+  flat floor with plane gravity, so it proves next to nothing here: use your own pack with `--pack`, and more than one stage.
+- **On a console** it is the same: `script.txt` beside `default.xbe`, then fetch `state.bin` from `E:\UDATA\<title id>\`. The next run writes it anew.
+  About 160 KB a minute, once a second into the drive's cache. The log says every 1024 steps what the hash cost.
+- **Only the same with the same.** A console and the made-up console can differ in the last bit of a float, and so can a build with other math flags,
+  or a formula with `double`, which the x87 computes with more digits as long as it stays in a register. A difference in one last bit after a
+  change to other code is a finding to explain, not yet a mistake.
+
+What isn't in it: effects, sound, what animations look like, sensors, collision parts' matrices, layouts, and the private members of each actor's class. If
+they matter for the game, they show in a place, a speed or a state soon after, but not at the step where they went wrong. The logo has no steps in it:
+it lasts as long as its files take to load. For the same reason each scene starts with its own fixed random seed while a script plays.
+
+This runs in the made-up console and not in the host build, which the card named: here it is the console's own program, with its compiler, its math and
+its scheduler, that gets compared. The host build doesn't play scripts.
 
 ## Owner runs
 

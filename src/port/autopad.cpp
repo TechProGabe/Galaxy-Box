@@ -6,14 +6,16 @@
 // at the same step, however long the pictures take. Loading does take a number of steps that differs from run to run on a console, so
 // a line that has to be exact counts from a place that comes after it.
 //
-// Memory: 25 KB of statics (`xbe`), in developer builds only.
+// Memory: 28 KB of statics (`xbe`), in developer builds only.
 #include "gxb/autopad.h"
 
 #if GXB_DEVELOPER
 #include <xtl.h>
 
+#include "gxb/clock.h"
 #include "gxb/log.h"
 #include "gxb/pad_script.h"
+#include "gxb/report.h"
 #include "sdk/wpad/remote.h"
 
 namespace {
@@ -30,6 +32,37 @@ struct Place {
 int reads = -1;  // the number of the last read
 bool on;
 GxbScriptPad pad;
+
+// state.bin: a head, then records. A scene's start is a record too, with a step that never comes, and its name instead of the numbers.
+// Written about once a second, into the drive's cache: a run that ends without warning loses less than that.
+constexpr unsigned kTogether = 64;
+constexpr struct {
+    char magic[4] = {'G', 'X', 'S', 'H'};
+    unsigned version = 1, parts = GXB_STATE_PARTS, record = sizeof(GxbStateRecord);
+} kHead;
+GxbStateRecord records[kTogether];
+unsigned waiting, hashed;
+unsigned long long spent;  // ns, on hashing
+HANDLE states = INVALID_HANDLE_VALUE, details = INVALID_HANDLE_VALUE;
+
+HANDLE create(const char* path) {
+    return CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+void write(HANDLE& file, const void* data, unsigned bytes) {
+    DWORD done = 0;
+    if (file == INVALID_HANDLE_VALUE || (WriteFile(file, data, bytes, &done, nullptr) && done == bytes)) return;
+    gxb_log("[state] can't write any more: the drive is full?");
+    CloseHandle(file);
+    file = INVALID_HANDLE_VALUE;
+}
+
+void step() {
+    gxb_autopad_step();
+    const unsigned long long before = gxb_time_ns();
+    gxb_statehash_step();
+    spent += gxb_time_ns() - before;
+}
 
 int reached(const char* name) {
     for (const Place& place : places) {
@@ -58,17 +91,45 @@ void gxb_autopad_start() {
     if (!good || bytes == sizeof text - 1) return gxb_log("[script] %s can't be read, or is too long", kFile);
     if (!script.read(text)) return gxb_log("[script] line %d can't be understood; nothing of the script is played", script.bad);
     on = true;
-    gxb::remote_hooks.step = gxb_autopad_step;
+    gxb::remote_hooks.step = step;
+    states = create(GXB_DATA_DIR "\\state.bin");
+    write(states, &kHead, sizeof kHead);
     gxb_log("[script] %d lines. The controller only quits, and no save is read or written", script.count);
 }
 
 int gxb_autopad_on() { return on; }
 
 const GxbScriptPad* gxb_autopad_read() {
-    const pad_script::Pad now = script.at(++reads, reached, stage);
+    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details);
     pad.buttons = now.buttons;
     for (int i = 0; i < 4; ++i) pad.stick[i] = now.stick[i / 2][i % 2];
     return &pad;
+}
+
+const GxbScriptPad* gxb_autopad_last() { return &pad; }
+
+void gxb_autopad_record(const GxbStateRecord* record) {
+    records[waiting++] = *record;
+    if (waiting == kTogether) {
+        write(states, records, sizeof records);
+        waiting = 0;
+    }
+    if (record->step == ~0u || ++hashed % 1024) return;
+    gxb_log("[state] %u steps, %u actors now, %u us for each of the last 1024", hashed, record->actors, static_cast<unsigned>(spent / 1024 / 1000));
+    spent = 0;
+}
+
+void gxb_autopad_scene(unsigned number, const char* scene, const char* stage) {
+    GxbStateRecord start = {number, ~0u, 0, {}};
+    strncpy(reinterpret_cast<char*>(start.part), stage[0] ? stage : scene, sizeof start.part - 1);
+    gxb_log("[state] scene %u: %s %s", number, scene, stage);
+    gxb_autopad_record(&start);
+    if (stage[0]) gxb_autopad_place(stage);
+}
+
+void gxb_autopad_details(const char* line, unsigned length) {
+    if (details == INVALID_HANDLE_VALUE) details = create(GXB_DATA_DIR "\\state.txt");
+    write(details, line, length);
 }
 
 void gxb_autopad_place(const char* name) {

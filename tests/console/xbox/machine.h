@@ -84,6 +84,9 @@ struct File {
 
 class Machine {
   public:
+    static inline u32 instruction_ns = 2;  // a guess: there are no caches here
+    static inline int dirt = 0xCD;  // fills memory at the start. A program that goes another way with another number reads what it never wrote
+
     explicit Machine(const std::string& build);  // the folder with default.xbe and default.map
     ~Machine();
 

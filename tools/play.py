@@ -10,7 +10,7 @@
   play.py --out DIR --quiet               a made-up pack without sound files
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
-DIR/pictures.txt (a line for each picture).
+DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py.
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
 It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. For --stage it has to be a
@@ -84,6 +84,7 @@ def stage_line(text):
 class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
+        self.states, self.details = b"", b""  # of a developer build: tools/statehash.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
@@ -117,6 +118,10 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "sound":
                     rate, frames = map(int, rest.split())
                     result.sound = rate, process.stdout.read(frames * 4)
+                elif kind == "states":
+                    result.states = process.stdout.read(int(rest))
+                elif kind == "details":
+                    result.details = process.stdout.read(int(rest))
                 elif kind == "voices":
                     result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":
@@ -209,6 +214,10 @@ def main():
         took = time.monotonic() - started
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
+    for name, data in (("state.bin", result.states), ("state.txt", result.details)):
+        (out / name).unlink(missing_ok=True)
+        if data:
+            (out / name).write_bytes(data)
     lines = ["# " + COLUMNS]
     for number, seconds, steps, size, draws, pixels, copies, drawn in result.pictures:
         notes = " ".join(([] if drawn else ["not-drawn"]) + ([f"sha256:{hashes[number]}"] if number in hashes else []))
