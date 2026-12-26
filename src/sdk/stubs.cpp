@@ -147,11 +147,6 @@ GXB_STUB(VISetPreRetraceCallback) VIRetraceCallback VISetPreRetraceCallback(VIRe
 GXB_STUB(VISetTrapFilter) void VISetTrapFilter(VIBool) { said_VISetTrapFilter(); }
 GXB_STUB(VIWaitForRetrace) void VIWaitForRetrace() { said_VIWaitForRetrace(); }
 
-// --- G07: texture palettes (2) ---
-
-GXB_STUB(TPLBind) void TPLBind(TPLPalettePtr) { said_TPLBind(); }
-GXB_STUB(TPLGet) TPLDescriptorPtr TPLGet(TPLPalettePtr, u32) { said_TPLGet(); return nullptr; }
-
 // --- G15: movies (3) ---
 
 GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecode(); return 0; }

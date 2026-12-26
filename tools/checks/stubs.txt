@@ -100,10 +100,6 @@ VISetPreRetraceCallback
 VISetTrapFilter
 VIWaitForRetrace
 
-# G07: texture palettes
-TPLBind
-TPLGet
-
 # G15: movies
 THPAudioDecode
 THPInit
