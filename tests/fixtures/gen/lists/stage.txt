@@ -25,6 +25,9 @@ program
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
         > CONT_{01,10,10_2}
+        # The window that src/sdk/nand/text.cpp writes its own words into.
+        > NAND_07
+        > NAND_07_{Yes,No}
         > System_Save{00,01,02,04,05,07}
         > System_Save00_{Yes,No}
     archive LayoutData/ErrorMessageWindow.arc
