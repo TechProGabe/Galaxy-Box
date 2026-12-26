@@ -1699,8 +1699,9 @@ void draw_flush() {
 /* The GPU fetches vertices by lines of memory and keeps them. When it runs into the last words in the middle of a picture, it has
  * fetched the end of the last vertices, and with it memory where the next ones aren't written yet. It would draw those from what it
  * kept: on the console single corners were somewhere else, wherever a count had made Direct3D start the GPU, and with either of these
- * two they weren't (G17). Both are needed: a break is sent once, and vertices written after it would still join the shape before them.
- * The end of a picture starts the GPU too, so memory that is written again between two pictures is never drawn from old lines. */
+ * two they weren't (G17). The break is enough, for any memory: what the GPU fetched before a start is forgotten before the first shape
+ * that is set up after it, and what it fetches later was written before the next start. The end of a picture is a start too. The gap
+ * is for the ring only, in case the chip should fetch farther ahead than the break reaches. */
 uint8_t gx_ring_guard = RING_BREAK | RING_GAP;
 void gx_kicked() {
     if (gx_ring_guard & RING_BREAK) ring.moved = true;
