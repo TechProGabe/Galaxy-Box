@@ -16,6 +16,7 @@ import importlib.util
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,16 @@ REST = ["src/JSystem/JUtility/JUTTexture.cpp", "src/JSystem/JSupport/JSUList.cpp
 # Angles go round by dropping what doesn't fit 16 bits, on the Wii and with the console's cvttss2si alike. And a
 # texture's yes or no is a byte of the file, handed on without a look.
 CHECKED = [*layout2d.CHECKED, "-fno-sanitize=float-cast-overflow,bool"]
+# The reference is Petari's code as it is, but a division by 0 must not depend on the machine: x86 stops, ARM goes on with 0.
+REFERENCE = ["-fsanitize=integer-divide-by-zero", "-fno-sanitize-recover=all"]
+# Where effects do divide by 0. The PowerPC goes on with 0 (-1 below zero), which is what JPAMath.hpp's gxb_divide gives
+DIVISIONS = {
+    "JPADynamicsBlock": [(r"\(s16\)\(\((work->mVolumeEmitIdx << 16)\) / (work->mEmitCount)\)", r"(s16)gxb_divide(\1, \2)", 1),
+                         (r"(work->mVolumeX \* 0x8000) / \((work->mDivNumber - 1)\)", r"gxb_divide(\1, \2)", 1),
+                         (r"(work->mVolumeAngleNum \* 0x10000) / \((work->mVolumeAngleMax - 1)\)", r"gxb_divide(\1, \2)", 1)],
+    "JPABaseShape": [(r"\btick / (maxFrm|keyNum)\b", r"gxb_divide(tick, \1)", 4), (r"\btick % (maxFrm|keyNum)\b", r"gxb_modulo(tick, \1)", 7)],
+    "JPAKeyBlock": [(r"\(\(int\)p1 / v1\)", r"gxb_divide((int)p1, v1)", 1)],
+}
 
 
 def change(text, pattern, to, count):
@@ -67,6 +78,8 @@ def sources(folder):
                 text = change(text, r"(JKRAllocFromHeap\(heap, \w+) \* 4, 4\)", r"\1 * sizeof(void*), 8)", 7)
             if path.stem == "JPABaseShape":         # a width over 255 starts at 0 again on the Wii; ARM would stop at 255
                 text = change(text, r"\(u8\)\((ptcl->mParticleScaleX|25\.0f)", r"(u8)(s32)(\1", 4)
+            for pattern, to, count in DIVISIONS.get(path.stem, []) if kind == "old" else []:
+                text = change(text, pattern, to, count)
             lists[kind].append(folder / kind / path.name)
             lists[kind][-1].write_text(text, encoding="utf-8")
         # Overwrite.cpp: the start, then JParticle's part
@@ -80,7 +93,7 @@ def sources(folder):
 
 
 def build(cxx, folder, name, jparticle, chip, checked):
-    extra = CHECKED if checked else []
+    extra = CHECKED if checked else [] if chip else REFERENCE
     flags = [*layout2d.game_flags(folder), *extra]
     if not checked:
         flags[flags.index("-O1")] = "-O2"
@@ -104,6 +117,16 @@ def build(cxx, folder, name, jparticle, chip, checked):
     if result.returncode:
         sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
     return program
+
+
+def ended(result):
+    """How a program that failed ended, in words"""
+    if result.returncode < 0:
+        try:
+            return f"signal {signal.Signals(-result.returncode).name}"
+        except ValueError:
+            return f"signal {-result.returncode}"
+    return f"code {result.returncode}"
 
 
 def main():
@@ -133,17 +156,18 @@ def main():
                 continue
             if checked and (not only or {"scenes", "random"} & set(only)):
                 wii = build(cxx, folder, "wii", lists["old"], False, False)
-                if subprocess.run([wii, *same, "--out", str(shots)]).returncode:
-                    sys.exit("tests/particle: the original code on wii_gx.cpp failed")
+                result = subprocess.run([wii, *same, "--out", str(shots)])
+                if result.returncode:
+                    sys.exit(f"tests/particle: the original code on wii_gx.cpp failed: {ended(result)}")
             program = build(cxx, folder, name, lists["new"], True, checked)
             command = [program, *same, "--wanted", str(shots), *(["--pictures", str(shots)] if args.pictures and checked else []), *only]
-            failed = subprocess.run(command, env=env).returncode
+            result = subprocess.run(command, env=env)
             if args.pictures:
                 args.pictures.mkdir(parents=True, exist_ok=True)
                 for ppm in shots.glob("*.ppm"):
                     png.convert(ppm, args.pictures / f"{ppm.stem}.png")
-            if failed:
-                sys.exit("tests/particle failed")
+            if result.returncode:
+                sys.exit(f"tests/particle failed: {ended(result)}")
 
 
 if __name__ == "__main__":
