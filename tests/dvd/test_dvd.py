@@ -137,7 +137,8 @@ def main():
     parser.add_argument("--trace", action="store_true", help="print every step of the start")
     parser.add_argument("--rounds", type=int, default=20000, help="damaged archives to try")
     options = parser.parse_args()
-    if "gxbGameMain" not in (options.build / "default.map").read_text(encoding="utf-8", errors="replace"):
+    # The game itself is in every build. The driver's start is only in those that draw.
+    if "gxb::nv2a::device_start(" not in (options.build / "default.map").read_text(encoding="utf-8", errors="replace"):
         sys.exit("this default.xbe never starts the game. Build it with: GXB_START_GAME=1 python3 tools/build.py")
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
