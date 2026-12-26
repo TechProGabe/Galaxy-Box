@@ -306,7 +306,7 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with nine pages instead of the game: a spinning lit model, blend factors, logic
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with ten pages instead of the game: a spinning lit model, blend factors, logic
 operations, alpha compare, fog and light, texture formats, sampling, TEV with depth and copies, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
@@ -322,7 +322,7 @@ by themselves until one is turned by hand.
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All nine pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All ten pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 

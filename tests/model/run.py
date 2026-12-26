@@ -74,7 +74,7 @@ def build(cxx, folder, checked, name):
                                                 "Game/System/ShapePacketUserData.cpp", "Game/Util/ModelUtil.cpp")]
     game += [HERE / "game_side.cpp"]
     host = [HERE / "test_model.cpp", *sorted((ROOT / "src/sdk/model").glob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp",
-            ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/copy.cpp", ROOT / "src/nv2a/tiles.cpp",
+            ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/targets.cpp", ROOT / "src/nv2a/tiles.cpp",
             *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
     # Functions that nothing calls may need the rest of the game.
     extra = [*(layout2d.CHECKED if checked else []), "-ffunction-sections", "-fdata-sections"]

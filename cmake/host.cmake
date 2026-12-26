@@ -22,11 +22,11 @@ set(GXB_HOST_REPLACED
   src/hw/mem.cpp=src/host/pools.cpp
   src/hw/mem_cache_test.cpp=none
   src/hw/pack.cpp=src/host/pack.cpp
-  src/nv2a/copy.cpp=none
   src/nv2a/device.cpp=none
   src/nv2a/driver.cpp=none
   src/nv2a/gfx_test.cpp=none
   src/nv2a/gfx_test_loop.cpp=none
+  src/nv2a/targets.cpp=none
   src/nv2a/tiles.cpp=none
   src/hw/pad.cpp=src/sdk/wpad/kpad.cpp
   src/hw/code_repair.cpp=none  # Linux loads the program itself

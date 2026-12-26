@@ -301,7 +301,8 @@ void copies() {
     picture::Screen screen;
     screen.attach(t.c);
     memset(copy_memory, 0xEE, sizeof copy_memory);
-    nv2a::start(chip::config(t.c, copy_memory, sizeof copy_memory));
+    enum { ROOM = 256 * 1024 };
+    nv2a::start(chip::config(t.c, copy_memory, ROOM));
     GXInit(t.fifo, 0x20000);
     t.c.check_twice = false;
     for (uint32_t y = 0; y < 480; y++)
@@ -315,17 +316,28 @@ void copies() {
         q.image = p;
         return nv2a::copy_find(q);
     };
-    const auto at = [&](const GxbTexture* r, uint32_t x, uint32_t y) {
-        return picture::Screen::load(copy_memory + (r->rt_gpu_address - chip::COPIES) + y * (r->nv_control1 >> 16) + x * 4);
+    /* what the texture unit makes of a texel */
+    const auto at = [&](const GxbTexture* r, uint32_t x, uint32_t y, double out[4]) {
+        picture::Screen::Unit u = {&t.c, r->rt_gpu_address, r->nv_format, 0x0303, 0, r->nv_control1, 0, r->nv_image_rect};
+        const picture::Texel v = u.texel(0, (int)x, (int)y);
+        for (int i = 0; i < 4; i++) out[i] = v.c[i] * 255;
     };
-    for (int format = 0; format < 7; format++)
+    /* the formats and what a texel of each is: GX's own sums, in 1/255 */
+    static const struct { uint8_t format; uint32_t bytes; } formats[] = {{0x00, 1}, {0x01, 1}, {0x02, 2}, {0x03, 2}, {0x04, 2}, {0x05, 4}, {0x06, 4}, {0x20, 1},
+        {0x22, 2}, {0x23, 2}, {0x27, 1}, {0x28, 1}, {0x29, 1}, {0x2A, 1}};
+    for (const auto& f : formats)
         for (int half = 0; half < 2; half++) {
             gx::Copy c = {};
-            c.dest = names, c.x = 101, c.y = 57, c.w = 90, c.h = 60, c.format = (uint8_t)format, c.half = (uint8_t)half;
+            c.dest = names, c.x = 101, c.y = 57, c.w = 90, c.h = 60, c.format = f.format, c.half = (uint8_t)half;
+            c.full_w = (uint16_t)(100 >> half), c.full_h = (uint16_t)(60 >> half);      /* cut off by the screen's edge */
+            nv2a::copy_done(names);
+            nv2a::most.copies_bytes = 0;
             nv2a::copy_texture(c);
             t.c.finish();
+            CHECK(nv2a::most.copies_bytes == ((90u >> half) * f.bytes + 63 & ~63u) * (60u >> half));
             const GxbTexture* r = find(names);
             CHECK(r && r->magic == GXB_TEX_MAGIC && r->width == 90 >> half && r->height == 60 >> half && r->flags & GXB_TEX_LINEAR);
+            CHECK(r->src_width == 100 >> half && r->src_height == 60 >> half);
             for (int y = 0; y < r->height; y++)
                 for (int x = 0; x < r->width; x++) {
                     double sum[4] = {};
@@ -335,29 +347,37 @@ void copies() {
                         sum[0] += p.r, sum[1] += p.g, sum[2] += p.b, sum[3] += p.a;
                     }
                     for (double& v : sum) v /= n * n;
-                    const double bright = 0.299 * sum[0] + 0.587 * sum[1] + 0.114 * sum[2];
-                    if (format <= 3) sum[0] = sum[1] = sum[2] = bright;
-                    if (format <= 1) sum[3] = bright;
-                    if (format == 4) sum[3] = 255;
-                    const uint32_t v = at(r, (uint32_t)x, (uint32_t)y);
-                    const double got[4] = {(double)(v >> 16 & 255), (double)(v >> 8 & 255), (double)(v & 255), (double)(v >> 24)};
+                    double off[4] = {1.6, 1.6, 1.6, 1.6};
+                    const auto all = [&](double v) { sum[0] = sum[1] = sum[2] = v; };
+                    const double bright = (66 * sum[0] + 129 * sum[1] + 25 * sum[2]) / 256 + 16, alpha = sum[3];
+                    switch (f.format) {
+                    case 0x00: case 0x01: all(bright), sum[3] = bright; break;
+                    case 0x02: case 0x03: all(bright); break;
+                    case 0x04: sum[3] = 255, off[0] = off[2] = 5.1, off[1] = 3.1; break;
+                    case 0x20: case 0x28: sum[3] = sum[0], all(sum[0]); break;
+                    case 0x22: case 0x23: all(sum[0]); break;
+                    case 0x27: all(alpha); break;
+                    case 0x29: sum[3] = sum[1], all(sum[1]); break;
+                    case 0x2A: sum[3] = sum[2], all(sum[2]); break;
+                    }
+                    double got[4];
+                    at(r, (uint32_t)x, (uint32_t)y, got);
                     for (int i = 0; i < 4; i++)
-                        if (fabs(got[i] - sum[i]) > 1.6) printf("format %d half %d at %d %d: wanted %g, got %g\n", format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
+                        if (fabs(got[i] - sum[i]) > off[i]) printf("format %x half %d at %d %d: wanted %g, got %g\n", f.format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
                 }
         }
-    CHECK(nv2a::most.copies_bytes == 384 * 60);          /* one place, used again and again */
     CHECK(t.c.reg(0x0210) == t.c.back && t.c.reg(0x0214) == chip::DEPTH && t.c.reg(0x020C) == (2560 | 2560 << 16) && t.c.reg(0x0200) == 640u << 16);
     /* many: old ones make room, and no two overlap */
     for (int i = 0; i < 40; i++) {
         gx::Copy c = {};
         c.dest = names + i, c.w = (uint16_t)(20 + i * 7 % 90), c.h = (uint16_t)(20 + i * 5 % 60), c.format = 6;
         nv2a::copy_texture(c);
-                std::vector<std::pair<uint32_t, uint32_t>> held;
+        std::vector<std::pair<uint32_t, uint32_t>> held;
         for (int k = i / 4 * 4; k <= i; k++)             /* those of this frame: asking for one keeps it */
             if (const GxbTexture* r = find(names + k)) held.emplace_back(r->rt_gpu_address, r->rt_gpu_address + r->pixel_size);
         std::sort(held.begin(), held.end());
         for (size_t k = 1; k < held.size(); k++) CHECK(held[k - 1].second <= held[k].first);
-        CHECK(held.size() == (size_t)(i % 4 + 1) && held.back().second <= chip::COPIES + sizeof copy_memory);
+        CHECK(held.size() == (size_t)(i % 4 + 1) && held.back().second <= chip::COPIES + ROOM);
         if (i % 4 == 3) nv2a::present();
     }
     gx::Copy big = {};
@@ -365,9 +385,13 @@ void copies() {
     nv2a::copy_texture(big), nv2a::copy_texture(big);
     big.format = 0x16;
     nv2a::copy_texture(big);
+    t.c.finish();
     int memory = 0, depth = 0;
-    for (const std::string& line : t.c.log) memory += line.find("out of memory") != std::string::npos, depth += line.find("depth isn't copied") != std::string::npos;
+    for (const std::string& line : t.c.log) memory += line.find("out of memory") != std::string::npos, depth += line.find("depth reads as near") != std::string::npos;
     CHECK(memory == 1 && depth == 1);
+    double zero[4];
+    at(find(names), 9, 0, zero);
+    CHECK(zero[0] == 0 && zero[1] == 0 && zero[2] == 0 && zero[3] == 0);
     t.end();
     /* and draws around copies are as right as without them */
     Setup u;

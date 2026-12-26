@@ -82,6 +82,7 @@ struct Hw {
     uint32_t bp_mask;             /* for the next BP write only */
     uint32_t dirty;
     uint8_t tex_dirty;
+    uint8_t tex_asked;            /* maps whose texture the driver answered for: only good until its next copy */
     uint8_t slot_src[SLOTS];      /* what each palette slot in the constants came from: GX index, 0xFF nothing */
     uintptr_t memory;
     bool memory_set;

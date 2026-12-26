@@ -136,6 +136,8 @@ void wait_began(Wait why) {
 
 void data_written() { s.synced = false; }
 
+void count_copy(uint32_t pixels) { s.now.copies++, s.now.copy_pixels += pixels; }
+
 void start(const Config& c) {
     config = c;
     memset(&s, 0, sizeof s);
@@ -157,7 +159,7 @@ void start(const Config& c) {
     driver.room = room, driver.pushed = pushed, driver.kick = kick;
     driver.fence = fence, driver.passed = passed, driver.wait = wait;
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
-    driver.texture = copy_find, driver.copy = copy;
+    driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done;
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};
@@ -191,7 +193,7 @@ void present() {
     f.ring_bytes = g.ring_bytes - s.stats.ring_bytes;
     f.draws = g.draws - s.stats.draws, f.joined = g.joined - s.stats.joined, f.vertices = g.vertices - s.stats.vertices;
     raise(most.push_bytes, f.push_bytes), raise(most.ring_bytes, f.ring_bytes);
-    raise(most.sync_us, f.sync_us), raise(most.frame_us, f.frame_us), raise(most.cpu_us, f.cpu_us);
+    raise(most.copy_pixels, f.copy_pixels), raise(most.sync_us, f.sync_us), raise(most.frame_us, f.frame_us), raise(most.cpu_us, f.cpu_us);
     last = f;
     s.stats = g;
     s.frame_start = t;
@@ -203,10 +205,11 @@ void present() {
 
 void report() {
     log_line("gpu: frame %u: most in a frame: push %u bytes, ring %u, cpu %u us, frame %u us; gpu behind by %u bytes, "
-             "longest wait %u us, cache %u us, copies hold %u",
+             "longest wait %u us, cache %u us, copies hold %u, %u pixels, %u early",
              static_cast<unsigned>(last.number), static_cast<unsigned>(most.push_bytes), static_cast<unsigned>(most.ring_bytes),
              static_cast<unsigned>(most.cpu_us), static_cast<unsigned>(most.frame_us), static_cast<unsigned>(most.push_behind),
-             static_cast<unsigned>(most.wait_us), static_cast<unsigned>(most.sync_us), static_cast<unsigned>(most.copies_bytes));
+             static_cast<unsigned>(most.wait_us), static_cast<unsigned>(most.sync_us), static_cast<unsigned>(most.copies_bytes),
+             static_cast<unsigned>(most.copy_pixels), static_cast<unsigned>(most.copies_early));
     // Several waits a line: "wait: 1201 frame 312, 1202 fence 40" is frame number, reason, microseconds.
     char line[160];
     int used = 0;

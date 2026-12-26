@@ -18,7 +18,7 @@ struct TestMemory {          /* contiguous, only written */
     uint8_t* at;
     uint32_t gpu, bytes;
 };
-enum { kTestMemory = 128 * 1024, kTestCopies = 256 * 1024 };
+enum { kTestMemory = 128 * 1024, kTestCopies = 1740 * 1024 };     /* copies: the game's own pool */
 
 /* Calls GXInit with fifo, at least gx::kFifoUsed + 16 bytes of ordinary memory. False: too little memory */
 bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes);

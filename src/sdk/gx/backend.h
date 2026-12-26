@@ -26,8 +26,10 @@ struct Copy {
     const void* dest;      /* the game's pointer. It is the texture's name from now on: see Driver.texture */
     uint16_t x, y, w, h;   /* source, target pixels */
     uint16_t tex_w, tex_h; /* what the game believes it gets */
+    uint16_t full_w, full_h; /* the same in target pixels. x, y, w, h end where the target does, these don't */
+    const void* from;      /* not the screen but an earlier copy, all of it, drawn at tex_w x tex_h: gxb_copy_again() */
     uint8_t display;       /* 1: GXCopyDisp, the frame is ready to show */
-    uint8_t format;        /* GXTexFmt; bit 4 set: depth */
+    uint8_t format;        /* GXTexFmt; bit 4 set: depth, bit 5: GX_CTF_* */
     uint8_t half;          /* averaged down to half size */
     uint8_t gamma;         /* GXGamma */
 };
@@ -61,6 +63,7 @@ struct Driver {
     const GxbTexture* (*texture)(const TexQuery& q); /* NULL: don't know it. Filters and wrap modes in the answer
                                                         are replaced by the game's */
     void (*copy)(const Copy& c);
+    void (*copy_done)(const void* image);            /* may be NULL. The game won't read this copy again */
 
     /* --- may be NULL --- */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);

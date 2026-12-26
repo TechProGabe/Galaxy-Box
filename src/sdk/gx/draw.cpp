@@ -265,6 +265,7 @@ void resolve_texture(unsigned m) {
     t.s = t.t = 1;
     const uint32_t mode0 = hw.bp[map_reg(0x80, m)], mode1 = hw.bp[map_reg(0x84, m)], size = hw.bp[map_reg(0x88, m)];
     const GxbTexture* r = (const GxbTexture*)hw.image[m];
+    hw.tex_asked &= (uint8_t)~(1u << m);
     if (!r || ((uintptr_t)r & 3) || r->magic != GXB_TEX_MAGIC || r->version != GXB_TEX_VERSION) {
         TexQuery q = {};
         q.image = r;
@@ -278,6 +279,7 @@ void resolve_texture(unsigned m) {
                 q.palette_format = (uint8_t)bits(hw.bp[map_reg(0x98, m)], 10, 2);
             }
         r = hw.drv->texture ? hw.drv->texture(q) : nullptr;
+        hw.tex_asked |= (uint8_t)(1u << m);
         if (!r) note(N_tex_unknown, q.width, q.height, q.format);
     }
     if (r && !r->rt_gpu_address) {

@@ -55,7 +55,7 @@ struct Screen {
         Chip* c;
         uint32_t offset, format, address, control0, control1, filter, rect;
         int kind() const { return format >> 8 & 0xFF; }
-        bool linear() const { return kind() == 0x11 || kind() == 0x12 || kind() == 0x1B; }
+        bool linear() const { return kind() == 0x11 || kind() == 0x12 || kind() == 0x1B || kind() == 0x20; }
         uint32_t w(int l) const { const uint32_t v = linear() ? rect >> 16 : 1u << (format >> 20 & 15) >> l; return v ? v : 1; }
         uint32_t h(int l) const { const uint32_t v = linear() ? rect & 0xFFFF : 1u << (format >> 24 & 15) >> l; return v ? v : 1; }
         int levels() const { return format >> 16 & 15; }
@@ -104,7 +104,7 @@ struct Screen {
             case 0x04: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
             case 0x05: case 0x11: return c565(v);
             case 0x06: case 0x12: return argb(v);
-            case 0x1A: return {{(v & 255) / 255.0, (v & 255) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
+            case 0x1A: case 0x20: return {{(v & 255) / 255.0, (v & 255) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
             }
             fail("a texture format the model doesn't know", k);
             return {};
@@ -186,11 +186,11 @@ struct Screen {
         const Nv& nv;
         Unit unit[4];
         NvWords words;
-        uint32_t target, pitch, stages;
+        uint32_t target, pitch, stages, color;     /* color: NV097_SET_SURFACE_FORMAT's */
         int l, t, r, b;
     };
     Draw setup(Chip& c, const Nv& nv) {
-        Draw d = {c, nv, {}, {}, 0, 0, 0, 0, 0, 0, 0};
+        Draw d = {c, nv, {}, {}, 0, 0, 0, 0, 0, 0, 0, 0};
         for (uint32_t i = 0; i < 4; i++) {
             const uint32_t o = 0x1B00 + i * 64;
             d.unit[i] = {&c, opt(nv, o), opt(nv, o + 4), opt(nv, o + 8), opt(nv, o + 12), opt(nv, o + 16), opt(nv, o + 20), opt(nv, o + 28)};
@@ -210,10 +210,28 @@ struct Screen {
         }
         rgba(0x1E20, w.fc[0]), rgba(0x1E24, w.fc[1]);
         d.target = c.reg(0x0210), d.pitch = c.reg(0x020C) & 0xFFFF;
-        if ((c.reg(0x0208) & 0xFFF) != 0x128) fail("a surface format the model doesn't know", c.reg(0x0208));
+        d.color = c.reg(0x0208) & 15;
+        if ((c.reg(0x0208) & 0xFF0) != 0x120 || (d.color != 3 && d.color < 8) || d.color > 10) fail("a surface format the model doesn't know", c.reg(0x0208));
+        /* what makes the console stop, by Prime-X: a pitch too small for what is drawn */
+        if (d.pitch < (c.reg(0x0200) >> 16) * bytes_of(d.color) || c.reg(0x020C) >> 16 < (c.reg(0x0200) >> 16) * 4 || d.pitch & 63) fail("a surface pitch that can't be", c.reg(0x020C), c.reg(0x0200));
         d.l = std::max(c.reg(0x0200) & 0xFFFF, nv.at(0x02C0) & 0xFFFF), d.r = std::min((c.reg(0x0200) & 0xFFFF) + (c.reg(0x0200) >> 16), (nv.at(0x02C0) >> 16) + 1);
         d.t = std::max(c.reg(0x0204) & 0xFFFF, nv.at(0x02E0) & 0xFFFF), d.b = std::min((c.reg(0x0204) & 0xFFFF) + (c.reg(0x0204) >> 16), (nv.at(0x02E0) >> 16) + 1);
         return d;
+    }
+    /* The texel formats a surface can have, from and to A8R8G8B8. How the console rounds to fewer bits isn't measured: to the
+     * nearest here, as OpenGL does. An 8-bit surface takes blue, a 16-bit G8B8 one green and blue. */
+    static uint32_t bytes_of(uint32_t color) { return color == 8 ? 4 : color == 9 ? 1 : 2; }
+    static uint32_t get(uint32_t color, const uint8_t* p) {
+        if (color == 8) return load(p);
+        if (color == 9) return 0xFF000000u | p[0];
+        const uint32_t v = p[0] | (uint32_t)p[1] << 8;
+        if (color == 10) return 0xFF000000u | v;
+        const Texel t = c565(v);
+        return 0xFF000000u | (uint32_t)(t.c[0] * 255 + 0.5) << 16 | (uint32_t)(t.c[1] * 255 + 0.5) << 8 | (uint32_t)(t.c[2] * 255 + 0.5);
+    }
+    static void put(uint32_t color, uint8_t* p, uint32_t v) {
+        if (color == 3) v = ((v >> 16 & 255) * 31 + 127) / 255 << 11 | ((v >> 8 & 255) * 63 + 127) / 255 << 5 | ((v & 255) * 31 + 127) / 255;
+        memcpy(p, &v, bytes_of(color));
     }
     void pixel(const Draw& d, int x, int y, double z, const double at[8][4], const double ax[8][4], const double ay[8][4]) {
         const Nv& nv = d.nv;
@@ -254,8 +272,8 @@ struct Screen {
                 memcpy(p, &v, 4);
             }
         }
-        uint8_t* const p = memory(d.c, d.target + (uint32_t)y * d.pitch + (uint32_t)x * 4, 4);
-        const uint32_t have = load(p), mask = nv.at(0x0358);
+        uint8_t* const p = memory(d.c, d.target + (uint32_t)y * d.pitch + (uint32_t)x * bytes_of(d.color), bytes_of(d.color));
+        const uint32_t have = get(d.color, p), mask = nv.at(0x0358);
         const int dst[4] = {(int)(have >> 16 & 255), (int)(have >> 8 & 255), (int)(have & 255), (int)(have >> 24)};
         int res[4];
         for (int i = 0; i < 4; i++) {
@@ -276,8 +294,7 @@ struct Screen {
             v = all[nv.at(0x17C0) & 15];
         }
         const uint32_t keep = (mask >> 24 & 1 ? 0 : 0xFF000000u) | (mask >> 16 & 1 ? 0 : 0xFF0000u) | (mask >> 8 & 1 ? 0 : 0xFF00u) | (mask & 1 ? 0 : 0xFFu);
-        v = (v & ~keep) | (have & keep);
-        memcpy(p, &v, 4);
+        put(d.color, p, (v & ~keep) | (have & keep));
     }
     void triangle(const Draw& d, const Vertex& a, const Vertex& b, const Vertex& c) {
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
