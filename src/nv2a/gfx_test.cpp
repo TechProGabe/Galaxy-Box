@@ -1601,6 +1601,107 @@ struct Page {
     void (*draw)(float seconds);
     const char* look[3];
 };
+// --- page: the second color ----------------------------------------------------------------------------------
+// What characters are made of: a second color channel with its own alpha, a shine, a texture looked up by light or by normal
+void second_channel(bool shine, Rgba mat, Rgba amb) {
+    GXSetNumChans(2), GXSetNumTevStages(2);
+    GXSetChanMatColor(GX_COLOR1A1, gx_color(mat)), GXSetChanAmbColor(GX_COLOR1A1, gx_color(amb));
+    GXSetChanCtrl(GX_COLOR1, shine ? GX_TRUE : GX_FALSE, GX_SRC_REG, GX_SRC_REG, shine ? 1 : 0, GX_DF_NONE, shine ? GX_AF_SPEC : GX_AF_NONE);
+    GXSetChanCtrl(GX_ALPHA1, GX_FALSE, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetTevDirect(1), GXSetTevSwapMode(1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevOrder(1, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR1A1);
+}
+// One ball: `each` sends what follows a corner's place and normal
+template <class Each> void round(float x0, float y0, Each each) {
+    static const int ring[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int q = 0; q < 64; q++)
+        for (const auto& r : ring) {
+            const int i = (q & 7) + r[0], k = (q >> 3) + r[1];
+            GXPosition3f32(x0 + static_cast<float>(i) * 8, y0 + static_cast<float>(k) * 8, 0);
+            each(unit({static_cast<float>(i) / 4 - 1, static_cast<float>(k) / 4 - 1, 0.6f}));
+        }
+}
+void page_second(float) {
+    const Rgba first = {90, 60, 30, 255};
+    Place p = cell("COLOR 2", 2);
+    second_channel(false, {50, 120, 160, 96}, {0, 0, 0, 0});
+    stage(1, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    box(p.x, p.y, kHalf, kHigh, first);
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, {140, 180, 190, 255});
+
+    p = cell("ALPHA 2", 3);                // white by the second alpha: all white if the chip has 1 there
+    second_channel(false, {50, 120, 160, 96}, {0, 0, 0, 0});
+    stage(1, GX_CC_CPREV, GX_CC_ONE, GX_CC_RASA, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    box(p.x, p.y, kHalf, kHigh, first);
+    plain();
+    const auto whiter = [](int v) { return clamp8(static_cast<float>(v) + static_cast<float>(255 - v) * 96 / 255); };
+    box(p.right(), p.y, kHalf, kHigh, {whiter(90), whiter(60), whiter(30), 255});
+
+    p = cell("SHINE", 5);
+    const Rgba skin = {70, 30, 110, 255}, shine = {180, 220, 140, 255};
+    const V3 from = unit({-0.5f, -0.6f, 0.8f}), half = unit({from.x, from.y, from.z + 1});
+    GXLightObj o;
+    memset(&o, 0, sizeof o);
+    GXInitSpecularDir(&o, -from.x, -from.y, -from.z);
+    GXInitLightColor(&o, gx_color(shine));
+    GXInitLightAttn(&o, 0, 0, 1, 8, 0, -7);
+    GXLoadLightObjImm(&o, GX_LIGHT0);
+    second_channel(true, kWhite, {0, 0, 0, 0});
+    stage(1, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    vertices(LIT);
+    round(p.x, p.y, [&](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(skin.r, skin.g, skin.b, 255); });
+    plain();
+    round(p.right(), p.y, [&](V3 n) {
+        const float c = dot(n, half), at = c > 0 && dot(n, from) >= 0 ? c * c / (8 - 7 * c * c) : 0;
+        const auto one = [&](uint8_t base, uint8_t add) { return clamp8(static_cast<float>(base) + static_cast<float>(add) * at); };
+        GXColor4u8(one(skin.r, shine.r), one(skin.g, shine.g), one(skin.b, shine.b), 255);
+    });
+
+    // The light picks the texel: red across, green down
+    const Lamp lamp = {{4e6f, -4e6f, 3e6f}, {240, 230, 0, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}};
+    const Rgba dark = {10, 20, 0, 255};
+    p = cell("LIGHT MAP", 6);
+    load_lamps(&lamp, 1, false, kWhite, dark);
+    textured(), use(0, textures[T_8888], GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    vertices(LIT);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_SRTG, GX_TG_COLOR0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+    round(p.x, p.y, [](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 0, 255, 255); });
+    plain(), textured();
+    round(p.right(), p.y, [&](V3 n) {
+        const float k = dot(n, unit(lamp.at)), up = k > 0 ? k : 0;
+        const auto one = [&](float base, float add) { const float v = (base + add * up) / 255; return v > 1 ? 1 : v; };
+        GXColor4u8(255, 255, 255, 255), GXTexCoord2f32(one(10, 240), one(20, 230));
+    });
+
+    p = cell("NORMAL MAP", 5);
+    const f32 look[2][4] = {{0.5f, 0, 0, 0.5f}, {0, 0.5f, 0, 0.5f}};
+    GXLoadTexMtxImm(look, GX_TEXMTX0, GX_MTX2x4);
+    textured(), use(0, textures[T_8888], GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    vertices(LIT);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_NRM, GX_TEXMTX0, GX_FALSE, GX_PTIDENTITY);
+    round(p.x, p.y, [](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 0, 255, 255); });
+    plain(), textured();
+    round(p.right(), p.y, [](V3 n) { GXColor4u8(255, 255, 255, 255), GXTexCoord2f32(n.x / 2 + 0.5f, n.y / 2 + 0.5f); });
+
+    p = cell("MUCH LIGHT", 2);         // light stops at 1 before it meets the material
+    Lamp two[2] = {{{p.x + 32, p.y + 32, 1e6f}, {200, 180, 160, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}}, {}};
+    two[1] = two[0];
+    load_lamps(two, 2, false, {130, 70, 40, 255}, {60, 60, 60, 255});
+    vertices(LIT);
+    round(p.x, p.y, [](V3) { GXNormal3f32(0, 0, 1), GXColor4u8(255, 0, 255, 255); });
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, {130, 70, 40, 255});
+
+    p = cell("TEXTURE X2", 4);
+    textured(), use(0, textures[T_8888]);
+    stage(0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2);
+    draw_texture(p, {220, 160, 100, 255});
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r * 440 / 255.0f), clamp8(c.g * 320 / 255.0f), clamp8(c.b * 200 / 255.0f), 255}; });
+    plain();
+}
+
 #define HALVES "IN EVERY CELL THE LEFT AND RIGHT HALF ARE ALIKE"
 const Page pages[] = {
     {"SPINNING MODEL", page_model,
@@ -1618,6 +1719,7 @@ const Page pages[] = {
     {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "IF ONE DIFFERS, PLEASE TAKE A PHOTO."}},
     {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
+    {"SECOND COLOR, SHINE", page_second, {HALVES, "SMOOTH BALLS. WHAT MARIO IS DRAWN WITH: IF A LEFT", "HALF IS BRIGHTER, PLEASE TAKE A PHOTO."}},
 };
 
 }  // namespace

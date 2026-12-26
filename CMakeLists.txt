@@ -133,7 +133,7 @@ endif()
 # The only other files that differ in a developer build
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
-    src/port/statehash.cpp third_party/petari/src/Game/System/FileLoader.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
+    src/port/statehash.cpp src/sdk/gx/draw.cpp src/sdk/gx/hw.cpp third_party/petari/src/Game/System/FileLoader.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
 endif()
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.

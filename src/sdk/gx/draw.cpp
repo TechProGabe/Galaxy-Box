@@ -751,6 +751,33 @@ const tev::Program* find_program() {
     return (const Program*)e->data();
 }
 
+#ifdef GXB_DEVELOPER
+/* Each state that the combiners don't do exactly, once, with who draws it and the numbers of that draw: what the state is made of
+ * (tests/tev/run.py --states takes it), the registers and constants, the channels with their colors, the lights they use */
+void tell_state(const tev::Program& p) {
+    static uint32_t told[128];
+    static unsigned n;
+    const uint32_t h = made.state_hash;
+    if (p.status == tev::kExact || n == sizeof told / sizeof *told) return;
+    for (unsigned i = 0; i < n; i++)
+        if (told[i] == h) return;
+    told[n++] = h;
+    tev::State s = made.raw;
+    tev::canonicalize(&s);
+    note_bytes("state", h, &s, (uint32_t)tev::state_size(s));
+    const uint32_t why[2] = {p.why, p.max_error};
+    note_bytes("state why, error", h, why, sizeof why);
+    note_bytes("state registers", h, hw.reg, sizeof hw.reg);
+    note_bytes("state constants", h, hw.konst, sizeof hw.konst);
+    note_bytes("state channels", h, hw.xf + 9, 9 * 4);
+    uint32_t lights = 0;
+    for (unsigned i = 0; i < 4; i++)
+        if (hw.xf[0x0E + i] >> 1 & 1) lights |= bits(hw.xf[0x0E + i], 2, 4) | bits(hw.xf[0x0E + i], 11, 4) << 4;
+    for (unsigned i = 0; i < 8; i++)
+        if (lights >> i & 1) note_bytes("state light", i, hw.xfm + XF_LIGHT + 3 + i * 16, 13 * 4);
+}
+#endif
+
 /* ---- vertex programs ---- */
 
 void read_channels() {
@@ -1465,6 +1492,9 @@ bool resolve(const Source& s) {
         apply_textures();
         program = find_program();
         if (!program) return false;
+#ifdef GXB_DEVELOPER
+        tell_state(*program);
+#endif
         if (program != old || hw.dirty & D_TEV) passes = true;
     }
     if (hw.dirty & D_TEXGEN) {

@@ -293,6 +293,10 @@ more lights than fit. That is several milliseconds for a single program.
 
 ### Not as on GX
 
+A normal build logs only the first inexact TEV state of a run. A developer build logs each of the first 128 once, when it is first drawn, with its model or layout
+and its material, as `gx: state HASH OFFSET: bytes`: the state (joined, it is a line for `tests/tev/run.py --states`), why it is inexact and by how
+much at worst, the TEV registers, the constants, the channels with their colors, and every light they use.
+
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
 repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
@@ -578,8 +582,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fourteen pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fifteen pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh, and what characters are made of: a second color with its own alpha, a shine, textures looked up by light and by normal. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -599,7 +603,7 @@ The page WATER has the strips, the contour and the specks in cells, and below th
 - What the game asks of the picture: the same answers in the same steps under a quick and a slow GPU, one to four steps a picture, and no wait.
 - Which side is the front comes from the game's own shadow box (`ShadowVolumeBox::drawShape`): with `GX_CULL_BACK` the middle of the picture has the depth of the
   near side. And the ring and the tube, which are closed, look the same without culling. The ring was inside out until the owner saw it.
-- All fourteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All fifteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
