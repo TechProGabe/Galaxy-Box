@@ -143,7 +143,9 @@ void damaged(int progress) {
 }
 
 void finish(bool (*skip)()) {
-    s.look.step = s.note, s.look.error = nullptr;
+    // The check's last words stay until they fade with the rest: a new line would only flash up
+    if (s.look.error || now() < s.opens) s.look.step = s.note;
+    s.look.error = nullptr;
     s.hurry = true;
     const float gone = now() + kFades;
     if (s.opens > gone) s.opens = gone > kClosedLeast ? gone : kClosedLeast;
@@ -160,8 +162,10 @@ void finish(bool (*skip)()) {
         draw_next();
         skipped = skip();
     }
-    s.look.progress = s.target = 1;
-    s.look.title = s.look.step = nullptr;
+    // Whatever isn't there yet comes while the camera is on its way, at the same pace. Nothing jumps
+    s.target = 1;
+    if (s.look.first_light > 0) s.look.title = s.look.step = nullptr;  // not begun: then not at all
+    if (s.opens > now() + kFades) s.opens = now() + kFades;
     const float from = s.look.seconds;
     while (s.look.dive < kLast) {
         s.look.dive = (now() - from) / kDive;

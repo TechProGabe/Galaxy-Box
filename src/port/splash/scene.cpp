@@ -17,13 +17,13 @@ namespace gxb::splash {
 namespace {
 
 constexpr float kPi = 3.14159265f, kTurn = 2 * kPi;
-constexpr uint32_t kStars = 26000, kBent = 11000, kLarge = 1100, kGlows = 220, kSky = 520;  // the first kBent are seen bent, too
+constexpr uint32_t kStars = 25000, kBent = 11000, kLarge = 1100, kGlows = 220, kSky = 520;  // the first kBent are seen bent, too
 constexpr uint32_t kAround = 64;                                    // pieces of the hole's edge
 constexpr uint32_t kSide = 64;                                      // of a texture
-constexpr uint32_t kTitleMost = 760, kLinesMost = 2300, kDotsMost = 3600;
+constexpr uint32_t kTitleMost = 760, kLinesMost = 1040, kSaidMost = 1800;
 constexpr float kInside = 1.02f, kWidth = 1.85f;                    // where the disc begins, and how much of it there will be
 constexpr float kFar = 6, kLens = 750, kHole = 0.70f;               // from the camera to the hole; its size
-constexpr float kLeft = 60, kRight = 580;                           // of the bar
+constexpr float kLeft = 64, kRight = 576;                           // of the bar and all words: a tenth of the picture is free on each side
 
 float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 float smooth(float v) { return v = clamp01(v), v * v * (3 - 2 * v); }
@@ -48,6 +48,13 @@ float wave(float turns) {
     const float u = 2 * (turns - static_cast<float>(static_cast<int32_t>(turns))) - 1;
     return 4 * u * ((u < 0 ? -u : u) - 1);
 }
+
+// Right to a thousandth, for what turns in every picture. Angles from 0 up, or a little below
+float sine(float angle) {
+    const float v = wave(angle * (1 / kTurn) + 1);
+    return v + 0.225f * (v * (v < 0 ? -v : v) - v);
+}
+float cosine(float angle) { return sine(angle + kPi / 2); }
 
 uint32_t rgb(float r, float g, float b) {
     const auto n = [](float v) { return static_cast<uint32_t>(clamp01(v) * 255.0f + 0.5f); };
@@ -91,9 +98,9 @@ struct Scene::Memory {
     Flat title[kTitleMost];
     struct Changing {  // from picture to picture
         Glow fire[kMostBad * 4];
-        Flat lines[kLinesMost];  // an error's message has the rest of them
-        static_assert(sizeof(lines) >= kDotsMost * sizeof(Dot), "kLinesMost");
+        Flat lines[kLinesMost];
     } changing[2];
+    Flat said[2][kSaidMost];  // the small words, or an error's message in dots. Written when they change, one after the other
 };
 
 // --- what never changes -------------------------------------------------------------------------------------------------------
@@ -161,7 +168,7 @@ void Scene::start(void* memory, uint32_t gpu) {
         const float some = 0.10f + 0.22f * chance.rare(), light = some < 0.5f ? some : 0.5f;
         m.sky[i] = star(1.3f * sqrtf(chance.next()), chance.next(), 0, rgb(0.9f * light, light, light));
     }
-    title_ = nullptr;
+    title_ = nullptr, said_key_ = 0;
 }
 
 // --- words ----------------------------------------------------------------------------------------------------------------------
@@ -281,9 +288,27 @@ const char* letter(char c) {
 int digit(char c) { return c <= '9' ? c - '0' : c - 'A' + 10; }
 constexpr float kLetter = 12.2f;  // from one to the next, in the letters' units
 
+uint32_t line_length(const char* s) {
+    uint32_t n = 0;
+    while (s[n] && s[n] != '\n') ++n;
+    return n;
+}
 float width_of(uint32_t length, float high) { return length ? (static_cast<float>(length) * kLetter - (kLetter - 8)) * high / 12 : 0; }
 
 }  // namespace
+
+// Whether these aren't the words that are in the memory. Then the other place is theirs: the picture before may still be drawn
+bool Scene::news(const char* a, const char* b, const char* c) {
+    uint32_t key = 2166136261u;
+    const char* const all[3] = {a, b, c};
+    for (const char* text : all) {
+        key = (key ^ (text ? 1 : 2)) * 16777619u;
+        for (; text && *text; ++text) key = (key ^ static_cast<uint8_t>(*text)) * 16777619u;
+    }
+    if (key == said_key_) return false;
+    said_key_ = key, said_ ^= 1;
+    return true;
+}
 
 // Returns where the next letter would begin
 float Scene::write(Flat*& to, const Flat* end, const char* words, uint32_t length, float x, float y, float high, float half, uint32_t color, bool ends) {
@@ -315,7 +340,7 @@ namespace {
 struct Turn {  // around the upright axis, then across, then along the view
     float m[3][3];  // what becomes of x, y and z
     Turn(float yaw, float pitch, float roll) {
-        const float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch), cr = cosf(roll), sr = sinf(roll);
+        const float cy = cosine(yaw), sy = sine(yaw), cp = cosine(pitch), sp = sine(pitch), cr = cosine(roll), sr = sine(roll);
         const float a[3][3] = {{cy, sy * sp, -sy * cp}, {0, cp, sp}, {sy, -cy * sp, cy * cp}};
         for (int i = 0; i < 3; ++i) m[i][0] = a[i][0] * cr - a[i][1] * sr, m[i][1] = a[i][0] * sr + a[i][1] * cr, m[i][2] = a[i][2];
     }
@@ -334,9 +359,9 @@ int Scene::pieces(Piece* to, const Look& look, float opened, float progress, con
         const float number = static_cast<float>(i), falls = 0.125f * (number + 1);
         const float gone = look.progress > 0 ? clamp01((progress - (falls - 0.115f)) / 0.115f) : 0;
         if (gone >= 0.995f) continue;
-        const float left = powf(1 - gone, 0.55f), reach = (1.95f + 0.17f * static_cast<float>(i * 3 % 5)) * left + 0.55f * (1 - left);
+        const float left = gone > 0 ? powf(1 - gone, 0.55f) : 1, reach = (1.95f + 0.17f * static_cast<float>(i * 3 % 5)) * left + 0.55f * (1 - left);
         const float angle = 0.35f + number * 0.785f + look.seconds * 0.38f + gone * gone * 4.2f;
-        const float around[3] = {reach * cosf(angle), -0.12f * static_cast<float>(i % 3 - 1) * (1 - gone), reach * sinf(angle)};
+        const float around[3] = {reach * cosine(angle), -0.12f * static_cast<float>(i % 3 - 1) * (1 - gone), reach * sine(angle)};
         const float corner[3] = {i & 1 ? 0.236f : -0.236f, i & 2 ? 0.236f : -0.236f, i & 4 ? 0.236f : -0.236f};
         float a[3], b[3];
         // Flatter than the disc while they are far out, or the nearest ones would be in front of the title
@@ -390,7 +415,7 @@ Scene::Flat* Scene::cube(Flat* to, uint32_t& lines, const Piece& piece, const Ca
         for (int k = 0; k < 4; ++k) {
             if (!seen[a][k & 1] && !seen[b][k >> 1]) continue;
             const int from = (k & 1) << a | (k >> 1) << b, on = from | 1 << axis;
-            to = stroke(to, x[from], y[from], x[on], y[on], 8, color, true);
+            to = stroke(to, x[from], y[from], x[on], y[on], 8, color, false);
         }
     }
     lines = static_cast<uint32_t>(to - edges);
@@ -615,73 +640,76 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
             texture(memory.soft), fire(1), blend(kOver);
         }
         light(1);
-        Dot* const all_dots = reinterpret_cast<Dot*>(lines);
-        const uint32_t room = static_cast<uint32_t>(reinterpret_cast<Dot*>(mine.lines + kLinesMost) - all_dots);
-        uint32_t at = 0;
-        stream(all_dots, 0x25, 4, 0, sizeof(Dot));
-        const auto say = [&](const char* what, int y, int scale, uint32_t color, int most) {
-            if (!what || !*what) return;
-            const uint32_t n = dots(all_dots + at, room - at, what, y, scale, color, most);
-            if (!flat) w.set(0x1EA0, kFlatProgram), flat = true;
-            w.rows(rows);
-            point(static_cast<uint32_t>(scale)), w.draw(kPoints, at, n);
-            at += n;
-        };
-        say("ERROR", 60, 4, 0xFFFF5040, 1);
-        const int32_t length = gxb_splash_text::text_length(look.error);
-        const int scale = gxb_splash_text::count_lines(look.error, length, 22) <= 8 ? 3 : 2, tall = gxb_splash_text::count_lines(look.error, length, 67 / scale);
-        say(look.error, 236 - tall * 5 * scale, scale, 0xFFF0F0F0, 280 / (10 * scale));
-        say(look.step, 412, 2, 0xFF8A93A0, 1);
+        const char* const says[3] = {"ERROR", look.error, look.step};
+        if (news(says[0], says[1], says[2])) {
+            const int32_t length = gxb_splash_text::text_length(look.error);
+            const int scale = gxb_splash_text::count_lines(look.error, length, 22) <= 8 ? 3 : 2, tall = gxb_splash_text::count_lines(look.error, length, 67 / scale);
+            Dot* const all = reinterpret_cast<Dot*>(memory.said[said_]);
+            constexpr uint32_t kRoom = kSaidMost * sizeof(Flat) / sizeof(Dot);
+            said_counts_[0] = dots(all, kRoom, says[0], 60, 4, 0xFFFF5040, 1);
+            uint32_t at = said_counts_[0];
+            at += said_counts_[1] = dots(all + at, kRoom - at, says[1], 236 - tall * 5 * scale, scale, 0xFFF0F0F0, 280 / (10 * scale));
+            said_counts_[2] = says[2] ? dots(all + at, kRoom - at, says[2], 412, 2, 0xFF8A93A0, 1) : 0;
+            said_scale_ = static_cast<uint32_t>(scale);
+        }
+        stream(memory.said[said_], 0x25, 4, 0, sizeof(Dot));
+        if (!flat) w.set(0x1EA0, kFlatProgram), flat = true;
+        w.rows(rows);
+        for (uint32_t i = 0, at = 0; i < 3; at += said_counts_[i++]) point(i == 0 ? 4 : i == 1 ? said_scale_ : 2), w.draw(kPoints, at, said_counts_[i]);
         return w.count();
     }
 
     const float letters = 1 - smooth(dive * 5);
     if (letters <= 0) return w.count();
-    const uint32_t first = static_cast<uint32_t>(lines - mine.lines);
-    const Flat* const end = mine.lines + kLinesMost;
     texture(memory.neon), blend(kMost);
-    const auto length_of = [](const char* s, const char* stop) {
-        uint32_t n = 0;
-        while (s[n] && !strchr(stop, s[n])) ++n;
-        return n;
-    };
+    Flat* to = memory.said[said_ ^ 1];  // where the next words would go
+    const Flat* const end = to + kSaidMost;
+    const auto say = [&] { flats(memory.said[said_]), draw_flat(0, said_counts_[0]); };
     if (look.first && look.first_light > 0) {
         light(clamp01(look.first_light) * letters);
-        const uint32_t n = length_of(look.first, "\n");
-        write(lines, end, look.first, n, 320 - width_of(n, 15) / 2, 368, 15, 5.5f, rgb(0.70f, 0.95f, 0.76f), false);
-        flats(mine.lines), draw_flat(first, static_cast<uint32_t>(lines - mine.lines) - first);
+        if (news(look.first, nullptr, nullptr)) {
+            const Flat* const begin = to;
+            const uint32_t n = line_length(look.first);
+            write(to, end, look.first, n, 320 - width_of(n, 15) / 2, 368, 15, 5.5f, rgb(0.70f, 0.95f, 0.76f), false);
+            said_counts_[0] = static_cast<uint32_t>(to - begin);
+        }
+        say();
         return w.count();
     }
-    light(letters);
+    light(look.first ? letters * clamp01(-look.first_light) : letters);
     if (look.title && look.title != title_) {  // once: it stays the same
         title_ = look.title;
-        const uint32_t n = length_of(title_, "\n");
-        Flat* to = memory.title;
-        write(to, memory.title + kTitleMost, title_, n, 320 - width_of(n, 35) / 2, 333, 35, 11, green(1), true);
-        title_count_ = static_cast<uint32_t>(to - memory.title);
+        const uint32_t n = line_length(title_);
+        Flat* letters_to = memory.title;
+        write(letters_to, memory.title + kTitleMost, title_, n, 320 - width_of(n, 35) / 2, 333, 35, 11, green(1), true);
+        title_count_ = static_cast<uint32_t>(letters_to - memory.title);
     }
     if (look.title) flats(memory.title), draw_flat(0, title_count_);
     if (look.step) {
+        const char* const step = look.step;
+        if (news(nullptr, step, nullptr)) {
+            const Flat* const begin = to;
+            const uint32_t color = rgb(0.66f, 0.80f, 0.72f), whole = line_length(step);
+            const char* const comma = strstr(step, ", ");
+            const uint32_t split = comma && comma < step + whole ? static_cast<uint32_t>(comma - step) : whole;
+            const uint32_t behind = split < whole ? whole - split - 2 : 0;
+            write(to, end, step, split, kLeft, 402, 12, 4.5f, color, false);
+            if (behind) write(to, end, step + split + 2, behind, kRight - width_of(behind, 12), 402, 12, 4.5f, color, false);
+            if (step[whole]) {
+                const uint32_t n = line_length(step + whole + 1);
+                write(to, end, step + whole + 1, n, 320 - width_of(n, 11) / 2, 424, 11, 4.2f, rgb(0.48f, 0.60f, 0.53f), false);
+            }
+            said_counts_[0] = static_cast<uint32_t>(to - begin);
+        }
+        say();
         constexpr float kBarY = 390;
         const float reached = kLeft + (kRight - kLeft) * (full > 0.004f ? full : 0.004f);
+        const uint32_t bar = static_cast<uint32_t>(lines - mine.lines);
         lines = stroke(lines, kLeft, kBarY, kRight, kBarY, 6, green(0.28f), true);
         lines = stroke(lines, kLeft, kBarY, reached, kBarY, 9, green(1), true);
-        const uint32_t color = rgb(0.66f, 0.80f, 0.72f);
-        const char* const step = look.step;
-        const uint32_t whole = length_of(step, "\n");
-        const char* const comma = strstr(step, ", ");
-        const uint32_t split = comma && comma < step + whole ? static_cast<uint32_t>(comma - step) : whole;
-        const uint32_t behind = split < whole ? whole - split - 2 : 0;
-        write(lines, end, step, split, kLeft, 402, 12, 4.5f, color, false);
-        if (behind) write(lines, end, step + split + 2, behind, kRight - width_of(behind, 12), 402, 12, 4.5f, color, false);
-        if (step[whole]) {
-            const uint32_t n = length_of(step + whole + 1, "\n");
-            write(lines, end, step + whole + 1, n, 320 - width_of(n, 11) / 2, 424, 11, 4.2f, rgb(0.48f, 0.60f, 0.53f), false);
-        }
-        flats(mine.lines), draw_flat(first, static_cast<uint32_t>(lines - mine.lines) - first);
-        const uint32_t end_of_bar = static_cast<uint32_t>(lines - mine.lines);
         soft(reached, kBarY, 16, green(0.9f));
-        texture(memory.soft), blend(kAdds), draw_flat(end_of_bar, 4);
+        flats(mine.lines), draw_flat(bar, 24);
+        texture(memory.soft), blend(kAdds), draw_flat(bar + 24, 4);
     }
     return w.count();
 }

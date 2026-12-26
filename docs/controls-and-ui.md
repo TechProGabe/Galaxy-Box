@@ -369,7 +369,8 @@ found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 - A damaged piece of the files burns red in the disc, at the progress where it was, and goes around with it.
 - At the end the camera dives into the hole, without any text. The last picture is nearly black and stays until the game's first one.
 - Errors use the same scene, stopped and dark, with the message in large plain text and no wait before it.
-- All words stay between the safe borders. The disc goes beyond them.
+- All words keep a tenth of the picture free on each side (columns 64 to 576), since many TVs cut some of it off. The disc goes beyond that.
+- Nothing jumps when a start is short: the words fade in and out, and what is missing of the disc comes while the camera is already on its way.
 
 | | At most | When loading is over sooner |
 |---|---|---|
@@ -392,6 +393,9 @@ make them.
 It takes no memory of its own: 440 KB are in the block that is the driver's vertex ring afterwards (`frame.ring`), and the words of a picture in the
 last 7 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
 says how many pictures there were and what the CPU needed for one ("loading screen:"). The limit is 1 ms.
+
+`python3 tests/splash/test_splash.py --film DIR 20` saves every picture of a first start with a check of 20 seconds, and of the quick start after it:
+`src/hw/splash.cpp` and the scene as they are, on an even display. All in them is ours.
 
 **Music.** While the files are checked, `src/hw/loading_music.cpp` plays `LOADING.GXM` from beside `default.xbe`: it fades in, begins anew when
 it is over, and fades out in 0.7 s when the check ends or is skipped, before the dive. Any other start is silent, since it is over too soon.

@@ -27,7 +27,7 @@ struct Look {
     uint32_t bad_count;
     bool wide;          // the TV shows the picture 16:9
     const char* first;  // stands alone under the cube until it has faded. May be null
-    float first_light;  // 1 to 0. The title and the step come when it is 0
+    float first_light;  // 1 to 0. Then on to -1, while the title and the step come
     const char* title;  // may be null
     const char* step;   // two lines, '\n' between them. Of the first, what is behind ", " stands on the right. May be null
     const char* error;  // instead of `step`: the scene stands still and dark, with this in large letters
@@ -75,6 +75,7 @@ class Scene {
     static Star star(float distance, float turns, float height, uint32_t color);
     static Flat* stroke(Flat* to, float ax, float ay, float bx, float by, float half, uint32_t color, bool ends);
     static float write(Flat*& to, const Flat* end, const char* words, uint32_t length, float x, float y, float high, float half, uint32_t color, bool ends);
+    bool news(const char* a, const char* b, const char* c);
     static uint32_t dots(Dot* to, uint32_t room, const char* words, int y, int scale, uint32_t color, int most_lines);
     static int pieces(Piece* to, const Look& look, float opened, float progress, const Camera& eye);
     static Flat* cube(Flat* to, uint32_t& lines, const Piece& piece, const Camera& eye);
@@ -84,6 +85,8 @@ class Scene {
     uint32_t turn_ = 0;               // which half of what changes from picture to picture
     const char* title_ = nullptr;     // the one whose strokes are in the memory
     uint32_t title_count_ = 0;
+    uint32_t said_ = 0, said_key_ = 0;  // where the small words are, and which
+    uint32_t said_counts_[3] = {}, said_scale_ = 0;
 };
 
 }  // namespace gxb::splash

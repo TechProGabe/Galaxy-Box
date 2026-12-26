@@ -7,7 +7,10 @@ file needs no outside symbols, and writes PNGs of a few screens. Needs clang++ o
 choose). Output goes to build/splash/.
 
 The final one (U05): draws src/port/splash/ with the made-up console's graphics chip, tests/console/painter.cpp, and looks at it.
-  --program   writes src/port/splash/program.inc anew, from the vertex program in test_scene.cpp
+And the whole of it with src/hw/splash.cpp, its timing: film.cpp.
+  --program   writes src/port/splash/program.inc anew, from the vertex programs in test_scene.cpp
+  --film DIR [SECONDS]   only writes every picture as PNG, for a look or a video: DIR/first is a first start, whose check takes 20 seconds or as many
+              as given, DIR/quick the start after it. times.txt says when each was shown, in seconds; it is 30 a second
 """
 import os
 import shutil
@@ -15,6 +18,7 @@ import struct
 import subprocess
 import sys
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,13 +75,22 @@ def check_standalone(cxx):
     return ok
 
 
-def build_scene(cxx):
-    exe = OUT / ("test_scene.exe" if os.name == "nt" else "test_scene")
-    sources = [ROOT / "tests" / "splash" / "test_scene.cpp", ROOT / "tests" / "console" / "painter.cpp", ROOT / "src" / "port" / "splash" / "scene.cpp",
-               *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
-    run([cxx, "-std=c++20", "-O2", "-g", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-fsanitize=address,undefined",
-         "-fno-sanitize-recover=all", *(f for path in ("include", "src", "tests/console") for f in ("-I", ROOT / path)), *sources, "-o", exe])
+def build_chip(cxx, name, sources, folders, checked=True):
+    """With the made-up console's graphics chip."""
+    exe = OUT / (name + (".exe" if os.name == "nt" else ""))
+    sources = [*sources, ROOT / "tests" / "console" / "painter.cpp", ROOT / "src" / "port" / "splash" / "scene.cpp", *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
+    run([cxx, "-std=c++20", "-O2", "-g", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread",
+         *(["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] if checked else []),
+         *(f for path in (*folders, "include", "src", "tests/console") for f in ("-I", ROOT / path)), *sources, "-o", exe])
     return exe
+
+
+def build_scene(cxx):
+    return build_chip(cxx, "test_scene", [ROOT / "tests" / "splash" / "test_scene.cpp"], [])
+
+
+def build_film(cxx):
+    return build_chip(cxx, "film", [ROOT / "tests" / "splash" / "film.cpp", ROOT / "src" / "hw" / "splash.cpp"], ["tests/splash/xbox"], checked=False)
 
 
 def main():
@@ -93,11 +106,18 @@ def main():
         table.write_text(text, encoding="utf-8", newline="\n")
         print(f"{text.count('{')} instructions")
         return 0
+    if "--film" in sys.argv[1:]:
+        folder, *seconds = sys.argv[sys.argv.index("--film") + 1:]
+        run([build_film(cxx), folder, *(seconds or ["20"])])
+        with ThreadPoolExecutor() as pool:
+            list(pool.map(write_png, Path(folder).glob("*/*.raw")))
+        return 0
     exe = OUT / ("test_splash.exe" if os.name == "nt" else "test_splash")
     run([cxx, *WARNINGS, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
          "-I", SOURCE.parent, SOURCE, HARNESS, "-o", exe])
     harness = subprocess.run([str(exe), str(OUT)]).returncode
     harness |= subprocess.run([build_scene(cxx), OUT]).returncode
+    harness |= subprocess.run([build_film(cxx)]).returncode
     for raw in OUT.glob("*.raw"):
         write_png(raw)
     standalone = check_standalone(cxx)
