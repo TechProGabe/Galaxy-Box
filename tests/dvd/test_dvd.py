@@ -196,7 +196,8 @@ def main():
         for name in ("tiny", "stage"):
             for what in ("all", "cancel"):
                 print(name, load(name, what))
-        for what, words in {"full": "out of memory", "damage": "is damaged", "unread": "can't read"}.items():
+        print("stage", load("stage", "rooms"))
+        for what, words in {"full": "out of memory", "neither": "scene.gddr", "damage": "is damaged", "unread": "can't read"}.items():
             text = load("stage", what, 3)
             if words not in text:
                 sys.exit(f"{what}: the message should say '{words}':\n{text}")

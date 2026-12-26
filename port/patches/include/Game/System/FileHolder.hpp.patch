@@ -1,0 +1,14 @@
+diff --git a/include/Game/System/FileHolder.hpp b/include/Game/System/FileHolder.hpp
+--- a/include/Game/System/FileHolder.hpp
++++ b/include/Game/System/FileHolder.hpp
+@@ -17,6 +17,10 @@ public:
+     /// @brief Destroys the `FileHolderFileEntry`.
+     ~FileHolderFileEntry();
+ 
++    // src/sdk/dvd/scene_files.cpp
++    void* operator new(size_t);
++    void operator delete(void*);
++
+     /// @brief Waits until the file read is done.
+     void waitReadDone();
+ 

@@ -169,6 +169,32 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 - The sequences are compressed inside the archive, and each is unpacked when it is played, into one of the blocks of 56,000 bytes that the game has for that. So it is here again.
 - All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
 
+### What is loaded when
+
+**Files of the observatory.** The Wii keeps the files of `StationedFileInfo.cpp` from the start to the end. In the port, 54 of them are loaded by the scenes that need them: what stands in the observatory and its domes, who lives there,
+and the map. The list is `kOfTheScene` in `src/sdk/dvd/scene_files.cpp`. Nearly all of them are also in the lists of `NameObjFactory.cpp`, so the stage asks for them by itself while the screen is black. What is in no list
+is asked for there by hand (`kExtra`).
+
+| `stationed.gddr`, with Mario | files | bytes |
+|---|---|---|
+| as on the Wii, without the HOME menu's | 168 | 17,374,016 |
+| without the observatory's | 114 | 10,893,440: **still over** the 9,699,328 |
+
+From the census of the real disc, files only. The observatory's largest scenario then has 12.7 MB of files at most, of 14.68.
+
+**Two heaps for a scene's files.** `scene.files` outlives the scene when the same stage starts again; `scene.gddr` doesn't. The Wii chose when a file was asked for, by how full `scene.files` was then. But the memory is taken when the file's turn
+comes, so with a full stage a file could be sent to a heap without room for it. Now the choice is made when the memory is taken, by size:
+
+1. `scene.files`, if 3% of it stay free afterwards. The game makes objects from these files there, and 3% is its own number.
+2. Else `scene.gddr`, if it fits. The log says so: `[load] <file> goes to scene.gddr`.
+3. Else `scene.files`, if it fits at all.
+4. Else the game stops, with the file's name, its size and what is free in both.
+
+`tools/stage_files.py` adds up what every stage loads, from the census of your disc.
+
+**Nothing may be loaded while a scene runs:** the picture would wait for the disk. A developer build logs `[late] <stage> <file>` when it happens. `tests/console/run.py` fails on such a line, unless the file is in its list `LATE`, with a reason.
+`[files] <n> asked for, room for 320` in every build says how many files the last scene asked for. Above 320 the game stops.
+
 **DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
 264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.
 

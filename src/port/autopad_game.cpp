@@ -6,6 +6,7 @@
 // open the stage, in the user file in memory, and asks for the scene change. That needs a scene to change from, so it is done in the
 // file select or in another stage, never in the logo.
 #include "gxb/autopad.h"
+#include "gxb/log.h"
 
 #if GXB_DEVELOPER
 #define private public  // the game has no way to ask how far its title is
@@ -72,6 +73,12 @@ extern "C" {
 
 int gxb_autopad_runs() { return runs(); }
 
+void gxb_late_file(const char* path) {
+    if (!runs() || !MR::isEqualSceneName("Game")) return;  // the logo scene is there to load
+    const SceneControlInfo& now = controller()->mCurrSceneControlInfo;
+    gxb_log("[late] %s %s", now.mStage, path);
+}
+
 void gxb_autopad_step() {
     if (!runs()) {
         select = nullptr;
@@ -98,7 +105,7 @@ int gxb_autopad_stage(const char* name, int scenario) {
     for (ScenarioDataIter iter = MR::makeBeginScenarioDataIter(); !iter.isEnd(); iter.goNext()) {
         const GalaxyStatusAccessor galaxy = iter.makeAccessor();
         if (!MR::isEqualString(galaxy.getName(), name)) continue;
-        if (scenario > galaxy.getPowerStarNum()) return -1;
+        if (scenario > galaxy.getScenarioNum()) return -1;  // the observatory has scenarios without a star
         MR::copyString(wanted, name, sizeof wanted);
         MR::requestChangeStageInGameWithSyncGameData(name, scenario);
         return 1;

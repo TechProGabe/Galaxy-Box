@@ -20,6 +20,8 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     he should with his shadow, and does the same in a second run
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
+  - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
+    while a scene runs, and there is room in the list of files that a scene asks for
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
@@ -31,6 +33,7 @@ import argparse
 import array
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -52,6 +55,11 @@ OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-sel
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
+ROUNDS = 10  # from the observatory to the galaxy and back
+BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalaxy")) * ROUNDS
+# Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
+# is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
+LATE = {}
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
@@ -165,6 +173,32 @@ def profiled(exe, build, folder):
     late = sum(n for _, n in profile.late)
     if not 2 * locked <= late <= 4 * locked or not profile.end or profile.end["lost"]:
         problems.append(f"{late} ms weren't seen, with interrupts off {locked} times for 3.4 ms; the end: {profile.end}")
+    return problems
+
+
+def late(log):
+    """Files loaded while a scene ran: a list of sentences."""
+    files = [line.split("[late] ")[1].split(" ", 1) for line in log if "[late] " in line]
+    return [f"{file} is loaded while {stage} runs, and the picture waits for it" for stage, file in files if file not in LATE]
+
+
+def rounds(run, pack):
+    """What is wrong with going back and forth between two stages: a list of sentences."""
+    result, _, took = run(0, until="stage+40", script=BACK_AND_FORTH, pack=pack)
+    changes = [dict(part.split("=", 1) for part in line.split() if "=" in part) for line in result.log if line.startswith("[mem] change=")]
+    kept = {place: [int(c["kept"]) for c in changes if c["scene"] == place] for place in ("AstroGalaxy", "EggStarGalaxy")}
+    files = [[int(n) for n in re.findall(r"\d+", line)] for line in result.log if line.startswith("[files] ")]
+    asked = [n[0] for n in files]
+    loaded = [tuple(n[2:]) for n in files[-2 * ROUNDS + 1:]]  # after each scene has started; the first ones are the title's
+    print(f"back and forth: {len(kept['AstroGalaxy'])} times out of the observatory, {len(kept['EggStarGalaxy'])} out of the galaxy, in {took:.1f} s; "
+          f"{sorted(set(sum(kept.values(), [])))} bytes stay; at most {max(asked, default=0)} files asked for in a scene")
+    problems = sorted(set(late(result.log)))
+    if len(kept["AstroGalaxy"]) < ROUNDS or len(kept["EggStarGalaxy"]) < ROUNDS - 1:
+        problems.append(f"only {len(changes)} changes of the scene")
+    if len(set(kept["AstroGalaxy"] + kept["EggStarGalaxy"])) != 1:
+        problems.append(f"a round leaves something behind, or takes something: {kept}")
+    if len(set(loaded)) != 2 or loaded[2:] != loaded[:-2]:
+        problems.append(f"the files and archives that are loaded aren't the same in every round: {loaded}")
     return problems
 
 
@@ -299,6 +333,7 @@ def main():
             in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
+            problems += late(stage.log)
             if out:
                 (out / "stage.png").write_bytes(play.png(*images[in_air]))
             if any("GXPeek" in line for line in stage.log):
@@ -349,6 +384,7 @@ def main():
             print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
             if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
                 problems.append("that is more than such jumps can take, or something else is behind the last function")
+            problems += rounds(run, quiet)
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:

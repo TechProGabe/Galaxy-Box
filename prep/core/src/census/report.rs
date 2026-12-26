@@ -25,7 +25,7 @@ fn path(p: &str) -> String {
     format!("`{plain}`")
 }
 
-fn table(out: &mut String, head: &[&str], rows: impl IntoIterator<Item = Vec<String>>) {
+pub(super) fn table(out: &mut String, head: &[&str], rows: impl IntoIterator<Item = Vec<String>>) {
     let _ = writeln!(out, "| {} |", head.join(" | "));
     let _ = writeln!(out, "|{}", "---|".repeat(head.len()));
     for row in rows {
@@ -258,6 +258,7 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
             row
         });
     table(out, &["attributes", "stride", "shapes", "vertices"], rows);
+    c.colors.report(out);
 
     let t = &c.materials;
     let _ = writeln!(out, "## Materials\n");

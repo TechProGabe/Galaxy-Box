@@ -1,0 +1,30 @@
+diff --git a/src/Game/System/StationedArchiveLoader.cpp b/src/Game/System/StationedArchiveLoader.cpp
+--- a/src/Game/System/StationedArchiveLoader.cpp
++++ b/src/Game/System/StationedArchiveLoader.cpp
+@@ -6,6 +6,8 @@
+ #include "Game/Util/SingletonHolder.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+ 
++bool gxbIsSceneFile(const char*);  // src/sdk/dvd/scene_files.cpp
++
+ StationedArchiveLoader::Condition::~Condition() {
+ }
+ 
+@@ -26,7 +28,7 @@ JKRHeap* StationedArchiveLoader::getProperHeap(const MR::StationedFileInfo* pInf
+ 
+ void StationedArchiveLoader::loadResourcesFromTable(const StationedArchiveLoader::Condition& rCondition) {
+     for (const MR::StationedFileInfo* pInfo = MR::getStationedFileInfoTable(); pInfo->mArchive != nullptr; pInfo++) {
+-        if (!rCondition.isExecute(pInfo)) {
++        if (!rCondition.isExecute(pInfo) || gxbIsSceneFile(pInfo->mArchive)) {
+             continue;
+         }
+ 
+@@ -53,7 +55,7 @@ void StationedArchiveLoader::loadResourcesFromTable(const StationedArchiveLoader
+ 
+ void StationedArchiveLoader::createAndAddResourcesFromTable(const Condition& rCondition) {
+     for (const MR::StationedFileInfo* pInfo = MR::getStationedFileInfoTable(); pInfo->mArchive != nullptr; pInfo++) {
+-        if (!rCondition.isExecute(pInfo)) {
++        if (!rCondition.isExecute(pInfo) || gxbIsSceneFile(pInfo->mArchive)) {
+             continue;
+         }
+ 
