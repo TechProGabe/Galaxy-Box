@@ -44,7 +44,9 @@ struct Console : Machine {
         // A02's and P10's: the pack has no sound yet, and the game can't make its sound system without. If it could, the sound thread,
         // which is above all others, would ask for ever whether the sound chip has started.
         replace_simple("AudSystemWrapper::createAudioSystem()", [](Thread&) { return 0; });
-        replace_simple("AudSystemWrapper::isLoadDoneWaveDataAtSystemInit() const", [](Thread&) { return 1; });
+        for (const char* what : {"WaveDataAtSystemInit", "StaticWaveData", "StageWaveData", "ScenarioWaveData"}) {
+            replace_simple(std::string("AudSystemWrapper::isLoadDone") + what + "() const", [](Thread&) { return 1; });
+        }
         // Direct3D's part of src/hw/video.cpp: pictures that nobody sees.
         replace_simple("gxb_video_next", [this](Thread&) { return ++pictures; });
         replace_simple("gxb_video_black", [](Thread&) { return 0; });

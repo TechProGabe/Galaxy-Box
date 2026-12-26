@@ -99,6 +99,7 @@ class Machine {
     u32 symbol(const std::string& name) const;  // the whole name or, if only one fits, its start; C names without the first _
     bool has(const std::string& name) const;
     std::string name_of(u32 address) const;
+    std::vector<std::string> names_with(const std::string& part) const;
 
     using Native = std::function<void(Thread&)>;
     void replace(const std::string& name, std::function<u32(Script&)> body);  // a cdecl function

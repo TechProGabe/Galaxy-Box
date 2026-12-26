@@ -273,6 +273,14 @@ u32 Machine::symbol(const std::string& name) const {
     return *fits.begin();
 }
 
+std::vector<std::string> Machine::names_with(const std::string& part) const {
+    std::vector<std::string> out;
+    for (const auto& [name, all] : names_) {
+        if (name.find(part) != std::string::npos && all.size() == 1 && all[0] >= code_low_ && all[0] < code_high_) out.push_back(name);
+    }
+    return out;
+}
+
 std::string Machine::name_of(u32 address) const {
     auto i = addresses_.upper_bound(address);
     if (i == addresses_.begin()) return text("%08x", address);
