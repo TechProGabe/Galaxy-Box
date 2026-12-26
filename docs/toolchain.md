@@ -180,9 +180,31 @@ clang's built-in ones. RXDK's headers are not on the path, so including one by m
 
 `char` is signed, `long` and `long double` are 4 and 8 bytes, enums are 4 bytes: the same on both, and `compat.h` fails the build if that changes.
 
-Defines: `VERSION=1` with `RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4`. Source files are UTF-8 but the
-game expects Shift-JIS strings at run time (`-enc SJIS` in Petari). Clang has no such option, so D03 converts
-string literals in a build step; names are looked up by these strings, so getting it wrong breaks loading.
+Defines: `VERSION=1` with `RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4`. `char` strings are covered next.
+
+**Shift-JIS strings.** Source files are UTF-8, but the game was built with `-enc SJIS` and looks names up by those bytes. Clang has no such
+option, so a build step rewrites non-ASCII characters in narrow literals as octal escapes (736 files, 5,082 literals at the pin, about a second
+once files are cached):
+
+```bash
+python3 tools/sjis.py --tree third_party/petari --out <build>/sjis --depfile <build>/sjis.d
+```
+
+For CMake (D05):
+
+- Run that before any game file compiles, with `<build>/sjis/sjis.stamp` as its output (Ninja's `restat`), `sjis.d` as its depfile and
+  `converter.id` as a byproduct.
+- Compile every game file with `-ivfsoverlay <build>/sjis/overlay.yaml`, make it order-only dependent on the stamp, and make it depend on
+  `converter.id`.
+- Change nothing else: no include paths, no source paths. Clang reads the copy in `<build>/sjis/tree/` whenever it opens the original, also
+  through quoted and `../` includes, and `__FILE__`, errors, debug info and depfiles keep the original paths.
+- The overlay matches paths by their text. The script writes resolved paths (no symlinks), so compile with those, or the originals are read
+  and the strings are silently UTF-8.
+
+Wide, `u`, `U` and `u8` literals are left alone, as is a narrow one joined to them (`L"a" "b"`). Not handled: a narrow non-ASCII literal that a
+macro later makes wide; Petari has none. `#x` of a converted literal gives the escapes as text. Where a character has two Unicode forms (wave
+dash, minus sign, double vertical line and others), both give the same bytes; Petari only has U+2212, in two names in `SceneObjHolder.cpp`,
+which becomes `81 7C`. A character with no CP932 mapping stops the build with its file and line.
 
 Three tables that Petari extracts from the disc's `main.dol` are missing in a clean checkout
 (`StoryProgressTable`, `PowerStarNumTable`, `ErrorMessageArchive`). CI has no disc, so they go in the
