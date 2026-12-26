@@ -175,9 +175,8 @@ Picture seen(Machine& m) {
     }
     return p;
 }
-// Every build until a console has drawn into a swizzled surface (nv2a.h, bend_copy): the screen's copy stays linear, and bends of the
-// ocean, the road and the whirlpool are cut at 8 pixels, the end of the chip's matrix. Then the picture isn't GX's, and how far off it is
-// is only printed. The runs with the copy that is wanted keep their limits
+// With BEND_LINEAR (nv2a.h) the screen's copy stays linear, and bends of the ocean, the road and the whirlpool are cut at 8 pixels, the
+// end of the chip's matrix. Then the picture isn't GX's, and how far off it is is only printed. The runs with BEND_565 keep their limits
 bool cut;
 // The contours are a pixel wide and may lie a pixel apart, so a few pixels may differ a lot: `apart` in a thousand by more than 32
 void difference(const Picture& got, const Picture& want, const char* what, unsigned apart) {
@@ -287,7 +286,7 @@ int main(int argc, char** argv) {
             return 0;
         } else only.push_back(a);
     }
-    nv2a::bend_copy = nv2a::BEND_565;                     /* what is wanted once a console has shown it: nv2a.h */
+    nv2a::bend_copy = nv2a::BEND_565;                     /* what builds have */
     start_memory();
     art = new Art;
     w_texture = [](const char* name) { return art->find(name); };

@@ -145,9 +145,8 @@ bool copy_into(const gx::Copy* c);
 const GxbTexture* copy_find(const gx::TexQuery& q);
 void copy_done(const void* image);
 bool copy_bent_far(uint32_t gpu);
-/* What a copy that draws bend is kept as. In a linear one the chip's bump matrix ends at 8 pixels, in a swizzled one at 8 pictures. The
- * first swizzled one stopped the console (G17), so no build draws into one until a console has shown one of these: a bend is cut at 8
- * pixels until then. This is the line to change. */
+/* What a copy that draws bend is kept as. In a linear one the chip's bump matrix ends at 8 pixels, in a swizzled one at 8 pictures.
+ * The console has shown BEND_565 as it should be (GB22, page 12). BEND_LINEAR cuts a bend at 8 pixels. */
 enum BendCopy : uint8_t { BEND_LINEAR, BEND_565, BEND_8888 };
 extern BendCopy bend_copy;
 void copy_bends(const void* image, bool yes);     // the same said beforehand, by the game's pointer

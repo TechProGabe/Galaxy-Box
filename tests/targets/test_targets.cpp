@@ -567,7 +567,7 @@ int main(int argc, char** argv) {
     }
     for (const std::string& o : only)
         if (std::none_of(std::begin(kTests), std::end(kTests), [&](const auto& t) { return o == t.name; })) return printf("no test %s\n", o.c_str()), 1;
-    nv2a::bend_copy = nv2a::BEND_565;                            /* what is wanted once a console has shown it: nv2a.h */
+    nv2a::bend_copy = nv2a::BEND_565;                            /* what builds have */
     for (const auto& t : kTests) {
         if (!only.empty() && std::find(only.begin(), only.end(), t.name) == only.end()) continue;
         printf("%s\n", t.name);
