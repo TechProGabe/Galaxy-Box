@@ -212,6 +212,7 @@ static void unit3(float v[3]) {
 struct Scene {
     VpState s;
     int mtx_count, pos_frac, tex_frac[8];
+    float shell_length;
     float pos_mtx[16][3][4], nrm_mtx[16][3][3];
     float tex_mtx[8][3][4], post_mtx[8][3][4];
     float proj[4][4], view[6];
@@ -224,6 +225,7 @@ struct Vertex {
     uint8_t col[2][4];
     float tex[8][2];
     int mtx;
+    float shell[4];                         /* fur: a way in s16, and whether it is gone by 1 instead of the length */
 };
 
 static const float ZMAX = 16777215.0f;
@@ -355,6 +357,7 @@ static void random_scene(Scene& sc) {
         if (below(3)) s.attrs |= GXB_GX_TEX(i);
     s.pos_scaled = (uint8_t)below(2);
     sc.pos_frac = s.pos_scaled ? 1 + below(8) : 0;
+    s.shell = !below(6), sc.shell_length = rf(0, 30);
     for (int& f : sc.tex_frac) f = below(2) ? 8 + below(8) : 0;
     s.nchans = (uint8_t)below(3);
     s.colors = (uint8_t)(rnd() & 3);
@@ -421,6 +424,11 @@ static void random_vertex(const Scene& sc, Vertex& v) {
         v.tex[i / 2][i % 2] = sc.tex_frac[i / 2] ? floorf(ldexpf(t * 0.4f, sc.tex_frac[i / 2])) : t;
     }
     v.mtx = sc.s.attrs & GXB_GX_PNMTXIDX ? below(sc.mtx_count) : 0;
+    if (sc.s.shell) {
+        unit3(v.shell);
+        for (int i = 0; i < 3; i++) v.shell[i] = floorf(v.shell[i] * 32767);
+        v.shell[3] = below(3) == 0;
+    }
 }
 
 /* ====================================================================== GX's formulas, in double */
@@ -558,13 +566,14 @@ static double expect_fog(const Scene& sc, double depth) {
 static void expect(const Scene& sc, const Vertex& v, uint8_t keep, Expect& e) {
     memset(&e, 0, sizeof e);
     const double scale = ldexp(1, -sc.pos_frac);
-    D3 P = {}, raw = {}, N;
+    D3 P = {}, raw = {}, N, at;
+    for (int i = 0; i < 3; i++) at[i] = v.pos[i] * scale + (sc.s.shell ? v.shell[i] / 32767.0 * (v.shell[3] ? 1 : sc.shell_length) : 0);
     const bool direct = sc.s.xform == VPX_DIRECT;
     for (int i = 0; i < 3; i++) {
-        P[i] = direct ? v.pos[i] * scale : sc.pos_mtx[v.mtx][i][3];
+        P[i] = direct ? at[i] : sc.pos_mtx[v.mtx][i][3];
         raw[i] = direct ? v.nrm[i] : 0;
         for (int j = 0; j < 3 && !direct; j++)
-            P[i] += sc.pos_mtx[v.mtx][i][j] * (v.pos[j] * scale), raw[i] += sc.nrm_mtx[v.mtx][i][j] * (double)v.nrm[j];
+            P[i] += sc.pos_mtx[v.mtx][i][j] * at[j], raw[i] += sc.nrm_mtx[v.mtx][i][j] * (double)v.nrm[j];
     }
     const double len = sqrt(dot3(raw, raw));
     for (int i = 0; i < 3; i++) N[i] = raw[i] / len;
@@ -595,6 +604,8 @@ static void load_constants(Machine& m, Scene& sc, const VpKey& k, const VpUnits&
         for (float& f : r) f = NAN;
     vp_put_proj(m.c, sc.proj, sc.view[0], sc.view[1], sc.view[2], sc.view[3], sc.view[4], sc.view[5], ZMAX);
     vp_put_k(m.c, sc.pos_frac, sc.point_size);
+    if (sc.s.shell) vp_put_shell(m.c, sc.shell_length);
+    if (k.even) vp_put_size(m.c, 3, 5);
     for (int i = 0; i < 2; i++) vp_put_color(m.c, VPC_CHAN + i * 2, sc.mat[i]), vp_put_color(m.c, VPC_CHAN + i * 2 + 1, sc.amb[i]);
     for (int i = 0; i < 8; i++) vp_put_light(m.c, i, sc.light[i]);
     if (sc.s.fog_type & 7)
@@ -622,6 +633,7 @@ static void load_vertex(Machine& m, const Scene& sc, const Vertex& v) {
     const uint32_t has = sc.s.attrs;
     memcpy(m.v[GXB_SLOT_POS], v.pos, 12);
     m.v[GXB_SLOT_POS][3] = has & GXB_GX_PNMTXIDX ? (float)(v.mtx * 3) : sc.s.pos_scaled ? 0.0f : 1.0f;
+    if (sc.s.shell) memcpy(m.v[GXB_SLOT_SHELL], v.shell, 16);
     auto three = [&](int slot, const float* p) { memcpy(m.v[slot], p, 12), m.v[slot][3] = 1; };
     if (has & (GXB_GX_NRM | GXB_GX_NBT)) three(GXB_SLOT_NRM, v.nrm);
     if (has & GXB_GX_NBT) three(GXB_SLOT_BINRM, v.bin), three(GXB_SLOT_TAN, v.tan);
@@ -699,14 +711,22 @@ static int check_scene(Scene& sc, int vertices, Stats& st, const char* what) {
             st.clipped++;
             continue;
         }
+        /* The unit whose s / q has to be even on the screen takes w along */
+        double by = 1;
+        bool behind = false;
+        if (k.even) {
+            const double q = e.tex[k.even - 1][2];
+            if (fabs(q) < 0.02) continue;
+            by = fabs(q), behind = q < 0;
+        }
         const double off = fmax(1, fmax(fabs(e.x), fabs(e.y)) / 1024);
         const double ex = fmax(fabs(m.o[0][0] - e.x), fabs(m.o[0][1] - e.y)) / off, ez = fabs(m.o[0][2] / ZMAX - e.z);
         /* Close to the near plane a depth step is a tiny distance, less than a float
          * can hold for a position thousands of units from its origin. So the limit is
          * a depth, plus what a view distance off by MAX_Z_VIEW units does to it */
         const double lim_z = MAX_Z + (sc.proj[3][2] != 0 ? MAX_Z_VIEW * sc.znear / (e.w * e.w) : 0);
-        note(st.xy, ex), note(st.z, ez), note(st.z_used, ez / lim_z), note(st.w, fabs(m.o[0][3] / e.w - 1));
-        CHECK(ex <= MAX_XY && ez <= lim_z && fabs(m.o[0][3] / e.w - 1) < 1e-5, "%s, state %ld: position off by %g px, %g depth", what,
+        note(st.xy, ex), note(st.z, ez), note(st.z_used, ez / lim_z), note(st.w, fabs(m.o[0][3] * by / e.w - 1));
+        CHECK(ex <= MAX_XY && ez <= lim_z && fabs(m.o[0][3] * by / e.w - 1) < 1e-5, "%s, state %ld: position off by %g px, %g depth", what,
               st.states, ex, ez);
         if (sc.s.point) {
             const double size = sc.s.point == VPP_WORLD ? sc.point_size / e.w : sc.point_size;
@@ -737,7 +757,7 @@ static int check_scene(Scene& sc, int vertices, Stats& st, const char* what) {
             const double q = e.tex[u][2];
             if (fabs(q) < 0.02) continue;   /* nothing sensible to sample */
             for (int j = 0; j < 2; j++) {
-                const double want_t = e.tex[u][j] / q, err = fabs(o[j] / (double)o[3] - want_t) / fmax(1, fabs(want_t));
+                const double want_t = behind && u + 1 == k.even ? e.tex[u][j] / -q + (j ? 5 : 3) : e.tex[u][j] / q, err = fabs(o[j] / (double)o[3] - want_t) / fmax(1, fabs(want_t));
                 note(st.tex, err);
                 CHECK(err <= MAX_TEX, "%s, state %ld: unit %d is %g, wanted %g", what, st.states, u, o[j] / o[3], want_t);
             }

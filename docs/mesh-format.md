@@ -221,9 +221,9 @@ animation isn't used either.
 - To fill one from per-position data: `out[v] = in[src_pos[v]]`.
 - Frame-written streams live in the per-frame vertex budget, double buffered. A float position stream costs 12 bytes a vertex a
   frame. Send `NV097_BREAK_VERTEX_BUFFER_CACHE` after rewriting memory the GPU has read.
-- **Advice for fur (G13)**: write one length per vertex into a slot-1 stream when the model is set up, and let the program move the position by
-  `normal * length * shell`. No per-frame writes, and 4 bytes a vertex in place of 6 or 12 for every shell. Use `src_pos` to find vertices
-  shared with non-fur shapes (length 0) and to give split vertices one direction.
+- **Fur does this** (`src/fx/misc/fur.cpp`): one slot-1 stream a shape, written when the model is set up, with the way to the tip of the hair, `s16[4]`. The program moves the
+  position by way x length of the shell. No per-frame writes, and 8 bytes a vertex in place of 6 or 12 for every shell. `src_pos` finds the vertices
+  shared with non-fur shapes (they stay) and gives split vertices one direction.
 - Geometry the game builds itself (`GXBegin`, water, ropes) is G05's. It should use the same slots and formats.
 
 Never read the GPU section with the CPU in play. It may be uncached.

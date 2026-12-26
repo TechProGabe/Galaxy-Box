@@ -150,7 +150,7 @@ struct Builder {
     Pass& p;
     Node node[kMaxNodes];
     int nnodes;
-    uint8_t texkey[kMaxStages];
+    struct TexKey { uint8_t tex, ind, bend; } texkey[kMaxStages];   // bend 0: not bent
     int ntex;
     int fail;
     int last_sel;
@@ -498,10 +498,12 @@ struct Builder {
     }
     Op texture(const Stage& st) {
         if (st.tex == kNoTex) return kOne;
+        const bool bent = st.flags & kStageIndirect && st.bend;
+        const TexKey key = {st.tex, bent ? st.ind : (uint8_t)kNoTex, bent ? st.bend : (uint8_t)0};
         int i;
         for (i = 0; i < ntex; i++)
-            if (texkey[i] == st.tex) break;
-        if (i == ntex) texkey[ntex++] = st.tex;
+            if (!memcmp(&texkey[i], &key, sizeof key)) break;
+        if (i == ntex) texkey[ntex++] = key;
         Op o = {(uint8_t)(V_TEX + i), M_UID, 0, 0, 0};
         return o;
     }
@@ -726,6 +728,48 @@ struct Builder {
         return src | chn << 4 | (uint32_t)o.map << 5;
     }
 
+    // Gives the textures of a pass their units. Offsets have to be read before what they bend, so they come first; two dot
+    // products only work in units 1 and 2 with their vectors in 0 (units 2 and 3 could do it as well: nothing needs that).
+    bool place(const uint8_t* used, int n, uint8_t unit[]) {
+        int at = 0, dot = -1;
+        const auto put = [&](uint8_t tex, uint8_t mode, uint8_t from, uint8_t bend) {
+            p.unit[at] = tex, p.mode[at] = mode, p.from[at] = from, p.bend[at] = bend;
+            return at++;
+        };
+        for (int i = 0; i < n; i++)
+            if (texkey[used[i]].bend & kBendDot) {
+                if (dot >= 0) return false;
+                dot = i;
+            }
+        if (dot >= 0) {
+            const TexKey& k = texkey[used[dot]];
+            put(k.ind, kUnitPlain, 0, kBendDot);
+            put(kNoTex, kUnitDot, 0, k.bend);
+            unit[used[dot]] = (uint8_t)put(k.tex, kUnitDotEnd, 0, k.bend);
+        }
+        const int offsets = at;
+        for (int i = 0; i < n; i++) {
+            const TexKey& k = texkey[used[i]];
+            if (!k.bend || i == dot) continue;
+            int j = offsets;
+            while (j < at && p.unit[j] != k.ind) j++;
+            if (j < at) continue;
+            if (at == kMaxUnits) return false;
+            put(k.ind, kUnitPlain, 0, 0);
+        }
+        const int end = at;
+        for (int i = 0; i < n; i++) {
+            const TexKey& k = texkey[used[i]];
+            if (i == dot) continue;
+            if (at == kMaxUnits) return false;
+            int from = 0;
+            if (k.bend)
+                for (from = offsets; from < end && p.unit[from] != k.ind; from++) {}
+            unit[used[i]] = (uint8_t)put(k.tex, k.bend ? kUnitBent : kUnitPlain, (uint8_t)from, k.bend);
+        }
+        return true;
+    }
+
     bool finish() {
         Op f[7] = {kZero, kZero, root_rgb, kZero, kZero, kZero, root_a};
         uint8_t unit[kMaxStages];
@@ -749,6 +793,7 @@ struct Builder {
         }
 
         // textures still read get the units
+        uint8_t used[kMaxStages];
         memset(unit, 0xFF, sizeof unit);
         memset(p.unit, kNoTex, sizeof p.unit);
         for (i = -7; i < nnodes; i++) {
@@ -757,11 +802,11 @@ struct Builder {
                 const Op o = i < 0 ? f[i + 7] : k & 1 ? node[i].t[k >> 1].b : node[i].t[k >> 1].a;
                 if (o.v == V_RAS0 || o.v == V_RAS1) p.ras_used |= (uint8_t)(1 << (o.v - V_RAS0));
                 if (o.v < V_TEX || o.v >= V_NODE || unit[o.v - V_TEX] != 0xFF) continue;
-                if (nunits < kMaxUnits) p.unit[nunits] = texkey[o.v - V_TEX];
-                unit[o.v - V_TEX] = (uint8_t)nunits++;
+                unit[o.v - V_TEX] = 0;
+                used[nunits++] = (uint8_t)(o.v - V_TEX);
             }
         }
-        if (nunits > kMaxUnits) { fail = kErrTextures; return false; }
+        if (!place(used, nunits, unit)) { fail = kErrTextures; return false; }
 
         // each node goes into the first stage after its inputs that has room for it and its constants
         memset(color_units, 0, sizeof color_units);
@@ -1165,7 +1210,7 @@ struct Compiler {
     void flag_ignored(bool exact_test) {
         if (!exact_test) why |= kWhyAlphaTest;
         for (int i = 0; i < n && i < kMaxStages; i++)
-            if ((s.st[i].flags & kStageIndirect) || s.st[i].ras == 7 || s.st[i].ras == 8) why |= kWhyIndirect;
+            if ((s.st[i].flags & kStageIndirect && !s.st[i].bend) || s.st[i].ras == 7 || s.st[i].ras == 8) why |= kWhyIndirect;
         out.why = why;
     }
 };
@@ -1289,7 +1334,7 @@ void canonicalize(State* s) {
         if (!tex && !texa) { st.tex = kNoTex; st.flags &= (uint8_t)~kStageIndirect; }
         if (!ras && !rasa) st.ras = 6;
         if (st.ras != 4 && st.ras != 5 && st.ras != 7 && st.ras != 8) st.ras = 6;
-        if (st.tex == kNoTex) tex = texa = false;
+        if (st.tex == kNoTex) tex = texa = false, st.flags &= (uint8_t)~kStageIndirect;
         if (st.ras == 6) ras = rasa = false;
         if (!tex) st.tex_swz = (uint8_t)((st.tex_swz & 0xC0) | (kSwapId & 0x3F));
         if (!texa) st.tex_swz = (uint8_t)((st.tex_swz & 0x3F) | (kSwapId & 0xC0));
@@ -1301,7 +1346,8 @@ void canonicalize(State* s) {
         if (st.op >> 4 >= 8) st.a_out &= 0x70;
         st.a_ab &= 0x77;
         st.a_cd &= 0x77;
-        st.pad[0] = st.pad[1] = 0;
+        if (!(st.flags & kStageIndirect)) st.ind = st.bend = 0;
+        if (!st.bend) st.ind = 0;
     }
     for (int r = 0; r < 4; r++) {
         if (!reg_rgb[r]) s->reg[r] &= 0x0C;

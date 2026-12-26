@@ -53,9 +53,10 @@ void stop(const char* message) {
 }
 #define CHECK(x) do { if (!(x)) rec::fail(#x, __LINE__); } while (0)
 
-/* What the layer says when it couldn't do as told. Haze isn't drawn yet, so that one is counted by itself */
-const char* const kNotes[] = {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing"};
-uint32_t noted[7];
+/* What the layer says when it couldn't do as told. */
+const char* const kNotes[] = {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing", "ind_kind", "ind_format", "ind_shared", "ind_full"};
+const int kNoted = sizeof kNotes / sizeof *kNotes;
+uint32_t noted[kNoted];
 
 struct Machine {
     scenes::Art art;
@@ -73,7 +74,7 @@ struct Machine {
         gx::gx_set_target(gx::Target{0, 12, 1, 1, 640, 480, 16777215.0f, 0});
         GXSetViewport(0, 0, 640, 456, 0, 1), GXSetScissor(0, 0, 640, 456);
         GXSetPixelFmt(0, 0), GXSetColorUpdate(1), GXSetAlphaUpdate(0);
-        for (int i = 0; i < 7; i++) noted[i] = gx::gx_note_count(kNotes[i]);
+        for (int i = 0; i < kNoted; i++) noted[i] = gx::gx_note_count(kNotes[i]);
     }
     ~Machine() { gx::gx_set_driver(nullptr); }
     void done() { GXFlush(), c.finish(); }
@@ -138,7 +139,7 @@ void compare(Machine& m, const Scene& s, const Wanted& original, int particles) 
     if (s.least && edges * 100 > 640 * 480 * 5) rec::fail("too much was left out", edges);
 }
 void notes(const Scene& s) {
-    for (int i = 0; i < 7; i++) if (gx::gx_note_count(kNotes[i]) != noted[i]) printf("%s: %s\n", s.name.c_str(), kNotes[i]), rec::fail("the GX layer couldn't draw something as told");
+    for (int i = 0; i < kNoted; i++) if (gx::gx_note_count(kNotes[i]) != noted[i]) printf("%s: %s\n", s.name.c_str(), kNotes[i]), rec::fail("the GX layer couldn't draw something as told");
 }
 
 void run(bool random) {
