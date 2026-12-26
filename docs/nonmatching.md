@@ -781,7 +781,7 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | PowerStarList.cpp | look | 8,316 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN; 5 functions with no body found: `drawForMessageBoardCapture`, `exeCaptureStart` |
-| THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
+| THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 34 functions with no body found: `dvdCallBackFunc`, `quit`; 2 TODO/FIXME; 12 version switches |
 | MiiSelect.cpp | look | 5,480 | matches no version; much less source than machine code: `collectValidMiiIndex` |
 | CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
 | LayoutManager.cpp | unknown | 8,336 | matches no version |

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the game on the made-up console with a made-up pack, from its entry point to the file select, and looks at the pictures.
 
-  run.py                 everything below, about two minutes
+  run.py                 everything below, about four minutes
   run.py --out DIR       also saves the pictures it looked at
   run.py --update        writes tests/console/pictures/ anew. Look at the pictures first
   run.py --sanitize      the player with the address and undefined-behavior sanitizers. Slow, not in CI

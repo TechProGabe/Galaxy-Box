@@ -720,8 +720,8 @@ archives LayoutData MiiFont
 
 # tests/console/movie.cpp writes movies with pictures and sound into the room.
 disc
-  movie MovieData/EpilogueA MovieData/EndingB sound room=3500
-  movie MovieData/FinalBattle sound room=1200
+  movie MovieData/EndingB sound room=3500
+  movie MovieData/EpilogueA MovieData/FinalBattle sound room=1200
   movie MovieData/EndingA
 archives ObjectData MoviePadRumble{PrologueA,PrologueB,FinalBattle,EpilogueA,EndingA}
   table PadRumbleData.bcsv PadRumbleName:s StartFrame:i

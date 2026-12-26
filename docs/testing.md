@@ -93,7 +93,7 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 
 ### The test
 
-`python3 tests/console/run.py` boots made-up packs with and without sound files, in about two minutes. It fails if
+`python3 tests/console/run.py` boots made-up packs with and without sound files, in about four minutes. It fails if
 
 - the game doesn't get to the file select, or a method, value, texture format or blend turns up that the chip model doesn't know;
 - two runs of the same differ, in pictures, log or sound;

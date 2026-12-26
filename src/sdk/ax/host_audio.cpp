@@ -3,6 +3,9 @@
 // The host build has no sound: src/hw/audio.cpp without a chip. The game's sound system runs all the same.
 #if GXB_HOST
 #include "gxb/audio.h"
+#include "gxb/game_audio.h"
+
+float gxbMasterLevel = 1.0f;  // voices.cpp has it, which needs the game's sound system
 
 extern "C" {
 
