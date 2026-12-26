@@ -251,6 +251,36 @@ void cleared() {
     CHECK(!wrong && dark > 5000);
 }
 
+/* VolumeModelDrawer: the light where the scene is inside, once, though the ball's two sides lie over each other */
+void light() {
+    Machine m;
+    m.show(), solid();
+    wavy(-200, 0x60904000);
+    const Image before = m.look();
+    const Cost from = m.so_far();
+    const V3 at = {40, -190, -560};
+    float p[3];
+    f3(p, at);
+    g_light(p, 150);
+    (m.so_far() - from).print("VolumeModelDrawer");
+    m.save("light");
+    const Image got = m.look();
+    const std::vector<uint32_t> z = m.zs();
+    int lit = 0, wrong = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const V3 r = seen(x, y, z[(size_t)(y * W + x)]) - at;
+            const double in = 150 - std::sqrt(dot(r, r));
+            if (std::fabs(in) < 3) continue;
+            lit += in > 0;
+            const double add[3] = {0x60, 0x40, 0x10};
+            for (int k = 0; k < 3; k++) wrong += std::fabs(got(x, y).v[k] - std::min(255.0, before(x, y).v[k] + (in > 0 ? add[k] : 0))) > 1.5;
+            wrong += got(x, y).v[3] != 0 || z[(size_t)(y * W + x)] & 0xFF;
+        }
+    printf("  %d pixels lit, %d wrong\n", lit, wrong);
+    CHECK(lit > 5000 && !wrong && !gx::gx_note_count("dst_alpha"));
+}
+
 /* No shadow, no cost */
 void nothing() {
     Machine m;
@@ -403,5 +433,5 @@ void mario() {
 
 } /* namespace */
 
-const FxTest kShadowTests[] = {{"ground", ground}, {"curved", curved}, {"inside", inside}, {"many", many}, {"cleared", cleared}, {"nothing", nothing},
+const FxTest kShadowTests[] = {{"ground", ground}, {"curved", curved}, {"inside", inside}, {"many", many}, {"cleared", cleared}, {"light", light}, {"nothing", nothing},
                                {"dst_alpha", dst_alpha}, {"mario", mario}, {nullptr, nullptr}};

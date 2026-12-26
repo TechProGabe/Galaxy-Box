@@ -972,7 +972,7 @@ void page_depth(float) {
     for (int i = 0; i < 8; i++) box(p.right() + static_cast<float>(i) * 8, p.y, 8, kHigh, gray(static_cast<float>(i * 32 + 16)));
     gxb_copy_done(names[0]);
     // What it does instead: quads that only pass where the picture is as far or farther write alpha, and alpha blends
-    p = cell("DEPTH TO ALPHA", 3);
+    p = cell("DEPTH ALPHA", 3);
     depth_steps(p);
     GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE), GXSetColorUpdate(GX_FALSE);
     box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 0});
@@ -1002,6 +1002,61 @@ void page_depth(float) {
     plain();
     answer(p, want);
     gxb_copy_done(names[1]);
+    // A shadow volume's two faces: what is behind the far one counts up, behind the near one down. Two of the eight columns are between
+    const Rgba dark = {35, 55, 100, 255};
+    for (int turned = 0; turned < 2; turned++) {
+        p = cell(turned ? "FAIL COUNTS" : "PASS COUNTS", 3);
+        depth_steps(p);
+        GXSetZMode(GX_TRUE, GX_GEQUAL, GX_FALSE), GXSetColorUpdate(GX_FALSE);
+        gx::gx_stencil_on_fail = turned;
+        gxb_stencil(GXB_STENCIL_MARK);
+        GXSetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_COPY);
+        box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 4}, 0.75f);
+        GXSetBlendMode(GX_BM_SUBTRACT, GX_BL_ZERO, GX_BL_ZERO, GX_LO_COPY);
+        box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 4}, 0.5f);
+        gx::gx_stencil_on_fail = false;
+        plain();
+        blended();
+        gxb_stencil(GXB_STENCIL_SHOW);
+        box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 128});
+        gxb_stencil(GXB_STENCIL_OFF);
+        plain();
+        box(p.right(), p.y, kHalf, kHigh, kFilled), box(p.right() + 32, p.y, 16, kHigh, dark);
+    }
+    // Marks all over; a solid thing with GXSetDstAlpha(1, 0) takes them off its pixels
+    p = cell("STENCIL OFF", 3);
+    box(p.x, p.y, kHalf, kHigh, kFilled);
+    GXSetColorUpdate(GX_FALSE);
+    gxb_stencil(GXB_STENCIL_MARK);
+    box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 4});
+    gxb_stencil(GXB_STENCIL_OFF);
+    GXSetColorUpdate(GX_TRUE), GXSetDstAlpha(GX_TRUE, 0);
+    box(p.x + 16, p.y + 16, 32, 32, {240, 200, 60, 255});
+    GXSetDstAlpha(GX_FALSE, 0);
+    blended();
+    gxb_stencil(GXB_STENCIL_SHOW);
+    box(p.x, p.y, kHalf, kHigh, {0, 0, 0, 128});
+    gxb_stencil(GXB_STENCIL_OFF);
+    gxb_stencil_clean();
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, dark), box(p.right() + 16, p.y + 16, 32, 32, {240, 200, 60, 255});
+    // One number for alpha, whatever the fragment's is; and with an alpha test, only where that passes
+    for (int tested = 0; tested < 2; tested++) {
+        p = cell(tested ? "CONST TEST" : "CONST ALPHA", 4);
+        GXSetDstAlpha(GX_TRUE, 96);
+        if (tested) GXSetAlphaCompare(GX_GREATER, 100, GX_AOP_AND, GX_ALWAYS, 0);
+        for (int i = 0; i < 4; i++) box(p.x + static_cast<float>(i) * 16, p.y, 16, kHigh, {250, 230, 200, static_cast<uint8_t>(i & 1 ? 255 : 20)});
+        GXSetDstAlpha(GX_FALSE, 0);
+        plain();
+        if (tested) for (int i = 0; i < 4; i += 2) box(p.x + static_cast<float>(i) * 16, p.y, 16, 32, {250, 230, 200, 255});
+        GXSetBlendMode(GX_BM_BLEND, GX_BL_ZERO, GX_BL_DSTALPHA, GX_LO_COPY);
+        box(p.x, p.y, kHalf, 32, kWhite);
+        plain();
+        if (tested) for (int i = 0; i < 4; i += 2) box(p.x + static_cast<float>(i) * 16, p.y + 32, 16, 32, {250, 230, 200, 255});
+        const Rgba full = {250, 230, 200, 255}, low = mix(kBlack, full, 97 / 255.0f);      // GX keeps six bits: 96 is 97
+        box(p.right(), p.y, kHalf, kHigh, full);
+        for (int i = tested; i < 4; i += 1 + tested) box(p.right() + static_cast<float>(i) * 16, p.y, 16, 32, low);
+    }
 }
 
 // --- meshes ------------------------------------------------------------------------------------------------------
@@ -1209,7 +1264,7 @@ const Page pages[] = {
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
-    {"DEPTH AND ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
+    {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 

@@ -8,6 +8,7 @@
 #include <Game/LiveActor/ShadowVolumeLine.hpp>
 #include <Game/LiveActor/ShadowVolumeOvalPole.hpp>
 #include <Game/LiveActor/ShadowVolumeSphere.hpp>
+#include <Game/LiveActor/VolumeModelDrawer.hpp>
 #include <Game/Map/HitInfo.hpp>
 #include <Game/NameObj/NameObjAdaptor.hpp>
 #include <Game/Player/J3DModelX.hpp>
@@ -234,6 +235,14 @@ void g_shadows() {
     MR::loadProjectionMtx();
     MR::setupShadowVolumeDraw();
     for (int i = 0; i < volume_count; ++i) volumes[i]->draw();
+}
+void g_light(const float* pos, float radius) {
+    VolumeModelDrawer* const light = static_cast<VolumeModelDrawer*>(take(sizeof(VolumeModelDrawer)));  // its constructor wants a file
+    f32(*const m)[4] = static_cast<f32(*)[4]>(take(48));
+    for (int i = 0; i < 3; ++i) for (int k = 0; k < 4; ++k) m[i][k] = k == 3 ? pos[i] : i == k ? radius / 100 : 0;
+    light->mMtx = m, light->mModelData = round_model(true), light->mColor = Color8(0x60, 0x40, 0x10, 0xFF);
+    MR::setupShadowVolumeDraw();
+    light->VolumeModelDrawer::draw();
 }
 void g_fill() { MR::fillSilhouetteColor(); }
 

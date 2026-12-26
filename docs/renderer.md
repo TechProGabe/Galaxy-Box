@@ -237,7 +237,7 @@ measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
 ### Not as on GX
 
-Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): constant destination alpha, indirect textures, Z textures other than
+Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect textures, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma, turning clipping
 off, repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
@@ -324,7 +324,7 @@ the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, 
 | who | copies | when | becomes |
 |---|---|---|---|
 | `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept, exact as on GX |
-| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | kept, 8 bits, given back after its draw |
+| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | not made: the shadows are in the stencil |
 | `WaterCameraFilter` | 640x456 RGB565 | camera under water | kept, given back |
 | `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits; the others drawn by `src/fx/post`, given back |
 | `BloomEffectSimple` | 320x228, 2 of 160x114, 2 of 80x57 RGB565; 160x114 I8, R, G or B | bloom areas | drawn by `src/fx/post`, given back |
@@ -379,6 +379,38 @@ bloom, 1.3 for the other and for a depth of field with the widest ramp. The dept
 one step a picture. With more, its strength is taken to that power (`gxb_fx_trail`), so trails last as long in time. Its first picture has nothing to
 blend and draws nothing.
 
+### Shadows and constant alpha
+
+GX has no stencil, so the game counts its shadow volumes in the frame buffer's alpha, copies that out and darkens the picture where it isn't 0. The NV2A has
+one, in the same words as depth. In `src/sdk/gx/draw.cpp`, switched by three patches (`gxb_stencil` in `include/gxb/gpu.h`):
+
+| what | on GX | here |
+|---|---|---|
+| `ShadowVolume*`: box, sphere, cylinder, ovals, line, flat model | behind the scene: back faces add 4 to alpha, front faces subtract 4 | the same draws and the same depth test; the stencil counts up and down, color and alpha aren't written |
+| Mario behind a wall (`drawSilhouette`) | alpha 0x90 where Mario is behind something | the stencil is set there |
+| what no shadow may fall on, drawn after the volumes | `GXSetDstAlpha(1, 0)` | the stencil goes to 0 with the draw, no extra pass |
+| `fillSilhouetteColor` | alpha copied to a texture (291,840 bytes), one quad with a compare | one quad where the stencil isn't 0, which also clears it. Not drawn if nothing was marked |
+| `CollisionShadow` | alpha: box added and subtracted, triangles, blended by alpha | the same, in alpha |
+| `ShadowSurface*` | blended pictures of a shadow | the same; nothing special |
+
+The volumes count what lies behind the scene, so the camera may stand in one and the near plane may cut one. A volume must end before the far
+plane, as on GX. GX counts to 63, the stencil to 255. A pixel that fails the stencil test always keeps its value: RXDK's Direct3D says the chip
+otherwise drops pixels too early.
+
+**`GXSetDstAlpha`** writes one number in place of the fragment's alpha. The NV2A can't, so such a draw is split: color without alpha, then alpha alone,
+as a blend with the constant color's alpha or, for 0, with nothing. The last part writes depth. A draw that blends by the alpha that is there gets its color first, and
+goes primitive by primitive, or, if it is the kind that adds nothing where alpha is 0, lets only the first fragment of each pixel through by a mark in
+the stencil. Nearly everything solid is drawn with 0 over alpha that is 0 already: the layer knows when all of it is and draws
+once. `FallOutFieldDraw` says so itself, since only it knows. With an alpha test the alpha part takes two draws, or one for 255. Who needs this in the game:
+`FallOutFieldDraw`, `CollisionShadow`, `MarioSearchLight`, clip areas and `VolumeModelDrawer`; ordinary objects and the shadows need none.
+
+**Cost** by `tests/fx`'s count (see above), 640x456: the quad is 291,840 pixels, 0.8 ms, and nothing without shadows; on GX it was a copy more. The volumes: 13 on hills
+383,370 pixels, 1.0 ms; 160 at once 3,042,588 pixels, 7.6 ms, 640 draws. That counts every pixel as 8 bytes of depth and stencil, which compression and the
+chip's early test should beat. Large volumes cost most: 90 as tall as the picture on one spot are 24 ms.
+
+**Only a console can show** whether the early depth test and the stencil get along. The test program's cells PASS COUNTS and FAIL COUNTS count the same volume in
+the two ways the chip has. If only the second is right, `gx_stencil_on_fail` in `src/sdk/gx/hw.cpp` becomes `true`: volumes then count where the depth test fails.
+
 ### Freeing what the GPU reads
 
 The GPU is a picture or two behind. `gxb_gpu_let_go(start, bytes)` (`src/hw/gpu_free.cpp`) comes before memory with textures or meshes is
@@ -410,7 +442,7 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 ### The test program
 
 `GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with eleven pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth and alpha, a skinned mesh. It uses no game data.
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth with stencil and alpha, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -529,7 +561,7 @@ What the source's `MDL3` has there can't be known without real files. Compare a 
 | Glass and normal-mapped objects | `NormalMapBase` and users | combiner dot product |
 | Fur | `FurDrawer` | fewer shells, chosen by distance |
 | Depth of field, screen blur | `DepthOfFieldBlur`, `ScreenBlurEffect` | done: "Effects over the whole picture" |
-| Shadows | `ShadowVolume*`, `ShadowSurface*` | stencil volumes; the game uses alpha tricks because GX has no stencil |
+| Shadows | `ShadowVolume*`, `ShadowSurface*` | done: "Shadows and constant alpha" |
 | Pointer depth, sun flare, bright objects | `StarPointerDirector`, `LensFlare`, `BrightObj` | visibility test or a CPU ray, one frame late |
 | Mirror surfaces | `MirrorCamera` | half-size target |
 
@@ -549,6 +581,7 @@ pink. A state with no translation is a logged error with a plain fallback, not a
   skinned with 2 to 15 matrices a batch, strips, billboards, lights, registers, environment maps, every kind of animation, models that share data. It loads every model and
   animation of the made-up packs, then 12,000 damaged files under the address sanitizer. `--seed`, `--pictures`, `--only`.
 - Effects and shadows: `python3 tests/fx/run.py` draws made-up scenes with the game's own effect classes on the chip model, in 4:3 and 16:9, one and two steps
-  a picture, and compares with GX's rules in plain loops. It prints passes, pixels, texture reads and bytes for each effect. `--pictures`, `--only`.
+  a picture, and compares with GX's rules in plain loops. For shadow volumes it works out for each pixel whether the point seen is in one: on a planet, on hills, with the camera
+  inside, over the near plane, 160 at once. It prints passes, pixels, texture reads and bytes for each effect. `--pictures`, `--only`.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.

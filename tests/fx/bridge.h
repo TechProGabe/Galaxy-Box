@@ -32,6 +32,7 @@ void g_shadow_sphere(const float pos[3], float radius);
 void g_shadow_oval_pole(const float axes[9], const float pos[3], const float dir[3], const float size[3], float length);
 void g_shadow_line(const float from[3], const float to[3], const float dir[3], float width, float length);
 void g_shadows(void);                     /* the volumes */
+void g_light(const float pos[3], float radius);      /* VolumeModelDrawer: a ball of light, drawn at once */
 void g_fill(void);                        /* MR::fillSilhouetteColor */
 
 /* CollisionShadow, Mario's own on uneven ground: triangles in world space with the shadow picture's coordinates */

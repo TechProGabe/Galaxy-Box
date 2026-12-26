@@ -31,7 +31,7 @@ GAME = [*("Screen/%s.cpp" % name for name in ("BloomEffect", "BloomEffectSimple"
                                               "ImageEffectResource", "ImageEffectLocalUtil", "ImageEffectBase", "CopyFilterNegater")),
         "Util/DrawUtil.cpp", "Util/DirectDraw.cpp", "Util/MathUtil.cpp", "Util/MtxUtil.cpp", "NameObj/NameObjAdaptor.cpp",
         *("LiveActor/%s.cpp" % name for name in ("ShadowController", "ShadowDrawer", "ShadowVolumeDrawer", "ShadowVolumeModel", "ShadowVolumeBox",
-                                                 "ShadowVolumeCylinder", "ShadowVolumeSphere", "ShadowVolumeOvalPole", "ShadowVolumeLine")),
+                                                 "ShadowVolumeCylinder", "ShadowVolumeSphere", "ShadowVolumeOvalPole", "ShadowVolumeLine", "VolumeModelDrawer")),
         "Player/MarioShadow.cpp"]
 
 

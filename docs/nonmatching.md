@@ -402,6 +402,11 @@ calls go straight to GX, not through the FIFO. The loaders check a file first. C
 Patched by G10: `BloomEffect`, `BloomEffectSimple` and `DepthOfFieldBlur` hand their drawing to `include/gxb/post.h`; `ScreenBlurEffect` takes a picture of what is far
 instead of a copy of depth, and fades by the game's steps. Settings and fades are the game's.
 
+### Shadows
+
+Patched by G12: `ShadowVolumeDrawer::draw` and `MarioActor::drawSilhouette` say when their draws mean the stencil, `MR::fillSilhouetteColor` darkens by it without a
+copy, and `FallOutFieldDraw` says that alpha is 0 when it is done. The order of draws is unchanged.
+
 ### Layouts and text
 
 Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, `AnimResource::Set` and `ResFont::SetResource` have the file

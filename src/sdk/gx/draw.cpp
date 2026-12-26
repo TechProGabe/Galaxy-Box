@@ -190,6 +190,7 @@ struct {
     bool last;                    /* of the draw's parts: it writes the depth, or the others would be hidden by themselves */
     bool zero;                    /* alpha is 0 in the whole picture */
     bool marks;                   /* there may be something in the stencil */
+    bool once;                    /* each pixel gets the draw's color once, counted in the stencil: see draw() */
     uint8_t use;                  /* GXB_STENCIL_* */
 } plane;
 
@@ -798,6 +799,13 @@ void send_stencil() {
     enum { KEEP = 0x1E00, REPLACE = 0x1E01, UP = 0x1E02, DOWN = 0x1E03, NONE = 1 };
     const uint32_t mode = hw.bp[0x41];
     uint32_t op = NONE;
+    if (plane.once) {
+        set<0x032C>(1), set<0x0360>(0xFF);
+        set<0x0364>(plane.part == PART_COLOR ? 0x202 : 0x207);           /* only where it is 0 still, or always */
+        set<0x0368>(0), set<0x036C>(0xFF), set<0x0370>(KEEP), set<0x0374>(KEEP);
+        set<0x0378>(plane.part == PART_COLOR ? (uint32_t)UP : 0);
+        return;
+    }
     if (hw.away || plane.part > PART_COLOR) op = NONE;
     else if (plane.use == GXB_STENCIL_SHOW) op = 0;
     else if (stores_alpha() && (plane.use == GXB_STENCIL_MARK || (plane.marks && constant_alpha() && !alpha_value()))) {
@@ -1214,8 +1222,17 @@ void draw(const Source& s) {
     }
     const Parts parts = parts_of_draw();
     gx_stats.alpha_draws += parts.n > 1 ? parts.n - 1 : 0;
-    /* Where its own primitives lie over each other, one that reads alpha has to find what the one before left */
+    /* Where its own primitives lie over each other, one that reads alpha has to find what the one before left. If that is 0, and
+     * then nothing is added any more, it is enough to let only the first one through. */
     const unsigned each = s.words ? 0 : prim_of(s.prim).each;
+    const uint32_t mode = hw.bp[0x41], to = bits(mode, 5, 3);
+    if (parts.n == 2 && parts.part[0] == PART_COLOR && parts.part[1] == PART_ZERO && !plane.marks && bits(mode, 8, 3) == GX_BL_DSTALPHA &&
+        (to == GX_BL_ONE || to == GX_BL_INVDSTALPHA) && (s.words || s.count > (each ? each : 1))) {
+        plane.once = true, hw.dirty |= D_TEV;
+        draw_part(s, PART_COLOR, false), draw_part(s, PART_ZERO, true);
+        plane.once = false, hw.dirty |= D_TEV;
+        return;
+    }
     if (parts.n > 1 && (reads_alpha() || parts.part[1] == PART_SCALE)) {
         if (each && s.count / each > 1 && s.count / each <= 128) {
             Source one = s;
