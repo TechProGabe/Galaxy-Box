@@ -13,9 +13,11 @@
 mod bank;
 mod bend;
 mod colors;
+mod parts;
 mod placed;
 mod report;
 mod sound;
+mod squeeze;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -336,6 +338,7 @@ pub struct Census {
     bad_records: u64,
     texture_list: String,
     colors: colors::Shapes,
+    parts: parts::Parts,
     models: Models,
     materials: tev::Materials,
     sounds: sound::Sounds,
@@ -445,10 +448,12 @@ impl Census {
         };
         let list: [&dyn Converter; 1] = [&watch];
         lock(log).whole = (input.path.into(), 0);
+        self.parts.begin(input.path);
         let mut memory = Split::default();
         let result = convert_with(&list, input, &mut |o| {
             if o.kind != FAILED && o.kind != LEFT_OUT {
                 memory.add(&o, true);
+                self.parts.add(input.path, &o);
             }
             self.output(log, o, scene);
             Ok(())
@@ -643,6 +648,11 @@ impl Census {
     /// What one color for a whole shape would save, by file.
     pub fn colors_list(&self) -> String {
         self.colors.list()
+    }
+
+    /// What is inside each file of the disc, packed sizes, and what is there more than once.
+    pub fn parts(&self) -> String {
+        self.parts.list()
     }
 
     /// The objects that each stage places. It has names of objects.
