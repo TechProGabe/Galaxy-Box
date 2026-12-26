@@ -105,6 +105,6 @@ fn walk(folder: &Path, prefix: &str, out: &mut Vec<Source>) -> Result<(), Error>
 }
 
 /// Files the desktop leaves in folders. Packing them would make the result depend on the computer.
-fn is_host_litter(name: &str) -> bool {
+pub(crate) fn is_host_litter(name: &str) -> bool {
     matches!(name, ".DS_Store" | "Thumbs.db" | "desktop.ini") || name.starts_with("._")
 }

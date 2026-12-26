@@ -211,6 +211,18 @@ saved as several smaller downloads is accepted too.
 `gxprep pack <folder> <out folder>`, `list`, `verify` and `root`; `gxprep help` has the options. `verify` names each damaged chunk and
 the files in it. `pack --raw` stores files unconverted, for test packs: without it, a file that no converter claims is an error.
 
+## Xbox ISO
+
+One more way to save the result (`prep/core/src/xiso/`): an XDVDFS ("xiso") image holding `default.xbe` and the pack. Command line, for
+developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`.
+
+- Planned from names and sizes (`Layout`), then written front to back in one pass (`XisoWriter`). The caller pushes each file's data in pieces
+  and can drain the output after every call, so a browser can write more than 4 GB. Memory holds the names and directory tables, never file data.
+- Volume descriptor at sector 32, directory tables (balanced search trees, names compared in capitals), files on sector boundaries, size padded
+  to 64 KiB. Fixed timestamp 0 from the command line: the same folder gives the same image.
+- Names: up to 42 letters, digits, spaces or ``!#$%&'()-.@[]^_`{}~``. Paths up to 255. A file must be under 4 GB. Anything else is an error that
+  names the file.
+
 ## Conversion
 
 | Wii data | becomes |
