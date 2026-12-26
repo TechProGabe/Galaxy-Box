@@ -199,6 +199,7 @@ the files in it. `pack --raw` stores files unconverted, for test packs: without 
 | Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it |
 | Models (BMD, BDL) | little-endian J3D header data; shapes as NV2A vertex and index buffers |
 | Animation (BCK, BTK, BRK, BTP, BVA, BPK, others) | little-endian, same layout |
+| Textures (exact format: [texture-format.md](texture-format.md)) | |
 | CMPR textures | DXT1, no quality loss |
 | RGB5A3, RGBA8, palette textures | DXT1 or DXT5 by content; an exception list stays 16- or 32-bit |
 | I4, I8, IA4, IA8 | 8- or 16-bit luminance formats, or DXT where the error is small |
