@@ -108,6 +108,8 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
   come on once, or comes and goes. With another build it says `NOT RUN`;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
+- in a developer build: the way from the title to the first stage can't be gone with the D-pad alone, the left stick alone or the pointer alone
+  (`menus.py`);
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling

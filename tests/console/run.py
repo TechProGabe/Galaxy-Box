@@ -41,6 +41,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import menus  # noqa: E402
 import movie  # noqa: E402
 import play  # noqa: E402
 import prof  # noqa: E402
@@ -349,6 +350,9 @@ def main():
             print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
             if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
                 problems.append("that is more than such jumps can take, or something else is behind the last function")
+            text, wrong = menus.run(exe, options.build, quiet)
+            print(text, end="")
+            problems += wrong
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:
