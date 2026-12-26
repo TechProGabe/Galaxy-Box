@@ -53,8 +53,7 @@ def build(cxx, folder, checked, name):
         jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])
     layout2d.compile_all(jobs)
     program = str(folder / name)
-    strip = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
-    result = subprocess.run([cxx, *extra, strip, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run([cxx, *extra, *model.unused_out(), *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode:
         sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
     return program

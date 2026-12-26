@@ -43,9 +43,11 @@ struct Art {
         texture("puff0", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * cos(y)), 230, 120 + (int)(60 * sin(x)), 60); });
         texture("puff1", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * cos(x)), 60, 230, 120 + (int)(60 * sin(y))); });
         texture("puff2", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * sin(y)), 120 + (int)(60 * cos(x)), 60, 230); });
+        /* read as offsets, by bent effects only: the renderer rewrites it */
+        texture("offsets", 32, 32, [](double x, double y) { return argb(128 + (int)(110 * sin(x)), 128, 128, 128 + (int)(110 * cos(y))); });
     }
 };
-enum Picture { SPOT, WAVES, GLASS, WHITE, RUST, PUFF };
+enum Picture { SPOT, WAVES, GLASS, WHITE, RUST, PUFF, OFFSETS = PUFF + 3 };
 
 struct Emit {
     int effect;
@@ -270,8 +272,11 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
         for (Effect& e : list) e.project = true;
         m.add("thrown", list);
         for (Effect& e : list) if (e.more.empty()) e.more.push_back({});
-        for (Effect& e : list) e.more[0].bends = true, e.more[0].bend = 0, e.project = false;
-        m.add("haze", list);                        /* without the haze, which is G13's; everything else must stay */
+        for (Effect& e : list) e.more[0].bends = true, e.more[0].bend = (int)e.textures.size(), e.textures.push_back(OFFSETS);
+        /* what is behind, thrown on and bent: between the corners of a rope that comes nearer a little off (docs/renderer.md) */
+        m.add("haze", list).allowed = 8;
+        for (Effect& e : list) e.project = false;
+        m.add("bent", list);
     }
     {
         std::vector<Effect> list;
@@ -404,7 +409,10 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
                 if (kind == POINT || kind == LINE) c.width = between(1, 6);
                 e.child = {c};
             }
-            if (!roll(4)) e.more = {{roll(2) != 0, roll(2) != 0, roll(5), roll(5)}};
+            if (!roll(4)) {                       /* offsets are their own texture, which nothing shows */
+                while (e.textures.size() < 5) e.textures.push_back(SPOT);
+                e.more = {{roll(2) != 0, roll(2) != 0, (int)e.textures.size(), roll(5)}}, e.textures.push_back(OFFSETS);
+            }
             e.source = type == ROPE || type == CROSS_ROPE ? (int)DOT : roll(7), e.even = roll(2), e.dense = !roll(4), e.follow = roll(2), e.child_follow = roll(2);
             e.sweep = between(0.1f, 1), e.hollow = between(0, 0.9f), e.divide = roll(6), e.any_way = between(0, 1.5f), e.spread = between(0, 1), e.rate = between(0.3f, 1.5f), e.rate_chance = between(0, 1);
             if (e.dense && e.source != DOT) e.rate = 0.02f;
