@@ -46,9 +46,11 @@ uint32_t rgb(float r, float g, float b) {
 
 // How far along its way from the cube to its place a star is follows from its birth and the progress. On the way it swings around
 // the middle. A star near the camera or too far off fades, so that none jumps.
-uint32_t make_program(uint32_t* out) {
-    static Work work;
-    static VpProgram made;
+// `room` is for making it, and free again afterwards.
+struct Room { Work work; VpProgram made; };
+uint32_t make_program(uint32_t* out, uint32_t most_words, Room& room) {
+    Work& work = room.work;
+    VpProgram& made = room.made;
     work.n = work.overflow = 0;
     const Src none = {};
     const auto op = [&](uint8_t mac, uint8_t ilu, Dst d, Src a, Src b, Src c) { work.op[work.n++] = Op{mac, ilu, d, {a, b, c}}; };
@@ -87,7 +89,7 @@ uint32_t make_program(uint32_t* out) {
     mad(T(LIGHT, MXYZ), C(C_FLASH), R(AGE).s(YYYY), R(LIGHT));
     mul(O(O_D0, MXYZ), R(LIGHT), R(SEEN).s(XXXX));
     op(MAC_MOV, ILU_NOP, O(O_D0, MW), one, none, none);
-    if (work.overflow || !optimize(&work, &made)) return 0;
+    if (work.overflow || !optimize(&work, &made) || made.n * 4u > most_words) return 0;
     memcpy(out, made.words, made.n * 16u);
     return made.n;
 }
@@ -96,9 +98,11 @@ uint32_t make_program(uint32_t* out) {
 
 // --- what never changes -------------------------------------------------------------------------------------------------------
 
-void Scene::start(void* memory, uint32_t gpu) {
-    memory_ = static_cast<uint8_t*>(memory), gpu_ = gpu;
-    program_length_ = make_program(program_);
+bool Scene::start(void* memory, void* streamed, uint32_t gpu) {
+    static_assert((2 * kStars + kSky + 2 * (kTextMost + kCubeMost)) * sizeof(Vertex) <= kMemory && sizeof(Room) <= kMemory, "kMemory");
+    streamed_ = static_cast<uint8_t*>(streamed), gpu_ = gpu;
+    program_length_ = make_program(program_, sizeof program_ / 4, *static_cast<Room*>(memory));
+    if (!program_length_) return false;
     Chance chance;
     Vertex* to = static_cast<Vertex*>(memory);
     // Two arms with a thin veil of stars between them, and a round core. The larger points come last (picture())
@@ -133,6 +137,7 @@ void Scene::start(void* memory, uint32_t gpu) {
         to[i] = {5.0f * (chance.next() - 0.5f), 4.0f * (chance.next() - 0.5f), kSkyDeep * chance.next(), -1,
                  rgb(bright * (0.75f + 0.25f * cold), bright * 0.95f, bright * (1.0f - 0.2f * cold)), 0};
     }
+    return true;
 }
 
 // --- words ----------------------------------------------------------------------------------------------------------------------
@@ -180,17 +185,11 @@ void turn(float m[3][3], int a, int b, float angle) {  // m = turn in the plane 
     }
 }
 
-struct Camera {
-    float across, down, middle_x, middle_y, far;
-};
-
 }  // namespace
 
 // Eight pieces, the farthest first; of each the faces that look at the camera, then their edges. In pixels.
 // Returns how many pieces there are to draw; each has 12 vertices of quads and 24 of lines, black where a face isn't seen.
-uint32_t Scene::cube(Vertex* to, const Look& look, const float view[3][4], uint32_t* lines) const {
-    (void)lines;
-    const Camera eye = {view[0][0], view[0][1], view[0][2], view[0][3], view[1][0]};
+uint32_t Scene::cube(Vertex* to, const Look& look, const Camera& eye) const {
     const float shrink = 1 - smooth(look.dive * 3.5f);
     if (shrink <= 0) return 0;
     float m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
@@ -205,7 +204,6 @@ uint32_t Scene::cube(Vertex* to, const Look& look, const float view[3][4], uint3
         for (; at && order[at - 1].far < p.far; --at) order[at] = order[at - 1];
         order[at] = p;
     }
-    Vertex* const first = to;
     for (const Piece& piece : order) {
         float x[8], y[8];
         const float s[3] = {piece.number & 1 ? 1.0f : -1.0f, piece.number & 2 ? 1.0f : -1.0f, piece.number & 4 ? 1.0f : -1.0f};
@@ -244,10 +242,9 @@ uint32_t Scene::cube(Vertex* to, const Look& look, const float view[3][4], uint3
                 }
             }
         }
-        while (quad < to - 24) *quad++ = {0, 0, 0, -1, 0, 0};
+        while (quad < to - 24) *quad++ = {0, 0, 0, -1, 0, 0};  // at most three faces are seen
         while (line < to) *line++ = {0, 0, 0, -1, 0, 0};
     }
-    (void)first;
     return 8;
 }
 
@@ -281,7 +278,7 @@ uint32_t Scene::text(Vertex* to, uint32_t room, const char* words, int y, int sc
 uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     const uint32_t fixed = 2 * kStars + kSky, mine = fixed + turn_ * (kTextMost + kCubeMost);
     turn_ ^= 1;
-    Vertex* const changing = reinterpret_cast<Vertex*>(memory_) + mine;
+    Vertex* const changing = reinterpret_cast<Vertex*>(streamed_) + mine;
     Words w(words);
 
     // Everything the picture depends on, each time: nobody has to keep the chip's state for it. As in nv2a/targets.cpp.
@@ -389,9 +386,7 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     }
 
     // From here on in pixels
-    const float eye[3][4] = {{across, down, 320.0f, middle_y}, {far, 0, 0, 0}, {}};
-    uint32_t unused = 0;
-    const uint32_t pieces = cube(changing, look, eye, &unused);
+    const uint32_t pieces = cube(changing, look, {across, down, 320.0f, middle_y, far});
     camera(still, 1);
     for (int i = 0; i < 2; ++i) rows[i][0] = i == 0, rows[i][1] = i == 1, rows[i][2] = rows[i][3] = 0;
     rows[C_WAY][0] = 1, rows[C_WAY][1] = rows[C_WAY][2] = 0, rows[C_STREAK][0] = rows[C_STREAK][1] = rows[C_STREAK][2] = 0;
