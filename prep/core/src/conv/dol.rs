@@ -71,8 +71,9 @@ pub fn at(dol: &[u8], address: u32, size: u32) -> Result<&[u8], String> {
     Err(format!("nothing is loaded at {address:#x}"))
 }
 
-/// Takes `items` out and sends each through the converter for its type.
-fn extract(input: &Input, items: &[Item], emit: &mut Emit) -> Result<(), ConvertError> {
+/// Takes `items` out and sends each through the converter for its type. Public for made-up programs, which can't have
+/// the right hash.
+pub fn extract(input: &Input, items: &[Item], emit: &mut Emit) -> Result<(), ConvertError> {
     for item in items {
         let data = at(input.data, item.address, item.size)
             .map_err(|e| input.bad(Program.name(), format!("{}: {e}", item.file)))?;

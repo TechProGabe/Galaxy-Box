@@ -1,0 +1,83 @@
+# One of everything the converters know. The format is in ../README.md.
+
+program
+  table storyprogresstable.bcsv progress:i
+    | 0
+    | 1
+  table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i
+    | EggStarGalaxy 7 1
+  archive ErrorMessageArchive.arc
+    archive UsEnglish/MessageData/System.arc
+      messages
+        > DISC_01 Made-up message.
+
+# Every type of model and of animation.
+archives ObjectData Body
+  model $ joints=Root,Arm,Hand:Arm materials=skin,cloth skinned
+  bck Wait Turn
+  bca Turn frames=8
+  btk Slide
+  brk Glow
+  bpk Fade
+  bpa Fade frames=8
+  btp Blink
+  bva Hide
+  blk Melt for=0,1
+  bla Melt for=0,1 frames=8
+  bxk Rainbow for=0,1,2
+  bxa Rainbow for=0,1,2 frames=8
+  sounds Wait
+  model Bump materials=plain,bodyNormal texture=ia8
+  model Bare texture=none kind=bdl3
+  model Older kind=bmd3 texture=rgb5a3
+  model Oldest kind=bmd2 texture=i8
+  model Coat kind=bmt3 texture=c8
+  table $.banmt name:s interpole:h play_frame:h start_frame:h end_frame:h attribute:b
+    | Wait 5 30 0 30 2
+
+archives ObjectData Floor
+  collision $
+  table $.pa camera_id:i8 Sound_code:i7 Floor_code:i6 Wall_code:i4 Camera_through:i1
+    | 0 1 0 0 0
+    | 1 2 3 4 1
+
+archives ObjectData Pictures packing=yay0
+  texture flat format=all width=16 height=16
+  texture deep format=cmpr,rgba8 width=64 height=32 levels=4
+  texture sheet format=i4,c4,rgb565 tpl
+
+archives StageData Zone packing=none
+  archive arc/Inner.arc
+    model $
+  table jmp/Placement/Common/ObjInfo name:t l_id:i Obj_arg0:i pos_x:f pos_y:f pos_z:f SW_A:h flag:b
+    | Coin 0 -1 0 100 -12.5 -1 255
+    | Coin 1 7 100 100 0 3 1
+  folder jmp/MapParts/Common
+  table camera/CameraParam.bcam version:i id:s camtype:s dist:f string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 1200 -
+  shot demo/Frames
+  shot demo/Keys keys
+
+archives LayoutData Panel
+  layout $ panes=Frame,Frame/Inner bounds=Touch pictures=Frame/Icon windows=Box texts=Frame/Title:Title,Count groups=Both:Icon+Title
+  move Appear Wait End
+  move $ panes=Icon everything
+  font MessageFont26 ways
+  texture IndDummy tpl format=ia8 width=8 height=8
+
+archives ParticleData Effect
+  effects blocks Dust Glow Puff Ring Smoke Spark Star Trail
+  table AutoEffectList.bcsv GroupName:s UniqueName:s OffsetX:f StartFrame:i
+    | Body BodyGlow 0 0
+
+archives UsEnglish/MessageData Message
+  messages flow
+    > Layout_PanelTitle Made-up title
+    > Tags Wait{1.0:001E} and{1.1:} turn {4.2:}{255.0:0300}red
+    > Plain
+
+scene 1
+disc
+  movie MovieData/Loud sound
+  movie MovieData/Quiet
+  table StageData/Loose.bcsv name:s
