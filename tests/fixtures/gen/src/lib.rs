@@ -8,7 +8,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use gxprep_core::conv::{self, dol, skip, Companions, ConvertError, Converter, Emit, CONVERTERS};
+use gxprep_core::conv::{
+    self, dol, skip, Companions, ConvertError, Converter, Emit, CONVERTERS, LEFT_OUT,
+};
 use gxprep_core::disc::{self, validate, Target};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::sha1::hex;
@@ -71,7 +73,7 @@ pub struct Made {
     pub entries: Vec<Entry>,
     /// Every converter that had a file to convert, by name.
     pub converters: BTreeSet<&'static str>,
-    /// Files of the disc that are left out on purpose: path and why.
+    /// Files left out on purpose, those inside archives too: path and why.
     pub skipped: Vec<(String, &'static str)>,
 }
 
@@ -176,9 +178,15 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
 
     let mut writer = PackWriter::new(sink, &WriterOptions::default()).map_err(|e| text(&e))?;
     let entries = RefCell::new(Vec::new());
+    let skipped = RefCell::new(Vec::new());
     let mut convert = |path: &str, data: &[u8], companion: Option<&[u8]>, scene: u32| {
         let input = conv::Input::new(path, data).with(companion);
         conv::convert_with(&converters, &input, &mut |o| {
+            if o.kind == LEFT_OUT {
+                let why = skip::find_unused(&o.path).map_or("", |s| s.reason);
+                skipped.borrow_mut().push((o.path, why));
+                return Ok(());
+            }
             let meta = FileMeta {
                 path: &o.path,
                 scene,
@@ -206,10 +214,10 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
     let paths: Option<Vec<String>> = files.iter().map(|f| canonical_path(&f.path)).collect();
     let paths = paths.ok_or("a path that can't be stored in a pack")?;
     let scenes = SceneList::parse(&source.scenes).map_err(|e| text(&e))?;
-    let mut skipped = Vec::new();
     for (scene, i) in scenes.plan(&paths).map_err(|e| text(&e))? {
         if let Some(s) = skip::find(&paths[i]) {
-            skipped.push((paths[i].clone(), s.reason));
+            let line = (paths[i].clone(), s.reason);
+            skipped.borrow_mut().push(line);
             continue;
         }
         let mut data = vec![0; files[i].size as usize];
@@ -251,7 +259,7 @@ fn pack<S: PartSink>(source: &list::Source, image: Vec<u8>, sink: S) -> Result<(
         summary,
         entries,
         converters,
-        skipped,
+        skipped: skipped.into_inner(),
     };
     Ok((made, sink))
 }

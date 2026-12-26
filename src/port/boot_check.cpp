@@ -41,6 +41,13 @@ const GxbBootScreen* screen;
 uint64_t next_picture;
 unsigned long long started;
 
+// Two lines of 33 characters are all that the screen has room for at 640x480 (splash_simple.cpp). More, and the second is lost.
+void progress_text(unsigned left, char* text, size_t size) {
+    if (left > 99 * 60 + 59) left = 99 * 60 + 59;
+    if (left) snprintf(text, size, "CHECKING THE FILES, %u:%02u LEFT\nB SKIPS IT THIS TIME", left / 60, left % 60);
+    else snprintf(text, size, "CHECKING THE FILES\nB SKIPS IT THIS TIME");
+}
+
 // While the check runs. A picture waits for the display, and meanwhile nothing would be hashed: two a second cost about 3%.
 int show_progress(unsigned done, unsigned all) {
     const uint64_t now = gxb_time_ns();
@@ -50,8 +57,7 @@ int show_progress(unsigned done, unsigned all) {
         static char text[96];  // the screen keeps the pointer
         unsigned seconds = static_cast<unsigned>((now - started) / 1000000000u);
         unsigned left = seconds >= 3 ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
-        if (left) snprintf(text, sizeof text, "CHECKING THE GAME FILES, %u:%02u LEFT\nB SKIPS IT THIS TIME", left / 60, left % 60);
-        else snprintf(text, sizeof text, "CHECKING THE GAME FILES\nB SKIPS IT THIS TIME");
+        progress_text(left, text, sizeof text);
         screen->show(text, static_cast<int>(static_cast<uint64_t>(done) * 1000 / all), nullptr);
     }
     return (held & (GXB_BOOT_B | GXB_BOOT_QUIT)) != 0 && (held & GXB_BOOT_CHECK) == 0;

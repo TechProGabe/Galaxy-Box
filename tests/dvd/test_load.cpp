@@ -242,9 +242,11 @@ u32 test_all(Script& s) {
     for (const Item& item : loose) {
         need(s.call("DVDOpen", {s.string("/" + item.path), info}), item.path + " can't be opened");
         const u32 to = s.call("JKRHeap::alloc(unsigned long, int, JKRHeap*)", {(item.size + 63) & ~31u, 32, game.heap});
+        need(to != 0, item.path + ": no room for it in the heap");
         const u32 length = (item.size + 31) & ~31u;
         need(s.call("DVDReadPrio", {info, to, length, 0, 2}) == length, item.path + ": wrong length");
         same(s.m, to, item, item.path);
+        s.call("JKRHeap::free(void*, JKRHeap*)", {to, game.heap});
     }
     // The folders of /StageData, twice as at the start.
     for (int round = 0; round < 2 && !folders.empty(); ++round) {

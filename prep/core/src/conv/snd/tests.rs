@@ -331,6 +331,9 @@ fn small_files() {
     assert_eq!(le16(&waves, first + 12 + 7 * 2) as u16 as i16, source[7]);
     let sequence = made::sequence(true);
     assert_eq!(run("a.bms", &sequence, None).unwrap(), sequence);
+    let on_the_disc = "audiores/seqs/jaiseq.arc/smg_made.szs";
+    assert_eq!(run(on_the_disc, &sequence, None).unwrap(), sequence);
+    assert!(run("audiores/made.szs", &sequence, None).is_err());
 }
 
 /// Samples of one channel in the order the game's ring gets them: every block, then again from the loop's start.

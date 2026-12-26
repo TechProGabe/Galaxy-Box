@@ -9,6 +9,8 @@
 #include "sdk/ax/reverb.h"
 #include "sdk/ax/steps.h"
 #include "sdk/ax/waves.h"
+#include "sdk/thp/player.h"
+#include "sdk/thp/sound.h"
 
 #include "JSystem/JAudio2/JASAiCtrl.hpp"
 #include "JSystem/JAudio2/JASDriverIF.hpp"
@@ -85,6 +87,8 @@ void gxbAudioRound() {
     gxbStreamsFollow(steps_clock.next(), lost != 0);
     gxbReverbLook(lost != 0);
     gxbRemoteWork();
+    gxb::thp::poll();
+    gxb::thp::sound_round();
 
     const unsigned long long took = gxb_time_ns() - now;
     minute.steps += count, ++minute.rounds, minute.lost_ms += lost, minute.busy_ns += took;

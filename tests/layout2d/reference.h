@@ -4,6 +4,7 @@
  * A pixel's color is worked out at its center in the layout's own units, from texels between 0 and 1. */
 #ifndef GXB_TESTS_LAYOUT2D_REFERENCE_H
 #define GXB_TESTS_LAYOUT2D_REFERENCE_H
+#include <algorithm>
 #include <functional>
 
 #include "files.h"

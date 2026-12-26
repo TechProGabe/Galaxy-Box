@@ -5,6 +5,7 @@
 #include "sdk/gx/cache.h"
 #include "sdk/gx/shader_list.h"
 
+#include <algorithm>
 #include <array>
 #include <set>
 

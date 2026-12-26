@@ -83,6 +83,10 @@ The rounding reason is a worst-case bound, not a visible fault: don't paint thos
 Of the realistic states flagged for rounding only, 96% stayed within 2/255 on every pixel tried; the worst was 5. Heavy states fall back mostly
 because they read more than 4 textures and end in a stage that can't be split.
 
+**On the real disc's materials** (P12, `run.py --states` with the census of the owner's disc): 1,077 different states, 7,892 materials. **None falls back, none needs a second pass**, 1.92 combiner stages
+on average, 8 at most. 1,479 materials are exact. With random inputs 5,972 are off by 1 or 2 of 255 at most, 1,321 by 3 to 8, and 447 (97 states) by more than 32, nearly all of those from "8-bit wrap" and "leaves -1..1": whether
+their real inputs ever get there has to be seen in the picture. 1,025 materials have an indirect stage.
+
 **Not checked on a console.** The combiner model follows the OpenGL extension for this unit and xemu's source. Unknown on hardware:
 exact step size and rounding, whether 0.5 is exact in the mux test that compares depend on, and writing to T0-T3, V0 and V1 as spare registers.
 `run.py --float` runs the model without rounding, as xemu does.

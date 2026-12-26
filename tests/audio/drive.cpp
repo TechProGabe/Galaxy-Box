@@ -51,12 +51,12 @@ void DriveModel::begin(double at) {
     double ms = kCommandMs + bytes_ / kBytesPerMs;
     if (worst) {
         ms += kFullMs + kTurnMs;
-    } else if (from != head_) {
+    } else if (from / 2048 * 2048 != head_) {
         const double way = std::min(1.0, fabs(static_cast<double>(from) - static_cast<double>(head_)) / 8e9);  // an 8 GB disk
         ms += kNextMs + (kFullMs - kNextMs) * sqrt(way) + kTurnMs * (random_() % 1000) / 1000.0;
     }
     if (all_bad || (current_->sector + current_->offset / 2048 < bad_to && current_->sector + (current_->offset + current_->size - 1) / 2048 >= bad_from)) ms = bad_ms;
-    head_ = from + bytes_;
+    head_ = (from + bytes_ + 2047) / 2048 * 2048;  // whole sectors, so the next stream that begins inside of the last one waits for a turn
     end_ = std::max(at, stopped_until) + ms;
     ++reads;
     busy_ms += ms;

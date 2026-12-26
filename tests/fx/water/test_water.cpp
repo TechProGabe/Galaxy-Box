@@ -3,6 +3,7 @@
 // The game's water on made-up scenes. This file is in two programs. The first has Petari's sources without our patches: it writes down
 // what GX would draw (tests/misc/wii.h, GX in software) and what the chip draws from the game's own calls. The second has our patches
 // and compares its picture with both. Both print what the drawing costs.
+#include <algorithm>
 #include <sys/mman.h>
 
 #include <fstream>

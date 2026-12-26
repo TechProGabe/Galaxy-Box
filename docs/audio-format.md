@@ -10,7 +10,7 @@ Everything is little-endian, except the sequences.
 | `AudioRes/SMR.szs` | the sound archive: wave tables, banks, effect sequences, sound tables | same layout, little-endian; the wave tables describe the converted waves | `sound-bank` |
 | `AudioRes/Waves/*.aw` | samples; no header | the same waves as Xbox ADPCM | `sound-bank` |
 | `AudioRes/Stream/*.ast` | streamed music | [below](#streams) | `stream` |
-| `AudioRes/Seqs/JaiSeq.arc`: `.bms` | music sequences | unchanged, big-endian | `sequence` |
+| `AudioRes/Seqs/JaiSeq.arc`: 105 files, all called `.szs` | music sequences (`.bms`) | unchanged, big-endian | `sequence` |
 | `AudioRes/Info/JaiMe.arc`: `.bme`, `.bmt` | melody phrases, and the table of their names | numbers in tables swapped, phrases unchanged | `sequence`, `sound-bank` |
 | `AudioRes/Info/JaiChord.arc`: `.cit` | chords | little-endian | `sound-bank` |
 | `AudioRes/Info/JaiRemixSeq.arc`: `.brs` | the notes that Mario collects | little-endian | `sequence` |

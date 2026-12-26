@@ -2,6 +2,7 @@
  *
  * Loads, moves and draws made-up models through the game's J3D classes, the GX layer and the driver on tests/nv2a's chip, and
  * compares the picture with reference.h. run.py builds and runs this; tests can be named on the command line. */
+#include <algorithm>
 #include <dirent.h>
 
 #include "machine.h"

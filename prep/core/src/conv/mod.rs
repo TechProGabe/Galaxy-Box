@@ -40,6 +40,10 @@ pub mod skip;
 // P10
 pub mod snd;
 
+// P12
+pub mod ghost;
+pub mod txt;
+
 /// Every converter. Order doesn't matter: a file that two of them claim is an error.
 pub static CONVERTERS: &[&dyn Converter] = &[
     // P03
@@ -67,13 +71,17 @@ pub static CONVERTERS: &[&dyn Converter] = &[
     &snd::Archive,
     &snd::Waves,
     &snd::Stream,
-    &snd::SEQUENCE,
+    &snd::Sequence,
     &snd::PHRASES,
     &snd::PHRASE_NAMES,
     &snd::CHORDS,
     &snd::REMIXES,
     &snd::SPEAKER_TABLE,
     &snd::SPEAKER_WAVES,
+    // P12
+    &ghost::Recording,
+    &skip::Unused,
+    &txt::Settings,
 ];
 
 /// Archives can hold archives. Each archive and each layer of compression is a level, so this is three compressed
@@ -178,6 +186,10 @@ pub struct Output {
 /// Where outputs go, one at a time. Archives hold theirs until the last one, because the file list comes first; see
 /// [`rarc::MAX_HELD`].
 pub type Emit<'e> = dyn FnMut(Output) -> Result<(), ConvertError> + 'e;
+
+/// What a file becomes that is left out of its archive ([`skip::Unused`]): an output without data, only there to be counted
+/// and named. Whoever gets one lists it and doesn't store it. The pack writer refuses this kind.
+pub const LEFT_OUT: Kind = Kind(0);
 
 /// Another file of the disc that has to be read to convert one.
 #[derive(Clone, Copy)]

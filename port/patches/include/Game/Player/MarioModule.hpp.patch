@@ -1,0 +1,32 @@
+diff --git a/include/Game/Player/MarioModule.hpp b/include/Game/Player/MarioModule.hpp
+--- a/include/Game/Player/MarioModule.hpp
++++ b/include/Game/Player/MarioModule.hpp
+@@ -1,6 +1,9 @@
+ #pragma once
+ 
+ #include "Game/LiveActor/LiveActor.hpp"
++#ifdef GXB_PORT
++#include <gxb/names.h>
++#endif
+ 
+ class Mario;
+ class MarioActor;
+@@ -42,7 +45,18 @@ public:
+     void stopAnimation(const char*, const char* = nullptr);
+     bool isDefaultAnimationRun(const char*) const;
+     void changeAnimationInterpoleFrame(u32);
++#ifdef GXB_PORT
++    // Asked about 350 times a picture, nearly always with a name that is written there: then its hash is made by the compiler (O15)
++    template < u32 N >
++    [[gnu::always_inline]] bool isAnimationRun(const char (&rName)[N]) const {
++        return isAnimationRunHash(rName, gxb::names::game_hash(rName));
++    }
++    bool isAnimationRun(gxb::names::Pointer) const;
++    bool isAnimationRunHash(const char*, u32) const;
++    [[gnu::noinline]] bool isAnimationRunSearch(const char*, u32) const;
++#else
+     bool isAnimationRun(const char*) const;
++#endif
+     bool isAnimationTerminate(const char*) const;
+     bool isAnimationTerminateUpper(const char*) const;
+     const char* getAnimationStringPointer(const char*) const;

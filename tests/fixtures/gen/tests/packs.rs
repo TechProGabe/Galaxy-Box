@@ -15,13 +15,13 @@ const WAITING: [(Kind, &str); 1] = [(Kind::RAW, "nobody: only for packs made wit
 const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Tiny,
-        "8833101eeff3574392eed14a270cd06031838736",
-        "5aad323e67931ce706e0371be5848f91ba5f6d5b",
+        "1d0803644281458cc273dbbd4365bfd284256e5f",
+        "e9abb8a5c27117bb20708a3f0055bda67b5a15c0",
     ),
     (
         Size::Stage,
-        "94fe0a1d013129347814a60efc52916e7a82d47b",
-        "bfe59477c9345c43f10a04dc242a0b7a08331feb",
+        "535283e02e9f42a6c4247adde90072751e5d9a60",
+        "4f1a8545f10d85bec79a804da647447abdf50634",
     ),
 ];
 
@@ -116,6 +116,20 @@ fn stage_boots() {
     ] {
         assert!(there.contains(path), "{path}");
     }
+}
+
+/// `tiny` has a file in an archive that no code asks for.
+#[test]
+fn tiny_leaves_a_tools_file_out_of_its_archive() {
+    let (tiny, _) = made(Size::Tiny);
+    let path = "objectdata/floor.arc/collisionversion";
+    let skipped: Vec<&str> = tiny.skipped.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(skipped, [path]);
+    assert!(tiny.entries.iter().all(|e| e.path != path));
+    assert!(tiny
+        .entries
+        .iter()
+        .any(|e| e.path == "objectdata/floor.arc/floor.kcl"));
 }
 
 /// The stage list has the HOME menu's layout on its disc.
