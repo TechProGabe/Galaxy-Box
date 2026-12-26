@@ -103,7 +103,9 @@ uint32_t gx_note_count(const char* name) {
 
 void gx_name(const char* name) { drawing = name; }
 extern "C" void gxb_draws(const char* of, const char* what) { owner = of, part = what; }
-extern "C" void gxb_draws_part(const char* what) { part = what; }
+extern "C" void gxb_draws_part(const char* what) {
+    if (owner) part = what;  // without one, nobody says when the name is over
+}
 const char* current_name() { return drawing; }
 
 void hw_let_go(uintptr_t start, uint32_t bytes) {

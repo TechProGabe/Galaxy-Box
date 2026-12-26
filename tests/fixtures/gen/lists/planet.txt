@@ -21,6 +21,9 @@ archives StageData EggStarGalaxy
     | BrightObj 5 200 -1 -1 -1 -1 -1 -1 -1 3500 30 0 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
     | LensFlareArea 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 8 8 8 -1 ..
+    # The game makes this one's collision by itself, without a file (`DynamicCollisionObj`). On its side, so that the wall it
+    # starts with lies 90 under the floor: every line that looks for the ground goes through it, and nobody touches it.
+    | CollisionArea 1 -1 -1 -1 1 -1 -1 -1 -1 0 -600 0 0 0 90 1 1 1 -1 ..
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object
     | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..

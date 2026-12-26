@@ -237,7 +237,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
-The FIFO block is 512 KB and 162,816 of it are used, so it could be 0x28000 bytes. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+The FIFO block has 163,840 bytes, of which 162,816 are used; the Wii has 512 KB (`GX_FIFO_SIZE` in `GameSystem.cpp`). The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
@@ -819,6 +819,9 @@ and the screen's haze: the state layer sees the stage and does the same on the c
   and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
+- **The matrix's registers are in the order 00, 01, 11, 10** (blue to s, blue to t, green to t, green to s), and the chip divides a signed byte by 128, not 127.
+  xemu's `pgraph.c` and the numbers of Direct3D's `D3DTSS_BUMPENVMAT` say the first; the console showed both (GB21). Until then ours were 00, 01, 10, 11, so what
+  green moves went the wrong way: only up and down in the water, and by 7.5 pictures in BEND FAR, whose half square of difference was the 128.
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
 - **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
   More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
@@ -848,7 +851,6 @@ Where it isn't GX:
 | what | by how much |
 |---|---|
 | Offsets have 8 bits and a filter's fractions, GX's matrix 11 | the picture is at most 25 off, next to edges, and 0.16 on average |
-| Whether the chip divides a signed byte by 127 or 128 isn't known | 0.8 % of the shift; the test program's cell BEND FAR shows it |
 | A triangle that passes under and behind the camera | wrong where it is seen, 37 on average for one quad of 2,000 units, 0.16 when it is cut in 10 strips |
 | Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |

@@ -1,7 +1,7 @@
 diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 --- a/src/Game/System/GameSystem.cpp
 +++ b/src/Game/System/GameSystem.cpp
-@@ -32,6 +32,9 @@
+@@ -32,8 +32,11 @@
  #include <JSystem/JKernel/JKRExpHeap.hpp>
  #include <nw4r/lyt/init.h>
  #include <revolution.h>
@@ -9,7 +9,10 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 +#include "gxb/frame.h"
 +#endif
  
- #define GX_FIFO_SIZE 0x80000
+-#define GX_FIFO_SIZE 0x80000
++#define GX_FIFO_SIZE 0x28000  // the Wii has 0x80000. Ours holds the tables of programs, src/sdk/gx/frame.cpp
+ 
+ #define INIT_AUDIO_KEY "オーディオ初期化"  // "Audio Initialization"
  
 @@ -45,7 +48,11 @@ namespace NrvGameSystem {
      NEW_NERVE(GameSystemNormal, GameSystem, Normal);

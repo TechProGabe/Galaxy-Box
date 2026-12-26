@@ -350,7 +350,9 @@ def main():
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)
             count = len(stage.pictures)
-            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            in_air = next((p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4), None)
+            if in_air is None:  # as with the octree of its CollisionArea the wrong way round: lines then look for it for seconds
+                sys.exit(f"the stage's pictures stop {stage.pictures[-1][1] - stage.points['stage']:.1f} s after its start")
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
             problems += late(stage.log)
@@ -396,6 +398,10 @@ def main():
                         told[words["id"]] = int(words["used"])
                 seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
                 print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
+                asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
+                print(f"  {asked} of them with the function that asked for it")
+                if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
+                    problems.append("who asked for the memory in scene.napa isn't known for enough of it")
                 if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
                     problems.append(f"they should be {told}, with the same game: {difference or 'it is'}")
             sampled, difference = state("prof=0 60", "cpu=24")

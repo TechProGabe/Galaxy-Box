@@ -7,8 +7,8 @@
 
 The game stops at the first file that it refuses. This goes on, so one run shows them all. The checks are the program's own code, run on
 the made-up console as the game calls them: archive lists, textures and meshes as at the end of a load, models and animations, layouts,
-their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. For
-collision, cameras, tables of numbers and texts the console has no check; they are counted at the end. Most of those are the tables of
+their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. Of
+collision the game has no check, so lines are shot through each of them with the game's own function. For cameras, tables of numbers and texts the console has no check; they are counted at the end. Most of those are the tables of
 what stands where in a map (jmp/placement/... in a map's archive), which have names without an ending on the disc too. A file is good if nothing is
 said about it here, but the game can still trip over it. The pack is only read.
 
@@ -35,13 +35,13 @@ SECTOR, HEADER = 2048, 4096  # docs/prep-tool.md, "The pack"
 ARCHIVE = 2                  # the kind of a list of files
 PARTS = ("pixels", "vertices", "commands")
 # As tests/console/checks.cpp numbers them
-LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, TABLES = range(12)
+LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, COLLISION, TABLES = range(13)
 CHECKS = {LIST: "archive list", TEXTURES: "textures", MODEL: "model", ANIMATION: "animation", LAYOUT: "layout", MOVES: "layout animation", FONT: "font",
-          PARTICLES: "particles", PALETTE: "texture list", SOUND: "banks and wave tables", PACKED: "packed sequence"}
+          PARTICLES: "particles", PALETTE: "texture list", SOUND: "banks and wave tables", PACKED: "packed sequence", COLLISION: "collision"}
 SOUND_TABLES = (".bme", ".bmt", ".cit", ".brs", ".bct", ".csw")  # GxbTable's order. A .bmt elsewhere is a model's materials
 CHECKS.update({TABLES + i: f"sound's {name}" for i, name in enumerate(SOUND_TABLES)})
 BY_START = {b"2D3J": MODEL, b"1D3J": ANIMATION, b"CAPJ": PARTICLES, b"JPAC": PARTICLES}
-BY_NAME = {".brlyt": LAYOUT, ".brlan": MOVES, ".brfnt": FONT, ".tpl": PALETTE, ".jpc": PARTICLES}
+BY_NAME = {".brlyt": LAYOUT, ".brlan": MOVES, ".brfnt": FONT, ".tpl": PALETTE, ".jpc": PARTICLES, ".kcl": COLLISION}
 
 
 class Pack:

@@ -1,7 +1,7 @@
 diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryWatcher.cpp
 --- a/src/Game/System/HeapMemoryWatcher.cpp
 +++ b/src/Game/System/HeapMemoryWatcher.cpp
-@@ -1,7 +1,10 @@
+@@ -1,10 +1,15 @@
 +#include <gxb/gpu.h>
  #include "Game/System/HeapMemoryWatcher.hpp"
  #include "Game/Util/MemoryUtil.hpp"
@@ -12,7 +12,12 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
  #include <revolution/os.h>
  #include <revolution/wpad.h>
  
-@@ -37,6 +40,8 @@ namespace {
++void gxbSceneFilesFull(const JKRHeap*);  // src/sdk/dvd/scene_files.cpp
++
+ JKRExpHeap* HeapMemoryWatcher::sRootHeapGDDR3;
+ 
+ namespace {
+@@ -37,6 +42,8 @@ namespace {
  
      void destroyHeapAndSetNULL(JKRHeap** pHeap) {
          if (*pHeap != nullptr) {
@@ -21,7 +26,7 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
              JKRHeap::destroy(*pHeap);
              *pHeap = nullptr;
          }
-@@ -68,12 +73,15 @@ JKRHeap* HeapMemoryWatcher::getHeapGDDR3(const JKRHeap* pHeap) {
+@@ -68,12 +75,15 @@ JKRHeap* HeapMemoryWatcher::getHeapGDDR3(const JKRHeap* pHeap) {
  }
  
  void HeapMemoryWatcher::createFileCacheHeapOnGameHeap(u32 size) {
@@ -38,7 +43,7 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
  }
  
  void HeapMemoryWatcher::adjustStationedHeaps() {
-@@ -94,11 +102,14 @@ void HeapMemoryWatcher::setCurrentHeapToSceneHeap() {
+@@ -94,11 +104,14 @@ void HeapMemoryWatcher::setCurrentHeapToSceneHeap() {
  }
  
  void HeapMemoryWatcher::destroySceneHeap() {
@@ -53,7 +58,7 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
      if (mSceneHeapNapa != nullptr) {
          ::destroyHeapAndSetNULL(reinterpret_cast< JKRHeap** >(&mSceneHeapNapa));
      }
-@@ -114,6 +125,7 @@ void HeapMemoryWatcher::destroyGameHeap() {
+@@ -114,6 +127,7 @@ void HeapMemoryWatcher::destroyGameHeap() {
      ::destroyHeapAndSetNULL(reinterpret_cast< JKRHeap** >(&mGameHeapNapa));
      ::destroyHeapAndSetNULL(reinterpret_cast< JKRHeap** >(&mGameHeapGDDR));
      createGameHeap();
@@ -61,7 +66,7 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
  }
  
  void HeapMemoryWatcher::createRootHeap() {
-@@ -124,7 +136,7 @@ void HeapMemoryWatcher::createRootHeap() {
+@@ -124,7 +138,7 @@ void HeapMemoryWatcher::createRootHeap() {
      JKRExpHeap::createRoot(1, true);
      arenaLo = reinterpret_cast< u32 >(OSGetMEM2ArenaLo());
      arenaHi = reinterpret_cast< u32 >(OSGetMEM2ArenaHi());
@@ -70,7 +75,7 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
      OSSetMEM2ArenaHi(newHi);
      JKRHeap::setAltAramStartAdr(arenaLo);
      pHeap = JKRExpHeap::create(newHi, arenaHi - reinterpret_cast< u32 >(newHi), JKRHeap::sRootHeap, true);
-@@ -138,14 +150,18 @@ void HeapMemoryWatcher::createRootHeap() {
+@@ -138,14 +152,18 @@ void HeapMemoryWatcher::createRootHeap() {
  
  void HeapMemoryWatcher::createHeaps() {
      MR::CurrentHeapRestorer heapRestorer = MR::CurrentHeapRestorer(JKRHeap::sRootHeap);
@@ -96,12 +101,13 @@ diff --git a/src/Game/System/HeapMemoryWatcher.cpp b/src/Game/System/HeapMemoryW
      createGameHeap();
  }
  
-@@ -161,7 +177,8 @@ HeapMemoryWatcher::HeapMemoryWatcher()
+@@ -161,7 +179,9 @@ HeapMemoryWatcher::HeapMemoryWatcher()
      createHeaps();
  }
  
 -void HeapMemoryWatcher::memoryErrorCallback(void*, u32, int) {
 +void HeapMemoryWatcher::memoryErrorCallback(void* pHeap, u32 size, int align) {
++    gxbSceneFilesFull(static_cast< JKRHeap* >(pHeap));
 +    gxbHeapFull(pHeap, size, align);  // names the heap and stops
      OSPanic(__FILE__, 537, "");
  }

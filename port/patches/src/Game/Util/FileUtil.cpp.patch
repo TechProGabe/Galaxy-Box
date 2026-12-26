@@ -1,0 +1,20 @@
+diff --git a/src/Game/Util/FileUtil.cpp b/src/Game/Util/FileUtil.cpp
+--- a/src/Game/Util/FileUtil.cpp
++++ b/src/Game/Util/FileUtil.cpp
+@@ -9,6 +9,8 @@
+ #include "Game/Util/SystemUtil.hpp"
+ #include <cstdio>
+ 
++void gxbRequestWith(const char*);  // src/sdk/dvd/scene_files.cpp
++
+ namespace MR {
+     bool isFileExist(const char* pFilePath, bool considerLanguage) {
+         s32 entryNum;
+@@ -73,6 +75,7 @@ namespace MR {
+     }
+ 
+     void mountAsyncArchiveByObjectOrLayoutName(const char* pFilePrefix, JKRHeap* pHeap) {
++        gxbRequestWith(pFilePrefix);
+         JKRHeap* pLocalHeap;
+ 
+         if (pHeap != nullptr) {
