@@ -1,0 +1,23 @@
+diff --git a/src/Game/MapObj/FallOutFieldDraw.cpp b/src/Game/MapObj/FallOutFieldDraw.cpp
+--- a/src/Game/MapObj/FallOutFieldDraw.cpp
++++ b/src/Game/MapObj/FallOutFieldDraw.cpp
+@@ -11,6 +11,9 @@
+ #include "Game/Util/JMapUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ void FallOutFieldDraw_FORCE_MATCH_SDATA2() {
+     (void)0.25f;
+@@ -159,6 +162,9 @@ void FallOutFieldDraw::draw() const {
+     GXSetAlphaUpdate(GX_TRUE);
+     GXSetDstAlpha(GX_TRUE, 0);
+     GXSetZScaleOffset(1.0f, 0.0f);
++#ifdef GXB_PORT
++    gxb_clear_alpha(0);  // it is, but the renderer can't know, and would write it once more with everything solid that follows
++#endif
+ }
+ 
+ namespace MR {

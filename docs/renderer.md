@@ -237,7 +237,7 @@ measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
 ### Not as on GX
 
-Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): constant destination alpha, indirect textures, Z textures other than
+Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect textures, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma, turning clipping
 off, repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
@@ -308,7 +308,7 @@ middle of a picture. Copies are made by drawing code, so two game steps for one 
 | I4, I8, `CTF_A8`, `R8`, `G8`, `B8`, `R4` | 8 bits, read back in all four channels | 291,840 |
 | IA4, IA8, `RA4`, `RA8` | 8 bits and 8 bits of alpha | 583,680 |
 | RGBA8 and the rest | 32 bits. Over half the pool (a whole screen): R5G6B5 with dithering, alpha reads as 1, which no effect looks at | 583,680 |
-| Z8 and other depth | 16 texels of zero, "as near as can be", logged once. G10 and G14 decide what more it needs | 64 |
+| Z8 and other depth | 16 texels of zero, "as near as can be", logged once. No effect of the game asks any more: next section | 64 |
 
 Intensity is GX's `(66 r + 129 g + 25 b) / 256 + 16`. Half size averages 2x2. All are linear: clamped, no mipmaps, which is how the game reads
 every one of them. The screen is 640x456 at line 12 of 480; what a copy asks for beyond the target repeats the edge.
@@ -324,12 +324,12 @@ the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, 
 | who | copies | when | becomes |
 |---|---|---|---|
 | `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept, exact as on GX |
-| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | kept, 8 bits, given back after its draw |
+| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | not made: the shadows are in the stencil |
 | `WaterCameraFilter` | 640x456 RGB565 | camera under water | kept, given back |
-| `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits, all but it given back |
-| `BloomEffectSimple` | 320x228, 2 of 160x114, 2 of 80x57 RGB565; 160x114 I8, R, G or B | bloom areas | kept, given back |
-| `ScreenBlurEffect` | 640x456 RGBA8; 320x228 Z8 | blur areas, read in the next picture | 16 bits; depth is "near", so nothing is blurred until G10 |
-| `DepthOfFieldBlur` | 320x228, 2 of 160x114 RGB565; 128x2 R; 320x228 Z8 | areas and demos | kept, given back; sharp until G10 |
+| `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits; the others drawn by `src/fx/post`, given back |
+| `BloomEffectSimple` | 320x228, 2 of 160x114, 2 of 80x57 RGB565; 160x114 I8, R, G or B | bloom areas | drawn by `src/fx/post`, given back |
+| `ScreenBlurEffect` | 640x456 RGBA8; 320x228 Z8 | blur areas, read in the next picture | 16 bits; 8 bits that say what was far |
+| `DepthOfFieldBlur` | 320x228, 2 of 160x114 RGB565; 128x2 R; 320x228 Z8 | areas and demos | drawn by `src/fx/post`, given back, without the last two |
 | `MR::drawFullScreenBlur` (`CenterScreenBlur`, Mario) | 128x64 RGB565 | while it lasts, read in the next picture | shrunk from the screen's copy: the game draws it below the picture, where we have no lines |
 | `MarioActor` cold water, raster scroll | 115 strips of 640x4 RGB565 and two `GXDrawDone` | effect | one whole copy, no wait; each line samples its own middle |
 | `MarioActor::captureScreenBox` | a box around Mario, RGB565, clears alpha | two states | kept, given back |
@@ -337,15 +337,79 @@ the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, 
 | `NormalMapBase` | 128x128 RA8 | each draw | kept |
 | `GalaxyMapController` | 320x228 RGB565 | once, held | kept |
 
-**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 20 copies, 1,485,648 pixels and
-1,482,944 bytes at one time; with the water filter in place of the blooms, 1,767,488 bytes at most. An ordinary picture has the first two rows: 583,680 pixels. The log's
+**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 18 copies, 1,139,072 pixels and
+1,497,472 bytes at one time, and no more with the water filter in place of the blooms. An ordinary picture has only the first row: 291,840 pixels. The log's
 600-frame report has the most bytes, the most pixels in a picture, and how many copies went early.
 
 `tests/targets` runs random copies and draws against a slow reference, checks who goes when the pool is full, and draws the pause, the blur,
-`BloomEffectSimple` and the silhouettes through the game's own classes.
+the blooms and the silhouettes through the game's own classes.
 
 **Only a console can show** whether it draws into 8-bit and 8+8-bit surfaces next to a 24-bit depth buffer, how it rounds to 16 bits, and what the
 pixels cost. The test program's page SCREEN COPIES has a cell for each. If a format fails, its surface and texture are one line in `targets.cpp`.
+
+### Effects over the whole picture
+
+`src/fx/post/post.cpp` (`include/gxb/post.h`): bloom, depth of field and what the screen blur needs. The game's classes keep their settings,
+fades and places in the picture; their patches replace only the drawing.
+
+**Small pictures never touch the screen.** GX can only draw into its frame buffer, so the game draws each step of a blur over a corner of the
+picture, copies it out and puts the picture back. `gxb_draw_into()` draws straight into the pool: half the pixels, and no saved picture. A pass takes
+up to four samples, one for each texture unit, where the game takes one.
+
+**Depth is never read.** The Wii copies its depth buffer into a texture. Whether the NV2A's texture units can read a compressed depth buffer is
+unknown, so the depth test does the sorting: quads over the whole picture that pass only where the scene is as far or farther write how
+much blur there is into the frame buffer's alpha, and the blurred picture is blended by that alpha. The game's ramp is 8 bits of depth through a
+table of 128; it becomes up to 5 levels, each but the first a quad. The usual ramp (242 to 248) needs 4. If the graphics test's cell DEPTH READ is right on a
+console, one quad can replace them all: `read_depth` in `src/nv2a/targets.cpp`.
+
+| effect | what is drawn | passes | pixels | texture reads | estimate |
+|---|---|---|---|---|---|
+| `BloomEffectSimple` | halves to 160x114, bright parts at 80x57, one ring of 8 | 8 | 433,200 | 478,800 | 1.3 ms |
+| `BloomEffect` | the same first steps, rings of 12 at 160x114 and 36 at 80x57, then the saved picture and both in one | 21 | 1,109,298 | 1,700,880 | 2.6 ms |
+| `DepthOfFieldBlur` | halves to 160x114, one ring of 4, the levels, the blend | 7 | 1,276,800 | 456,000 | 2.8 ms |
+| the same, with the widest ramp | | 8 | 1,568,640 | 456,000 | 3.6 ms |
+| `ScreenBlurEffect` | the last picture blended in, two copies for the next | 4 | 948,480 | 948,480 | 2.4 ms |
+
+The estimate is `tests/fx`'s, not a measurement: for each pass the longer of 4 pixels a clock at 233 MHz (2 with more than two textures) and the
+bytes it moves at 3.2 GB/s, which is half of what the memory can do, and 20 us for each change of target. Depth counts as if it weren't compressed. An
+effect that is off sends no words and holds no memory. All four together would be 8.8 ms and 897,408 bytes.
+
+**Not as in the game**: sizes, rings, thresholds and strengths are the game's, and so are the pictures, within 0.1 of 255 on average for the simple
+bloom, 1.3 for the other and for a depth of field with the widest ramp. The depth levels are the only thing simplified. The screen blur was made for
+one step a picture. With more, its strength is taken to that power (`gxb_fx_trail`), so trails last as long in time. Its first picture has nothing to
+blend and draws nothing.
+
+### Shadows and constant alpha
+
+GX has no stencil, so the game counts its shadow volumes in the frame buffer's alpha, copies that out and darkens the picture where it isn't 0. The NV2A has
+one, in the same words as depth. In `src/sdk/gx/draw.cpp`, switched by three patches (`gxb_stencil` in `include/gxb/gpu.h`):
+
+| what | on GX | here |
+|---|---|---|
+| `ShadowVolume*`: box, sphere, cylinder, ovals, line, flat model | behind the scene: back faces add 4 to alpha, front faces subtract 4 | the same draws and the same depth test; the stencil counts up and down, color and alpha aren't written |
+| Mario behind a wall (`drawSilhouette`) | alpha 0x90 where Mario is behind something | the stencil is set there |
+| what no shadow may fall on, drawn after the volumes | `GXSetDstAlpha(1, 0)` | the stencil goes to 0 with the draw, no extra pass |
+| `fillSilhouetteColor` | alpha copied to a texture (291,840 bytes), one quad with a compare | one quad where the stencil isn't 0, which also clears it. Not drawn if nothing was marked |
+| `CollisionShadow` | alpha: box added and subtracted, triangles, blended by alpha | the same, in alpha |
+| `ShadowSurface*` | blended pictures of a shadow | the same; nothing special |
+
+The volumes count what lies behind the scene, so the camera may stand in one and the near plane may cut one. A volume must end before the far
+plane, as on GX. GX counts to 63, the stencil to 255. A pixel that fails the stencil test always keeps its value: RXDK's Direct3D says the chip
+otherwise drops pixels too early.
+
+**`GXSetDstAlpha`** writes one number in place of the fragment's alpha. The NV2A can't, so such a draw is split: color without alpha, then alpha alone,
+as a blend with the constant color's alpha or, for 0, with nothing. The last part writes depth. A draw that blends by the alpha that is there gets its color first, and
+goes primitive by primitive, or, if it is the kind that adds nothing where alpha is 0, lets only the first fragment of each pixel through by a mark in
+the stencil. Nearly everything solid is drawn with 0 over alpha that is 0 already: the layer knows when all of it is and draws
+once. `FallOutFieldDraw` says so itself, since only it knows. With an alpha test the alpha part takes two draws, or one for 255. Who needs this in the game:
+`FallOutFieldDraw`, `CollisionShadow`, `MarioSearchLight`, `VolumeModelDrawer`, `MarioActor`'s special draws; ordinary objects and the shadows need none.
+
+**Cost** by `tests/fx`'s count (see above), 640x456: the quad is 291,840 pixels, 0.8 ms, and nothing without shadows; on GX it was a copy more. The volumes: 13 on hills
+383,370 pixels, 1.0 ms; 160 at once 3,042,588 pixels, 7.6 ms, 640 draws. That counts every pixel as 8 bytes of depth and stencil, which compression and the
+chip's early test should beat. Large volumes cost most: 90 as tall as the picture on one spot are 24 ms.
+
+**Only a console can show** whether the early depth test and the stencil get along. The test program's cells PASS COUNTS and FAIL COUNTS count the same volume in
+the two ways the chip has. If only the second is right, `gx_stencil_on_fail` in `src/sdk/gx/hw.cpp` becomes `true`: volumes then count where the depth test fails.
 
 ### Freeing what the GPU reads
 
@@ -377,11 +441,11 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with ten pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with eleven pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth with stencil and alpha, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
-plain rectangles. **They must look the same.** The text below says what else to look for. The last line has frame time, CPU
+plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
 time, waits, push-buffer bytes and the tile check. A or right: next page. Left: back. L + R + Back + Black: dashboard. Pages turn
 by themselves until one is turned by hand.
 
@@ -393,7 +457,7 @@ by themselves until one is turned by hand.
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All ten pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All eleven pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
@@ -555,13 +619,13 @@ Whether the game has such an effect can only be seen in the real files.
 
 | effect | files | approach |
 |---|---|---|
-| Bloom | `BloomEffect`, `BloomEffectSimple` | quarter-size bright pass and two blur steps using all 4 texture units. The game ships a simple version; consider using it everywhere |
+| Bloom | `BloomEffect`, `BloomEffectSimple` | done: "Effects over the whole picture" |
 | Water surfaces | `OceanBowl`, `OceanSphere`, `OceanRing*`, `WaterRoad`, `WhirlPool*` | bump-offset stage over a copy of the screen, or scrolling layers if too slow |
 | Heat haze, underwater filter | `HeatHazeEffect`, `WaterCameraFilter` | full-screen grid with moved texture coordinates |
 | Glass and normal-mapped objects | `NormalMapBase` and users | combiner dot product |
 | Fur | `FurDrawer` | fewer shells, chosen by distance |
-| Depth of field | `DepthOfFieldBlur` | half-size blur, blended by depth |
-| Shadows | `ShadowVolume*`, `ShadowSurface*` | stencil volumes; the game uses alpha tricks because GX has no stencil |
+| Depth of field, screen blur | `DepthOfFieldBlur`, `ScreenBlurEffect` | done: "Effects over the whole picture" |
+| Shadows | `ShadowVolume*`, `ShadowSurface*` | done: "Shadows and constant alpha" |
 | Pointer depth, sun flare, bright objects | `StarPointerDirector`, `LensFlare`, `BrightObj` | visibility test or a CPU ray, one frame late |
 | Mirror surfaces | `MirrorCamera` | half-size target |
 
@@ -585,5 +649,8 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - Particles: `python3 tests/particle/run.py` runs the game's JParticle on made-up effect files twice: as Petari has it on a small GX renderer of the test's own, and with our drawing on the
   chip model. It compares the pictures: every kind of particle, blend, child, animation and 30 random effects. Then two steps a picture, broken files under the address sanitizer, and costs.
   `--seed`, `--random`, `--pictures`, `--only`.
+- Effects and shadows: `python3 tests/fx/run.py` draws made-up scenes with the game's own effect classes on the chip model, in 4:3 and 16:9, one and two steps
+  a picture, and compares with GX's rules in plain loops. For shadow volumes it works out for each pixel whether the point seen is in one: on a planet, on hills, with the camera
+  inside, over the near plane, 160 at once. It prints passes, pixels, texture reads and bytes for each effect. `--pictures`, `--only`.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.

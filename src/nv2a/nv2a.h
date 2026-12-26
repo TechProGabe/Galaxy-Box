@@ -136,9 +136,13 @@ bool query_result(unsigned slot, uint32_t* pixels);
 /* --- between the driver's own files ------------------------------------------------------------- */
 extern Config config;
 void log_line(const char* format, ...) __attribute__((format(printf, 1, 2)));
+/* Copies of depth are taken from the depth buffer's own bytes, instead of reading as near. Nobody knows whether the chip's texture
+ * units see what depth compression left there, so only the graphics test sets this, to find out. */
+extern bool read_depth;
 void count_copy(uint32_t pixels);
 void copy_reset();
 void copy_texture(const gx::Copy& c);
+bool copy_into(const gx::Copy* c);
 const GxbTexture* copy_find(const gx::TexQuery& q);
 void copy_done(const void* image);
 void copy_forget(uintptr_t start, uint32_t bytes);

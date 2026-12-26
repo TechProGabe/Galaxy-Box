@@ -68,22 +68,26 @@ void ask_again() {
     hw.tex_dirty |= hw.tex_asked;
     if (hw.tex_asked) hw.dirty |= D_TEX;
 }
+void forget_texels(const void* dest) {
+    /* A copy never reaches the game's memory. What was there before must not pass for a converted texture */
+    uint32_t* const magic = (uint32_t*)const_cast<void*>(dest);
+    if (!((uintptr_t)magic & 3) && *magic == GXB_TEX_MAGIC) *magic = 0;
+    /* whoever reads this texture has to ask for it again */
+    for (unsigned m = 0; m < 8; m++)
+        if (hw.image[m] == dest) hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
+}
 void copy(const Copy& c, bool clear) {
     draw_flush();
     if (!hw.drv) return note(N_no_driver);
     hw.inside = true;                     /* the one that shows the picture waits */
     if (hw.drv->copy) hw.drv->copy(c);
     hw.inside = false;
+    if (c.display) draw_shown();
     if (clear) draw_clear(c, frame.clear_color, frame.clear_z);
     /* The driver's textures move when a copy needs room, and asking for one is what keeps it: so once a frame at least */
     ask_again();
     if (c.display) return;
-    /* A copy never reaches the game's memory. What was there before must not pass for a converted texture */
-    uint32_t* const magic = (uint32_t*)const_cast<void*>(c.dest);
-    if (!((uintptr_t)magic & 3) && *magic == GXB_TEX_MAGIC) *magic = 0;
-    /* whoever reads this texture has to ask for it again */
-    for (unsigned m = 0; m < 8; m++)
-        if (hw.image[m] == c.dest) hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
+    forget_texels(c.dest);
 }
 
 uint32_t xfb_lines(uint32_t height, uint32_t scale) {      /* scale: 1/256 source lines per line */
@@ -247,6 +251,38 @@ void gxb_copy_again(const void* from, void* dest, unsigned width, unsigned heigh
     c.format = (uint8_t)format;
     copy(c, false);
 }
+int gxb_copy_held(const void* image) {
+    TexQuery q = {};
+    q.image = image;
+    return hw.drv && hw.drv->texture && hw.drv->texture(q);
+}
+int gxb_draw_into(void* name, unsigned width, unsigned height, unsigned format) {
+    if (!hw.drv || !hw.drv->into) return 0;
+    draw_flush();
+    Copy c = {};
+    c.dest = name;
+    c.w = c.tex_w = c.full_w = (uint16_t)width, c.h = c.tex_h = c.full_h = (uint16_t)height;
+    c.format = (uint8_t)format;
+    if (!hw.drv->into(&c)) return 0;
+    forget_texels(name);
+    ask_again();
+    if (!hw.away) hw.screen = hw.target;
+    hw.away = true;
+    gx_set_target(Target{0, 0, 1, 1, c.w, c.h, hw.screen.zmax, 0});
+    return 1;
+}
+void gxb_draw_back(void) {
+    if (!hw.away) return;
+    draw_flush();
+    hw.drv->into(nullptr);
+    hw.away = false;
+    gx_set_target(hw.screen);
+}
+void gxb_clear_alpha(unsigned char value) {
+    if (hw.drv) draw_clear_alpha(value);
+}
+int gxb_stencil(int use) { return draw_stencil((uint8_t)use); }
+void gxb_stencil_clean(void) { draw_stencil_clean(); }
 void gxb_copy_done(const void* image) {
     if (!hw.drv || !hw.drv->copy_done) return;
     hw.drv->copy_done(image);

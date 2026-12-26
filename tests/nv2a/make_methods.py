@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # order to forget fetched vertices.
 MISSING = {"SET_LINE_WIDTH": 0x0380, "BREAK_VERTEX_BUFFER_CACHE": 0x1710}
 GL_COMPARE = list(range(0x200, 0x208))
+# zero, keep, replace, up and down to the ends, invert, up and down around: the header has them once, under NV097_SET_STENCIL_OP
+STENCIL_OPS = [0, 0x1E00, 0x1E01, 0x1E02, 0x1E03, 0x150A, 0x8507, 0x8508]
 METHODS = [
     ("NO_OPERATION", 1, "any"), ("WAIT_FOR_IDLE", 1, "zero"),
     ("SET_SURFACE_CLIP_HORIZONTAL", 1, "any"), ("SET_SURFACE_CLIP_VERTICAL", 1, "any"),
@@ -40,6 +42,9 @@ METHODS = [
     ("SET_POINT_PARAMS_ENABLE", 1, "bool"), ("SET_SKIN_MODE", 1, "mask", 7), ("SET_STENCIL_TEST_ENABLE", 1, "bool"),
     ("SET_ALPHA_FUNC", 1, "enum", GL_COMPARE), ("SET_ALPHA_REF", 1, "mask", 0xFF),
     ("SET_BLEND_FUNC_SFACTOR", 1, "enum"), ("SET_BLEND_FUNC_DFACTOR", 1, "enum"), ("SET_BLEND_EQUATION", 1, "enum"),
+    ("SET_BLEND_COLOR", 1, "any"), ("SET_STENCIL_MASK", 1, "mask", 0xFF), ("SET_STENCIL_FUNC", 1, "enum", GL_COMPARE),
+    ("SET_STENCIL_FUNC_REF", 1, "mask", 0xFF), ("SET_STENCIL_FUNC_MASK", 1, "mask", 0xFF),
+    ("SET_STENCIL_OP_FAIL", 1, "enum", STENCIL_OPS), ("SET_STENCIL_OP_ZFAIL", 1, "enum", STENCIL_OPS), ("SET_STENCIL_OP_ZPASS", 1, "enum", STENCIL_OPS),
     ("SET_DEPTH_FUNC", 1, "enum", GL_COMPARE), ("SET_COLOR_MASK", 1, "mask", 0x01010101), ("SET_DEPTH_MASK", 1, "bool"),
     ("SET_SHADE_MODE", 1, "enum"), ("SET_LINE_WIDTH", 1, "mask", 0x1FF), ("SET_CLIP_MIN", 1, "float"), ("SET_CLIP_MAX", 1, "float"),
     ("SET_CULL_FACE", 1, "enum"), ("SET_FRONT_FACE", 1, "enum"), ("SET_SPECULAR_ENABLE", 1, "bool"), ("SET_POINT_SIZE", 1, "mask", 0x1FF),

@@ -8,6 +8,7 @@
  *
  * Method numbers and most facts about the hardware: docs/renderer.md. */
 #include "cache.h"
+#include "gxb/gpu.h"
 #include "hw.h"
 
 namespace gxb {
@@ -172,6 +173,39 @@ struct Made {
     uint8_t load_at;              /* next free instruction slot */
     uint32_t start;               /* TRANSFORM_PROGRAM_START as sent, ~0 unknown */
 } made;
+
+/* ---- the frame buffer's alpha, and the stencil that stands in for it ---- */
+
+/* GXSetDstAlpha writes one number in place of the fragment's alpha, which the NV2A can't. So such a draw is up to three: color and
+ * depth, then alpha alone. Most need no second one: nearly everything solid is drawn with 0 over an alpha that is 0 already.
+ *   PART_ALL    as GX has it; alpha is the fragment's
+ *   PART_COLOR  color and depth, and no alpha
+ *   PART_ZERO   alpha becomes 0
+ *   PART_VALUE  alpha becomes the constant. Without an alpha test: the program gives 1, blending multiplies it by the constant
+ *   PART_ONES   with one, the program's alpha is taken: a logic operation makes it 255,
+ *   PART_SCALE  and another draw multiplies that by the constant */
+enum Part : uint8_t { PART_ALL, PART_COLOR, PART_ZERO, PART_VALUE, PART_ONES, PART_SCALE };
+struct {
+    Part part;
+    bool last;                    /* of the draw's parts: it writes the depth, or the others would be hidden by themselves */
+    bool zero;                    /* alpha is 0 in the whole picture */
+    bool marks;                   /* there may be something in the stencil */
+    bool once;                    /* each pixel gets the draw's color once, counted in the stencil: see draw() */
+    uint8_t use;                  /* GXB_STENCIL_* */
+} plane;
+
+bool stores_alpha() { return bits(hw.bp[0x43], 0, 3) == GX_PF_RGBA6_Z24 && bits(hw.bp[0x41], 4, 1); }
+bool constant_alpha() { return bits(hw.bp[0x42], 8, 1); }
+/* six bits, as GX's frame buffer has them */
+uint8_t alpha_value() { const uint32_t v = hw.bp[0x42] & 0xFC; return (uint8_t)(v | v >> 6); }
+bool alpha_tested() {
+    const uint32_t f = hw.bp[0xF3], a = bits(f, 16, 3), b = bits(f, 19, 3), op = bits(f, 22, 2);
+    return !(op == GX_AOP_AND ? a == GX_ALWAYS && b == GX_ALWAYS : op == GX_AOP_OR && (a == GX_ALWAYS || b == GX_ALWAYS));
+}
+bool reads_alpha() {              /* blending with the alpha that is there */
+    const uint32_t m = hw.bp[0x41];
+    return m & 1 && !bits(m, 11, 1) && (bits(m, 8, 3) >= 6 || bits(m, 5, 3) >= 6);
+}
 
 /* The program the raw state led to. Its address is good until the next TEV miss, which sets it again. */
 const tev::Program* program;
@@ -379,9 +413,12 @@ void read_tev() {
     s.nstages = (uint8_t)(bits(b[0], 10, 4) + 1);
     const unsigned format = bits(b[0x43], 0, 3);
     const bool alpha = format == GX_PF_RGBA6_Z24;     /* only this one stores alpha; reading it elsewhere gives 1 */
-    s.flags = (uint8_t)((made.fog_on ? tev::kFog : 0) | (b[0x40] & 1 ? tev::kZTest : 0) |
-                        (bits(b[0x40], 4, 1) ? tev::kZWrite : 0) | (bits(b[0x41], 3, 1) ? tev::kColorWrite : 0) |
-                        (alpha && bits(b[0x41], 4, 1) ? tev::kAlphaWrite : 0));
+    const bool only_alpha = plane.part >= PART_ZERO;
+    s.flags = (uint8_t)((made.fog_on ? tev::kFog : 0) | (b[0x40] & 1 ? tev::kZTest : 0));
+    if (plane.last && bits(b[0x40], 4, 1)) s.flags |= tev::kZWrite;
+    if (only_alpha) s.flags |= tev::kAlphaWrite;
+    else s.flags |= (uint8_t)((bits(b[0x41], 3, 1) ? tev::kColorWrite : 0) |
+                              (plane.part == PART_ALL && alpha && bits(b[0x41], 4, 1) ? tev::kAlphaWrite : 0));
     s.acomp = (uint8_t)(bits(b[0xF3], 16, 3) | bits(b[0xF3], 19, 3) << 4);
     s.alogic = (uint8_t)bits(b[0xF3], 22, 2);
     s.aref0 = (uint8_t)b[0xF3];
@@ -397,12 +434,19 @@ void read_tev() {
     s.zfunc = (uint8_t)bits(b[0x40], 1, 3);
     s.logic = (uint8_t)bits(b[0x41], 12, 4);
     memcpy(s.reg, made.classes, 4);
-    if (alpha && bits(b[0x42], 8, 1) && bits(b[0x41], 4, 1)) note(N_dst_alpha, b[0x42] & 0xFF);
+    if (only_alpha) {
+        s.blend = tev::kBlendNone, s.blend_fac = 1, s.logic = 0;       /* send_words() has its own for these */
+    }
 
     uint8_t swap[4];
     for (int i = 0; i < 4; i++)
         swap[i] = (uint8_t)((b[0xF6 + i * 2] & 15) | (b[0xF7 + i * 2] & 15) << 4);
     made.maps = 0;
+    if (only_alpha && !alpha_tested()) {       /* what the material does no longer matters: alpha 1 */
+        s.nstages = 1;
+        s.st[0] = tev::Stage{0xFF, 0xFF, 0x77, 0x67, 0, 1 << 4, 1 << 4, 0, 0, tev::kNoTex, 6, tev::kSwapId, tev::kSwapId, 0, {0, 0}};
+        return;
+    }
     for (unsigned i = 0; i < s.nstages; i++) {
         tev::Stage& t = s.st[i];
         const uint32_t c = b[0xC0 + i * 2], a = b[0xC1 + i * 2];
@@ -648,7 +692,6 @@ void setup() {                    /* once after somebody else used it; the drive
         {0x03B8, 1},              /* SPECULAR_ENABLE: without it oD1 never reaches the combiners */
         {0x0294, 0x00020001},     /* LIGHT_CONTROL: separate specular, with its own alpha */
         {0x0328, 0},              /* skinning */
-        {0x032C, 0},              /* stencil test */
         {0x0318, 0},              /* point parameters: fixed size */
         {0x037C, 0x1D01},         /* smooth shading */
         {0x03A0, 0x0900},         /* front faces are clockwise, as GX's are once y points down */
@@ -752,6 +795,36 @@ void send_raster() {
     set<0x0310>(t.dither && bits(b[0x41], 2, 1));
 }
 
+void send_stencil() {
+    enum { KEEP = 0x1E00, REPLACE = 0x1E01, UP = 0x1E02, DOWN = 0x1E03, NONE = 1 };
+    const uint32_t mode = hw.bp[0x41];
+    uint32_t op = NONE;
+    if (plane.once) {
+        set<0x032C>(1), set<0x0360>(0xFF);
+        set<0x0364>(plane.part == PART_COLOR ? 0x202 : 0x207);           /* only where it is 0 still, or always */
+        set<0x0368>(0), set<0x036C>(0xFF), set<0x0370>(KEEP), set<0x0374>(KEEP);
+        set<0x0378>(plane.part == PART_COLOR ? (uint32_t)UP : 0);
+        return;
+    }
+    if (hw.away || plane.part > PART_COLOR) op = NONE;
+    else if (plane.use == GXB_STENCIL_SHOW) op = 0;
+    else if (stores_alpha() && (plane.use == GXB_STENCIL_MARK || (plane.marks && constant_alpha() && !alpha_value()))) {
+        if (constant_alpha()) op = alpha_value() ? (uint32_t)REPLACE : 0;
+        else op = bits(mode, 11, 1) ? DOWN : UP;            /* ends at 0 and at 255, as GX's sums end */
+    }
+    set<0x032C>(op != NONE);
+    if (op == NONE) return;
+    set<0x0360>(0xFF);
+    set<0x0364>(plane.use == GXB_STENCIL_SHOW ? 0x205 : 0x207);          /* where there is any, or always */
+    set<0x0368>(op == REPLACE ? alpha_value() : 0);
+    set<0x036C>(0xFF);
+    set<0x0370>(KEEP);            /* anything else here, and the chip's early depth test drops pixels it shouldn't: RXDK's Direct3D */
+    const bool turned = gx_stencil_on_fail && plane.use == GXB_STENCIL_MARK && bits(hw.bp[0x40], 0, 4) == (1 | GX_GEQUAL << 1);
+    set<0x0374>(turned ? op : (uint32_t)KEEP);
+    set<0x0378>(turned ? (uint32_t)KEEP : op);
+    if (turned) set<0x0354>(0x201);                         /* what isn't behind fails, instead of what is behind passing */
+}
+
 void send_words(unsigned index) {
     using namespace tev;
     const Pass& p = pass_of(index);
@@ -778,8 +851,17 @@ void send_words(unsigned index) {
         set<0x0348>(subtract ? 1 : dst[p.blend_fac >> 4 & 7]);
         set<0x0350>(subtract ? 0x800B : 0x8006);
     }
-    set<0x17BC>(p.blend == kBlendLogic);
-    if (p.blend == kBlendLogic) set<0x17C0>(0x1500u + bits(hw.bp[0x41], 12, 4));
+    set<0x17BC>(p.blend == kBlendLogic || plane.part == PART_ONES);
+    if (plane.part == PART_ONES) set<0x17C0>(0x150F);
+    else if (p.blend == kBlendLogic) set<0x17C0>(0x1500u + bits(hw.bp[0x41], 12, 4));
+    if (plane.part >= PART_ZERO && plane.part != PART_ONES) {
+        set<0x0304>(1);
+        set<0x0344>(plane.part == PART_VALUE ? 0x8003 : 0);              /* the constant's alpha */
+        set<0x0348>(plane.part == PART_SCALE ? 0x8003 : 0);
+        set<0x0350>(0x8006);
+        set<0x034C>((uint32_t)alpha_value() << 24);
+    }
+    send_stencil();
 
     /* combiners */
     for (unsigned i = 0; i < p.ncombiners; i++) {
@@ -1049,12 +1131,10 @@ bool draw_ready() {
     return true;
 }
 
-void draw(const Source& s) {
-    if (!draw_ready()) return;
-    if (!s.words) {
-        if (s.count < prim_of(s.prim).first) return;       /* GX draws nothing either */
-        if (s.prim >= GX_LINES) look_at_offsets(s.prim);
-    }
+namespace {
+
+void draw_part(const Source& s, Part part, bool last) {
+    if (plane.part != part || plane.last != last) plane.part = part, plane.last = last, hw.dirty |= D_TEV;
     if (!made.setup_done) setup(), made.setup_done = true;
     if (!resolve(s)) {
         gx_stats.dropped++;
@@ -1103,6 +1183,69 @@ void draw(const Source& s) {
     done();
 }
 
+struct Parts {
+    unsigned n;
+    Part part[3];
+    void add(Part p) { part[n++] = p; }
+};
+Parts parts_of_draw() {
+    Parts p = {};
+    if (hw.away || !stores_alpha()) return p.add(PART_ALL), p;
+    if (plane.use != GXB_STENCIL_OFF) {
+        plane.marks |= plane.use == GXB_STENCIL_MARK && (!constant_alpha() || alpha_value());
+        return p.add(PART_COLOR), p;
+    }
+    if (!constant_alpha()) return plane.zero = false, p.add(PART_ALL), p;
+    const uint32_t depth = hw.bp[0x40];
+    const uint8_t value = alpha_value();
+    const bool deep = depth & 1 && bits(depth, 4, 1), color = bits(hw.bp[0x41], 3, 1) || deep || (plane.marks && !value);
+    const bool color_first = color && reads_alpha();
+    if (color_first || (color && !value && plane.zero)) p.add(PART_COLOR);
+    if (value) {
+        plane.zero = false;
+        if (!alpha_tested()) p.add(PART_VALUE);
+        else if (p.add(PART_ONES), value != 255) p.add(PART_SCALE);
+    } else if (!plane.zero) {
+        p.add(PART_ZERO);
+    }
+    if (color && p.part[0] != PART_COLOR) p.add(PART_COLOR);
+    return p;
+}
+
+} /* namespace */
+
+void draw(const Source& s) {
+    if (!draw_ready()) return;
+    if (!s.words) {
+        if (s.count < prim_of(s.prim).first) return;       /* GX draws nothing either */
+        if (s.prim >= GX_LINES) look_at_offsets(s.prim);
+    }
+    const Parts parts = parts_of_draw();
+    gx_stats.alpha_draws += parts.n > 1 ? parts.n - 1 : 0;
+    /* Where its own primitives lie over each other, one that reads alpha has to find what the one before left. If that is 0, and
+     * then nothing is added any more, it is enough to let only the first one through. */
+    const unsigned each = s.words ? 0 : prim_of(s.prim).each;
+    const uint32_t mode = hw.bp[0x41], to = bits(mode, 5, 3);
+    if (parts.n == 2 && parts.part[0] == PART_COLOR && parts.part[1] == PART_ZERO && !plane.marks && bits(mode, 8, 3) == GX_BL_DSTALPHA &&
+        (to == GX_BL_ONE || to == GX_BL_INVDSTALPHA) && (s.words || s.count > (each ? each : 1))) {
+        plane.once = true, hw.dirty |= D_TEV;
+        draw_part(s, PART_COLOR, false), draw_part(s, PART_ZERO, true);
+        plane.once = false, hw.dirty |= D_TEV;
+        return;
+    }
+    if (parts.n > 1 && (reads_alpha() || parts.part[1] == PART_SCALE)) {
+        if (each && s.count / each > 1 && s.count / each <= 128) {
+            Source one = s;
+            one.count = each;
+            for (uint32_t i = 0; i < s.count / each; i++, one.gpu += each * s.stride)
+                for (unsigned k = 0; k < parts.n; k++) draw_part(one, parts.part[k], k + 1 == parts.n);
+            return;
+        }
+        if (s.words || s.count / (each ? each : 1) > 1) note(N_dst_alpha, s.words ? s.nwords : s.count, hw.bp[0x41]);
+    }
+    for (unsigned k = 0; k < parts.n; k++) draw_part(s, parts.part[k], k + 1 == parts.n);
+}
+
 void draw_flush() {
     if (!pending.count || !hw.drv) return;
     push_pending();
@@ -1143,6 +1286,31 @@ LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence
     return hw.drv->passed(*fence) ? LET_GO_FREE : LET_GO_WAIT;
 }
 
+void clear(uint32_t what, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t argb, uint32_t depth) {
+    draw_flush();
+    method(0x1D98, x | (x + w - 1) << 16);
+    method(0x1D9C, y | (y + h - 1) << 16);
+    if (what & 3) method(0x1D8C, depth);
+    if (what & 0xF0) method(0x1D90, argb);
+    method(0x1D94, what);
+    method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
+    done();
+}
+
+void draw_clear_alpha(uint8_t value) {
+    if (!value && plane.zero) return;
+    plane.zero = !value;
+    clear(0x80, 0, 0, hw.target.width, hw.target.height, (uint32_t)value << 24, 0);
+}
+
+bool draw_stencil(uint8_t use) {
+    plane.use = use;
+    hw.dirty |= D_TEV;
+    return plane.marks;
+}
+void draw_stencil_clean() { plane.marks = false, hw.dirty |= D_TEV; }
+void draw_shown() { plane.zero = false; }
+
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
     /* GX clears what the update switches let it write */
     const uint32_t mode = hw.bp[0x41];
@@ -1151,14 +1319,10 @@ void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
     if (bits(mode, 4, 1)) what |= 0x80;
     if (bits(hw.bp[0x40], 4, 1)) what |= 3;     /* depth, and stencil with it: GX has none */
     if (!what || !hw.drv || !c.w || !c.h) return;
-    draw_flush();
-    method(0x1D98, c.x | (uint32_t)(c.x + c.w - 1) << 16);
-    method(0x1D9C, c.y | (uint32_t)(c.y + c.h - 1) << 16);
-    if (what & 3) method(0x1D8C, hw.target.zmax > 65535.0f ? depth << 8 : depth >> 8);
-    if (what & 0xF0) method(0x1D90, rgba >> 8 | rgba << 24);
-    method(0x1D94, what);
-    method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
-    done();
+    const bool whole = c.w + 0.5f >= 640 * hw.target.sx && c.h + 0.5f >= 456 * hw.target.sy;      /* the game's picture */
+    if (what & 0x80) plane.zero = whole && !(rgba & 0xFF);
+    if (what & 3 && whole) draw_stencil_clean();
+    clear(what, c.x, c.y, c.w, c.h, rgba >> 8 | rgba << 24, hw.target.zmax > 65535.0f ? depth << 8 : depth >> 8);
 }
 
 void gx_state_lost() {
@@ -1184,6 +1348,7 @@ void draw_reset() {
     reads.now = 1;
     memset(rows, 0, sizeof rows);
     memset(&made, 0, sizeof made);
+    memset(&plane, 0, sizeof plane);
     program = nullptr;
     gx_state_lost();
 }

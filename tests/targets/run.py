@@ -22,10 +22,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PETARI = ROOT / "third_party" / "petari"
-sys.path[:0] = [str(ROOT / "tests" / "model"), str(ROOT / "tests" / "nv2a"), str(ROOT / "tools")]
+sys.path[:0] = [str(ROOT / "tests" / "model"), str(ROOT / "tests" / "nv2a")]
 import png  # noqa: E402
 import run as model  # noqa: E402  tests/model/run.py
-import setup  # noqa: E402  tools/setup.py
 layout2d = model.layout2d
 
 GAME = [*("Screen/%s.cpp" % name for name in ("CaptureScreenDirector", "ScreenPreserver", "ScreenAlphaCapture", "FullScreenBlur", "BloomEffect",
@@ -40,7 +39,7 @@ def build(cxx, folder):
              PETARI / "src/JSystem/JMath/JMATrigonometric.cpp", PETARI / "src/JSystem/JSupport/JSUList.cpp",
              *sorted((PETARI / "src/JSystem/J3DGraphBase").glob("*.cpp")), HERE / "game_side.cpp"]
     game = [path for path in game if path.stem not in layout2d.LEFT_OUT]
-    host = [HERE / "test_targets.cpp", ROOT / "tests/nv2a/vp_run.cpp", *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")),
+    host = [HERE / "test_targets.cpp", *sorted((ROOT / "src/fx").rglob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp", *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")),
             *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
     extra = [*layout2d.CHECKED, "-ffunction-sections", "-fdata-sections"]     # functions that nothing calls may need the rest of the game
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]
@@ -52,10 +51,7 @@ def build(cxx, folder):
         jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])
     layout2d.compile_all(jobs)
     program = str(folder / "test_targets")
-    # Linux's own linker keeps every function that a checked variable mentions, used or not. Ours, which the build has, doesn't.
-    lld = setup.tool_dir(setup.load_pins(), "llvm") / "bin" / "ld.lld"
-    strip = ["-Wl,-dead_strip"] if sys.platform == "darwin" else [f"--ld-path={lld}", "-Wl,--gc-sections"]
-    result = subprocess.run([cxx, *extra, *strip, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run([cxx, *extra, *model.unused_out(), *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode:
         sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
     return program

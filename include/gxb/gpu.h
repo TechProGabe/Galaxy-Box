@@ -15,10 +15,33 @@ extern "C" {
  * only so that effects that add up to more than the pool (1.7 MB) fit. Any other pointer does nothing. */
 void gxb_copy_done(const void* image);
 
+/* Is there a copy of that name now? 0 before the first, and when others needed its room. */
+int gxb_copy_held(const void* image);
+
 /* GXCopyTex from an earlier copy instead of the screen: all of `from`, filtered, into width x height texels at dest. For
  * effects that shrink a texture by drawing it to a part of the frame buffer that isn't shown: ours has none.
  * format: GXTexFmt. */
 void gxb_copy_again(const void* from, void* dest, unsigned width, unsigned height, unsigned format);
+
+/* Everything drawn from here to gxb_draw_back() goes into a texture of that size instead of the screen, which has nothing in it at
+ * first. It is found by its name like a copy, and is held and given back like one. 0: there is no room, and drawing still goes to
+ * the screen. Depth and alpha don't exist there, and nothing may be copied meanwhile. format: GXTexFmt; one without alpha.
+ * Changing where drawing goes costs the GPU a wait for idle, not much but not nothing. */
+int gxb_draw_into(void* name, unsigned width, unsigned height, unsigned format);
+void gxb_draw_back(void);
+/* The frame buffer's alpha becomes this, all of it */
+void gxb_clear_alpha(unsigned char value);
+
+/* --- shadows: src/sdk/gx/draw.cpp, from the thread that draws --- */
+
+/* On GX the frame buffer's alpha is the shadows' stencil. Here a real one is.
+ *   MARK  what a draw would do to alpha it does to the stencil: add and subtract count up and down, GXSetDstAlpha sets
+ *   SHOW  only what is marked is drawn, and the mark goes
+ *   OFF   alpha is alpha. But while anything may be marked, GXSetDstAlpha(1, 0) takes the mark away too, as the game means it
+ * Returns whether anything may be marked. */
+enum { GXB_STENCIL_OFF, GXB_STENCIL_MARK, GXB_STENCIL_SHOW };
+int gxb_stencil(int use);
+void gxb_stencil_clean(void);          /* the caller has shown the whole picture's marks */
 
 /* --- freeing: src/hw/gpu_free.cpp, from any game thread that isn't in a handler --- */
 

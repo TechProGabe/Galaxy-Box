@@ -1,0 +1,49 @@
+diff --git a/src/Game/Screen/ScreenBlurEffect.cpp b/src/Game/Screen/ScreenBlurEffect.cpp
+--- a/src/Game/Screen/ScreenBlurEffect.cpp
++++ b/src/Game/Screen/ScreenBlurEffect.cpp
+@@ -8,6 +8,10 @@
+ #include "Game/Util/MathUtil.hpp"
+ #include <JSystem/JGeometry/TMatrix.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#include "gxb/post.h"
++#endif
+ 
+ namespace {
+     static const f32 sScale = 10000.0f;
+@@ -41,6 +45,11 @@ void ScreenBlurEffect::drawBlur() const {
+     if (_20) {
+         return;
+     }
++#ifdef GXB_PORT
++    if (!gxb_copy_held(_14->mImage) || !gxb_copy_held(_18->mImage)) {
++        return;  // the effect's first picture: calcAnimSub() has reset _20 by now, and there is nothing to draw with
++    }
++#endif
+ 
+     TProj3f projectionMtx;
+     projectionMtx.makePerspective(MR::getFovy(), MR::getAspect(), MR::getNearZ(), MR::getFarZ());
+@@ -84,7 +93,11 @@ void ScreenBlurEffect::drawBlur() const {
+     GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
+     GXSetZCompLoc(GX_TRUE);
+     GXSetDither(GX_FALSE);
++#ifdef GXB_PORT
++    GXSetChanMatColor(GX_COLOR0A0, Color8(255, 255, 255, gxb_fx_trail(getFadeIntensity() * 220.0f * mIntensity)));
++#else
+     GXSetChanMatColor(GX_COLOR0A0, Color8(255, 255, 255, static_cast< s32 >(getFadeIntensity() * 220.0f * mIntensity)));
++#endif
+     GXSetChanAmbColor(GX_COLOR0A0, Color8(255, 255, 255, 255));
+     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+     GXSetTevKColor(GX_KCOLOR0, Color8(240, 240, 240, 240));
+@@ -118,5 +131,10 @@ void ScreenBlurEffect::captureBlur() const {
+     CopyFilterNegater copyFilterNegater = CopyFilterNegater();
+ 
+     _14->capture(0, 0, GX_TF_RGBA8, false, 0);
++#ifdef GXB_PORT
++    gxb_fx_far_mask(_18->mImage, 240);  // what drawBlur() compares it with
++    ImageEffectLocalUtil::setupDrawTexture();
++#else
+     _18->capture(0, 0, GX_TF_Z8, true, 0);
++#endif
+ }

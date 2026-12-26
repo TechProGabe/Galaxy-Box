@@ -25,9 +25,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PETARI = ROOT / "third_party" / "petari"
-sys.path[:0] = [str(HERE), str(ROOT / "tests" / "nv2a")]
+sys.path[:0] = [str(HERE), str(ROOT / "tests" / "nv2a"), str(ROOT / "tools")]
 import fixtures  # noqa: E402
 import png  # noqa: E402
+import setup  # noqa: E402  tools/setup.py
 
 
 def neighbor(path, name):
@@ -69,6 +70,14 @@ def replaced(folder):
     (folder / "overlay.json").write_text(json.dumps(overlay), encoding="utf-8")
 
 
+def unused_out():
+    """Flags that leave out functions nothing calls: they may need the rest of the game."""
+    if sys.platform == "darwin":
+        return ["-Wl,-dead_strip"]
+    # Linux's own linker keeps every function that a checked variable mentions. Ours, which the build has, doesn't.
+    return [f"--ld-path={setup.tool_dir(setup.load_pins(), 'llvm') / 'bin' / 'ld.lld'}", "-Wl,--gc-sections"]
+
+
 def build(cxx, folder, checked, name):
     game = [path for part in ("J3DGraphBase", "J3DGraphLoader", "J3DGraphAnimator") for path in sorted((PETARI / "src/JSystem" / part).glob("*.cpp"))]
     game += [PETARI / "src" / path for path in ("JSystem/JUtility/JUTNameTab.cpp", "JSystem/JMath/JMath.cpp", "JSystem/JMath/JMATrigonometric.cpp",
@@ -92,8 +101,7 @@ def build(cxx, folder, checked, name):
         jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])
     layout2d.compile_all(jobs)
     program = str(folder / name)
-    strip = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
-    result = subprocess.run([cxx, *extra, strip, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
+    result = subprocess.run([cxx, *extra, *unused_out(), *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode:
         sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
     return program
