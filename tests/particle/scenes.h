@@ -39,9 +39,13 @@ struct Art {
         texture("glass", 32, 32, [](double x, double y) { return argb(140 + (int)(80 * sin(x + 1)), 200 + (int)(50 * sin(y)), 120, 160 + (int)(80 * cos(x))); });
         texture("white", 8, 8, [](double, double) { return argb(255, 255, 255, 255); });
         texture("rust", 32, 64, [](double x, double y) { return argb(200 + (int)(50 * cos(y)), 220, 110 + (int)(60 * sin(x)), 40 + (int)(30 * sin(y))); });
+        /* of one kind, as the pictures of a flipbook are */
+        texture("puff0", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * cos(y)), 230, 120 + (int)(60 * sin(x)), 60); });
+        texture("puff1", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * cos(x)), 60, 230, 120 + (int)(60 * sin(y))); });
+        texture("puff2", 32, 32, [](double x, double y) { return argb(130 + (int)(90 * sin(y)), 120 + (int)(60 * cos(x)), 60, 230); });
     }
 };
-enum Picture { SPOT, WAVES, GLASS, WHITE, RUST };
+enum Picture { SPOT, WAVES, GLASS, WHITE, RUST, PUFF };
 
 struct Emit {
     int effect;
@@ -241,6 +245,12 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
         m.add("frames_over", list);
         for (Effect& e : list) e.dst = ONE, e.first = {{100, 120, 90, 160}};
         m.add("frames_added", list);
+        for (Effect& e : list) e.textures = {PUFF, PUFF + 1, PUFF + 2, PUFF}, e.chance = 255, e.color = 3, e.second = {{0, 60, 90, 255}};
+        m.add("flipbook_added", list);
+        for (Effect& e : list) e.dst = NOT_SRC_ALPHA, e.first = {{255, 255, 255, 255}};
+        list[1].second_keys = {{0, {{0, 0, 0, 255}}}, {20, {{120, 100, 40, 255}}}}, list[1].last_color = 20;
+        list[2].more = {{false, true, 0, 1}};       /* two textures at once */
+        m.add("flipbook", list);
     }
     {   /* a texture that moves, tiles, is thrown on, and a second one */
         std::vector<Effect> list;
@@ -314,7 +324,7 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
     }
     {   /* more than one piece of the ring holds */
         Effect e = cloud(BILLBOARD, 300);
-        e.rate = 30, e.width = e.height = 0.3f, e.textures = {GLASS, RUST, WAVES}, e.mode = 1, e.dst = ONE, e.first = {{60, 60, 60, 128}}, e.frames = {0, 1, 2}, e.frames_again = CHANCE, e.frame_mask = 255;
+        e.rate = 30, e.width = e.height = 0.3f, e.textures = {PUFF, PUFF + 1, PUFF + 2}, e.chance = 255, e.mode = 1, e.dst = ONE, e.first = {{60, 60, 60, 128}}, e.frames = {0, 1, 2}, e.frames_again = CHANCE, e.frame_mask = 255;
         m.add("many", {e});
         Effect f = e;
         f.dst = NOT_SRC_ALPHA, f.shape.type = CROSS_ROTATION, turning(f);
@@ -350,7 +360,7 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
             if (type == POINT || type == LINE) e.width = between(1, 6), e.height = between(0.5f, 2);
             else e.width = between(0.3f, 1.6f), e.height = between(0.3f, 1.6f);
             e.color = roll(6), e.alpha = roll(2), e.first = color(), e.second = color();
-            for (int i = 0; i < 4; i++) e.textures.push_back(roll(5));
+            for (int i = 0; i < 4; i++) e.textures.push_back(roll(2) ? roll(5) : PUFF + roll(3));
             e.texture = roll(5);
             e.mode = roll(4) ? 1 : 0;
             const int modes[6][2] = {{SRC_ALPHA, NOT_SRC_ALPHA}, {SRC_ALPHA, ONE}, {ONE, ONE}, {ZERO, OTHER}, {ONE, NOT_SRC_ALPHA}, {NOT_DST, ONE}};

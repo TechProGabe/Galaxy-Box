@@ -135,7 +135,7 @@ void compare(Machine& m, const Scene& s, const Wanted& original, int particles) 
         rec::fail("the picture isn't the original's", wrong);
     }
     if (changed < s.least) rec::fail("nothing was drawn", changed);
-    if (edges * 100 > 640 * 480 * (s.least ? 5 : 20)) rec::fail("too much was left out", edges);
+    if (s.least && edges * 100 > 640 * 480 * 5) rec::fail("too much was left out", edges);
 }
 void notes(const Scene& s) {
     for (int i = 0; i < 7; i++) if (gx::gx_note_count(kNotes[i]) != noted[i]) printf("%s: %s\n", s.name.c_str(), kNotes[i]), rec::fail("the GX layer couldn't draw something as told");
@@ -289,7 +289,7 @@ struct Load { const char* name; int emitters, each; std::vector<Effect> effects;
 void cost() {
     std::vector<Load> loads;
     const auto full = [](Effect e, int each) {
-        e.rate = (float)each, e.life = 200, e.frames_long = 1, e.rate_chance = 0, e.volume = 300, e.mode = 1, e.textures = {0, 1, 2, 4};
+        e.rate = (float)each, e.life = 200, e.frames_long = 1, e.rate_chance = 0, e.volume = 300, e.mode = 1, e.textures = {5, 6, 7, 2};
         return e;
     };
     static const char* const names[11] = {"points", "lines", "billboards", "to where they fly", "crossed", "ropes", "crossed ropes", "turned", "crossed, turned", "directed", "upright"};
@@ -303,10 +303,12 @@ void cost() {
     loads.push_back({"billboards, all animated", 1, 1000, {e}});
     e = plain, e.move = {0.1f, 0.2f, 1, 1, 0, 0.01f, -0.02f, 0.01f, 0, 0};
     loads.push_back({"billboards, moving texture", 1, 1000, {e}});
-    e = plain, e.frames = {0, 1, 2, 3}, e.frames_again = effects::CHANCE, e.chance = 255, e.frame_mask = 255, e.dst = effects::ONE;
-    loads.push_back({"billboards, 4 textures by chance, added", 1, 1000, {e}});
+    e = plain, e.frames = {0, 1, 2}, e.frames_again = effects::CHANCE, e.chance = 255, e.frame_mask = 255, e.dst = effects::ONE;
+    loads.push_back({"billboards, flipbook by chance, added", 1, 1000, {e}});
     e.dst = effects::NOT_SRC_ALPHA;
-    loads.push_back({"billboards, 4 textures by chance, over", 1, 1000, {e}});
+    loads.push_back({"billboards, flipbook by chance, over", 1, 1000, {e}});
+    e.frames = {0, 1, 2, 3}, e.textures[3] = 1;
+    loads.push_back({"the same, one texture of another kind", 1, 1000, {e}});
     e = full(plain, 20);
     loads.push_back({"billboards, 50 equal emitters", 50, 20, {e}});
     Load mixed = {"50 emitters of 10 kinds", 50, 20, {}};

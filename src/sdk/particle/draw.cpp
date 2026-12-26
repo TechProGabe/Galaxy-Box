@@ -11,6 +11,8 @@
 // uses. What was `C0` in the TEV (the particle's first color) is the vertex color, `C1` stays a register where it can.
 #include "sdk/gx/hw.h"  // first: its integer types have to come before Petari's
 
+#include "gxb/texture.h"
+
 #include <JSystem/JMath/JMATrigonometric.hpp>
 #include <JSystem/JParticle/JPABaseShape.hpp>
 #include <JSystem/JParticle/JPAChildShape.hpp>
@@ -94,6 +96,7 @@ struct Job {
     bool own_c0, faded_c0, own_c1;    // the particle's color; the emitter's with the particle's alpha
     bool second_c1;                   // C1 differs between particles and is used: a color of the vertex
     bool frames, any_order;           // a texture for each particle; in an order that doesn't matter
+    bool one_texture;                 // besides that one there is none
     bool moves;                       // the texture moves with the particle's age
     uint8_t extra, stride;
     uint32_t global0, global1;
@@ -134,36 +137,89 @@ inline uint8_t frame_of(const Job& j, const Particle& p) { return p.mTexAnmIdx <
 void load(const Job& j, uint8_t frame) {
     j.work->mpResMgr->load(j.res->getTexIdx(frame), GX_TEXMAP0);
 }
-// Sums don't care about their order, so particles with the same texture are drawn together, wherever they lie in the ring.
-void push_sorted(const Job& j, const RingSpan& span, uint8_t* frame, uint32_t quads) {
-    uint32_t words[kMost * 2 + 5], from = 0;
-    for (uint32_t left = quads; left;) {
-        while (frame[from] == 0xFF) from++;
-        const uint8_t now = frame[from];
-        const bool whole = left == quads;
-        uint32_t n = 3;
-        for (uint32_t i = from; i < quads;) {
-            if (frame[i] != now) {
-                i++;
-                continue;
-            }
-            const uint32_t start = i;
-            for (; i < quads && i - start < 64 && frame[i] == now; i++) frame[i] = 0xFF;
-            left -= i - start;
-            words[n++] = ((i - start) * 4 - 1) << 24 | start * 4;
-        }
-        load(j, now);
-        if (whole && !left) return push(j, span, 0, quads * 4, GX_QUADS);  // one texture: may join other emitters
-        // NV097_SET_BEGIN_END quads, _DRAW_ARRAYS for each run, _SET_BEGIN_END end. docs/renderer.md, "Vertices"
-        words[0] = 1u << 18 | 0x17FC, words[1] = 8;
-        words[2] = 0x40000000u | (n - 3) << 18 | 0x1810;
-        words[n++] = 1u << 18 | 0x17FC, words[n++] = 0;
+// The address of a frame's pixels, if nothing else about its texture differs from `like`: then one method changes the frame. Else 0
+uint32_t address_of(const Job& j, uint8_t frame, uint8_t like) {
+    const auto image = [&](uint8_t f) { return j.work->mpResMgr->mpTexArr[j.res->getTexIdx(f)]->getJUTTexture()->getTexInfo(); };
+    const auto record = [](const ResTIMG* t) {
+        return reinterpret_cast<const GxbTexture*>(reinterpret_cast<const u8*>(t) + (t->mImageDataOffset ? t->mImageDataOffset : sizeof(ResTIMG)));
+    };
+    const ResTIMG *const a = image(frame), *const b = image(like);
+    const GxbTexture *const x = record(a), *const y = record(b);
+    if (x->magic != GXB_TEX_MAGIC || memcmp(a, b, offsetof(ResTIMG, mImageDataOffset)) || memcmp(x, y, offsetof(GxbTexture, pixel_offset)) ||
+        memcmp(&x->src_width, &y->src_width, offsetof(GxbTexture, height) + sizeof x->height - offsetof(GxbTexture, src_width)))
+        return 0;
+    return x->rt_gpu_address;
+}
+
+// Quads that each have a texture, frame[] for one. In their order, or by texture if it doesn't matter (sums don't care).
+// The GX layer looks at everything again when a texture changes, some 3,000 instructions. The pictures of a flipbook differ only
+// in where they are, and with one texture that is unit 0: then the whole piece is one draw with an address here and there in its
+// words. The first one comes back at the end, because the layer remembers that it is set.
+void push_frames(const Job& j, const RingSpan& span, uint8_t* frame, uint32_t quads) {
+    if (!quads) return;
+    const uint8_t first = frame[0];
+    uint32_t address[256];
+    __builtin_memset(address, 0, j.res->mTDB1Num * 4u);
+    bool alike = j.one_texture, one = true;
+    for (uint32_t i = 0; i < quads; i++) {
+        const uint8_t f = frame[i];
+        one &= f == first;
+        if (alike && !address[f]) address[f] = address_of(j, f, first), alike = address[f];
+    }
+    load(j, first);
+    if (one) return push(j, span, 0, quads * 4, GX_QUADS);  // may join other emitters
+
+    uint32_t words[512], n = 0, now = address[first];
+    const auto flush = [&] {
+        if (alike && now != address[first]) words[n++] = 1u << 18 | 0x1B00, words[n++] = now = address[first];
         Source s = {};
         describe(j, span, &s);
         s.words = words, s.nwords = n;
         gxb::gx::sdk_flush();
         gxb::gx::draw(s);
+        n = 0;
+    };
+    // NV097_SET_TEXTURE_OFFSET, _SET_BEGIN_END quads, _DRAW_ARRAYS for each run, _SET_BEGIN_END end. docs/renderer.md, "Vertices"
+    uint32_t arrays = 0;
+    const auto begin = [&](uint8_t f) {
+        if (!alike) load(j, f);
+        else if (address[f] != now) words[n++] = 1u << 18 | 0x1B00, words[n++] = now = address[f];
+        words[n++] = 1u << 18 | 0x17FC, words[n++] = 8;
+        arrays = n++;
+    };
+    const auto end = [&] {
+        words[arrays] = 0x40000000u | (n - arrays - 1) << 18 | 0x1810;
+        words[n++] = 1u << 18 | 0x17FC, words[n++] = 0;
+        if (!alike || n > 512 - 24) flush();
+    };
+    const auto run = [&](uint32_t from) {  // of one texture, from there on
+        const uint8_t f = frame[from];
+        uint32_t to = from + 1;
+        while (to < quads && frame[to] == f) to++;
+        for (uint32_t at = from; at < to; at += 64) words[n++] = ((to - at < 64 ? to - at : 64) * 4 - 1) << 24 | at * 4;
+        return to;
+    };
+    if (!j.any_order) {
+        for (uint32_t i = 0; i < quads;) begin(frame[i]), i = run(i), end();
+    } else {
+        uint32_t seen[8] = {};
+        for (uint32_t i = 0; i < quads; i++) {
+            const uint8_t f = frame[i];
+            if (seen[f >> 5] >> (f & 31) & 1) continue;
+            seen[f >> 5] |= 1u << (f & 31);
+            begin(f);
+            for (uint32_t k = i; k < quads;) {
+                if (frame[k] != f) {
+                    k++;
+                    continue;
+                }
+                k = run(k);
+                if (n > 512 - 24) end(), begin(f);
+            }
+            end();
+        }
     }
+    if (n) flush();
 }
 
 // --- textures that move ---
@@ -312,8 +368,8 @@ void draw_quads(const Job& j) {
         RingSpan span;
         if (!gxb::gx::ring_get(many * quads * 4 * j.stride, j.stride, &span)) return;
         uint8_t* to = span.cpu;
-        uint32_t made = 0, begun = 0;
-        uint8_t frame[kMost * 2], now = 0xFF;
+        uint32_t made = 0;
+        uint8_t frame[kMost * 2];
 
         for (uint32_t i = 0; i < many && node; i++) {
             const Node* const me = node;
@@ -391,23 +447,15 @@ void draw_quads(const Job& j) {
             }
             }
 
-            if (j.frames) {
-                const uint8_t mine = frame_of(j, p);
-                if (j.any_order) {
-                    for (uint32_t q = 0; q < quads; q++) frame[made + q] = mine;
-                } else if (mine != now) {
-                    push(j, span, begun * 4, (made - begun) * 4, GX_QUADS);
-                    begun = made, now = mine;
-                    load(j, now);
-                }
-            }
+            if (j.frames)
+                for (uint32_t q = 0; q < quads; q++) frame[made + q] = frame_of(j, p);
             made += quads;
             if (j.shape == kLine) continue;
             to = quad(to, j, middle, u, v, color, second, uv);
             if (quads == 2) to = quad(to, j, middle, u2, v, color, second, uv);
         }
-        if (j.frames && j.any_order) push_sorted(j, span, frame, made);
-        else push(j, span, begun * 4, (made - begun) * 4, GX_QUADS);
+        if (j.frames) push_frames(j, span, frame, made);
+        else push(j, span, 0, made * 4, GX_QUADS);
     }
 }
 
@@ -616,9 +664,10 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
     const bool pictures = !child && base->isTexAnm();
     j.frames = pictures && !base->isGlblTexAnm();
     j.any_order = j.frames && adds(base);
+    j.one_texture = !(second && (second->isUseIndirect() || second->isUseSecTex()));
     const bool projected = !child && j.shape > kLine && base->isPrjTex();
     j.moves = !child && j.shape > kLine && !projected && base->isTexCrdAnm();
-    j.extra = (j.second_c1 ? kColor1 : 0) | (j.moves && second && (second->isUseIndirect() || second->isUseSecTex()) ? kRawUv : 0);
+    j.extra = (j.second_c1 ? kColor1 : 0) | (j.moves && !j.one_texture ? kRawUv : 0);
     j.stride = 24 + (j.extra & kRawUv ? 8 : 0) + (j.extra & kColor1 ? 4 : 0);
     if (!j.frames) load(j, child ? child->getTexIdx() : pictures ? emitter->mTexAnmIdx : base->getTexIdx());
     else if (rope) load(j, frame_of(j, last(j)->mData));  // the Wii took what the last particle of the picture before had left
