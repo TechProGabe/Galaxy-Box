@@ -39,8 +39,6 @@ struct Console : Machine {
         for (u32 at = from; at < from + size - 7; ++at) {
             if (memcmp(memory + at, "(null)", 7) == 0) memory[at] = 0;
         }
-        // G07's: layouts still ask for the Wii's kind of picture file, and TPLGet is a stub that gives none.
-        replace_simple("nw4r::lyt::TexMap::ReplaceImage(TPLPalette*, unsigned long)", [](Thread&) { return 0; }, 2);
         // A02's and P10's: the pack has no sound yet, and the game can't make its sound system without. If it could, the sound thread,
         // which is above all others, would ask for ever whether the sound chip has started.
         replace_simple("AudSystemWrapper::createAudioSystem()", [](Thread&) { return 0; });
