@@ -121,7 +121,7 @@ struct Part {                       // one movie
     int stops = 0, ends = 0, voices[2] = {};
     double skipped = 0;
     u32 free = 0;                   // of the movie's heap, afterwards
-    bool drive_has_it = false;      // a read is still under way into the memory, which stays taken until the next movie
+    bool read = false, kept = false;  // stopped while a read was under way; then its memory stays taken until the next movie
 };
 
 // The color of a place in the movie as it is on the screen: 640 wide becomes 832, with 96 cut off on both sides
@@ -236,11 +236,13 @@ int main(int argc, char** argv) {
         if (Part* const p = part()) p->subtitles.push_back(static_cast<int>(k.load<u32>(t.cpu.r[ECX] + 0x24)));
         subtitles.insert(t.cpu.r[ECX]);
     });
-    const u32 player = k.symbol("gxb::thp::player"), due = k.symbol("gxb::skip_due");  // the player's state comes first; 1: it opens, 3: it plays
+    const u32 player = k.symbol("gxb::thp::player"), due = k.symbol("gxb::skip_due"), reading = k.symbol("gxb::thp::(anonymous namespace)::reading");  // the player's state comes first; 1: it opens, 3: it plays
     u32 simple = 0;  // the game's MoviePlayerSimple
     k.observe("gxb::thp::Player::open(char const*)", [&](Thread&) { decoded = -1; });
     k.observe("MoviePlayerSimple::startMovie(char const*, bool)", [&](Thread& t) { simple = t.cpu.r[ECX]; });
-    k.observe("gxb::thp::Player::stop()", [&](Thread&) { if (Part* const p = part()) ++p->stops; });
+    k.observe("gxb::thp::Player::stop()", [&](Thread&) {
+        if (Part* const p = part()) ++p->stops, p->read = k.memory[reading];
+    });
     k.observe("MR::permitSE()", [&](Thread&) { if (Part* const p = part()) ++p->ends; });  // MoviePlayingSequence::exeEndWait()
     k.observe("isSkipped(MoviePlayingInfo const*, MovieSubtitles**, MovieSubtitles**)", [&](Thread&) {
         Part* const p = part();
@@ -307,7 +309,7 @@ int main(int argc, char** argv) {
             if (s.call("MR::isMoviePlayingOnSequence()") & 0xFF) return;
             Part& p = parts[static_cast<size_t>(now)];
             p.to = seconds(), p.free = free_bytes(), p.voices[1] = voices_on();
-            p.drive_has_it = simple && k.load<u32>(k.load<u32>(simple + 0x38) + 0x10);  // Movie::mBuffer
+            p.kept = simple && k.load<u32>(k.load<u32>(simple + 0x38) + 0x10);  // Movie::mBuffer
             if (p.when != kNever || p.start >= 0) for (u32 at : subtitles) check(k.memory[at + 0x1C], text("%s: a subtitle stays on the screen", p.name));  // LayoutActorFlag::mIsDead
         }
         if (now + 1 == static_cast<int>(parts.size())) over = true;
@@ -393,8 +395,8 @@ int main(int argc, char** argv) {
         if (&p != &parts.back()) {
             check(p.stops == 1 && p.ends == 1, text("the movie was stopped %d times, and what follows it came %d times", p.stops, p.ends));
             check(p.voices[1] == p.voices[0], text("%d voices of the sound chip are on, %d before it", p.voices[1], p.voices[0]));
-            check(p.drive_has_it || p.free == parts[0].free, text("%u bytes of the movies' memory are free, not %u", p.free, parts[0].free));
-            check(!p.drive_has_it || p.silent_from >= 0, "its memory isn't given back");
+            check(p.kept || p.free == parts[0].free, text("%u bytes of the movies' memory are free, not %u", p.free, parts[0].free));
+            check(!p.kept || p.read, "its memory isn't given back");
         }
         if (p.when != kNever) check(p.skipped && (p.when == kOpening ? !p.first : p.gone && p.gone - p.skipped < 0.1), text("it ended %.2f s after it was skipped", p.gone - p.skipped));
         if (p.start >= 0) check(p.gone && std::fabs(p.gone - p.first - p.start - 1) < 0.1, text("it ended %.2f s after Start went down", p.gone - p.first - p.start));
