@@ -143,6 +143,32 @@ Only after the profiler points there. Each has a plain C version and a test that
 - Copies into write-combined memory with `movntps`. `prefetchnta` ahead of any walk over data that isn't in the cache: this CPU doesn't prefetch by itself.
 - Virtual calls in `NameObj` execute lists: group by type so the branch target repeats.
 
+## Searches in every step
+
+Card O14. The game looks for things by name in every step. Instructions a picture (two steps) in a made-up stage with 120 simple objects, on the made-up console,
+each with all that it calls:
+
+| | before | now | how |
+|---|---|---|---|
+| `MR::StageEffect::getMovingSe`, 72 calls | 318,986 | 12,404 | an index by hash, made by the compiler (`gxb/names.h`) |
+| `AreaObjContainer::getAreaObj`, 59 calls | 206,062 | 10,686 | an index by the first four letters, the same way |
+| `WPadAcceleration::update`, 8 calls | 131,834 | 1,086 | see below |
+| the whole picture | 2,776,232 | 2,144,183 | the state hash is the same |
+
+- **The indexes** are constant, 1.1 KB beside their tables, so nothing can be stale and no thread can see one half made. The first of two equal names still wins.
+- **The Remote's acceleration**: the game kept the mean of the last 128 samples and a sum of turns, and nobody reads either. How much the Remote shook in the last 32 samples
+  is only read by `MR::isOperatingWPad`, so `isBalanced()` works it out when asked. The samples themselves are kept as before: spins and shakes come from them.
+- **`AudSoundNameConverter::getSoundID`** went through all names from the first of its kind to the end of the table, for every `startLevelSound` of every actor in
+  each step. Now a chain for each last byte of the hash: 512 bytes and 2 for each name, in `stationed.napa`. The made-up sound table is too short to show it.
+- `tests/search/run.py` asks Petari's original code and ours the same: every string in the game's source, changed copies of all names in the tables, and made-up tables.
+
+Left, and not as clear:
+- **`XanimePlayer::isRun`**, 82,000 for 352 calls: Mario asks "is this animation running" by name, and most of it is the hash of that name. Every name is a constant in
+  the program, so its hash could be too, but the callers would have to change (`isAnimationRun`, about 260 places).
+- `JUTNameTab::getIndex`, 10,600 for 56 calls, and `nw4r::lyt::Pane::FindPaneByName`, 11,300 for 152: joints and panes by name, in short lists.
+- `MarioActor`'s shadow makes all joints of the simple model visible in each picture, 8,100.
+- `HitSensorKeeper::getSensor` and `EffectKeeper::getEmitter` compare hashes in lists of a few entries. With real bosses these may grow; a profile will say.
+
 ## Doing less
 
 | lever | note |

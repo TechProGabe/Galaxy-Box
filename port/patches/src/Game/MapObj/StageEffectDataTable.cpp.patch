@@ -1,0 +1,91 @@
+diff --git a/src/Game/MapObj/StageEffectDataTable.cpp b/src/Game/MapObj/StageEffectDataTable.cpp
+--- a/src/Game/MapObj/StageEffectDataTable.cpp
++++ b/src/Game/MapObj/StageEffectDataTable.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/Util/PlayerUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
++#include <gxb/names.h>
+ #include <revolution/types.h>
+ 
+ namespace {
+@@ -42,7 +43,7 @@ namespace {
+         /* 0x14 */ s32 mSoundEffectType;
+     };
+ 
+-    static const StageEffectCameraData sStageEffectCameraDataTable[] = {
++    static constexpr StageEffectCameraData sStageEffectCameraDataTable[] = {
+         {"LavaHomeVolcanoInnerFlow", CameraShakeType_None, 0.3f, 2.2f, CameraShakeType_None, 0.0f},
+         {"LavaRotatePlanetStartStep", CameraShakeType_None, 0.0f, 0.0f, CameraShakeType_None, 0.0f},
+         {"OceanRingRuinsMove", CameraShakeType_NormalWeak, 0.0f, 0.0f, CameraShakeType_NormalWeak, 3000.0f},
+@@ -77,7 +78,7 @@ namespace {
+         {"HeavensDoorInsideCage", CameraShakeType_None, 0.15f, 1.2f, CameraShakeType_None, 10000.0f},
+     };
+ 
+-    static const StageEffectPadData sStageEffectPadDataTable[] = {
++    static constexpr StageEffectPadData sStageEffectPadDataTable[] = {
+         {"LavaHomeVolcanoInnerFlow", "中", "中", nullptr},
+         {"LavaRotatePlanetStartStep", nullptr, nullptr, nullptr},
+         {"OceanRingRuinsMove", nullptr, nullptr, "中"},
+@@ -109,7 +110,7 @@ namespace {
+         {"HeavensDoorInsideCage", nullptr, "弱", nullptr},
+     };
+ 
+-    static const StageEffectSoundData sStageEffectSeDataTable[] = {
++    static constexpr StageEffectSoundData sStageEffectSeDataTable[] = {
+         {"LavaHomeVolcanoInnerFlow", 0, "SE_OJ_LV_LAVA_INCREASE_HOME", 0, -1, 0},
+         {"LavaRotatePlanetStartStep", "SE_OJ_LAVA_BR_ROCK_L_ON", "SE_OJ_LV_LAVA_BR_ROCK_L_MV", 0, -1, 0},
+         {"OceanRingRuinsMove", "SE_OJ_OCN_RUIN_MOVE_START", "SE_OJ_LV_OCN_RUIN_MOVE", "SE_OJ_OCN_RUIN_STOP", -1, 0},
+@@ -266,40 +267,25 @@ namespace {
+         {"ClockworkHandle", 0, "SE_OJ_LV_CLOCKWORK_HANDLE", 0, -1, 0},
+         {"SunkenShip", 0, 0, "SE_OJ_SUNKEN_SHIP_BREAK", -1, 2}};
+ 
+-    const StageEffectCameraData* getStageEffectCameraParam(const char* pObjectName) {
+-        for (u32 i = 0; i < ARRAY_SIZE(sStageEffectCameraDataTable); i++) {
+-            const StageEffectCameraData* pTable = sStageEffectCameraDataTable;
++    constexpr gxb::NameIndex< ARRAY_SIZE(sStageEffectCameraDataTable) > cCameraIndex(sStageEffectCameraDataTable);
+ 
+-            if (MR::isEqualString(pObjectName, pTable[i].mObjectName)) {
+-                return &sStageEffectCameraDataTable[i];
+-            }
+-        }
+-
+-        return nullptr;
++    const StageEffectCameraData* getStageEffectCameraParam(const char* pObjectName) {
++        const u32 i = cCameraIndex.find(sStageEffectCameraDataTable, pObjectName);
++        return i < ARRAY_SIZE(sStageEffectCameraDataTable) ? &sStageEffectCameraDataTable[i] : nullptr;
+     }
+ 
+-    const StageEffectPadData* getStageEffectPadParam(const char* pObjectName) {
+-        for (u32 i = 0; i < ARRAY_SIZE(sStageEffectPadDataTable); i++) {
+-            const StageEffectPadData* pTable = sStageEffectPadDataTable;
+-
+-            if (MR::isEqualString(pObjectName, pTable[i].mObjectName)) {
+-                return &sStageEffectPadDataTable[i];
+-            }
+-        }
++    constexpr gxb::NameIndex< ARRAY_SIZE(sStageEffectPadDataTable) > cPadIndex(sStageEffectPadDataTable);
+ 
+-        return nullptr;
++    const StageEffectPadData* getStageEffectPadParam(const char* pObjectName) {
++        const u32 i = cPadIndex.find(sStageEffectPadDataTable, pObjectName);
++        return i < ARRAY_SIZE(sStageEffectPadDataTable) ? &sStageEffectPadDataTable[i] : nullptr;
+     }
+ 
+-    const StageEffectSoundData* getStageEffectSeParam(const char* pObjectName) {
+-        for (u32 i = 0; i < ARRAY_SIZE(sStageEffectSeDataTable); i++) {
+-            const StageEffectSoundData* pTable = sStageEffectSeDataTable;
++    constexpr gxb::NameIndex< ARRAY_SIZE(sStageEffectSeDataTable) > cSeIndex(sStageEffectSeDataTable);
+ 
+-            if (MR::isEqualString(pObjectName, pTable[i].mObjectName)) {
+-                return &sStageEffectSeDataTable[i];
+-            }
+-        }
+-
+-        return nullptr;
++    const StageEffectSoundData* getStageEffectSeParam(const char* pObjectName) {
++        const u32 i = cSeIndex.find(sStageEffectSeDataTable, pObjectName);
++        return i < ARRAY_SIZE(sStageEffectSeDataTable) ? &sStageEffectSeDataTable[i] : nullptr;
+     }
+ 
+     void shakeCamera(CameraShakeType type) {

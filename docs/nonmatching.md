@@ -459,6 +459,7 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | `SpkSpeakerCtrl` | No alarm: the audio thread asks for the samples. Pads that were there before the sound are connected at once | `src/sdk/ax/remote.cpp` |
 | `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
 | `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |
+| `AudSoundNameConverter::getSoundID` | A name of no known kind (`SE_XX_…`, or none of the four others) gives -1, "not found" | Its kind is -1, and the place to start was read from in front of the table (O14) |
 | `SoundUtil`, `getRemixMelodyNoteNum` | The real number of notes. Without sound data 1 | `NoteFairy` divides by it. The player would collect one note where there were several |
 | `AudSystemWrapper` | If one of the six sound files is missing, it says which, and nothing waits for the sound | A pack without sound still starts |
 
