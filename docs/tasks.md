@@ -20,10 +20,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **D01** | `tools/petari.py` sync, export and check, cloning from the shared cache | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
 | ☐ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
 | ☐ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
-| ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices | `port/patches/**/{MathUtil,JMath,J3D*}*`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
-| ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
+| ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices, and every helper in "Math helpers with no body" in [nonmatching.md](nonmatching.md) | `port/patches/**/{MathUtil,JMath,J3D*}*`, `port/patches/**/JGeometry/`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
+| ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)) | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
 | ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
-| ☐ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86 | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
+| ☐ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)) | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☐ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
 | ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
 
@@ -49,7 +49,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **S01** | Log, crash and hang handler, watchdog, one-sector black box, LED on a hang | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack |
 | ☐ | **S02** | Clock, display check, code repair, our own `QueryPerformanceCounter`, real CPU and bus speed ([how others do it](boot-safety.md)) | `src/hw/{clock,code_repair}.cpp` | F02 | 20% skew test passes; correct speed on an overclocked console (**OWNER**) |
-| ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
+| ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
 | ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`) | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed |
 | ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code** | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
