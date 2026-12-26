@@ -157,3 +157,15 @@ Only after the first boot worked. It draws nine test pages made by code and need
 6. Build again without the option before the next test.
 
 `python3 tests/nv2a/run.py --pictures DIR` saves the pages as they should look.
+
+## Later: controllers (I01)
+
+Only after the first boot worked. Use the newest normal build; it needs no game files. If you have them, try a Duke, an S and a third-party pad.
+
+1. With nothing touched, the screen should say **IT WORKS** and show no button names or stick numbers. Numbers at rest mean the dead zone is
+   too small.
+2. Press every button. Each should be named, and only that one. Push both sticks all the way around: they should reach 100.
+3. Hold **X**. The pad rumbles, and stops when you let go.
+4. Plug and unplug in all four ports, also while **X** rumbles, and once with a pad already in at power-on. Watch for a hitch.
+5. Hold **L + R + Back + Black**. The dashboard should come up with no motor left running.
+6. Send back `boot.log` and which pads you used.

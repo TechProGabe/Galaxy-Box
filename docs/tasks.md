@@ -54,7 +54,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens; a pack flag for files inside archives, so their table entries (about 0.5 MB, a guess) can be dropped at boot. `gxb_watchdog_loading(1)` and `(0)` around loads, `gxb_watchdog_progress()` per chunk in long checks | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed. *Built; waiting for the owner: the made-up pack in [first-boot.md](first-boot.md)* |
 | ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them. Try it on `gxfixture --size stage`. The pack's files lie beside `default.xbe`. The same watchdog calls around loads | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
 | ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, written to a new file and then swapped; save icon. `NANDErrorSequence.cpp` still has the Wii's messages and a freeze that never ends | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save |
-| ☐ | **S08** | Video modes, frame pacing, two steps per draw. Direct3D allows one vertical blank callback: it must also call `gxb_clock_vblank`. Read the clock once a frame. `gxb_watchdog_frame()` per picture shown; then `gxb_watchdog_loading(1)` before the game starts can go | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
+| ☐ | **S08** | Video modes, frame pacing, two steps per draw. Direct3D allows one vertical blank callback: it must also call `gxb_clock_vblank`. Read the clock once a frame. `gxb_watchdog_frame()` per picture shown; then `gxb_watchdog_loading(1)` before the game starts can go. The Remote's sample count takes one `GameSystem::update` per sixtieth of a second (`kStepsPerSecond` in `src/sdk/wpad/remote.h`) | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
 
 ## M. Memory
 
@@ -105,10 +105,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **I01** | Pads, hot plug, rumble, quit combo. Quit through `GameSystemFunction::requestGoWiiMenu(true)` after `AudWrap::getSystem()->preProcessToReset()`. Report pads through the callback given to `WPADSetConnectCallback`: until then the game shows its "disconnected" pause | `src/hw/pad.cpp` | F02 | Duke, S and a third-party pad |
-| ☐ | **I02** | Synthetic Remote and Nunchuk: buttons, stick, spin | `src/sdk/wpad/` | D05, I01 | All game actions reachable |
-| ☐ | **I03** | Tilt stages from the stick | `src/port/tilt.cpp` | I02 | Ray and ball stages finishable |
-| ☐ | **I04** | Pointer feel, magnet, menu jumping, player 2. **OWNER** tunes | `src/port/pointer.cpp` | I02, G07 | Gabe signs off |
+| ☐ | **I01** | Pads, hot plug, rumble, quit combo. Quit through `GameSystemFunction::requestGoWiiMenu(true)` after `AudWrap::getSystem()->preProcessToReset()`. Report pads through the callback given to `WPADSetConnectCallback`: until then the game shows its "disconnected" pause | `src/hw/pad.cpp` | F02 | Duke, S and a third-party pad. *Built; waiting for the owner: controllers in [first-boot.md](first-boot.md)* |
+| ☑ | **I02** | Synthetic Remote and Nunchuk: buttons, stick, spin | `src/sdk/wpad/` | D05, I01 | All game actions reachable |
+| ☐ | **I03** | Tilt stages from the stick. Goes in `remote_hooks.tilt` | `src/port/tilt.cpp` | I02 | Ray and ball stages finishable |
+| ☐ | **I04** | Pointer feel, magnet, menu jumping, player 2. **OWNER** tunes. Goes in `remote_hooks.pointer` and `remote_players(2)` | `src/port/pointer.cpp` | I02, G07 | Gabe signs off |
 | ☐ | **I05** | Right stick as camera | `src/port/camera_mode.cpp` | I04 | Selectable, no pointer lockout |
 
 ## U. Port UI

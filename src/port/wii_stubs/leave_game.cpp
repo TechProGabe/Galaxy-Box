@@ -13,6 +13,8 @@
 #else
 #include <xtl.h>
 #include <xboxkrnl/xboxkrnl.h>
+
+#include "gxb/pad.h"
 #endif
 
 extern "C" [[noreturn]] void gxb_leave_game() {
@@ -20,6 +22,7 @@ extern "C" [[noreturn]] void gxb_leave_game() {
     gxb::host::log_line("the game wants to go back to the dashboard");
     gxb::host::quit(gxb::host::kOk);
 #else
+    gxb_pad_stop();  // no motor stays on
     XLaunchNewImageA(nullptr, nullptr);          // no name: the dashboard
     HalReturnToFirmware(HalQuickRebootRoutine);  // only if the line above failed
     for (;;) {

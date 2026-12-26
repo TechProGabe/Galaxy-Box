@@ -114,6 +114,9 @@ jobs:
       - name: Graphics driver on a model of the chip
         run: python3 tests/nv2a/run.py
 
+      - name: Pads and the made-up Remote
+        run: python3 tests/input/run.py
+
       - name: Math tests against the original assembly
         run: python3 tests/math/test_math.py
 

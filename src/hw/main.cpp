@@ -192,13 +192,11 @@ namespace {
 // The graphics test asks once a frame how many pages to move by.
 int test_input() {
     static uint32_t seen;
-    uint32_t held;
-    XINPUT_GAMEPAD state;
-    read_pad(held, state);
-    if ((held & PAD_QUIT) == PAD_QUIT) quit_to_dashboard("L + R + Back + Black");
-    uint32_t pressed = held & ~seen;
+    gxb_pad_poll();
+    if (gxb_pad_quit()) quit_to_dashboard("L + R + Back + Black");
+    const uint32_t held = gxb_pad_any(), pressed = held & ~seen;
     seen = held;
-    return pressed & (PAD_A | XINPUT_GAMEPAD_DPAD_RIGHT) ? 1 : pressed & XINPUT_GAMEPAD_DPAD_LEFT ? -1 : 0;
+    return pressed & (GXB_PAD_A | GXB_PAD_RIGHT) ? 1 : pressed & GXB_PAD_LEFT ? -1 : 0;
 }
 
 // The screen Gabe looks at. The bar fills once every 10 seconds by our clock, so a wrong clock can be seen with a watch.
