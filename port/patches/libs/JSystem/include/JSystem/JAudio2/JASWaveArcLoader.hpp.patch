@@ -1,0 +1,18 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASWaveArcLoader.hpp b/libs/JSystem/include/JSystem/JAudio2/JASWaveArcLoader.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASWaveArcLoader.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASWaveArcLoader.hpp
+@@ -43,6 +43,14 @@ struct JASWaveArc : JASDisposer {
+     }
+     virtual void onEraseDone() {
+     }
++#ifdef GXB_PORT  // for src/sdk/ax/waves.cpp
++    virtual u32 gxbWaveCount() const {
++        return 0;
++    }
++    virtual const struct JASWaveInfo* gxbWave(u32) const {
++        return nullptr;
++    }
++#endif
+ 
+     s32 getStatus() const {
+         return mStatus;

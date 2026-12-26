@@ -1,0 +1,16 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASBasicWaveBank.hpp b/libs/JSystem/include/JSystem/JAudio2/JASBasicWaveBank.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASBasicWaveBank.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASBasicWaveBank.hpp
+@@ -12,6 +12,12 @@ struct JASBasicWaveBank : public JASWaveBank {
+         void setWaveCount(u32, JKRHeap*);
+         virtual void onLoadDone();
+         virtual void onEraseDone();
++#ifdef GXB_PORT
++        virtual u32 gxbWaveCount() const {
++            return mWaveCount;
++        }
++        virtual const JASWaveInfo* gxbWave(u32 index) const;
++#endif
+         u32 getWaveID(int index) const {
+             return mCtrlWaveArray[index].mWaveId;
+         }

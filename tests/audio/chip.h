@@ -16,13 +16,15 @@ struct ChipModel {
     struct Voice {
         GxbWave wave;
         double place, step, gain[2], filter, low[2];
-        bool on, loop, going_off, mapped;
+        bool on, loop, going_off, mapped, held, waiting;
         int jammed;  // frames for which it ignores stop
     };
     Voice voices[GXB_AUDIO_VOICES];
     const uint8_t* samples;
     uint32_t bytes;
     uint64_t frames;
+    int always_at = 0;             // what place() says, if not 0
+    bool restless = false;         // time goes by between the calls for one voice and for the next
     bool keep = true;              // the picture of the sound; off in long runs
     std::vector<float> left, right;
     unsigned waits;                // calls that would have waited
@@ -36,9 +38,12 @@ struct ChipModel {
     void pitch(int voice, int units);
     void volume(int voice, int left, int right);
     void filter(int voice, int units);
-    void play(int voice, bool loop);
+    void play(int voice, bool loop, bool together);
+    void hold(const int* voices, int count);
+    void go(const int* voices, int count);
     void stop(int voice);
     bool playing(int voice);
+    int place(int voice);
     uint32_t now_ms() { return static_cast<uint32_t>(frames * kFrame / 48); }
 
 private:

@@ -222,3 +222,6 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in
 [audio.md](audio.md#the-sound-test). Send back what you heard on each page, and `boot.log`.
+
+With the real game files, later (A03, A04), also do the steps for streams and samples in [audio.md](audio.md): write down the line `[audio] waves:` for each
+galaxy, play a stage twice and listen for effects that come late the first time, and turn Music and Effects to 0% in the options.

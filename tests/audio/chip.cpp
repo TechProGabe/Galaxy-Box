@@ -37,6 +37,7 @@ void ChipModel::reset(const void* memory, uint32_t size) {
 void ChipModel::wave(int v, const GxbWave& w) {
     if (voices[v].on || voices[v].going_off) wrong("a new wave for a voice that is on", v);
     if (w.start % 4 || w.start + w.length > bytes) wrong("a wave outside the memory", v);
+    if (restless) run(1);
     voices[v].wave = w;
     voices[v].mapped = true;
 }
@@ -57,7 +58,7 @@ void ChipModel::volume(int v, int l, int r) {
 
 void ChipModel::filter(int v, int units) { voices[v].filter = units == gxb::core::kNoFilter ? 0.0 : exp2(units / 4096.0); }
 
-void ChipModel::play(int v, bool loop) {
+void ChipModel::play(int v, bool loop, bool together) {
     Voice& voice = voices[v];
     if (voice.on || voice.going_off) ++waits, wrong("play waits for a voice that is still on", v);
     if (!voice.mapped) wrong("play without a wave", v);
@@ -65,14 +66,28 @@ void ChipModel::play(int v, bool loop) {
     voice.low[0] = voice.low[1] = 0.0;
     voice.on = true;
     voice.loop = loop;
+    voice.held = false;
+    voice.waiting = together;
     starts.push_back(v);
 }
 
+void ChipModel::hold(const int* list, int count) {
+    for (int i = 0; i < count; ++i) voices[list[i]].held = true;
+}
+
+void ChipModel::go(const int* list, int count) {
+    for (Voice& voice : voices) voice.waiting = false;
+    for (int i = 0; i < count; ++i) voices[list[i]].held = false;
+}
+
 void ChipModel::stop(int v) {
+    if (voices[v].held || voices[v].waiting) wrong("stop while it stands still", v);
     if (voices[v].on) voices[v].on = false, voices[v].going_off = true;
 }
 
 bool ChipModel::playing(int v) { return voices[v].on || voices[v].going_off; }
+
+int ChipModel::place(int v) { return always_at ? always_at : voices[v].on && voices[v].place >= 64.0 ? static_cast<int>(voices[v].place / 64.0) * 36 : -1; }
 
 int ChipModel::sample(const Voice& v, int64_t index) const {
     const int64_t count = v.wave.length / 36 * 64;
@@ -96,7 +111,7 @@ void ChipModel::run(int count) {
                 if (v.jammed) --v.jammed;
                 else v.going_off = false;
             }
-            if (!v.on) continue;
+            if (!v.on || v.held || v.waiting) continue;
             const double total = v.wave.length / 36.0 * 64.0, loop = v.wave.loop_length / 36.0 * 64.0;
             if (!keep) {
                 v.place += v.step * kFrame;
@@ -153,10 +168,19 @@ void gxb_audio_close(void) {
     is_open = false;
 }
 int gxb_audio_start(const GxbWave* wave, const GxbSound* sound) { return is_open ? pool.start(*wave, *sound) : -1; }
+int gxb_audio_start_together(const GxbWave* wave, const GxbSound* sound) { return is_open ? pool.start(*wave, *sound, true) : -1; }
+void gxb_audio_hold(int voice) {
+    if (is_open) pool.hold(voice);
+}
+void gxb_audio_go(int voice) {
+    if (is_open) pool.go(voice);
+}
 void gxb_audio_set(int voice, const GxbSound* sound) {
     if (is_open) pool.set(voice, *sound);
 }
 int gxb_audio_playing(int voice) { return is_open && pool.playing(voice); }
+int gxb_audio_place(int voice) { return is_open ? pool.place(voice) : -1; }
+int gxb_audio_resting(int voice) { return is_open && pool.resting(voice); }
 void gxb_audio_stop(int voice) {
     if (is_open) pool.stop(voice);
 }

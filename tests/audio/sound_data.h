@@ -183,7 +183,7 @@ inline WaveSet make_waves(const std::vector<WaveGroup>& groups, uint32_t number)
             const bool loop = wave.loop_block != 0xFFFFFFFF;
             t.word(loop ? 0xFFFFFFFF : 0), t.word(loop ? wave.loop_block * 64 : 0), t.word(loop ? wave.blocks * 64 : 0), t.word(wave.blocks * 64);
             t.half(static_cast<uint32_t>(wave.stretch)), t.half(0);
-            const Bytes coded = encode(wave.blocks, wave.make);
+            const Bytes coded = wave.make ? encode(wave.blocks, wave.make) : Bytes(wave.blocks * 36);
             file.insert(file.end(), coded.begin(), coded.end());
         }
         t.set(archive_list + i * 4, t.at());

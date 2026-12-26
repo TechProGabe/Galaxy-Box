@@ -33,6 +33,13 @@ void open() {
     __builtin_memset(combined, 0, GXB_ARAM_RESERVED);
 }
 
+// Empties the write-combining buffers: the chip may read this at once.
+void done_writing() {
+#if defined(__i386__)
+    __asm__ volatile("sfence" ::: "memory");
+#endif
+}
+
 bool inside(u32 address, u32 bytes) {
     return address >= GXB_ARAM_RESERVED && address <= GXB_MEM_ARAM_BYTES && bytes <= GXB_MEM_ARAM_BYTES - address;
 }
@@ -47,10 +54,13 @@ unsigned char* gxbAramBlock() {
 void gxbAramWrite(unsigned address, const void* from, unsigned bytes) {
     open();
     memcpy(combined + address, from, bytes);
-    // Empties the write-combining buffers: the chip may read this at once.
-#if defined(__i386__)
-    __asm__ volatile("sfence" ::: "memory");
-#endif
+    done_writing();
+}
+
+void gxbAramClear(unsigned address, unsigned bytes) {
+    open();
+    __builtin_memset(combined + address, 0, bytes);
+    done_writing();
 }
 
 extern "C" {

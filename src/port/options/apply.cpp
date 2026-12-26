@@ -2,14 +2,16 @@
 //
 // The settings that have a feature, handed to it. A card that adds a feature adds its line here, or reads gxb_setting()
 // itself, and sets `ready` in the table in settings.cpp.
+#include "gxb/game_audio.h"
 #include "gxb/pad.h"
 #include "gxb/settings.h"
 #include "sdk/wpad/remote.h"
 
 void gxb_settings_apply(void) {
-#ifndef GXB_HOST  // the host build has no pads
+#ifndef GXB_HOST  // the host build has no pads and no sound
     gxb_pad_set_rumble_strength(gxb_setting(GXB_SET_RUMBLE));
     gxb_pad_set_dead_zone(gxb_setting(GXB_SET_DEAD_ZONE));
+    gxb_volume_set(gxb_setting(GXB_SET_MUSIC), gxb_setting(GXB_SET_EFFECTS));
 #endif
     // From the plain pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));

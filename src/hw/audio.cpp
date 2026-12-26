@@ -10,6 +10,7 @@
 // - Play waits when the voice is still turning off. gxb/audio_core.h starts only voices that are off.
 // - Play waits up to 0.7 ms when it has to begin in the middle. So the play region begins there instead, except in the
 //   middle of a loop.
+// - Two voices played one after the other can begin a step of the chip apart (0.67 ms). DSBPLAY_SYNCHPLAYBACK starts them together.
 // - Pitch, volume and filter are 2 to 8 writes to the chip each, with thread switching off.
 //
 // Memory: DirectSound's own, on the ledger's audio.hw line. Our table is 2 KB (`xbe`).
@@ -30,15 +31,19 @@ namespace {
 
 constexpr uint32_t kPage = 4096;
 
+IDirectSound* sound;
+
 struct DirectSoundChip {
     IDirectSoundBuffer* buffers[GXB_AUDIO_VOICES];
     uint32_t begin[GXB_AUDIO_VOICES];  // where inside the play region to begin, in bytes
+    uint32_t front[GXB_AUDIO_VOICES];  // how much of the wave lies before the play region
 
     void wave(int voice, const GxbWave& w) {
         IDirectSoundBuffer* buffer = buffers[voice];
         const bool inside = w.loop_length && w.skip > w.loop_start;
         const uint32_t cut = inside ? 0 : w.skip;
         begin[voice] = inside ? w.skip : 0;
+        front[voice] = cut;
         IDirectSoundBuffer_SetPlayRegion(buffer, w.start + cut, w.length - cut);
         IDirectSoundBuffer_SetLoopRegion(buffer, w.loop_length ? w.loop_start - cut : 0, w.loop_length);
     }
@@ -55,14 +60,28 @@ struct DirectSoundChip {
         filter.adwCoefficients[1] = 0x8000;  // no resonance
         IDirectSoundBuffer_SetFilter(buffers[voice], &filter);
     }
-    void play(int voice, bool loop) {
+    void play(int voice, bool loop, bool together) {
         const DWORD flags = loop ? DSBPLAY_LOOPING : 0;
         if (begin[voice]) {
+            // DirectSound lets the first 32 samples go by before it can jump here, and would wait for ever for a voice that waits itself.
             IDirectSoundBuffer_SetCurrentPosition(buffers[voice], begin[voice]);
             IDirectSoundBuffer_Play(buffers[voice], 0, 0, flags);
         } else {
-            IDirectSoundBuffer_Play(buffers[voice], 0, 0, flags | DSBPLAY_FROMSTART);
+            IDirectSoundBuffer_Play(buffers[voice], 0, 0, flags | DSBPLAY_FROMSTART | (together ? DSBPLAY_SYNCHPLAYBACK : 0));
         }
+    }
+    // With interrupts held off, so that nothing gets in between: one write to the chip for each voice. (DSBPAUSE_SYNCHPLAYBACK is for
+    // this, but RXDK's loses the mark that IDirectSound_SynchPlayback looks for.)
+    void hold(const int* list, int count) {
+        const KIRQL before = KeRaiseIrqlToDpcLevel();
+        for (int i = 0; i < count; ++i) IDirectSoundBuffer_Pause(buffers[list[i]], DSBPAUSE_PAUSE);
+        KfLowerIrql(before);
+    }
+    void go(const int* list, int count) {
+        const KIRQL before = KeRaiseIrqlToDpcLevel();
+        IDirectSound_SynchPlayback(sound);
+        for (int i = 0; i < count; ++i) IDirectSoundBuffer_Pause(buffers[list[i]], DSBPAUSE_RESUME);
+        KfLowerIrql(before);
     }
     void stop(int voice) { IDirectSoundBuffer_Stop(buffers[voice]); }
     bool playing(int voice) {
@@ -70,12 +89,17 @@ struct DirectSoundChip {
         IDirectSoundBuffer_GetStatus(buffers[voice], &status);
         return status & DSBSTATUS_PLAYING;
     }
+    // DirectSound says 0 as long as the chip hasn't begun, so 0 isn't believed.
+    int place(int voice) {
+        DWORD cursor = 0;
+        IDirectSoundBuffer_GetCurrentPosition(buffers[voice], &cursor, nullptr);
+        return cursor ? static_cast<int>(front[voice] + cursor) : -1;
+    }
     uint32_t now_ms() { return static_cast<uint32_t>(gxb_time_ns() / 1000000u); }
 };
 
 DirectSoundChip chip;
 gxb::core::Voices<DirectSoundChip> voices(chip);
-IDirectSound* sound;
 bool is_open;
 
 uint32_t free_kb() {
@@ -198,10 +222,19 @@ void gxb_audio_close(void) {
 }
 
 GXB_WHOLE int gxb_audio_start(const GxbWave* wave, const GxbSound* how) { return is_open ? voices.start(*wave, *how) : -1; }
+GXB_WHOLE int gxb_audio_start_together(const GxbWave* wave, const GxbSound* how) { return is_open ? voices.start(*wave, *how, true) : -1; }
+GXB_WHOLE void gxb_audio_hold(int voice) {
+    if (is_open) voices.hold(voice);
+}
+GXB_WHOLE void gxb_audio_go(int voice) {
+    if (is_open) voices.go(voice);
+}
 GXB_WHOLE void gxb_audio_set(int voice, const GxbSound* how) {
     if (is_open) voices.set(voice, *how);
 }
 int gxb_audio_playing(int voice) { return is_open && voices.playing(voice); }
+GXB_WHOLE int gxb_audio_place(int voice) { return is_open ? voices.place(voice) : -1; }
+GXB_WHOLE int gxb_audio_resting(int voice) { return is_open && voices.resting(voice); }
 GXB_WHOLE void gxb_audio_stop(int voice) {
     if (is_open) voices.stop(voice);
 }

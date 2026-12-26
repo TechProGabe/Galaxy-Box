@@ -13,7 +13,19 @@ diff --git a/src/Game/AudioLib/AudParams.cpp b/src/Game/AudioLib/AudParams.cpp
      const int numFreeSoundChild = 160;
      const int aramAddr = nullptr;
 -    const int aramSize = 0xE00000;
-+    const int aramSize = GXB_MEM_ARAM_BYTES - GXB_ARAM_RESERVED;
++    const int aramSize = GXB_ARAM_VIRTUAL;  // src/sdk/ax/waves.cpp
      const int workAreaSize = 0x1000;
      const int audioThreadPriority = 2;
      const int dvdThreadPriority = 5;
+@@ -48,7 +50,11 @@ namespace AudParams {
+     const JAISeCategoryArrangementItem arrangeSE_DM = {8, 12};
+     const JAISeCategoryArrangementItem arrangeSE_RS = {16, 20};
+     const JAISeCategoryArrangementItem arrangeHOMESE = {8, 16};
++#ifdef GXB_PORT  // 2.8 s with four channels: a hard disk needs less, and the samples need the room (docs/audio.md, "Streams")
++    const s32 streamAramBlocks_perChunk = 20;
++#else
+     const s32 streamAramBlocks_perChunk = 36;
++#endif
+     const f32 streamSampleRate = 32000.0f;
+     const f32 faderVolZeroVolume = 0.0f;
+     const f32 faderVolDownVolume = 0.3333f;

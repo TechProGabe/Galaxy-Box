@@ -1,0 +1,18 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASSimpleWaveBank.hpp b/libs/JSystem/include/JSystem/JAudio2/JASSimpleWaveBank.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASSimpleWaveBank.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASSimpleWaveBank.hpp
+@@ -26,6 +26,14 @@ struct JASSimpleWaveBank : JASWaveBank, JASWaveArc {
+     u32 getArcCount() const {
+         return 1;
+     };
++#ifdef GXB_PORT
++    virtual u32 gxbWaveCount() const {
++        return mWaveTableSize;
++    }
++    virtual const JASWaveInfo* gxbWave(u32 index) const {
++        return &mWaveTable[index].mWaveInfo;
++    }
++#endif
+ 
+     /* 0x78 */ TWaveHandle* mWaveTable;
+     /* 0x7C */ u32 mWaveTableSize;

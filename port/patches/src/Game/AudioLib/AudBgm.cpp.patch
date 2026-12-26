@@ -1,0 +1,27 @@
+diff --git a/src/Game/AudioLib/AudBgm.cpp b/src/Game/AudioLib/AudBgm.cpp
+--- a/src/Game/AudioLib/AudBgm.cpp
++++ b/src/Game/AudioLib/AudBgm.cpp
+@@ -99,7 +99,11 @@ bool AudSingleBgm::isPreparedPlay() {
+         return mHandle->isPrepared();
+     }
+ 
++#ifdef GXB_PORT  // music that couldn't be read is gone, and the title and the staff roll wait for this
++    return true;
++#else
+     return false;
++#endif
+ }
+ 
+ void AudSingleBgm::playAfterPrepared() {
+@@ -240,6 +244,11 @@ void AudMultiBgm::stop(u32 time) {
+ }
+ 
+ bool AudMultiBgm::isPreparedPlay() {
++#ifdef GXB_PORT  // as above
++    if (!mHandle.isSoundAttached()) {
++        return true;
++    }
++#endif
+     return isPrepared();
+ }
+ 

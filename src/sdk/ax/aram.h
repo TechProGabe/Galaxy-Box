@@ -5,3 +5,4 @@
 
 unsigned char* gxbAramBlock();  // where it lies, for gxb_audio_open(). For addresses, not for reading or writing
 void gxbAramWrite(unsigned address, const void* from, unsigned bytes);  // not checked
+void gxbAramClear(unsigned address, unsigned bytes);  // silence. Not checked

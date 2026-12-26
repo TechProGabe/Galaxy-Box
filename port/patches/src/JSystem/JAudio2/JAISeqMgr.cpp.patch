@@ -1,0 +1,30 @@
+diff --git a/src/JSystem/JAudio2/JAISeqMgr.cpp b/src/JSystem/JAudio2/JAISeqMgr.cpp
+--- a/src/JSystem/JAudio2/JAISeqMgr.cpp
++++ b/src/JSystem/JAudio2/JAISeqMgr.cpp
+@@ -2,6 +2,9 @@
+ #include "JSystem/JAudio2/JAISeq.hpp"
+ #include "JSystem/JAudio2/JAISoundHandles.hpp"
+ #include "JSystem/JAudio2/JAISoundInfo.hpp"
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ bool JAISeqMgr::isUsingSeqData(const JAISeqDataRegion& seqDataRegion) {
+     JSULink< JAISeq >* link;
+@@ -111,8 +114,16 @@ void JAISeqMgr::stopSoundID(JAISoundID id) {
+ 
+ void JAISeqMgr::mixOut() {
+     JSULink< JAISeq >* i;
++#ifdef GXB_PORT  // the volume from the settings
++    JASSoundParams params = mMove.mParams;
++    params.mVolume *= gxbVolumes.music;
++#endif
+     for (i = mSeqList.getFirst(); i != mSeqList.getEnd(); i = i->getNext()) {
++#ifdef GXB_PORT
++        i->getObject()->JAISeqMgr_mixOut_(params, mSoundActivity);
++#else
+         i->getObject()->JAISeqMgr_mixOut_(mMove.mParams, mSoundActivity);
++#endif
+     }
+ }
+ 

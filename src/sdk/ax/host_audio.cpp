@@ -12,6 +12,11 @@ void gxb_audio_close(void) {}
 int gxb_audio_start(const GxbWave*, const GxbSound*) { return -1; }
 void gxb_audio_set(int, const GxbSound*) {}
 int gxb_audio_playing(int) { return 0; }
+int gxb_audio_start_together(const GxbWave*, const GxbSound*) { return -1; }
+void gxb_audio_hold(int) {}
+void gxb_audio_go(int) {}
+int gxb_audio_place(int) { return -1; }
+int gxb_audio_resting(int) { return 0; }
 void gxb_audio_stop(int) {}
 void gxb_audio_finish(int) {}
 void gxb_audio_master(unsigned short) {}

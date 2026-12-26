@@ -52,9 +52,21 @@ typedef struct GxbSound {
 int gxb_audio_start(const GxbWave* wave, const GxbSound* sound);
 void gxb_audio_set(int voice, const GxbSound* sound); /* tells the chip only what changed */
 int gxb_audio_playing(int voice);                     /* 0 once a wave without a loop is over */
+/* Where the chip is, in bytes from the wave's start, rounded down to a block. -1: it hasn't told yet. The chip's own crystal
+ * moves it, so over minutes it leaves gxb_time_ns(). A few writes to the chip and a read: not for every voice in every step. */
+int gxb_audio_place(int voice);
 /* Both give the voice back; its number means nothing afterwards. */
 void gxb_audio_stop(int voice);   /* now: turn the volume down before, or it clicks */
+/* For voices that must not be apart, like the two sides of a stream. The chip works in steps of 0.67 ms, and started one after the
+ * other, two voices can end up a step apart. These three take effect in the next gxb_audio_work(), for all
+ * such voices at once. A held voice stands still where it is: turn its sound down first. */
+int gxb_audio_start_together(const GxbWave* wave, const GxbSound* sound);
+void gxb_audio_hold(int voice);
+void gxb_audio_go(int voice);
 void gxb_audio_finish(int voice); /* it plays to its end by itself. A loop is stopped */
+/* After either: 1 while the chip may still read the wave. Ask only until it says 0, because then the number is given out again,
+ * and before the next gxb_audio_start(). */
+int gxb_audio_resting(int voice);
 
 /* 0x1000 is 1.0. For all voices, at their next gxb_audio_set(). */
 void gxb_audio_master(unsigned short volume);

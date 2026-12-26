@@ -407,10 +407,12 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | `JASSeqParser::cmdPrintf` | Proven: five or more numbers were written past an array of 4 | Stack |
 | `JASTrack::setIIR` | Proven: copied 8 numbers out of an array of 4 | Found by the address sanitizer |
 | `JASOscillator` | Points out of a sequence are big-endian. A table without an end stops after a limit | See above |
-| `JASAramStream` | Reads the pack's stream format and refuses another. A short stream that doesn't loop is ready once all of it is there; the original waited for more forever | [audio-format.md](audio-format.md) |
-| `JASWaveArcLoader`, `JAUSectionHeap` | A wave file that can't be read, or has no room, counts as loaded. It is logged, and its sounds are silent | The game waited for it forever |
+| `JASAramStream` | Not compiled. `src/sdk/ax/stream.cpp` has the class, written anew (A03) | [audio.md](audio.md#streams-a03) |
+| `AudBgm`: `isPreparedPlay` | Music that isn't there any more counts as ready | The title and the staff roll waited forever for music that couldn't be read |
+| `JASWaveArcLoader`, `JASBasicWaveBank`, `JASSimpleWaveBank`, `JAUSectionHeap` | Loading a file of waves tells `src/sdk/ax/waves.cpp` that it can be asked for, and is done at once. `isWaveLoaded` asks there. A file lists its waves in two new functions. A file that can't be read counts as loaded | [audio.md](audio.md#samples-of-a-scene-a04). The game waited forever for a file that couldn't be read |
+| `JAISeqMgr`, `JAISeMgr`, `AudMePlayer` | The player's volume is multiplied in where the game mixes. Streams have it in `stream.cpp` | The settings |
 | `OverwriteJAudio` | Proven: a note from a bank that isn't there looks at address 0. Now there's no sound and the track goes on, which is what the Wii did in effect. A line per missing bank. A wave file without room is logged | x86 has no memory at 0 |
-| `AudParams` | The size of the sample memory | 3,200 KB, not 14 MB |
+| `AudParams` | 48 MB of addresses for samples, which aren't memory. 20 blocks for a stream, not 36 | `waves.cpp` has a cache behind them. A hard disk needs less |
 | `AudEffector` | No effect lines: 81,920 bytes less. Every reader checks for null | A05 |
 | `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
 | `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |
@@ -498,7 +500,7 @@ The script reads the sources with our patches in. "No body found" and "much less
 purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not something Petari lacks.
 
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 32 look, 328 unknown, 148 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 33 look, 327 unknown, 148 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -987,9 +989,9 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
+| JASAramStream.cpp | look | 5,516 | matches no version; 11 functions with no body found: `initSystem`, `getBlockSamples` |
 | JASTrack.cpp | unknown | 10,128 | matches no version |
 | JAUSectionHeap.cpp | unknown | 7,716 | matches no version |
-| JASAramStream.cpp | unknown | 5,516 | matches no version |
 | JASChannel.cpp | unknown | 5,020 | matches no version |
 | JAISeMgr.cpp | unknown | 4,156 | matches no version |
 | JAUSoundAnimator.cpp | unknown | 1,812 | matches no version |
