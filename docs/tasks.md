@@ -7,7 +7,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☑ | **F01** | `setup.py` and `build.py` with pinned hashes for Windows, Mac and Linux, our own mirror release, a shared cache folder, and `ci.yml` that builds the [proven example](toolchain.md) into an XBE | `tools/{setup,build}.py`, `tools/pins.json`, `.github/workflows/ci.yml` | - | Actions uploads an XBE; a changed hash fails the job |
-| ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. **OWNER** runs it | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
+| ☐ | **F02** | Build system (CMake + Ninja), map file, 64 MB flag, first XBE on a console showing U01. Built and on `dev`; waiting for **OWNER** to run [first-boot.md](first-boot.md) | `CMakeLists.txt`, `cmake/`, `src/hw/main.cpp` | F01, U01 | Boots on a real console from the dashboard and writes `boot.log` |
 | ☑ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
 | ☐ | **F05** | Pages workflow for the prep tool | `.github/workflows/pages.yml` | P07 | Page is live, or skipped with a clear message while private |

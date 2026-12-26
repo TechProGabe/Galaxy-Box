@@ -5,7 +5,7 @@
     python3 tools/build.py --debug    less optimization, no LTO, quicker to rebuild
     python3 tools/build.py --clean    throw away earlier results first
 
-Makes build-xbox/default.xbe and default.map. Only changed files are rebuilt; each kind has its own
+Makes build-xbox/default.xbe, default.map and default.exe. Only changed files are rebuilt; each kind has its own
 folder under build-xbox/. The build itself is described in CMakeLists.txt.
 """
 import argparse
@@ -20,7 +20,7 @@ import setup
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "build-xbox"
-RESULTS = ("default.xbe", "default.map")
+RESULTS = ("default.xbe", "default.map", "default.exe")  # the checks read the EXE
 
 
 def run(command):

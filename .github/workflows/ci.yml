@@ -38,7 +38,7 @@ jobs:
           prep=true
           if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
-              tools/setup.py tools/build.py tools/pins.json tests/toolchain tests/tools/test_setup.py tools/checks \
+              tools/setup.py tools/build.py tools/pins.json tests/tools/test_setup.py tools/checks \
               CMakeLists.txt cmake .github/workflows/ci.yml && changed=false
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- prep .github/workflows/ci.yml && prep=false
           fi
@@ -99,6 +99,10 @@ jobs:
           # 3 means "hash mismatch". Any other failure would prove nothing.
           test "$code" -eq 3
 
+      - name: Build and check the debug XBE
+        run: python3 tools/build.py --debug && python3 tools/checks/run.py binary
+
+      # Last, because the later steps and the upload take whichever build ran last.
       - name: Build the XBE
         run: python3 tools/build.py
 

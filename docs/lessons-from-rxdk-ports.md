@@ -47,7 +47,7 @@ license file, so take the idea and write our own code.
 - `-mno-ms-bitfields` gives GCC's bit-field layout; this target's default is Microsoft's. Pick one in D07 and use it everywhere.
 - `CreateFile` crashes on a `std::thread` thread. Do file work only on `CreateThread` threads.
 - **Ours**: RXDK's `libcpp.lib` carries about 200 KB of exception tables; `libcppnothrow.lib` and every other library we link has none. Link only
-  the second. The proven link line in [toolchain.md](toolchain.md) lists both and should lose `libcpp` in F02.
+  the second. It has only `new` and `delete`; `cmake/cxxabi.cpp` supplies the few other C++ symbols the USB pad code needs (F02).
 - `imagebld` keeps every section. The training build has to clear the preload flag on the profile's name and record sections, or they eat RAM.
 
 ## Finding hangs
