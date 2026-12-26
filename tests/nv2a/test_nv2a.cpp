@@ -557,10 +557,15 @@ void pages() {
     nv2a::test_draw(0, 0, "");                           /* its clear makes the first clean picture */
     t.c.finish();
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
-    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+    for (unsigned page = 0, way = 0; page < nv2a::test_pages(); page++) {
+        /* here the GPU starts in the middle of a picture. The page takes turns with what is done about it, the third is nothing */
+        const bool counting = !strcmp(nv2a::test_name(page), "VISIBILITY COUNTS");
+        const float seconds = counting ? 1.3f + 5 * (float)way : 1.3f;
+        t.c.eager = t.c.m.caches = counting;
+        const int bad_before = bad;
         screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
-        if (!strcmp(nv2a::test_name(page), "VISIBILITY COUNTS")) nv2a::test_draw(page, 1.3f, "");     /* it shows the answers of the frame before */
-        nv2a::test_draw(page, 1.3f, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
+        if (counting) nv2a::test_draw(page, seconds, "");     /* it shows the answers of the frame before */
+        nv2a::test_draw(page, seconds, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
         /* the picture is complete, and the clear after it went into the other buffer */
         const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
         t.c.finish();
@@ -582,6 +587,11 @@ void pages() {
             if (upside_down && !strncmp(c.label, "FOG ", 4)) { fog++; continue; }
             bad++;
             printf("  %s, %s: %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, worst, c.tolerance);
+        }
+        if (counting) {
+            printf("  way %u: %d cells wrong\n", way + 1, bad - bad_before);
+            if (way == 2) CHECK(bad > bad_before), bad = bad_before;      /* so the model has what the console did */
+            if (++way < 5) { page--; continue; }
         }
         printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
     }

@@ -118,6 +118,7 @@ struct Ring {
     uint32_t fence[SEGMENTS];
     uint8_t open, waiting;        /* segments written since their fence; segments whose fence may not have passed */
     bool moved;                   /* the GPU may have cached what was there before */
+    bool apart;                   /* the next vertices begin on lines of memory that the GPU can't have fetched */
 } ring;
 
 /* ---- which memory the GPU may still read ---- */
@@ -1368,7 +1369,7 @@ void send_vertices(const Source& s, uint32_t* first) {
         const uint32_t off = s.gpu - made.vb_base;
         if (off % s.stride == 0 && off / s.stride + s.count <= 0xFFFF) base = made.vb_base, *first = off / s.stride;
     }
-    if (ring.moved) {
+    if (ring.moved || gx_ring_guard & RING_ALWAYS) {
         method(0x1710, 0);        /* BREAK_VERTEX_BUFFER_CACHE: it goes by address */
         ring.moved = false;
     }
@@ -1695,6 +1696,15 @@ void draw_flush() {
     done();
 }
 
+/* The GPU fetches vertices by lines of memory and keeps them. When it runs into the last words in the middle of a picture, it has
+ * fetched the end of the last vertices, and with it memory where the next ones aren't written yet. It would draw those from what it
+ * kept: on the console single corners were somewhere else, wherever a count had made Direct3D start the GPU (G17). */
+uint8_t gx_ring_guard = RING_BREAK | RING_GAP;
+void gx_kicked() {
+    if (gx_ring_guard & RING_BREAK) ring.moved = true;
+    if (gx_ring_guard & RING_GAP) ring.apart = true;
+}
+
 uint32_t draw_fence() {
     const uint32_t f = hw.drv->fence();
     reads.fence[reads.now++ % KEPT] = f;
@@ -1912,6 +1922,7 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
     }
     (void)stride;
     uint32_t at = ring.at;
+    if (ring.apart) at = (at + RING_LINE - 1 & ~(uint32_t)(RING_LINE - 1)) + RING_LINE, ring.apart = false;
     const bool wrapped = at + bytes > d.ring_size;
     if (wrapped) at = 0;
     const unsigned from = at / segment, to = (at + bytes - 1) / segment;

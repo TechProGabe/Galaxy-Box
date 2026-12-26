@@ -12,6 +12,7 @@
 
 #include <deque>
 #include <functional>
+#include <array>
 #include <map>
 #include <random>
 #include <string>
@@ -75,8 +76,30 @@ struct Machine {
         return nullptr;
     }
 
+    /* The GPU keeps the lines of memory that it fetched vertices from, and fetches ahead, so that what the CPU writes there later isn't
+     * seen until BREAK_VERTEX_BUFFER_CACHE. How large and how many they are on the console isn't known: here none ever goes. */
+    enum { LINE = 64, AHEAD = 1 };
+    bool caches = false;
+    std::map<uint32_t, std::array<uint8_t, LINE>> lines;
+    uint8_t vertex_[LINE];
+    const uint8_t* vertex(uint32_t gpu, uint32_t n) {
+        const uint8_t* const now = fetch(gpu, n);
+        if (!caches) return now;
+        for (uint32_t at = gpu / LINE; at <= (gpu + n - 1) / LINE + AHEAD; at++) {
+            if (lines.count(at)) continue;
+            for (const Region& r : regions)
+                if (at * LINE >= r.gpu && at * LINE + LINE <= r.gpu + r.size) memcpy(lines[at].data(), r.cpu + (at * LINE - r.gpu), LINE);
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            const auto it = lines.find((gpu + i) / LINE);
+            vertex_[i] = it == lines.end() ? now[i] : it->second[(gpu + i) % LINE];
+        }
+        return vertex_;
+    }
+
     void method(uint32_t m, uint32_t v) {
         words++;
+        if (m == 0x1710) lines.clear();
         if (m >= 0x0B00 && m < 0x0B80) {
             if (nv.iload >= 136) fail("instruction past the end", nv.iload);
             if (((m >> 2) & 3) != nv.iword) fail("instruction words out of order", m);
