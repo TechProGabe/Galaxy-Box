@@ -1,0 +1,15 @@
+diff --git a/src/JSystem/JAudio2/JASChannel.cpp b/src/JSystem/JAudio2/JASChannel.cpp
+--- a/src/JSystem/JAudio2/JASChannel.cpp
++++ b/src/JSystem/JAudio2/JASChannel.cpp
+@@ -367,7 +367,11 @@ void JASChannel::updateMixer(f32 i_volume, f32 i_pan, f32 i_fxmix, f32 i_dolby,
+         if (config.upper == 0) {
+             i_volumeOut[i] = 0;
+         } else {
++#ifdef GXB_PORT  // 4 isn't handled below, and a sequence may ask for it
++            f32 scale = 1.0f;
++#else
+             f32 scale;
++#endif
+ 
+             if (config.lower0 != 0) {
+                 switch (config.lower0) {

@@ -50,32 +50,6 @@ GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecod
 GXB_STUB(THPInit) BOOL THPInit() { said_THPInit(); return 0; }
 GXB_STUB(THPVideoDecode) s32 THPVideoDecode(void*, void*, void*, void*, void*) { said_THPVideoDecode(); return -1; }  // 0 would mean a picture came out
 
-// --- A02: sound chip and its memory (21) ---
-
-GXB_STUB(AIInit) void AIInit(u8*) { said_AIInit(); }
-GXB_STUB(AIInitDMA) void AIInitDMA(u32, u32) { said_AIInitDMA(); }
-GXB_STUB(AIRegisterDMACallback) AIDCallback AIRegisterDMACallback(AIDCallback) { said_AIRegisterDMACallback(); return nullptr; }
-GXB_STUB(AISetDSPSampleRate) void AISetDSPSampleRate(u32) { said_AISetDSPSampleRate(); }
-GXB_STUB(AIStartDMA) void AIStartDMA() { said_AIStartDMA(); }
-GXB_STUB(AIStopDMA) void AIStopDMA() { said_AIStopDMA(); }
-GXB_STUB(ARAlloc) u32 ARAlloc(u32) { said_ARAlloc(); return 0; }
-GXB_STUB(ARGetBaseAddress) u32 ARGetBaseAddress() { said_ARGetBaseAddress(); return 0; }
-GXB_STUB(ARGetSize) u32 ARGetSize() { said_ARGetSize(); return 0; }
-GXB_STUB(ARInit) u32 ARInit(u32*, u32) { said_ARInit(); return 0; }
-GXB_STUB(ARQInit) void ARQInit() { said_ARQInit(); }
-GXB_STUB(ARStartDMA) void ARStartDMA(u32, u32, u32, u32) { said_ARStartDMA(); }
-GXB_STUB(DSPAssertInt) void DSPAssertInt() { said_DSPAssertInt(); }
-GXB_STUB(DSPCheckMailFromDSP) u32 DSPCheckMailFromDSP() { said_DSPCheckMailFromDSP(); return 1; }  // loops wait for mail; there is always some
-GXB_STUB(DSPCheckMailToDSP) u32 DSPCheckMailToDSP() { said_DSPCheckMailToDSP(); return 0; }  // A02: DSPSendCommands2 (dsptask.cpp) never gets here. It first waits in a loop for Dsp_Running_Check(), on the sound thread, which is above all others, so nothing else runs again. It must call pCallback(0) at once and return
-GXB_STUB(DSPInit) void DSPInit() { said_DSPInit(); }
-GXB_STUB(DSPReadMailFromDSP) u32 DSPReadMailFromDSP() { said_DSPReadMailFromDSP(); return 0; }
-GXB_STUB(DSPSendMailToDSP) void DSPSendMailToDSP(u32) { said_DSPSendMailToDSP(); }
-GXB_STUB(__DSP_boot_task) void __DSP_boot_task(DSPTaskInfo*) { said___DSP_boot_task(); }
-GXB_DATA DSPTaskInfo* __DSP_curr_task;
-GXB_STUB(__DSP_exec_task) void __DSP_exec_task(DSPTaskInfo*, DSPTaskInfo*) { said___DSP_exec_task(); }
-GXB_DATA DSPTaskInfo* __DSP_first_task;
-GXB_STUB(__DSP_remove_task) void __DSP_remove_task(DSPTaskInfo*) { said___DSP_remove_task(); }
-
 // --- A05: sound for the Remote's speaker (1) ---
 
 GXB_STUB(WENCGetEncodeData) s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { said_WENCGetEncodeData(); return 0; }

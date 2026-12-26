@@ -1,0 +1,22 @@
+diff --git a/src/JSystem/JAudio2/JASSeqCtrl.cpp b/src/JSystem/JAudio2/JASSeqCtrl.cpp
+--- a/src/JSystem/JAudio2/JASSeqCtrl.cpp
++++ b/src/JSystem/JAudio2/JASSeqCtrl.cpp
+@@ -50,7 +50,18 @@ int JASSeqCtrl::tickProc(JASTrack* track) {
+         mTimer--;
+     checkIntr();
+ 
++#ifdef GXB_PORT  // damaged, or it would never come back
++    int commands = 0;
++#endif
+     while ((!mTimer || mCursorSwap) && !_51) {
++#ifdef GXB_PORT
++        if (++commands > GXB_SEQUENCE_COMMANDS) {
++            return gxbSequenceBad("it never waits");
++        }
++        if (!gxbSequenceHas(mReader.getCur(), GXB_SEQUENCE_LONGEST)) {
++            return gxbSequenceBad("it runs out of memory");
++        }
++#endif
+         if (mParser->parse(track) < 0)
+             return -1;
+     }

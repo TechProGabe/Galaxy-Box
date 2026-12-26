@@ -88,10 +88,6 @@ BODIES = {
     r"GXProject": "*{6} = *{7} = *{8} = 0.0f;",
     r"GDInitGDLObj": "{0}->start = {0}->ptr = static_cast<u8*>({1}); {0}->length = {2}; {0}->top = {0}->start + {2};  // inline code writes there",
     r"THPVideoDecode": "return -1;  // 0 would mean a picture came out",
-    r"DSPCheckMailFromDSP": "return 1;  // loops wait for mail; there is always some",
-    r"DSPCheckMailToDSP": "return 0;  // A02: DSPSendCommands2 (dsptask.cpp) never gets here. It first waits in a loop for "
-        "Dsp_Running_Check(), on the sound thread, which is above all others, so nothing else runs again. It must call pCallback(0) "
-        "at once and return",
     r"WPADProbe": "if ({1}) *{1} = WPAD_DEV_NOT_FOUND; " + NO_CONTROLLER,
     r"WPAD(GetInfoAsync|ControlSpeaker|SendStreamData)": NO_CONTROLLER,
 }
@@ -99,8 +95,6 @@ BODIES = {
 # Variables, by hand. {name: definition}
 DATA = {
     "__OSFpscrEnableBits": "u32 __OSFpscrEnableBits;",
-    "__DSP_first_task": "DSPTaskInfo* __DSP_first_task;",
-    "__DSP_curr_task": "DSPTaskInfo* __DSP_curr_task;",
 }
 
 # C++ functions, by hand. {mangled name: definition}

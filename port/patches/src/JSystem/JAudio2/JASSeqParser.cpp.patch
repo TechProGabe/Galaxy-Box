@@ -1,7 +1,29 @@
 diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqParser.cpp
 --- a/src/JSystem/JAudio2/JASSeqParser.cpp
 +++ b/src/JSystem/JAudio2/JASSeqParser.cpp
-@@ -560,7 +560,15 @@ s32 JASSeqParser::cmdNop(JASTrack* track, u32* args) {
+@@ -247,7 +247,11 @@ u32 JASSeqParser::readReg(JASTrack* track, u32 reg) const {
+             if (!track->mSeqCtrl.mReader.mNumStacks) {
+                 return 0;
+             }
++#ifdef GXB_PORT  // the same place, without going through another array
++            ret = track->mSeqCtrl.mReader.getLoopCount();
++#else
+             ret = track->mTrackPort.mPorts[track->mSeqCtrl.mReader.mNumStacks - 0x20 + 5];
++#endif
+             break;
+         case 0x22:
+             ret = track->getTimebase();
+@@ -484,6 +488,9 @@ s32 JASSeqParser::cmdEnvScaleSet(JASTrack* track, u32* args) {
+ 
+ s32 JASSeqParser::cmdEnvSet(JASTrack* track, u32* args) {
+     track->setOscTable(args[0], (const JASOscillator::Point*)((u8*)track->getSeqCtrl()->getAddr(args[1])));
++#ifdef GXB_PORT  // JASOscillator.cpp turns the numbers
++    track->mOscParam[args[0]].mTarget |= GXB_OSC_IN_SEQUENCE;
++#endif
+     return 0;
+ }
+ 
+@@ -560,7 +567,15 @@ s32 JASSeqParser::cmdNop(JASTrack* track, u32* args) {
  }
  
  s32 JASSeqParser::cmdFIRSet(JASTrack* track, u32* args) {
@@ -15,5 +37,112 @@ diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqPa
      track->setFIR((s16*)track->getSeqCtrl()->getAddr(args[0]));
 +#endif
      return 0;
+ }
+ 
+@@ -655,13 +670,26 @@ s32 JASSeqParser::cmdReg(JASTrack* track, u32* args) {
+         break;
+     case 8:
+         static JMath::TRandom_fast_ oRandom(0);
++#ifdef GXB_PORT  // x86 stops here
++        if (val == 0) {
++            break;
++        }
++#endif
+         val = (oRandom.rand() >> 9) % val;
+         break;
+     case 9:
++#ifdef GXB_PORT  // the PowerPC shifts everything out, x86 only looks at five bits
++        val = val < 32 ? readReg(track, reg) << val : 0;
++#else
+         val = readReg(track, reg) << val;
++#endif
+         break;
+     case 10:
++#ifdef GXB_PORT
++        val = val < 32 ? readReg(track, reg) >> val : 0;
++#else
+         val = readReg(track, reg) >> val;
++#endif
+         break;
+     default:
+         return 0;
+@@ -763,6 +791,11 @@ s32 JASSeqParser::cmdPrintf(JASTrack* track, u32* args) {
+                 break;
+             }
+ 
++#ifdef GXB_PORT
++            if (numValues >= 4) {
++                return gxbSequenceBad("a text with too many numbers");
++            }
++#endif
+             switch (formatString[i]) {
+             case 'd':
+                 formatTypes[numValues] = 0;
+@@ -799,7 +832,9 @@ s32 JASSeqParser::cmdPrintf(JASTrack* track, u32* args) {
+         }
+     }
+ 
++#ifndef GXB_PORT  // the format comes from a file, and nobody reads it
+     JASReport(formatString, values[0], values[1], values[2], values[3]);
++#endif
+     return 0;
+ }
+ 
+@@ -865,7 +900,15 @@ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
+     if (cmdCode != 0xB0) {
+         cmd = &sCmdInfo[cmdCode - 0xA0];
+     } else {
++#ifdef GXB_PORT
++        u32 ext = track->getSeqCtrl()->readByte();
++        if (ext >= 0xff) {
++            return gxbSequenceBad("a command that doesn't exist");
++        }
++        cmd = &sExtCmdInfo[ext];
++#else
+         cmd = &sExtCmdInfo[track->getSeqCtrl()->readByte()];
++#endif
+     }
+ 
+     u32 readType = cmd->argWidths | c;
+@@ -895,6 +938,41 @@ s32 JASSeqParser::parseCommand(JASTrack* track, u8 cmdCode, u16 c) {
+     if (func == nullptr) {
+         return 0;
+     }
++#ifdef GXB_PORT  // what the first argument is a place in: notes, parameters, envelopes, buses, tracks, ports
++    if (cmdCode != 0xB0) {
++        u32 count = 0xffffffff;
++        switch (cmdCode - 0xA0) {
++        case 0x11:
++        case 0x12:
++            count = 8;
++            break;
++        case 0x18:
++        case 0x19:
++        case 0x1A:
++        case 0x1B:
++        case 0x4A:
++            count = 6;
++            break;
++        case 0x47:
++        case 0x48:
++            count = 2;
++            break;
++        case 0x21:
++        case 0x22:
++        case 0x30:
++        case 0x31:
++        case 0x32:
++        case 0x33:
++        case 0x34:
++        case 0x36:
++            count = 0x10;
++            break;
++        }
++        if (args[0] >= count) {
++            return gxbSequenceBad("a command for something that isn't there");
++        }
++    }
++#endif
+     return execCommand(track, func, cmd->numArgs, args);
  }
  

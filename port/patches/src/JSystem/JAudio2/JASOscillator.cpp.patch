@@ -1,0 +1,97 @@
+diff --git a/src/JSystem/JAudio2/JASOscillator.cpp b/src/JSystem/JAudio2/JASOscillator.cpp
+--- a/src/JSystem/JAudio2/JASOscillator.cpp
++++ b/src/JSystem/JAudio2/JASOscillator.cpp
+@@ -1,4 +1,24 @@
+ #include "JSystem/JAudio2/JASOscillator.hpp"
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++
++// A point of an envelope, whose numbers are big-endian when it lies in a sequence. One that can't be is an end.
++static JASOscillator::Point getPoint(const JASOscillator::Data* data, const JASOscillator::Point* table, int index) {
++    JASOscillator::Point point = {0xf, 0, 0};
++    if (index < 0 || index >= GXB_OSC_POINTS) {
++        return point;
++    }
++    if (table != data->mTable || !(data->mTarget & GXB_OSC_IN_SEQUENCE)) {
++        return table[index];
++    }
++    if (gxbSequenceHas(&table[index], sizeof(point))) {
++        point._0 = gxbSequence16(&table[index]._0);
++        point._2 = gxbSequence16(&table[index]._2);
++        point._4 = gxbSequence16(&table[index]._4);
++    }
++    return point;
++}
++#endif
+ 
+ f32 const JASOscillator::sCurveTableLinear[17] = {
+     1.0f, 0.9375f, 0.875f, 0.8125f, 0.75f, 0.6875f, 0.625f, 0.5625f, 0.5f, 0.4375f, 0.375f, 0.3125f, 0.25f, 0.1875f, 0.125f, 0.0625f, 0.0f,
+@@ -73,8 +93,14 @@ void JASOscillator::initStart(JASOscillator::Data const* data) {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    Point first = getPoint(mData, mData->mTable, 0);
++    _10 = first._4 / 32768.0f;
++    _18 = first._0;
++#else
+     _10 = mData->mTable[0]._4 / 32768.0f;
+     _18 = mData->mTable[0]._0;
++#endif
+     _1C = 1;
+ }
+ 
+@@ -146,6 +172,33 @@ void JASOscillator::update() {
+         return;
+     }
+ 
++#ifdef GXB_PORT  // the same through getPoint(), and one that goes in circles without taking time holds its value
++    Point point = getPoint(mData, psVar1, _14);
++    for (int turns = 0; _04 >= point._2; turns++) {
++        _04 -= point._2;
++        _08 = _10;
++        _14++;
++        _0C = _08;
++        point = getPoint(mData, psVar1, _14);
++        if (point._0 == 0xf) {
++            _1C = 0;
++            return;
++        }
++        if (point._0 == 0xe || turns >= GXB_OSC_POINTS) {
++            _1C = 2;
++            return;
++        }
++        if (point._0 == 0xd) {
++            _14 = point._4;
++            point = getPoint(mData, psVar1, _14);
++        } else {
++            _18 = point._0;
++            _10 = point._4 / 32768.0f;
++        }
++    }
++
++    updateCurrentValue(point._2);
++#else
+     while (_04 >= psVar1[_14]._2) {
+         _04 -= psVar1[_14]._2;
+         _08 = _10;
+@@ -171,6 +224,7 @@ void JASOscillator::update() {
+     }
+ 
+     updateCurrentValue(psVar1[_14]._2);
++#endif
+ }
+ 
+ void JASOscillator::updateCurrentValue(f32 param_0) {
+@@ -180,7 +234,11 @@ void JASOscillator::updateCurrentValue(f32 param_0) {
+         (f32*)JASOscillator::sCurveTableSqRoot,
+         (f32*)JASOscillator::sCurveTableSampleCell,
+     };
++#ifdef GXB_PORT  // four curves, whatever the data says
++    f32* table = table_list[_18 & 3];
++#else
+     f32* table = table_list[_18];
++#endif
+     f32 fVar1 = 16.0f * (_04 / param_0);
+     u32 index = (u32)fVar1;
+     f32 fVar3 = (fVar1 - index);

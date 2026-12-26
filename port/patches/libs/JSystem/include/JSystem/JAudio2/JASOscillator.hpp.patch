@@ -1,0 +1,15 @@
+diff --git a/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp b/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp
+--- a/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp
++++ b/libs/JSystem/include/JSystem/JAudio2/JASOscillator.hpp
+@@ -73,7 +73,11 @@ struct JASOscillator {
+         return _1C == 3 || _1C == 4;
+     }
+     u32 getTarget() const {
++#ifdef GXB_PORT  // above it: GXB_OSC_IN_SEQUENCE
++        return mData->mTarget & 0xffff;
++#else
+         return mData->mTarget;
++#endif
+     }
+ 
+     /* 0x00 */ const Data* mData;

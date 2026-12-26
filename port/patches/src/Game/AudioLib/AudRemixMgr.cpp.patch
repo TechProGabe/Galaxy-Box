@@ -1,0 +1,11 @@
+diff --git a/src/Game/AudioLib/AudRemixMgr.cpp b/src/Game/AudioLib/AudRemixMgr.cpp
+--- a/src/Game/AudioLib/AudRemixMgr.cpp
++++ b/src/Game/AudioLib/AudRemixMgr.cpp
+@@ -4,6 +4,7 @@
+ AudRemixMgr::AudRemixMgr(JKRHeap* pHeap) {
+     mHeap = pHeap;
+     mGroups = nullptr;
++    mGroupCount = 0;  // stays so without the archive
+     mSoundObj = nullptr;
+     mRemixSeq = nullptr;
+ }

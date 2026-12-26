@@ -7,3 +7,36 @@ diff --git a/src/Game/AudioLib/OverwriteJAudio.cpp b/src/Game/AudioLib/Overwrite
  #include "Game/AudioLib/AudUtil.hpp"
  #include "Game/Util/FileUtil.hpp"
  #include <JSystem/JAudio2/JASAiCtrl.hpp>
+@@ -10,6 +12,8 @@
+ #include <JSystem/JAudio2/JASWaveArcLoader.hpp>
+ #include <JSystem/JSupport/JSupport.hpp>
+ #include <cstring>
++#include <gxb/game_audio.h>
++#include <gxb/log.h>
+ 
+ JASChannel* JASBank::noteOn(JASBank const* pBank, int progNo, u8 pitch, u8 velocity, u16 priority, JASChannel::Callback pCallback,
+                             void* pChannelMgr) {
+@@ -83,6 +87,13 @@ JASChannel* JASTrack::channelStart(JASTrack::TChannelMgr* pChannelMgr, u32 pitch
+ 
+     JASChannel* channel = JASBank::noteOn(bank, mProgNumber, pitch, velocity, mNoteOnPrio | mReleasePrio << 8, channelUpdateCallback, pChannelMgr);
+     if (channel == nullptr) {
++#ifdef GXB_PORT
++        // No sound, and the track goes on. That is what the Wii does too: the code below only looks, and reads address 0 there.
++        if (bank == nullptr && mProgNumber < 0xf0) {
++            gxbAudioMissingBank(mBankNumber);
++        }
++        return nullptr;
++#endif
+         if (AudUtil::isProperCurrentStageOrAudioDebugMode()) {
+             JASInstParam params;
+             if (!bank->getInstParam(mProgNumber, JSULoByte(pitch), JSULoByte(velocity), &params)) {
+@@ -169,6 +180,9 @@ bool JASWaveArc::load(JASHeap* pHeap) {
+     }
+ 
+     if (mHeap.alloc(pHeap, mFileLength) == false) {
++#ifdef GXB_PORT
++        gxb_log("audio: no room for a wave file of %u KB. Its sounds are silent", (unsigned)mFileLength / 1024);
++#endif
+         return false;
+     }
+     return sendLoadCmd();

@@ -1,18 +1,19 @@
 diff --git a/src/Game/AudioLib/AudParams.cpp b/src/Game/AudioLib/AudParams.cpp
 --- a/src/Game/AudioLib/AudParams.cpp
 +++ b/src/Game/AudioLib/AudParams.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  #include "Game/AudioLib/AudParams.hpp"
++#include <gxb/game_audio.h>
 +#include <gxb/mem.h>
  
  namespace AudParams {
  
-@@ -18,7 +19,7 @@ namespace AudParams {
+@@ -18,7 +20,7 @@ namespace AudParams {
      const int numFreeStream = 3;
      const int numFreeSoundChild = 160;
      const int aramAddr = nullptr;
 -    const int aramSize = 0xE00000;
-+    const int aramSize = GXB_MEM_ARAM_BYTES;
++    const int aramSize = GXB_MEM_ARAM_BYTES - GXB_ARAM_RESERVED;
      const int workAreaSize = 0x1000;
      const int audioThreadPriority = 2;
      const int dvdThreadPriority = 5;

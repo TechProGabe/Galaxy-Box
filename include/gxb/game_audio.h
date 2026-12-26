@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Between the game's sound code (JAudio2, with patches) and the voices of gxb/audio.h (card A02). Everything here runs on the
+// game's audio thread, unless it says otherwise. How it works: docs/audio.md, "The game's sound".
+//
+// The numbers of docs/audio-format.md that the console needs are in this file and nowhere else.
+#pragma once
+
+#include "gxb/audio.h"
+
+struct JASWaveInfo;
+namespace JASDsp { struct TChannel; }
+
+// --- sample memory: the Wii's ARAM -------------------------------------------------------------------------------------------
+// The first GXB_MEM_ARAM_BYTES of MEM2. An address in it is an offset, as on the Wii: below 0x04000000, or the game takes it for
+// a pointer. The first bytes are ours, so 0 is never the address of a sample: 4,096 of silence, then the oscillators' waves.
+#define GXB_ARAM_RESERVED 0x4000u
+
+// --- the pack's sound format ----------------------------------------------------------------------------------------------------
+#define GXB_ADPCM_FORMAT 0u        // JASWaveInfo::mFormat of every wave, and the format of every stream
+#define GXB_STREAM_SECTOR 2048u    // a stream's header, and what the size of its blocks is rounded up to
+
+inline unsigned gxbAdpcmBytes(unsigned samples) { return samples / GXB_ADPCM_BLOCK_SAMPLES * GXB_ADPCM_BLOCK_BYTES; }
+
+// A place in the disc's wave, in samples of the pack's wave: `stretch` is mpLastSample.
+inline unsigned gxbWaveSample(unsigned sample, int stretch) {
+    const long long moved = (long long)sample + (((long long)sample * stretch) >> 15);
+    return moved < 0 ? 0u : (unsigned)moved / GXB_ADPCM_BLOCK_SAMPLES * GXB_ADPCM_BLOCK_SAMPLES;
+}
+
+inline unsigned gxbStreamStride(unsigned blockBytes, unsigned channels) {
+    return (0x20u + blockBytes * channels + GXB_STREAM_SECTOR - 1u) / GXB_STREAM_SECTOR * GXB_STREAM_SECTOR;
+}
+
+// Envelopes, filters and jump tables inside a sequence are big-endian, as on the disc. The ones in a bank aren't.
+inline short gxbSequence16(const void* at) {
+    const unsigned char* bytes = (const unsigned char*)at;
+    return (short)(bytes[0] << 8 | bytes[1]);
+}
+
+// --- called by the patches ---------------------------------------------------------------------------------------------------------
+void gxbAudioOpen();               // JASDsp::boot: the chip, the sample memory
+void gxbAudioRound();              // once for each AUDIOMSG_DMA: all steps that are due by now
+void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 to + 15 are up to date for this step
+void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
+void gxbDspMixerLevel(float level);
+
+void gxbAudioMissingBank(unsigned bank);  // one line in the log for each bank, not for each note
+
+// False, and logged, if the game would follow an offset or count out of the file. src/sdk/ax/check.cpp
+bool gxbBankGood(const void* bank);
+bool gxbWavesGood(const void* waveTable);
+
+// --- sequences ---------------------------------------------------------------------------------------------------------------------
+// They are programs, as they are on the disc, and nothing checks them before they run. So the player does: it reads only where
+// memory is, uses only what a track has, and stops a track that never waits.
+#define GXB_SEQUENCE_LONGEST 256         // bytes of one command, with a text
+#define GXB_SEQUENCE_COMMANDS 0x4000     // in one tick. Music needs a few dozen
+
+bool gxbSequenceHas(const void* at, unsigned bytes);
+int gxbSequenceBad(const char* what);  // logs, and returns what ends a track
+
+// JASOscillator::Data::mTarget: its mTable is in a sequence, so big-endian. The game's own targets are 0 to 6.
+#define GXB_OSC_IN_SEQUENCE 0x10000u
+#define GXB_OSC_POINTS 256               // the longest envelope that is followed

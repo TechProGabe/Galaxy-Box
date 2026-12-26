@@ -1,0 +1,160 @@
+diff --git a/src/JSystem/JAudio2/JASAramStream.cpp b/src/JSystem/JAudio2/JASAramStream.cpp
+--- a/src/JSystem/JAudio2/JASAramStream.cpp
++++ b/src/JSystem/JAudio2/JASAramStream.cpp
+@@ -10,6 +10,10 @@
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
+ #include "JSystem/JSupport/JSupport.hpp"
+ #include <revolution/os/OSCache.h>
++#ifdef GXB_PORT  // A03: what is here only makes the streams of docs/audio-format.md play. See docs/audio.md, "Streams"
++#include <gxb/game_audio.h>
++#include <gxb/log.h>
++#endif
+ 
+ JASTaskThread* JASAramStream::sLoadThread;
+ 
+@@ -28,7 +32,11 @@ void JASAramStream::initSystem(u32 block_size, u32 channel_max) {
+             sLoadThread = JASDvd::getThreadPointer();
+         }
+ 
++#ifdef GXB_PORT
++        sReadBuffer = new (JASDram, 0x20) u8[gxbStreamStride(block_size, channel_max)];
++#else
+         sReadBuffer = new (JASDram, 0x20) u8[(block_size + 0x20) * channel_max];
++#endif
+         sBlockSize = block_size;
+         sChannelMax = channel_max;
+         UNK_BOOL_A = false;
+@@ -234,7 +242,20 @@ bool JASAramStream::headerLoad(u32 param_0, int param_1) {
+ 
+     DCInvalidateRange(sReadBuffer, sizeof(Header));
+     Header* header = (Header*)sReadBuffer;
++#ifdef GXB_PORT
++    // The format has 16 bits, and starts in front of what the struct calls so.
++    u16 format = *(u16*)&header->_4[4];
++    if (format != GXB_ADPCM_FORMAT || header->channels == 0 || header->channels > sChannelMax || header->block_size != sBlockSize ||
++        header->_10 <= 0 || header->loop_end <= 0 || header->loop_start < 0 || header->loop_start >= header->loop_end) {
++        GXB_LOG_ONCE("audio: a stream isn't in the pack's format, or damaged. Not played");
++        return false;
++    }
++#endif
++#ifdef GXB_PORT
++    _158 = format;
++#else
+     _158 = header->format;
++#endif
+     mChannelNum = header->channels;
+     _164 = header->_10;
+     mLoop = header->loop != 0;
+@@ -246,7 +267,9 @@ bool JASAramStream::headerLoad(u32 param_0, int param_1) {
+     _10C = 0;
+     _160 = (param_0 / sBlockSize) / header->channels;
+     mBufCount = _160;
++#ifndef GXB_PORT  // the ring keeps its size: a voice can't change its loop while it plays
+     mBufCount--;
++#endif
+     _108 = mBufCount;
+     u32 local_2c = (mLoopEnd - 1) / getBlockSamples();
+     if (local_2c <= mBufCount && mLoop) {
+@@ -294,11 +317,16 @@ bool JASAramStream::load() {
+         return false;
+     }
+ 
++#ifdef GXB_PORT  // whole sectors, and every block is full
++    u32 size = gxbStreamStride(sBlockSize, mChannelNum);
++    u32 offset = mBlock * size + GXB_STREAM_SECTOR;
++#else
+     u32 size = sBlockSize * mChannelNum + sizeof(BlockHeader);
+     u32 offset = mBlock * size + sizeof(Header);
+     if (mBlock == loop_end_block) {
+         size = mDvdFileInfo.length - offset;
+     }
++#endif
+ 
+     if (DVDReadPrio(&mDvdFileInfo, sReadBuffer, size, offset, 1) < 0) {
+         UNK_BOOL_B = true;
+@@ -307,6 +335,9 @@ bool JASAramStream::load() {
+ 
+     DCInvalidateRange(sReadBuffer, size);
+     BlockHeader* bhead = (BlockHeader*)sReadBuffer;
++#ifdef GXB_PORT
++    bhead->_4 = sBlockSize;  // always, and never what a damaged one says
++#endif
+     if (_114 != 0) {
+         return false;
+     }
+@@ -321,6 +352,11 @@ bool JASAramStream::load() {
+     }
+ 
+     _10C++;
++#ifdef GXB_PORT
++    if (_10C >= _108) {
++        _10C = 0;
++    }
++#else
+     if (_10C >= _108) {
+         u32 r28 = mBlock;
+         r28 += _108 - 1;
+@@ -345,6 +381,7 @@ bool JASAramStream::load() {
+ 
+         _10C = 0;
+     }
++#endif
+ 
+     mBlock++;
+     if (mBlock > loop_end_block && mLoop) {
+@@ -430,6 +467,15 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+                     _0C0 = false;
+                 }
+ 
++#ifdef GXB_PORT  // a loop lies on whole blocks: load() goes back, and the ring just goes on
++                if (mLoop && _0B8 >= mLoopEnd) {
++                    _0B8 -= mLoopEnd - mLoopStart;
++                    if (_0C4 < 0xffffffff) {
++                        _0C4++;
++                    }
++                }
++#endif
++
+                 if (_0B8 > mLoopEnd) {
+                     UNK_BOOL_B = true;
+                 }
+@@ -442,7 +488,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+ 
+                 fvar1 /= _164;
+                 _0C8 = fvar1;
++#ifdef GXB_PORT
++                if (!mLoop && _0B8 + 400 >= mLoopEnd && !_0C0) {
++#else
+                 if (_0B8 + 400 >= mLoopEnd && !_0C0) {
++#endif
+                     if (mLoop) {
+                         u32 uvar5 = _0BC + 1;
+                         if (uvar5 >= mBufCount) {
+@@ -458,7 +508,11 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+                         _12C |= 8;
+                     }
+ 
++#ifdef GXB_PORT  // the last block may be full
++                    i_dspChannel->_74 -= block_samples * mBufCount - _0BC * block_samples - ((mLoopEnd - 1) % block_samples + 1);
++#else
+                     i_dspChannel->_74 -= block_samples * mBufCount - _0BC * block_samples - mLoopEnd % block_samples;
++#endif
+                     _11C = i_dspChannel->_74;
+                     _12C |= 1;
+                     _0BC += (mLoopEnd - 1) / block_samples - mLoopStart / block_samples + 1;
+@@ -493,6 +547,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+ 
+                     if (cmp) {
+                         _0BC -= mBufCount;
++#ifndef GXB_PORT  // the ring keeps its size
+                         if (_0AD) {
+                             if (!_0C0) {
+                                 i_dspChannel->_74 += block_samples;
+@@ -518,6 +573,7 @@ void JASAramStream::updateChannel(u32 i_callbackType, JASChannel* i_channel, JAS
+                                 }
+                             }
+                         }
++#endif
+                     }
+                 } else {
+                     if (_118 == 0 && !UNK_BOOL_A) {

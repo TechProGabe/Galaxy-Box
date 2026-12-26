@@ -1,7 +1,29 @@
 diff --git a/src/JSystem/JAudio2/JASBNKParser.cpp b/src/JSystem/JAudio2/JASBNKParser.cpp
 --- a/src/JSystem/JAudio2/JASBNKParser.cpp
 +++ b/src/JSystem/JAudio2/JASBNKParser.cpp
-@@ -201,7 +201,7 @@ JASBasicBank* JASBNKParser::Ver1::createBasicBank(void const* stream, JKRHeap* h
+@@ -10,6 +10,9 @@
+ #include "JSystem/JAudio2/JASInstSense.hpp"
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
+ #include "JSystem/JSupport/JSupport.hpp"
++#ifdef GXB_PORT  // src/sdk/ax/check.cpp
++#include <gxb/game_audio.h>
++#endif
+ 
+ template < typename T >
+ inline T readStream(void const* stream, u32 offset) {
+@@ -17,6 +20,11 @@ inline T readStream(void const* stream, u32 offset) {
+ }
+ 
+ JASBank* JASBNKParser::createBank(void const* stream, JKRHeap* heap) {
++#ifdef GXB_PORT
++    if (!gxbBankGood(stream)) {
++        return nullptr;
++    }
++#endif
+     return createBasicBank(stream, heap);
+ }
+ 
+@@ -201,7 +209,7 @@ JASBasicBank* JASBNKParser::Ver1::createBasicBank(void const* stream, JKRHeap* h
      return bank;
  }
  
