@@ -1,0 +1,15 @@
+diff --git a/src/Game/Screen/ScreenAlphaCapture.cpp b/src/Game/Screen/ScreenAlphaCapture.cpp
+--- a/src/Game/Screen/ScreenAlphaCapture.cpp
++++ b/src/Game/Screen/ScreenAlphaCapture.cpp
+@@ -25,7 +25,11 @@ void ScreenAlphaCapture::createScreenAlpha(s32 textureIndex, f32 screenScale) {
+     MR::CurrentHeapRestorer heapRestorer(MR::getSceneHeapGDDR3());
+ 
+     mTexture[textureIndex] = new JUTTexture(static_cast< s32 >(JUTVideo::getManager()->getFbWidth()) * screenScale,
++#ifdef GXB_PORT
++                                            static_cast< s32 >(JUTVideo::getManager()->getEfbHeight()) * screenScale, GX_TF_I8, true);
++#else
+                                             static_cast< s32 >(JUTVideo::getManager()->getEfbHeight()) * screenScale, GX_TF_I8);
++#endif
+     mTexture[textureIndex]->mWrapS = GX_CLAMP;
+     mTexture[textureIndex]->mWrapT = GX_CLAMP;
+     mTexture[textureIndex]->mMinType = GX_LINEAR;

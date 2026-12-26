@@ -83,6 +83,7 @@ struct Frame {
     uint32_t sync_us;                     /* emptying the CPU's caches; part of cpu_us */
     uint32_t push_bytes, ring_bytes;
     uint32_t draws, joined, vertices;
+    uint32_t copies, copy_pixels;         /* screen copies, and the pixels drawn for them */
 };
 extern Frame last;                        /* the frame before the current one */
 
@@ -92,7 +93,9 @@ struct Marks {                            /* the most seen since start() */
     uint32_t frame_us, cpu_us;
     uint32_t wait_us;                     /* one wait */
     uint32_t sync_us;
-    uint32_t copies_bytes;
+    uint32_t copies_bytes;                /* held at one time */
+    uint32_t copies_early;                /* times one had to go in the picture that used it. Not a mark: all since start() */
+    uint32_t copy_pixels;                 /* in one frame */
 };
 extern Marks most;
 
@@ -133,9 +136,12 @@ bool query_result(unsigned slot, uint32_t* pixels);
 /* --- between the driver's own files ------------------------------------------------------------- */
 extern Config config;
 void log_line(const char* format, ...) __attribute__((format(printf, 1, 2)));
+void count_copy(uint32_t pixels);
 void copy_reset();
 void copy_texture(const gx::Copy& c);
 const GxbTexture* copy_find(const gx::TexQuery& q);
+void copy_done(const void* image);
+void copy_forget(uintptr_t start, uint32_t bytes);
 
 } /* namespace nv2a */
 } /* namespace gxb */

@@ -100,6 +100,15 @@ uint32_t gx_note_count(const char* name) {
 void gx_name(const char* name) { drawing = name; }
 const char* current_name() { return drawing; }
 
+void hw_let_go(uintptr_t start, uint32_t bytes) {
+    const auto in = [&](const void* p) { return (uintptr_t)p - start < bytes; };
+    if (in(drawing)) drawing = nullptr;
+    for (unsigned m = 0; m < 8; m++)
+        if (in(hw.image[m])) hw.image[m] = nullptr, hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
+    for (Palette& p : hw.palettes)
+        if (in(p.p)) p.p = nullptr;
+}
+
 /* ---- registers ---- */
 
 namespace {

@@ -1,0 +1,26 @@
+diff --git a/src/Game/Screen/DepthOfFieldBlur.cpp b/src/Game/Screen/DepthOfFieldBlur.cpp
+--- a/src/Game/Screen/DepthOfFieldBlur.cpp
++++ b/src/Game/Screen/DepthOfFieldBlur.cpp
+@@ -8,6 +8,9 @@
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace {
+     // static const s32 sFirstBlurCount = _;
+@@ -48,6 +51,12 @@ void DepthOfFieldBlur::draw() const {
+     createBlurTexture();
+     ImageEffectLocalUtil::capture(_20, 1, 0, GX_TF_Z8, true, 0);
+     drawFinal();
++#ifdef GXB_PORT
++    JUTTexture* const done[] = {_18, _1C, _20, _24, _28};
++    for (u32 i = 0; i < ARRAY_SIZE(done); i++) {
++        gxb_copy_done(done[i]->mImage);
++    }
++#endif
+     MR::loadProjectionMtx();
+     MR::loadViewMtx();
+ }

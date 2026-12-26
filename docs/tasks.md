@@ -62,9 +62,9 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
 | ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where. Starting sizes are in [memory.md](memory.md), from S03 | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
-| ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09. `stationed.gddr` has 2,081,280 bytes free: the Wii's three frame buffers are no longer allocated | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
+| ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09. `stationed.gddr` has 2,081,280 bytes free: the Wii's three frame buffers are no longer allocated. Whatever frees converted textures or meshes one at a time must call `gxb_gpu_let_go` or `gxbBlockLetGo` first | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
 | ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x20000 gives back 384 KB: G05 uses 115,712 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
-| ☐ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
+| ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
@@ -81,9 +81,9 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
 | ☐ | **G06** | J3D packets on converted meshes; **title screen**. Its part of [model-format.md](model-format.md): `calcCurrentMtx()` once per new material, `vertices` and `commands` loaded apart | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right. *Built and tested on made-up models; the title screen needs the real files and a console* |
 | ☐ | **G07** | 2D: J2D, nw4r layouts, text. | `port/patches/src/{nw4r,JSystem/J2D*}`, `src/sdk/layout/` | G05, P06 | All menus readable in 4:3 and 16:9. *Built and tested on made-up menus; real menus need S06 and G06* |
-| ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works |
+| ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works. *Built; waiting for the owner: page 9 of the graphics test in [first-boot.md](first-boot.md)* |
 | ☐ | **G09** | Particles (`JParticle`) in batches. `JPABaseShape::makeColorTable` reads one key past the end: test the index first ([prep-tool.md](prep-tool.md)) | `port/patches/src/JSystem/JParticle/` | G05, P06 | 1,000 particles under 2 ms on a console |
-| ☐ | **G10** | Bloom, blur, depth of field | `src/fx/post/` | G08 | Under 4 ms of GPU time |
+| ☐ | **G10** | Bloom, blur, depth of field. Screen blur and depth of field wait for depth copies (G08 gives them "near", so they stay sharp) | `src/fx/post/` | G08 | Under 4 ms of GPU time |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha isn't drawn yet: check if the shadows need it | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
 | ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have. Indirect stages in 2D materials (G07) are drawn without the bending. `FurShader` and `FurCtrl` read display lists and vertex arrays that converted models no longer have. `NormalMapBase::drawShape` loads matrices with `gxb::model::load_slot`; `KirairaChain.cpp:103` calls `mModelDrawer->mShapeDraw->draw()` | `src/fx/misc/` | G08 | As in the renderer doc |

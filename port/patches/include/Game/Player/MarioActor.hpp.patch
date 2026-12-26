@@ -1,0 +1,13 @@
+diff --git a/include/Game/Player/MarioActor.hpp b/include/Game/Player/MarioActor.hpp
+--- a/include/Game/Player/MarioActor.hpp
++++ b/include/Game/Player/MarioActor.hpp
+@@ -402,6 +402,9 @@ public:
+     void drawWallShade(const TVec3f&, const TVec3f&, f32) const;
+     void drawSpinInhibit() const;
+     void drawColdWaterDamage() const;
++#ifdef GXB_PORT
++    void drawRasterCopy(u16) const;
++#endif
+     void setRasterScroll(s32, s32, s32);
+     void updateRasterScroll();
+     void drawRasterScroll(f32, s16, f32) const;

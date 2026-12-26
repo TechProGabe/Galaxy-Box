@@ -6,6 +6,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "gxb/gpu.h"
 #include "gxb/mesh.h"
 #include "gxb/texture.h"
 #include "nv2a/gfx_test_font.h"
@@ -842,6 +843,112 @@ void page_tev(float) {
     copy_cell("COPY HALF", true);
 }
 
+// --- page: copies in every format ---------------------------------------------------------------------------------
+enum Shown { COLOR, ALPHA };
+struct CopyCase {
+    const char* label;
+    int format;
+    bool half;
+    Shown show;                                          // which of the copy's channels are drawn
+    int tolerance;
+    Rgba (*want)(Rgba seen);
+};
+Rgba gray(float v) { return {clamp8(v), clamp8(v), clamp8(v), 255}; }
+Rgba bright(Rgba c) { return gray(static_cast<float>(c.r * 66 + c.g * 129 + c.b * 25) / 256 + 16); }
+Rgba same(Rgba c) { return {c.r, c.g, c.b, 255}; }
+void show_copy(const void* name, u16 size, Shown show) {
+    GXTexObj o;
+    GXInitTexObj(&o, const_cast<void*>(name), size, size, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&o, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&o, GX_TEXMAP0);
+    textured();
+    stage(0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, show == ALPHA ? GX_CC_TEXA : GX_CC_TEXC, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+}
+void page_copies(float) {
+    static const CopyCase cases[] = {
+        {"RGB565", GX_TF_RGB565, false, COLOR, 5, same},
+        {"I8", GX_TF_I8, false, COLOR, 3, bright},
+        {"I8 HALF", GX_TF_I8, true, COLOR, 3, bright},
+        {"IA8 COLOR", GX_TF_IA8, false, COLOR, 3, bright},
+        {"IA8 ALPHA", GX_TF_IA8, false, ALPHA, 2, [](Rgba c) { return gray(c.a); }},
+        {"ALPHA", GX_CTF_A8, false, COLOR, 2, [](Rgba c) { return gray(c.a); }},
+        {"RED", GX_CTF_R8, false, COLOR, 2, [](Rgba c) { return gray(c.r); }},
+        {"GREEN", GX_CTF_G8, false, COLOR, 2, [](Rgba c) { return gray(c.g); }},
+        {"BLUE", GX_CTF_B8, false, COLOR, 2, [](Rgba c) { return gray(c.b); }},
+        {"DEPTH", GX_TF_Z8, true, COLOR, 0, [](Rgba) { return kBlack; }},
+    };
+    static char names[4][32];                            // so that the copies of one picture share memory, too
+    const auto patch = [](Place p) {
+        for (uint32_t i = 0; i < 64; i++)
+            box(p.x + static_cast<float>(i & 7) * 8, p.y + static_cast<float>(i >> 3) * 8, 8, 8, patches(i & 7, i >> 3));
+    };
+    const auto wanted = [](Place p, Rgba (*f)(Rgba)) {
+        Rgba want[64];
+        for (uint32_t i = 0; i < 64; i++) want[i] = f(patches(i & 7, i >> 3));
+        plain();
+        answer(p, want);
+    };
+    const auto hide = [](Place p) { box(p.x, p.y, kHalf, kHigh, {200, 0, 200, 255}); };       // must disappear
+    int n = 0;
+    for (const CopyCase& c : cases) {
+        const Place p = cell(c.label, c.tolerance);
+        char* const name = names[n++ & 3];
+        patch(p);
+        const u16 size = c.half ? kHalf / 2 : kHalf;
+        GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh);
+        GXSetTexCopyDst(size, size, c.format, c.half);
+        GXCopyTex(name, GX_FALSE);
+        hide(p);
+        show_copy(name, size, c.show);
+        draw_texture(p);
+        wanted(p, c.want);
+        gxb_copy_done(name);
+    }
+    // a whole screen, as the game takes one: only this cell's part of it is drawn
+    for (int i = 0; i < 2; i++) {
+        const int format = i ? GX_TF_RGBA8 : GX_TF_RGB565;
+        const Place p = cell(i ? "SCREEN 8888" : "SCREEN 565", 9);
+        patch(p);
+        GXSetTexCopySrc(0, 0, 640, 480);
+        GXSetTexCopyDst(640, 480, format, GX_FALSE);
+        GXCopyTex(names[0], GX_FALSE);
+        hide(p);
+        show_copy(names[0], 640, COLOR);
+        picture(p.x, p.y, kHalf, kHigh, p.x / 640, p.y / 480, (p.x + kHalf) / 640, (p.y + kHigh) / 480);
+        wanted(p, same);
+        gxb_copy_done(names[0]);
+    }
+    // a copy of a copy, half the size
+    Place p = cell("COPY TWICE", 9);
+    patch(p);
+    GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh);
+    GXSetTexCopyDst(kHalf, kHigh, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(names[0], GX_FALSE);
+    hide(p);
+    gxb_copy_again(names[0], names[1], kHalf / 2, kHigh / 2, GX_TF_RGB565);
+    show_copy(names[1], kHalf / 2, COLOR);
+    draw_texture(p);
+    wanted(p, same);
+    // the copy clears what it took, but only what may be written: here not the blue and red below it, only alpha
+    p = cell("CLEAR ALPHA", 2);
+    patch(p);
+    GXSetCopyClear(GXColor{0, 0, 0, 0}, 0xFFFFFF);
+    GXSetColorUpdate(GX_FALSE);
+    GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh / 2);
+    GXSetTexCopyDst(kHalf, kHigh / 2, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(names[0], GX_TRUE);
+    GXSetColorUpdate(GX_TRUE);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_ZERO, GX_BL_DSTALPHA, GX_LO_COPY);
+    box(p.x, p.y, kHalf, kHigh, kWhite);
+    Rgba want[64];
+    for (uint32_t i = 0; i < 64; i++) {
+        const Rgba c = patches(i & 7, i >> 3);
+        want[i] = i < 32 ? kBlack : mix(kBlack, c, static_cast<float>(c.a) / 255);
+    }
+    plain();
+    answer(p, want);
+}
+
 // --- meshes ------------------------------------------------------------------------------------------------------
 // Converted meshes as the PC makes them: docs/mesh-format.md.
 struct Model {
@@ -1046,6 +1153,7 @@ const Page pages[] = {
     {"TEXTURE FORMATS", page_formats, {HALVES, "8 BY 8 SHARP SQUARES. NO SHIFT BY HALF A SQUARE,", "NO SWAPPED COLORS."}},
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
+    {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 

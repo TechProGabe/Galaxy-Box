@@ -117,6 +117,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/nv2a/run.py
 
+      - name: Screen copies and freed memory
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/targets/run.py
+
       - name: Pads and the made-up Remote
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/input/run.py

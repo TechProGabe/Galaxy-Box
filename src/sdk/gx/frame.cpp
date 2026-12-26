@@ -2,6 +2,7 @@
  *
  * GXInit, copies out of the frame buffer, waiting for the GPU, and the calls about a FIFO that isn't there. */
 #include "gx_calls.h"
+#include "gxb/gpu.h"
 #include "hw.h"
 
 using namespace gxb::gx;
@@ -30,10 +31,13 @@ uint32_t done_fence;
 
 uint32_t fence_now() {
     draw_flush();
-    return hw.drv ? hw.drv->fence() : 0;
+    return hw.drv ? draw_fence() : 0;
 }
 void wait_for(uint32_t f) {
-    if (hw.drv && !hw.drv->passed(f)) hw.drv->wait(f);
+    if (!hw.drv || hw.drv->passed(f)) return;
+    hw.inside = true;
+    hw.drv->wait(f);
+    hw.inside = false;
 }
 void add_wait(uint32_t token) {
     const uint8_t next = (uint8_t)((wait_put + 1) % WAITS);
@@ -49,21 +53,34 @@ void add_wait(uint32_t token) {
 }
 
 /* target pixels of a source rectangle */
-Copy source(const Rect& r) {
+Copy source(const Rect& r, uint32_t tex_w, uint32_t tex_h) {
     const Target& t = hw.target;
     const auto at = [](float v, int limit) { return v <= 0 ? 0 : v >= (float)limit ? limit : (int)(v + 0.5f); };
     const int l = at(t.x + r.x * t.sx, t.width), right = at(t.x + (float)(r.x + r.w) * t.sx, t.width);
     const int top = at(t.y + r.y * t.sy, t.height), bottom = at(t.y + (float)(r.y + r.h) * t.sy, t.height);
     Copy c = {};
+    c.tex_w = (uint16_t)tex_w, c.tex_h = (uint16_t)tex_h;
+    c.full_w = (uint16_t)((float)tex_w * t.sx + 0.5f), c.full_h = (uint16_t)((float)tex_h * t.sy + 0.5f);
     c.x = (uint16_t)l, c.y = (uint16_t)top, c.w = (uint16_t)(right - l), c.h = (uint16_t)(bottom - top);
     return c;
+}
+void ask_again() {
+    hw.tex_dirty |= hw.tex_asked;
+    if (hw.tex_asked) hw.dirty |= D_TEX;
 }
 void copy(const Copy& c, bool clear) {
     draw_flush();
     if (!hw.drv) return note(N_no_driver);
+    hw.inside = true;                     /* the one that shows the picture waits */
     if (hw.drv->copy) hw.drv->copy(c);
+    hw.inside = false;
     if (clear) draw_clear(c, frame.clear_color, frame.clear_z);
+    /* The driver's textures move when a copy needs room, and asking for one is what keeps it: so once a frame at least */
+    ask_again();
     if (c.display) return;
+    /* A copy never reaches the game's memory. What was there before must not pass for a converted texture */
+    uint32_t* const magic = (uint32_t*)const_cast<void*>(c.dest);
+    if (!((uintptr_t)magic & 3) && *magic == GXB_TEX_MAGIC) *magic = 0;
     /* whoever reads this texture has to ask for it again */
     for (unsigned m = 0; m < 8; m++)
         if (hw.image[m] == c.dest) hw.tex_dirty |= (uint8_t)(1u << m), hw.dirty |= D_TEX;
@@ -153,6 +170,7 @@ GXFifoObj* GXInit(void* base, u32 size) {
     draw_reset();
     vtx_forget();
     memset(&frame, 0, sizeof frame);
+    wait_put = wait_get = 0;              /* fences of a GPU that was started again would never pass */
     if (!hw.memory_set) hw.memory = (uintptr_t)base & ~(uintptr_t)0x1FFFFFFF;
     /* The game's FIFO memory: the chip that read it is gone, so the program caches live there. */
     if (!hw.drv) note(N_no_driver);
@@ -206,22 +224,34 @@ void GXSetDispCopyGamma(GXGamma g) {
     frame.gamma = (uint8_t)g;
 }
 void GXCopyDisp(void* dest, GXBool clear) {
-    Copy c = source(frame.disp);
+    Copy c = source(frame.disp, frame.disp_w, frame.disp_h);
     c.dest = dest;
-    c.tex_w = frame.disp_w, c.tex_h = frame.disp_h;
     c.display = 1;
     c.gamma = frame.gamma;
     copy(c, clear);
 }
 void GXCopyTex(void* dest, GXBool clear) {
-    Copy c = source(frame.tex);
+    Copy c = source(frame.tex, frame.tex_w, frame.tex_h);
     c.dest = dest;
-    c.tex_w = frame.tex_w, c.tex_h = frame.tex_h;
     c.format = frame.tex_format;
     c.half = frame.tex_half;
     copy(c, clear);
 }
 void GXClearBoundingBox(void) {}
+
+/* gxb/gpu.h */
+void gxb_copy_again(const void* from, void* dest, unsigned width, unsigned height, unsigned format) {
+    Copy c = {};
+    c.from = from, c.dest = dest;
+    c.w = c.tex_w = c.full_w = (uint16_t)width, c.h = c.tex_h = c.full_h = (uint16_t)height;
+    c.format = (uint8_t)format;
+    copy(c, false);
+}
+void gxb_copy_done(const void* image) {
+    if (!hw.drv || !hw.drv->copy_done) return;
+    hw.drv->copy_done(image);
+    ask_again();
+}
 
 /* ---- waiting ---- */
 

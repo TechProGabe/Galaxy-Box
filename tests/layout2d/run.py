@@ -94,7 +94,7 @@ def build(cxx, folder, checked, name):
     game = [path for part in ("nw4r/lyt", "nw4r/ut", "nw4r/math", "JSystem/J2DGraph")
             for path in sorted((PETARI / "src" / part).glob("*.cpp")) if path.stem not in LEFT_OUT]
     game += [PETARI / path for path in GAME] + sorted((ROOT / "src/sdk/layout").glob("*.cpp")) + [HERE / "game_side.cpp"]
-    host = [HERE / "test_layout2d.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/copy.cpp",
+    host = [HERE / "test_layout2d.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/targets.cpp",
             ROOT / "src/nv2a/tiles.cpp", *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
     extra = CHECKED if checked else []
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]

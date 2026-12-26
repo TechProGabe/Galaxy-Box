@@ -82,6 +82,8 @@ struct Hw {
     uint32_t bp_mask;             /* for the next BP write only */
     uint32_t dirty;
     uint8_t tex_dirty;
+    uint8_t tex_asked;            /* maps whose texture the driver answered for: only good until its next copy */
+    bool inside;                  /* waiting inside a call, so another thread may be running: gx_let_go() */
     uint8_t slot_src[SLOTS];      /* what each palette slot in the constants came from: GX index, 0xFF nothing */
     uintptr_t memory;
     bool memory_set;
@@ -98,6 +100,7 @@ void hw_array(unsigned i, const void* p);    /* exact pointers, where the caller
 void hw_image(unsigned map, const void* p);
 void hw_palette(const void* p, unsigned at, unsigned entries);
 const Palette* hw_palette_of(unsigned map);
+void hw_let_go(uintptr_t start, uint32_t bytes);   /* forgets pointers into it */
 void hw_fog(uint8_t type, float start, float end, float near, float far);
 const Fog& hw_fog_now();
 void fog_registers(unsigned type, float start, float end, float near, float far, uint32_t w[4]);   /* 0xEE.. */
@@ -160,6 +163,7 @@ bool draw_ready();                /* false: nothing would come of a draw now */
 void draw(const Source& s);
 void draw_flush();                /* push the draw that is being joined */
 void draw_reset();                /* all GPU state unknown */
+uint32_t draw_fence();            /* after everything drawn so far; draw_flush() first */
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth);
 bool draw_setup(uint8_t* mem, uint32_t size);
 

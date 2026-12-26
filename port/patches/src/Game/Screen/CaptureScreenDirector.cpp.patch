@@ -1,0 +1,15 @@
+diff --git a/src/Game/Screen/CaptureScreenDirector.cpp b/src/Game/Screen/CaptureScreenDirector.cpp
+--- a/src/Game/Screen/CaptureScreenDirector.cpp
++++ b/src/Game/Screen/CaptureScreenDirector.cpp
+@@ -16,7 +16,11 @@ namespace {
+ CaptureScreenDirector::CaptureScreenDirector() : NameObj("画面キャプチャ"), _C(nullptr), mTimingType("Indirect"), mTexture(nullptr), _18(false) {
+     MR::CurrentHeapRestorer heapRestorer(MR::getStationedHeapGDDR3());
+ 
++#ifdef GXB_PORT
++    mTexture = new JUTTexture(JUTVideo::getManager()->getRenderMode()->fbWidth, JUTVideo::getManager()->getRenderMode()->efbHeight, GX_TF_RGB565, true);
++#else
+     mTexture = new JUTTexture(JUTVideo::getManager()->getRenderMode()->fbWidth, JUTVideo::getManager()->getRenderMode()->efbHeight, GX_TF_RGB565);
++#endif
+ }
+ 
+ void CaptureScreenDirector::captureIfAllow(const char* pName) {

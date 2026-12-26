@@ -1,0 +1,27 @@
+diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
+--- a/src/Game/Screen/BloomEffect.cpp
++++ b/src/Game/Screen/BloomEffect.cpp
+@@ -13,6 +13,9 @@
+ #include <revolution/gx/GXFrameBuf.h>
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/gx/GXTev.h>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace {
+     struct RadAndOfs {
+@@ -128,6 +131,13 @@ void BloomEffect::postDraw() const {
+ 
+     drawTexture(_24, 1, 0, 0xFF, DrawType_0);
+     drawTexture(_3C, 1, 0, 0xFF, DrawType_1);
++#ifdef GXB_PORT
++    // Not _24: ScreenBlurEffect keeps its picture in the same texture
++    JUTTexture* const done[] = {_28, _2C, _30, _34, _38, _40, _44};
++    for (u32 i = 0; i < ARRAY_SIZE(done); i++) {
++        gxb_copy_done(done[i]->mImage);
++    }
++#endif
+ }
+ 
+ u8 BloomEffect::getIntensity1Default() const {

@@ -296,8 +296,79 @@ and check again. If that fails too, drawing goes on without them and `nv2a::tile
 
 ### Screen copies
 
-`GXCopyTex` draws a quad from the back buffer into a 32-bit linear texture, whole or half size, found again by the game's
-pointer. The least recently used one makes room. For G08: depth copies and other formats' exact bits are missing (logged once).
+`src/nv2a/targets.cpp`. `GXCopyTex` draws a quad from the back buffer into a linear texture in the pool (`copies`, 1,781,760 bytes) and is
+found again by the game's pointer. All of it is push-buffer work in order with the draws, so the CPU never waits and a copy may come in the
+middle of a picture. Copies are made by drawing code, so two game steps for one picture don't make more of them.
+
+**Formats.** A copy takes no more bits than GX's own:
+
+| GX | kept as | bytes for 640x456 |
+|---|---|---|
+| RGB565 | R5G6B5 | 583,680 |
+| I4, I8, `CTF_A8`, `R8`, `G8`, `B8`, `R4` | 8 bits, read back in all four channels | 291,840 |
+| IA4, IA8, `RA4`, `RA8` | 8 bits and 8 bits of alpha | 583,680 |
+| RGBA8 and the rest | 32 bits. Over half the pool (a whole screen): R5G6B5 with dithering, alpha reads as 1, which no effect looks at | 583,680 |
+| Z8 and other depth | 16 texels of zero, "as near as can be", logged once. G10 and G14 decide what more it needs | 64 |
+
+Intensity is GX's `(66 r + 129 g + 25 b) / 256 + 16`. Half size averages 2x2. All are linear: clamped, no mipmaps, which is how the game reads
+every one of them. The screen is 640x456 at line 12 of 480; what a copy asks for beyond the target repeats the edge.
+
+**The pool.** Large copies fill it from the bottom, small ones from the top. When it is full, what the picture hasn't used goes first, oldest
+first; then what it has both made and read; last what it read from an earlier picture, because that can't be taken again. A copy nobody has read
+yet never goes: the new one is dropped and logged. A draw with a copy that is gone logs `tex_unknown`. Textures of the pool are asked
+for again after every copy and every picture, so one that stays bound counts as used.
+
+**What the game says** (`include/gxb/gpu.h`, in patches): `gxb_copy_done()` after an effect's last read, so its memory serves the next effect of
+the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, format, true)` has no memory for texels that only a copy would write.
+
+| who | copies | when | becomes |
+|---|---|---|---|
+| `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept, exact as on GX |
+| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | kept, 8 bits, given back after its draw |
+| `WaterCameraFilter` | 640x456 RGB565 | camera under water | kept, given back |
+| `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits, all but it given back |
+| `BloomEffectSimple` | 320x228, 2 of 160x114, 2 of 80x57 RGB565; 160x114 I8, R, G or B | bloom areas | kept, given back |
+| `ScreenBlurEffect` | 640x456 RGBA8; 320x228 Z8 | blur areas, read in the next picture | 16 bits; depth is "near", so nothing is blurred until G10 |
+| `DepthOfFieldBlur` | 320x228, 2 of 160x114 RGB565; 128x2 R; 320x228 Z8 | areas and demos | kept, given back; sharp until G10 |
+| `MR::drawFullScreenBlur` (`CenterScreenBlur`, Mario) | 128x64 RGB565 | while it lasts, read in the next picture | shrunk from the screen's copy: the game draws it below the picture, where we have no lines |
+| `MarioActor` cold water, raster scroll | 115 strips of 640x4 RGB565 and two `GXDrawDone` | effect | one whole copy, no wait; each line samples its own middle |
+| `MarioActor::captureScreenBox` | a box around Mario, RGB565, clears alpha | two states | kept, given back |
+| `CollisionShadow` | 160x160 alpha | that kind of shadow | kept |
+| `NormalMapBase` | 128x128 RA8 | each draw | kept |
+| `GalaxyMapController` | 320x228 RGB565 | once, held | kept |
+
+**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 20 copies, 1,485,648 pixels and
+1,482,944 bytes at one time; with the water filter in place of the blooms, 1,767,488 bytes at most. An ordinary picture has the first two rows: 583,680 pixels. The log's
+600-frame report has the most bytes, the most pixels in a picture, and how many copies went early.
+
+`tests/targets` runs random copies and draws against a slow reference, checks who goes when the pool is full, and draws the pause, the blur,
+`BloomEffectSimple` and the silhouettes through the game's own classes.
+
+**Only a console can show** whether it draws into 8-bit and 8+8-bit surfaces next to a 24-bit depth buffer, how it rounds to 16 bits, and what the
+pixels cost. The test program's page SCREEN COPIES has a cell for each. If a format fails, its surface and texture are one line in `targets.cpp`.
+
+### Freeing what the GPU reads
+
+The GPU is a picture or two behind. `gxb_gpu_let_go(start, bytes)` (`src/hw/gpu_free.cpp`) comes before memory with textures or meshes is
+given back: before a heap is destroyed (`HeapMemoryWatcher`, `MoviePlayerSimple`) or emptied (`PlayerHeapHolder`), and before an archive or a file goes
+(`JKRMemArchive`, `FileHolderFileEntry`).
+
+- **It waits only for the draws that used that memory.** `draw.cpp` keeps, for each 64 KB, the number of the next fence at the last draw that used
+  something there (4 KB, one store for the vertices and one for each texture of a draw). A scene ends after `GXDrawDone`, so its archives and
+  heaps go without a wait, though main draws the loading picture meanwhile. A new fence is only made when none covers the last use.
+- **It runs on the thread that frees.** The scene worker (priority 17) runs only while main sleeps. If main sleeps inside the layer, waiting for
+  the GPU with a draw half done, the worker tries again 0.2 ms later. A more important thread takes priority 17 for the call, because it may
+  have stopped main in the middle of a draw. All waits sleep, and none of them needs main to go on.
+- **What goes by address is told:** the copies' pool, the textures and palettes that are set, names in the program caches and the
+  log, and the GPU's vertex cache. Programs themselves don't depend on addresses.
+- Nothing may be drawn from the memory once the call is made. A texture that is still set is reported as `tex_unknown`.
+- Single frees of other memory (`delete` of a `JUTTexture`'s own texels, say) aren't covered: the GPU reads only converted textures and
+  meshes, which lie in archives and files.
+
+A wait is one line in the log: `gpu: 812 us until it was done with 4096 KB`. `tests/targets` (`free`) runs main, the worker and a loader on slow
+GPUs that check each draw's vertices and texels when they get there: 500 scene changes without a wait or a leftover block, and 60 each at four
+speeds without the `GXDrawDone`. Without the call the same test counts hundreds of reads of freed memory. `tests/mem` changes 500 scenes
+with the game's own `HeapMemoryWatcher`: each heap is announced before it goes, and the next scene starts at the same address.
 
 ### When the GPU hangs
 
@@ -306,8 +377,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with nine pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth and copies, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with ten pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same.** The text below says what else to look for. The last line has frame time, CPU
@@ -322,7 +393,7 @@ by themselves until one is turned by hand.
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All nine pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All ten pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 

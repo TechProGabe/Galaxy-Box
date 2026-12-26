@@ -201,7 +201,7 @@ owner = "G08"
 kind = "pool"
 budget_kib = 1740
 basis = "estimate"
-what = "Screen-copy targets: one full, one half, several small"
+what = "One pool for all screen copies; the most counted by tests/targets is 1,767,488 bytes"
 
 [[line]]
 id = "push"

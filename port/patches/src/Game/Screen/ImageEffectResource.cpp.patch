@@ -1,0 +1,15 @@
+diff --git a/src/Game/Screen/ImageEffectResource.cpp b/src/Game/Screen/ImageEffectResource.cpp
+--- a/src/Game/Screen/ImageEffectResource.cpp
++++ b/src/Game/Screen/ImageEffectResource.cpp
+@@ -79,7 +79,11 @@ JUTTexture* ImageEffectResource::createTexture(f32 scale, GXTexFmt format) {
+     MR::CurrentHeapRestorer heapRestorer(MR::getSceneHeapGDDR3());
+ 
+     pTexture = new JUTTexture(scale * (s32)JUTVideo::getManager()->getRenderMode()->fbWidth,
++#ifdef GXB_PORT
++                              scale * (s32)JUTVideo::getManager()->getRenderMode()->efbHeight, format, true);
++#else
+                               scale * (s32)JUTVideo::getManager()->getRenderMode()->efbHeight, format);
++#endif
+     pTexture->mWrapS = GX_CLAMP;
+     pTexture->mWrapT = GX_CLAMP;
+     pTexture->mMinType = GX_LINEAR;
