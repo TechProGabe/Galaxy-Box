@@ -19,7 +19,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☑ | **D01** | `tools/petari.py` sync, export and check, cloning from the shared cache | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
 | ☑ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
-| ☐ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
+| ☑ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices, and every helper in "Math helpers with no body" in [nonmatching.md](nonmatching.md) | `port/patches/**/{MathUtil,JMath,J3D*}*`, `port/patches/**/JGeometry/`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
 | ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)) | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
 | ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
