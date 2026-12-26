@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The game's water on made-up scenes. This file is in two programs. The first has Petari's sources without our patches: it writes down
+// what GX would draw (tests/misc/wii.h, GX in software) and what the chip draws from the game's own calls. The second has our patches
+// and compares its picture with both. Both print what the drawing costs.
+#include <fstream>
+#include <memory>
+
+#include "../scene.h"
+#include "../../layout2d/files.h"
+#include "bridge.h"
+#include "gxb/water.h"
+#include "sdk/gx/hw.h"
+
+#ifdef __APPLE__
+#include <libproc.h>
+#include <unistd.h>
+#endif
+#if defined(WATER_ORIGINAL) && __has_include("../../misc/wii.h")
+#include "../../misc/wii.h"
+#define WATER_WII 1
+#endif
+
+extern "C" void g_scene(int) {}
+// AudSoundObject's constructor: the ring makes two of them and plays them in movement(), which isn't called here
+#ifdef __APPLE__
+extern "C" void no_sound() __asm__("__ZN14AudSoundObjectC1EPN9JGeometry5TVec3IfEEhP7JKRHeap");
+#else
+extern "C" void no_sound() __asm__("_ZN14AudSoundObjectC1EPN9JGeometry5TVec3IfEEhP7JKRHeap");
+#endif
+extern "C" void no_sound() {}
+alignas(16) char j3dSys[1024];               // J3D's; no model is drawn here
+
+using namespace fx;
+
+namespace {
+bool blind;                                  // without pictures: for counting the CPU's instructions
+std::string folder;                          // where the first program leaves its pictures for the second
+#ifdef WATER_ORIGINAL
+const bool kOriginal = true;
+#else
+const bool kOriginal = false;
+#endif
+
+// --- art ---
+struct Art {
+    files::Pixels pixels{0x02A00000, 4u << 20};
+    std::vector<std::unique_ptr<files::Texture>> all;
+    // Soft waves; a different one for every name, the same in both programs
+    const void* find(const char* name) {
+        for (const auto& t : all) if (t->name == name) return t->timg.data();
+        unsigned k = 5381;
+        for (const char* p = name; *p; p++) k = k * 33 + (unsigned char)*p;
+        all.push_back(std::make_unique<files::Texture>());
+        files::Texture& t = *all.back();
+        t.name = name, t.w = t.h = 64;
+        const std::string n = name;
+        const bool offsets = n.find("ndirect") != std::string::npos || n.find("Filter") != std::string::npos || n.find("Inside") != std::string::npos;
+        const double a = 1 + k % 2, b = 1 + k / 7 % 2, turn = 2 * M_PI / 64;
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) {
+                const double s = sin((a * x + y) * turn), c = cos((b * y - x) * turn), d = sin((x + b * y) * turn + 1);
+                const int swing = offsets ? 100 : 70;
+                const auto value = [&](double v) { return (uint32_t)lround(128 + swing * v); };
+                const uint32_t gray = value((s + c) / 2);
+                t.argb.push_back(offsets ? value(s) << 24 | value(c) << 16 | value(c) << 8 | value(c)
+                                 : n.find("Env") != std::string::npos || n.find("High") != std::string::npos ? value(d) << 24 | value(s) << 16 | value(c) << 8 | value(d)
+                                                                                                          : gray * 0x01010101u);
+            }
+        files::convert(pixels, t, files::A8R8G8B8, 6);
+        files::write_tpl(t);
+        t.timg[6] = t.timg[7] = 1;           // repeats
+        return t.timg.data();
+    }
+};
+Art* art;
+
+struct Scene {
+    const char* name;
+    int kind;
+    V3 eye, to;
+    int wide, in_water, steps;
+    void (*set)();
+    bool bloom, back_first;
+};
+void rail(float radius, float part, float wave) { w_scene.rail_radius = radius, w_scene.rail_part = part, w_scene.rail_wave = wave; }
+const Scene kScenes[] = {
+    {"bowl", W_BOWL, {300, 900, 4200}, {0, -200, 0}, 0, 0, 2, [] {}, false, false},
+    {"bowl_wide", W_BOWL, {-900, 700, 4000}, {200, 0, 0}, 1, 0, 5, [] {}, false, false},
+    {"bowl_under", W_BOWL, {300, -900, 4200}, {0, 100, 0}, 0, 1, 4, [] {}, false, false},
+    {"bowl_bloom", W_BOWL, {300, -900, 4200}, {0, 100, 0}, 0, 1, 4, [] {}, true, false},
+    {"sphere", W_SPHERE, {0, 500, 4000}, {0, 0, 0}, 0, 0, 3, [] { w_scene.scale[0] = 12; }, false, false},
+    {"sphere_wide", W_SPHERE, {900, -500, 3500}, {0, 0, 0}, 1, 0, 2, [] { w_scene.scale[0] = 12; }, false, false},
+    {"sphere_tear", W_TEAR, {0, 500, 4000}, {0, 0, 0}, 0, 0, 2, [] { w_scene.teardrop = 1, w_scene.scale[0] = 12; }, false, false},
+    {"ring", W_RING, {0, 1500, 8200}, {0, 0, 0}, 0, 0, 2, [] { rail(4000, 1, 300); }, false, false},
+    {"ring_wide", W_RING, {1000, 2500, 8600}, {0, 0, 0}, 1, 0, 4, [] { rail(4000, 0.6f, 300); }, false, false},
+    {"ring_far", W_RING, {0, 5000, 30000}, {0, 0, 0}, 0, 0, 2, [] { rail(6000, 1, 300); }, false, false},
+    {"ring_bloom", W_RING, {0, -1500, 7500}, {0, 0, 0}, 0, 1, 2, [] { rail(4000, 1, 300); }, true, false},
+    {"pipe", W_PIPE, {0, 1500, 8200}, {0, 0, 0}, 0, 0, 2, [] { rail(4000, 1, 300); }, false, false},
+    {"pipe_inside", W_PIPE, {0, 7000, 6000}, {0, 0, 0}, 1, 1, 2, [] { rail(4000, 0.7f, 300); }, false, false},
+    {"road", W_ROAD, {0, 700, 4200}, {0, 0, 0}, 0, 0, 2, [] { rail(1800, 0.7f, 400); }, false, false},
+    {"road_wide", W_ROAD, {500, 1700, 4000}, {0, 0, 0}, 1, 0, 3, [] { rail(1800, 0.4f, 600); }, false, false},
+    {"road_far", W_ROAD, {0, 700, 4200}, {0, 0, 0}, 0, 0, 2, [] { rail(1800, 0.7f, 400); }, false, false},
+    {"road_growing", W_ROAD, {0, 700, 4200}, {0, 0, 0}, 0, 0, 2, [] { rail(1800, 0.7f, 400); }, false, false},
+    {"whirl", W_WHIRL, {0, 900, 3000}, {0, 400, 0}, 0, 0, 2, [] { w_scene.scale[0] = 9, w_scene.scale[1] = 12; }, false, false},
+    {"whirl_wide", W_WHIRL, {800, 300, 2600}, {0, 400, 0}, 1, 0, 5, [] { w_scene.scale[0] = 9, w_scene.scale[1] = 12; }, false, false},
+    {"funnel", W_FUNNEL, {0, 900, 3000}, {0, 400, 0}, 0, 0, 3, [] { w_scene.scale[0] = 9, w_scene.scale[1] = 12; }, false, false},
+    {"plant", W_PLANT, {0, 300, 1500}, {0, 100, 0}, 0, 1, 3, [] {}, false, false},
+    {"snow", W_SNOW, {200, 100, 900}, {0, 0, 0}, 0, 1, 0, [] {}, false, false},
+    {"snow_wide", W_SNOW, {-500, 300, 700}, {0, 0, 0}, 1, 1, 0, [] {}, false, false},
+    {"filter", W_FILTER, {0, 500, 4000}, {0, 0, 0}, 0, 1, 40, [] {}, false, false},
+    {"filter_wide", W_FILTER, {0, 500, 4000}, {0, 0, 0}, 1, 1, 57, [] {}, false, false},
+    {"filter_dry", W_FILTER, {0, 500, 4000}, {0, 0, 0}, 0, 0, 3, [] {}, false, false},
+};
+
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+void look(const Scene& s) {
+    const V3 z = unit(s.eye - s.to), x = unit(cross({0, 1, 0}, z)), y = cross(z, x);
+    const V3 axes[3] = {x, y, z};
+    for (int i = 0; i < 3; i++) {
+        w_scene.view[i][0] = (float)axes[i].x, w_scene.view[i][1] = (float)axes[i].y, w_scene.view[i][2] = (float)axes[i].z;
+        w_scene.view[i][3] = (float)-dot(axes[i], s.eye);
+    }
+}
+double instructions() {
+#ifdef __APPLE__
+    rusage_info_v4 i;
+    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&i)) return (double)i.ri_instructions;
+#endif
+    return 0;
+}
+
+struct Picture { std::vector<uint8_t> rgb, edge; };
+void keep(const std::string& name, const Picture& p) {
+    std::ofstream f(folder + "/" + name, std::ios::binary);
+    f.write((const char*)p.rgb.data(), (long)p.rgb.size()), f.write((const char*)p.edge.data(), (long)p.edge.size());
+}
+bool kept(const std::string& name, Picture* p) {
+    std::ifstream f(folder + "/" + name, std::ios::binary);
+    if (!f) return false;
+    p->rgb.resize(640 * 480 * 3), p->edge.resize(640 * 480);
+    f.read((char*)p->rgb.data(), (long)p->rgb.size()), f.read((char*)p->edge.data(), (long)p->edge.size());
+    return (bool)f;
+}
+Picture seen(Machine& m) {
+    GXFlush(), m.c.finish();
+    Picture p;
+    p.edge.assign(640 * 480, 0);
+    for (int i = 0; i < 640 * 480; i++) {
+        const picture::Rgba8 c = m.screen.look(m.c.back, i % 640, i / 640);
+        p.rgb.push_back((uint8_t)c.r), p.rgb.push_back((uint8_t)c.g), p.rgb.push_back((uint8_t)c.b);
+    }
+    return p;
+}
+void difference(const Picture& got, const Picture& want, const char* what) {
+    unsigned over8 = 0, over32 = 0, edges = 0, worst = 0;
+    double mean = 0;
+    for (size_t i = 0; i < want.edge.size(); i++) {
+        if (want.edge[i]) { edges++; continue; }
+        unsigned off = 0;
+        for (size_t k = 0; k < 3; k++) off = std::max(off, (unsigned)abs(got.rgb[i * 3 + k] - want.rgb[i * 3 + k]));
+        over8 += off > 8, over32 += off > 32, worst = std::max(worst, off), mean += off;
+    }
+    printf("  %-26s mean %.3f, worst %u, over 8: %u, over 32: %u (%u at edges)\n", what, mean / (640 * 480), worst, over8, over32, edges);
+}
+
+void backdrop(bool wide) {
+    camera(wide);
+    static const uint32_t colors[4] = {0x305070FF, 0x907040FF, 0x40A060FF, 0xB0B0C0FF};
+    const double z = -60000, w = 48000, h = 26000;
+    for (int y = 0; y < 6; y++)
+        for (int x = 0; x < 8; x++) {
+            const double l = -w + x * w / 4, r = l + w / 4, t = h - y * h / 3, b = t - h / 3;
+            plain_quad({l, t, z}, {r, t, z}, {r, b, z}, {l, b, z}, colors[(x + y * 3) % 4]);
+        }
+}
+
+void run(const Scene& s) {
+    printf("%s\n", s.name);
+    Machine m(s.wide);
+    if (blind) m.c.m.on_draw = [](const rec::Nv&, const rec::DrawCall&) {}, m.c.on_immediate = [](chip::Chip&) {};
+    m.c.m.regions.push_back({art->pixels.gpu, art->pixels.memory.data(), (uint32_t)art->pixels.memory.size()});
+    memset(&w_scene, 0, sizeof w_scene);
+    w_scene.wide = s.wide, w_scene.in_water = s.in_water, w_scene.depth = 800;
+    for (float& f : w_scene.scale) f = 1;
+    s.set();
+    look(s);
+#ifdef WATER_WII
+    wii::it.chip = &m.c, wii::it.on = true;
+    wii::it.clear({0, 0, 0, 0});
+#endif
+    m.show();
+    backdrop(s.wide);
+    w_capture();
+    w_make(s.kind);
+    const std::string name = s.name;
+    if (name == "road_growing") w_grow(0.6f);
+    if (name.find("_far") != std::string::npos) w_far(1);
+    for (int i = 0; i < s.steps - 2; i++) w_step(s.kind);
+    camera(s.wide);
+    GXLoadPosMtxImm(w_scene.view, GX_PNMTX0);
+
+    const Cost before = m.so_far();
+    const gx::Stats stats = gx::gx_stats;
+    const double work = instructions();
+    for (int i = 0; i < std::min(s.steps, 2); i++) w_step(s.kind);
+    const double stepped = instructions();
+    s.bloom ? w_bloom(s.kind) : w_draw(s.kind);
+    const double drew = instructions();
+    const Cost cost = m.so_far() - before;
+    char line[64];
+    snprintf(line, sizeof line, "%s", kOriginal ? "the game's own calls" : "ours");
+    if (!blind) cost.print(line);
+    printf("  %-34s %u vertices, %u bytes of ring, %u words; %.0f instructions for the steps, %.0f to draw\n", blind ? line : "", gx::gx_stats.vertices - stats.vertices,
+           gx::gx_stats.ring_bytes - stats.ring_bytes, gx::gx_stats.words - stats.words, stepped - work, drew - stepped);
+    if (blind) return;
+    if (name == "filter_dry") CHECK(cost.passes == 0 && gx::gx_stats.words == stats.words);
+    else CHECK(cost.pixels > 1000);
+
+    const Picture got = seen(m);
+    if (!pictures.empty()) m.screen.save(m.c.back, pictures + "/" + name + (kOriginal ? "_game" : "_ours") + ".ppm");
+    if (kOriginal) {
+        keep(name + ".chip", got);
+#ifdef WATER_WII
+        Picture real;
+        for (const auto& c : wii::it.color) for (size_t k = 0; k < 3; k++) real.rgb.push_back((uint8_t)c[k]);
+        real.edge = wii::it.edge;
+        keep(name + ".wii", real);
+        if (!pictures.empty()) wii::it.save(pictures + "/" + name + "_wii.ppm");
+        difference(got, real, "the game's calls and GX");
+#endif
+        return;
+    }
+    Picture want;
+    CHECK(kept(name + ".chip", &want));
+    difference(got, want, "ours and the game's calls");
+    if (kept(name + ".wii", &want)) difference(got, want, "ours and GX");
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::vector<std::string> only;
+    for (int i = 1; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a == "--pictures" && i + 1 < argc) pictures = argv[++i];
+        else if (a == "--folder" && i + 1 < argc) folder = argv[++i];
+        else if (a == "--blind") blind = true;
+        else if (a == "--list") {
+            for (const Scene& s : kScenes) printf("%s\n", s.name);
+            return 0;
+        } else only.push_back(a);
+    }
+    art = new Art;
+    w_texture = [](const char* name) { return art->find(name); };
+    for (const Scene& s : kScenes)
+        if (only.empty() || std::find(only.begin(), only.end(), s.name) != only.end()) run(s);
+    return 0;
+}

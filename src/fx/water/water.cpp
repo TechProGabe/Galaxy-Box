@@ -61,7 +61,7 @@ void gxb_water_index(GxbWaterStrips* s, unsigned point) {
     if (s->start && s->count) {
         // One long strip: triangles without a surface lead to the next one. An even place keeps its front where it was
         add(s, s->last);
-        if (!(s->count & 1)) add(s, point);
+        if (s->count & 1) add(s, point);
         else add(s, point), add(s, point);
     }
     s->start = 0;
@@ -118,16 +118,17 @@ void gxb_water_coord(int coord, int mtx, float s_step, float t_step, float u, fl
     GXSetTexCoordGen2(static_cast<GXTexCoordID>(coord), GX_TG_MTX2x4, GX_TG_TEX0, at, GX_FALSE, GX_PTIDENTITY);
 }
 void gxb_water_unit_normals(int mtx, int lit) {
-    const auto twice = [](unsigned at, unsigned rows, unsigned columns) {
+    const auto twice = [](unsigned address, unsigned at, unsigned rows, unsigned columns) {
         uint32_t v[12];
         for (unsigned i = 0; i < rows * columns; i++) {
             v[i] = hw.xfm[at + i];
             if (i % columns < 3) v[i] = as_word(as_float(v[i]) * 2);
         }
-        hw_xf(at, v, rows * columns);
+        hw_xf(address, v, rows * columns);
     };
-    twice(static_cast<unsigned>(GX_TEXMTX0 + mtx * 3) * 4, 2, 4);
-    if (lit) twice(0x400, 3, 3);
+    const unsigned at = static_cast<unsigned>(GX_TEXMTX0 + mtx * 3) * 4;
+    twice(at, XF_MTX + at, 2, 4);
+    if (lit) twice(0x400, XF_NRM, 3, 3);
 }
 
 }  // extern "C"

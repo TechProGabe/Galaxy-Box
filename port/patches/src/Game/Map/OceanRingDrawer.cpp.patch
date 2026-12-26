@@ -99,7 +99,7 @@ diff --git a/src/Game/Map/OceanRingDrawer.cpp b/src/Game/Map/OceanRingDrawer.cpp
 +        pTo->x = pPoint->mOrigPos.x;
 +        pTo->y = pPoint->mOrigPos.y;
 +        pTo->z = pPoint->mOrigPos.z;
-+        pTo->more = gxb_water_white(pPoint->mAlpha);
++        pTo->more = gxb_water_white(255);
 +        pTo->s = i / 2;
 +        pTo->t = row;
 +    }

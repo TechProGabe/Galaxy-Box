@@ -41,7 +41,7 @@ def build(cxx, folder):
              PETARI / "src/JSystem/JMath/JMATrigonometric.cpp", PETARI / "src/JSystem/JSupport/JSUList.cpp",
              *sorted((PETARI / "src/JSystem/J3DGraphBase").glob("*.cpp")), HERE / "game_side.cpp"]
     game = [path for path in game if path.stem not in layout2d.LEFT_OUT]
-    host = [*sorted(HERE.glob("test_*.cpp")), *sorted((ROOT / "src/fx").rglob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp", *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")),
+    host = [HERE / "scene.cpp", *sorted(HERE.glob("test_*.cpp")), *sorted((ROOT / "src/fx").rglob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp", *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")),
             *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
     extra = [*layout2d.CHECKED, "-ffunction-sections", "-fdata-sections"]     # functions that nothing calls may need the rest of the game
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]
