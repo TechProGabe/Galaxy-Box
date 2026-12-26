@@ -237,7 +237,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
-The FIFO block is 512 KB and 162,816 of it are used, so it could be 0x28000 bytes. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+The FIFO block has 163,840 bytes, of which 162,816 are used; the Wii has 512 KB (`GX_FIFO_SIZE` in `GameSystem.cpp`). The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.

@@ -44,7 +44,7 @@ struct Setup {
     explicit Setup(uint32_t ring = 256 * 1024, uint32_t s = seed) {
         m.rng.seed(s);
         d = rec::driver(m, ring);
-        fifo = (uint8_t*)mem.take(0x80000);      /* the game's */
+        fifo = (uint8_t*)mem.take(0x28000);      /* the game's */
         m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& c) { check.on_draw(nv, c); };
         gx_stats = Stats{};
         gx_set_target(Target{0, 0, 1, 1, 640, 480, 16777215.0f, 0});
