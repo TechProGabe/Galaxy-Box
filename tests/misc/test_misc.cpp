@@ -183,12 +183,12 @@ void ring_alone(const files::Texture& t, float x, float y) {
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
     quad(x, y, 75, 75);
 }
-void ring_bends(const files::Texture& t, const files::Texture& under, float x, float y) {
-    flat(), texture(under, 0), texture(t, 1, GX_CLAMP), texture(t, 2, GX_CLAMP);
+void ring_bends(const files::Texture& t, const files::Texture& under, float x, float y, int drawn_map = 2) {
+    flat(), texture(under, 0), texture(t, 1, GX_CLAMP), texture(t, drawn_map, GX_CLAMP);
     const float matrix[2][3] = {{0.0625f, 0, 0}, {0, 0.0625f, 0}};
     GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
     GXSetTevIndirect(GX_TEVSTAGE0, 0, 0, 7, GX_ITM_0, 0, 0, 0, 0, 0), GXSetIndTexMtx(GX_ITM_0, matrix, 1);
-    GXSetNumTevStages(2), GXSetTevDirect(1), GXSetTevOrder(1, GX_TEXCOORD0, 2, GX_COLOR_NULL), GXSetTevOp(1, GX_MODULATE);
+    GXSetNumTevStages(2), GXSetTevDirect(1), GXSetTevOrder(1, GX_TEXCOORD0, drawn_map, GX_COLOR_NULL), GXSetTevOp(1, GX_MODULATE);
     GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_CPREV, GX_CC_ZERO), GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR), GXSetAlphaCompare(GX_GREATER, 41, GX_AOP_AND, GX_ALWAYS, 0);
     quad(x, y, 75, 75);
@@ -212,6 +212,30 @@ void both() {
                 else ring_alone(*rings[i], x, y), ring_bends(*rings[i], *under, x, y + 105);
             }
         d.compare("both", 6, 20);
+        CHECK(real.most_bend > 5 && gx::gx_note_count("ind_shared") == noted);
+    }
+    {   /* One map for both in the same draw. Then only the texture changes, and between them map 2, whose number the offsets take, is drawn */
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        files::Texture* rings[4];
+        for (int i = 0; i < 4; i++) {
+            const bool gray = i & 1;
+            rings[i] = fresh(m, "ring", 32, 32, gray ? files::AY8 : files::A8R8G8B8, gray ? GX_TF_I8 : GX_TF_RGBA8, [&](int x, int y) {
+                return gray ? ring(x, y + i * 2) : (ring(x, y) & 0xFF000000) | (offsets(x, y, 32) & 0xFFFFFF);
+            });
+            if (i < 3) twice(m, rings[i], gray ? files::AY8 : files::A8R8G8B8);
+        }
+        Drawing d(m);
+        for (int again = 0; again < 2; again++)
+            for (int i = 0; i < 4; i++) {
+                const float x = (float)i * 155 + 5, y = (float)again * 180 + 10;
+                ring_bends(*rings[i], *under, x, y, 1);
+                GXSetNumIndStages(1), GXSetTevIndirect(GX_TEVSTAGE0, 0, 0, 7, GX_ITM_0, 0, 0, 0, 0, 0);
+                texture(*rings[(i + 1) % 4], 1, GX_CLAMP), quad(x + 77, y, 75, 75);
+                GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+                texture(*rings[i], 2, GX_CLAMP), GXSetTevOrder(1, GX_TEXCOORD0, 2, GX_COLOR_NULL), quad(x, y + 80, 75, 75);
+            }
+        d.compare("one map for both", 6, 20);
         CHECK(real.most_bend > 5 && gx::gx_note_count("ind_shared") == noted);
     }
     {   /* The room is as large as 64 of these rings. Freed ones leave theirs to the next, and one more than fits is said and drawn wrong */
