@@ -1,0 +1,30 @@
+diff --git a/src/Game/Screen/GalaxyMap.cpp b/src/Game/Screen/GalaxyMap.cpp
+--- a/src/Game/Screen/GalaxyMap.cpp
++++ b/src/Game/Screen/GalaxyMap.cpp
+@@ -590,13 +590,26 @@ void GalaxyMap::drawGalaxyIconWithOrder(int param1) const {
+ }
+ 
+ GalaxyMapIcon* GalaxyMap::getPointingGalaxyIcon() const {
++#ifdef GXB_PORT  // the others have to ask too: that is how the D-pad knows them
++    GalaxyMapIcon* pointing = nullptr;
++#endif
+     for (s32 i = 0; i < mIcon.size(); i++) {
+         GalaxyMapIcon* icon = mIcon[i];
+ 
+         if (icon->isPointing()) {
++#ifdef GXB_PORT
++            if (pointing == nullptr) {
++                pointing = icon;
++            }
++#else
+             return icon;
++#endif
+         }
+     }
+ 
++#ifdef GXB_PORT
++    return pointing;
++#else
+     return nullptr;
++#endif
+ }

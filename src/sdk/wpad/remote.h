@@ -5,6 +5,7 @@
 #pragma once
 
 #include "gxb/pad.h"
+#include "gxb/pointer.h"
 
 namespace gxb {
 
@@ -18,7 +19,8 @@ struct RemoteHooks {
     // buttons, z toward the player's end. Both come in as {0, -1, 0}: lying flat, buttons up. Once per step.
     void (*tilt)(int player, const GxbPad& pad, Vec& remote, Vec& nunchuk);
 
-    // SEAM I04, pointer. Moves x and y, -1 to 1, right and down are positive, by one step of `seconds`. False hides it.
+    // The pointer (I04, gxb/pointer.h). Moves x and y, -1 to 1, right and down are positive, by one step of `seconds`. False: it
+    // points beside the screen. Without a function it stays in the middle.
     bool (*pointer)(int player, const GxbPad& pad, float seconds, float& x, float& y);
 
     // True while Mario can be moved: B then spins. Otherwise, and without this, it is the Remote's B, which cancels.
@@ -36,20 +38,9 @@ struct RemoteHooks {
 };
 extern RemoteHooks remote_hooks;
 
-// SEAM I04, player 2. How many Remotes there can be, 1 or 2. With 2, the next pad is the co-star; the game notices by itself.
+// How many Remotes there can be, 1 or 2. With 2, the next pad is the co-star; the game notices by itself.
 void remote_players(int count);
 int remote_port(int player);  // the pad this player holds, 0 to 3, or -1
-
-// The plain pointer. Speed grows with the push and, for a moment, with time. The right stick's click centers it.
-struct PointerFeel {
-    float cross_seconds = 0.8f;  // from edge to edge of the screen, sideways, with a full push
-    float ramp_seconds = 0.15f;  // until full speed
-    float ramp_start = 0.4f;     // the part of the speed that is there at once
-    float curve = 0.5f;          // 0: speed follows the push. 1: its square, for finer aim near the center
-    float aspect = 4.0f / 3.0f;  // of the picture, so that both directions look equally fast. Set by KPADInit()
-};
-extern PointerFeel pointer_feel;
-bool pointer_plain(int player, const GxbPad& pad, float seconds, float& x, float& y);
 
 // How many samples a second the Remote's radio brings. The game's thresholds are for this rate.
 constexpr int kSamplesPerSecond = 200, kStepsPerSecond = 60;

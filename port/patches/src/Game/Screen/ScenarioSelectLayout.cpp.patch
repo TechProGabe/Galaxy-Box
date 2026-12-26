@@ -1,0 +1,37 @@
+diff --git a/src/Game/Screen/ScenarioSelectLayout.cpp b/src/Game/Screen/ScenarioSelectLayout.cpp
+--- a/src/Game/Screen/ScenarioSelectLayout.cpp
++++ b/src/Game/Screen/ScenarioSelectLayout.cpp
+@@ -315,17 +315,33 @@ void ScenarioSelectLayout::control() {
+ 
+ void ScenarioSelectLayout::updateSelectedScenario() {
+     ScenarioSelectStar* star;
++#ifdef GXB_PORT
++    bool isPointing = false;
++#endif
+ 
+     if (isNerve(GET_NERVE(ScenarioSelectLayout, ScenarioSelectLayoutNrvWaitScenarioSelect))) {
+         for (s32 i = 0; i < 7; i++) {
+             star = mStar[i];
+ 
+             if (!star->_30 && MR::isStarPointerPointingTarget(this, ::cStarPaneName[i], 0, true, "弱")) {
++#ifdef GXB_PORT  // the others have to ask too: that is how the D-pad knows them
++                if (isPointing) {
++                    continue;
++                }
++                isPointing = true;
++#endif
+                 mSelectedScenarioNo = star->mScenarioNo;
+                 _24 = 0;
++#ifndef GXB_PORT
+                 return;
++#endif
+             }
+         }
++#ifdef GXB_PORT
++        if (isPointing) {
++            return;
++        }
++#endif
+     }
+ 
+     if (_24 < 0) {

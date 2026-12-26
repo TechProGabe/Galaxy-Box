@@ -1,0 +1,47 @@
+diff --git a/src/Game/Util/StarPointerUtil.cpp b/src/Game/Util/StarPointerUtil.cpp
+--- a/src/Game/Util/StarPointerUtil.cpp
++++ b/src/Game/Util/StarPointerUtil.cpp
+@@ -24,6 +24,9 @@
+ #include "Game/Util/SingletonHolder.hpp"
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <revolution/wpad.h>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ namespace {
+ 
+@@ -118,7 +121,13 @@ namespace {
+             return false;
+         }
+ 
++#ifdef GXB_PORT
++        const f32 reach = gxb_pointer_ask(pActor, pTargetInfo->mTarget, channel, enableTouch);
++        if (!targetPointCheckFunc(pTargetInfo, controller->mWorldPos, controller->mPastInfo.mPos, controller->getViewDistZ(),
++                                  layout->getRadius() + reach)) {
++#else
+         if (!targetPointCheckFunc(pTargetInfo, controller->mWorldPos, controller->mPastInfo.mPos, controller->getViewDistZ(), layout->getRadius())) {
++#endif
+             return false;
+         }
+ 
+@@ -203,6 +212,9 @@ namespace MR {
+ 
+     bool isStarPointerPointingPane(const LayoutActor* pActor, const char* pLayoutName, s32 channel, bool enableTouch, const char* pStrength) {
+         if (::getStarPointerLayout(channel)->mIsPointerValid) {
++#ifdef GXB_PORT
++            gxb_pointer_ask(pActor, pLayoutName, channel, enableTouch);
++#endif
+             return isStarPointerPointingPaneForMeterLayout(pActor, pLayoutName, channel, enableTouch, pStrength);
+         }
+         return false;
+@@ -263,6 +275,9 @@ namespace MR {
+         }
+ 
+         StarPointerLayoutTarget* target = pActor->mPointingTarget->getTarget(pLayoutName);
++#ifdef GXB_PORT
++        gxb_pointer_ask(pActor, target, channel);
++#endif
+         TVec2f pos = getStarPointerScreenPositionOrEdge(channel);
+         if (target->isPointing(pos)) {
+             ::onReaction(reinterpret_cast< u64 >(pActor) + reinterpret_cast< u64 >(pLayoutName), channel, enableTouch, false, false);

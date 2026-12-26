@@ -15,6 +15,7 @@ void gxb_settings_apply(void) {
     gxb_volume_set(gxb_setting(GXB_SET_MUSIC), gxb_setting(GXB_SET_EFFECTS), gxb_setting(GXB_SET_REMOTE_SOUNDS));
 #endif
     gxb_bloom = gxb_setting(GXB_SET_BLOOM);  // the choices are in the same order
-    // From the plain pointer's own default, so that this gives the same answer however often it is called.
+    // From the pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));
+    gxb::pointer_feel.magnet = gxb_setting(GXB_SET_POINTER_MAGNET);
 }

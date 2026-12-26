@@ -2,9 +2,10 @@
 """Tests the controllers and the synthetic Wii Remote.
 
     python3 tests/input/run.py                  needs clang++ (or CXX=...) and tools/petari.py sync
-    python3 tests/input/run.py --only pad       one of the two; `pad` needs no Petari
+    python3 tests/input/run.py --only pad       one of the three; `pad` and `pointer` need no Petari
 
 pad      what src/hw/pad.cpp decides, on made-up controllers
+pointer  src/port/pointer.cpp on made-up targets: speed, magnet, jumps between buttons, hiding, player 2
 remote   src/sdk/wpad/ read by the game's own classes, and next to the Wii library's KPAD.c, compiled for this computer
 """
 import argparse
@@ -46,6 +47,12 @@ def pad(cxx, folder):
     print(run([folder / "pad"]), end="")
 
 
+def pointer(cxx, folder):
+    run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *CHECKED, "-I", ROOT / "include", HERE / "test_pointer.cpp",
+         ROOT / "src/port/pointer.cpp", "-o", folder / "pointer"])
+    print(run([folder / "pointer"]), end="")
+
+
 def remote(cxx, folder):
     if not PETARI.exists():
         sys.exit("third_party/petari is missing: run tools/petari.py sync, or --only pad")
@@ -67,6 +74,7 @@ def remote(cxx, folder):
                *(PETARI / name for name in GAME)]
     jobs = [[cxx, "-x", "c++", *flags, "-c", source] for source in sources]
     jobs.append([cxx, "-x", "c++", *flags, *(f"-D{name}=ref_{name}" for name in RENAMED), "-include", "mem.h", "-c", PETARI / "src/RVL_SDK/kpad/KPAD.c"])
+    jobs.append([cxx, "-std=c++17", "-O1", *CHECKED, "-I", ROOT / "include", "-c", ROOT / "src/port/pointer.cpp"])
     objects, running = [], []
     for number, job in enumerate(jobs):
         objects.append(folder / f"{number}.o")
@@ -82,13 +90,13 @@ def remote(cxx, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=["pad", "remote"])
+    parser.add_argument("--only", choices=["pad", "pointer", "remote"])
     args = parser.parse_args()
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
     with tempfile.TemporaryDirectory() as folder:
-        for test in (pad, remote):
+        for test in (pad, pointer, remote):
             if args.only in (None, test.__name__):
                 test(cxx, Path(folder))
 

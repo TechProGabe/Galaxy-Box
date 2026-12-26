@@ -396,10 +396,10 @@ archives LayoutData StarPieceCounter
   layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
   move Appear End Flash Wait
 archives LayoutData SysInfoWindow
-  layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
+  layout $ windows=InfoWindow,WinInfoWindow buttons=Left:BoxLeft,Right:BoxRight texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
 archives LayoutData SysInfoWindowMini
-  layout $ windows=InfoWindowM,WinInfoWindowM panes=Left,Right texts=InfoWindowM/TxtInfo,Left/TxtLeft,Right/TxtRight
+  layout $ windows=InfoWindowM,WinInfoWindowM panes=Left,Right,SaveIconPosition texts=InfoWindowM/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
 archives LayoutData TalkBalloonEvent TalkBalloonStretch TalkBalloonLetter SignBoardBalloon
   layout $ panes=Balloon,AButtonPosition pictures=PicBeak,ShaBeak texts=TxtText,Text00
@@ -527,6 +527,7 @@ archives UsEnglish/MessageData Message
   messages
     > System_FileSelect_Icon{000,001,002,003,004}
     > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}
+    > System_FileSelect{001,005,007,013,014,016}_{Yes,No}
     > System_Date000
     > System_Time{000,001,002}
     > System_Save{00,01,02,04,05,07}

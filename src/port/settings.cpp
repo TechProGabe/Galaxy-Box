@@ -53,7 +53,7 @@ const SettingInfo kTable[] = {
     {GXB_SWITCH("fps_counter", 0), kVideo, false, false, "FPS counter", "Pictures per second in a corner."},
     {GXB_CHOICE2("right_stick", 0, "pointer", "camera"), kControls, false, false, "Right stick", "What the right stick moves."},
     {GXB_RANGE("pointer_speed", 50, 200, 10, 100, "%"), kControls, false, true, "Pointer speed", "How fast the star pointer moves."},
-    {GXB_SWITCH("pointer_magnet", 1), kControls, false, false, "Pointer magnet", "The pointer leans toward targets."},
+    {GXB_SWITCH("pointer_magnet", 1), kControls, false, true, "Pointer magnet", "The pointer leans toward targets."},
     {GXB_SWITCH("invert_x", 0), kControls, false, false, "Invert camera X", "Turns the camera the other way, sideways."},
     {GXB_SWITCH("invert_y", 0), kControls, false, false, "Invert camera Y", "Turns the camera the other way, up and down."},
     {GXB_RANGE("rumble", 0, 100, 10, 100, "%"), kControls, false, true, "Rumble", "Motor strength. 0% turns it off."},

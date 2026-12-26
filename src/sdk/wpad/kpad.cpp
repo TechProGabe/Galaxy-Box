@@ -268,8 +268,8 @@ void make_samples(s32 chan, Channel& ch, int count) {
     if (connected && gxb::remote_hooks.tilt) gxb::remote_hooks.tilt(chan, pad, down, nunchuk_down);
 
     f32 from_x = ch.x, from_y = ch.y;
-    auto pointer = gxb::remote_hooks.pointer ? gxb::remote_hooks.pointer : gxb::pointer_plain;
-    bool shown = connected && pointer(chan, pad, 1.0f / gxb::kStepsPerSecond, ch.x, ch.y);
+    auto pointer = gxb::remote_hooks.pointer;
+    bool shown = connected && (!pointer || pointer(chan, pad, 1.0f / gxb::kStepsPerSecond, ch.x, ch.y));
 
     for (int i = 1; i <= count; ++i) {
         accelerate(ch, down, ch.remote.sample(), kRemoteLimit, now.acc, now.acc_value, now.acc_speed);
@@ -319,6 +319,8 @@ void KPADInit() {
     gxb::pointer_feel.aspect = SCGetAspectRatio() ? 16.0f / 9.0f : 4.0f / 3.0f;
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
+    gxb::remote_hooks.pointer = gxb::pointer_step;
+    gxb::remote_players(2);  // the co-star's pad may come and go at any time
 #endif
 }
 
