@@ -751,6 +751,33 @@ const tev::Program* find_program() {
     return (const Program*)e->data();
 }
 
+#ifdef GXB_DEVELOPER
+/* Each state that the combiners don't do exactly, once, with who draws it and the numbers of that draw: what the state is made of
+ * (tests/tev/run.py --states takes it), the registers and constants, the channels with their colors, the lights they use */
+void tell_state(const tev::Program& p) {
+    static uint32_t told[128];
+    static unsigned n;
+    const uint32_t h = made.state_hash;
+    if (p.status == tev::kExact || n == sizeof told / sizeof *told) return;
+    for (unsigned i = 0; i < n; i++)
+        if (told[i] == h) return;
+    told[n++] = h;
+    tev::State s = made.raw;
+    tev::canonicalize(&s);
+    note_bytes("state", h, &s, (uint32_t)tev::state_size(s));
+    const uint32_t why[2] = {p.why, p.max_error};
+    note_bytes("state why, error", h, why, sizeof why);
+    note_bytes("state registers", h, hw.reg, sizeof hw.reg);
+    note_bytes("state constants", h, hw.konst, sizeof hw.konst);
+    note_bytes("state channels", h, hw.xf + 9, 9 * 4);
+    uint32_t lights = 0;
+    for (unsigned i = 0; i < 4; i++)
+        if (hw.xf[0x0E + i] >> 1 & 1) lights |= bits(hw.xf[0x0E + i], 2, 4) | bits(hw.xf[0x0E + i], 11, 4) << 4;
+    for (unsigned i = 0; i < 8; i++)
+        if (lights >> i & 1) note_bytes("state light", i, hw.xfm + XF_LIGHT + 3 + i * 16, 13 * 4);
+}
+#endif
+
 /* ---- vertex programs ---- */
 
 void read_channels() {
@@ -1211,9 +1238,11 @@ void send_words(unsigned index) {
             bend_of(p, u, m);
             const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
             for (unsigned c = 0; c < 3; c++)
-                if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 127, to[1][from[c]] += m[1][c] * 127;
+                if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 128, to[1][from[c]] += m[1][c] * 128;   /* the chip divides by 128 */
             keep_bend_in_range(made.tex[p.unit[u] & 7].offset, to);
-            for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[i & 1][i >> 1]));
+            /* its registers' order is 00, 01, 11, 10: blue to s, blue to t, green to t, green to s. The console showed both (GB21) */
+            static const uint8_t order[4][2] = {{0, FROM_BLUE}, {1, FROM_BLUE}, {1, FROM_GREEN}, {0, FROM_GREEN}};
+            for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[order[i][0]][order[i][1]]));
         }
         if (p.unit[u] == kNoTex) {
             set_n<0x1B0C>(u * 16, 0);
@@ -1319,8 +1348,9 @@ void push_long(const uint32_t* w, const uint32_t* end) {
     }
 }
 
-/* Ready-made words. All of a primitive goes into one chunk: for a new one Direct3D may first write a fence, and the GPU
- * takes no state between a primitive's begin and end. It stops with an error, and the whole console with it. */
+/* Ready-made words. Copied, because the chip can call them where they lie only once in a run (docs/renderer.md). All of a primitive goes
+ * into one chunk: for a new one Direct3D may first write a fence, and the GPU takes no state between a primitive's begin and end. It
+ * stops with an error, and the whole console with it. */
 void push_words(const uint32_t* w, uint32_t n) {
     close_run();
     for (const uint32_t* const end = w + n; w < end;) {
@@ -1339,17 +1369,6 @@ void push_words(const uint32_t* w, uint32_t n) {
         }
         w = to;
     }
-}
-
-/* Words that lie in the GPU's memory and end in a return: the GPU reads them there. Only for more than a few, because a jump is
- * slow to start (docs/mesh-format.md). The method before it does nothing: Direct3D sends one before its own jumps too. */
-enum { COPIED = 32 };
-void call_words(uint32_t gpu) {
-    close_run();
-    chunk(3);
-    raw(1u << 18 | 0x0100), raw(0);
-    raw(gpu | 2);
-    gx_stats.calls++;
 }
 
 /* Lines and points can add a fraction to the coordinates of their far corners, for textured sprites. */
@@ -1473,6 +1492,9 @@ bool resolve(const Source& s) {
         apply_textures();
         program = find_program();
         if (!program) return false;
+#ifdef GXB_DEVELOPER
+        tell_state(*program);
+#endif
         if (program != old || hw.dirty & D_TEV) passes = true;
     }
     if (hw.dirty & D_TEXGEN) {
@@ -1585,7 +1607,6 @@ void draw_part(const Source& s, Part part, bool last) {
     gx_stats.vertices += s.count;
     reading(s.gpu);
     if (s.shell) reading(s.shell);
-    if (s.words_gpu) reading(s.words_gpu);
     for (unsigned m = 0; m < 8; m++)
         if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
@@ -1596,8 +1617,7 @@ void draw_part(const Source& s, Part part, bool last) {
         for (unsigned i = 0; i < passes; i++) {
             send_pass(i);
             if (pending.count) push_pending();
-            if (s.words_gpu && s.nwords > COPIED) call_words(s.words_gpu);
-            else push_words(s.words, s.nwords);
+            push_words(s.words, s.nwords);
         }
         if (program->overlap) note(N_tev_overlap, s.nwords, made.state_hash);
     } else {
@@ -1715,6 +1735,10 @@ uint32_t draw_fence() {
 }
 
 bool gx_passed(uint32_t fence) { return !hw.drv || hw.drv->passed(fence); }
+
+void gx_data_written() {
+    if (hw.drv && hw.drv->data_written) hw.drv->data_written();
+}
 
 LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence) {
     if (hw.inside) return LET_GO_BUSY;

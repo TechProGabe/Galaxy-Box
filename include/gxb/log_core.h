@@ -325,6 +325,33 @@ bool drain(Ring<Size>& ring, Write write) {
     return good;
 }
 
+// The logs of earlier starts: boot.log is this one's, boot_prev.log the last one's, boot_2.log to boot_8.log are older and older.
+constexpr uint32_t kOldLogs = 8;
+inline void log_name(uint32_t age, char (&out)[16]) {
+    const char* const name = age == 0 ? "boot.log" : age == 1 ? "boot_prev.log" : "boot_0.log";
+    uint32_t i = 0;
+    for (; name[i]; ++i) out[i] = name[i];
+    out[i] = 0;
+    if (age > 1) out[5] = static_cast<char>('0' + age);
+}
+
+enum class Moved { kYes, kNothingThere, kInTheWay };
+
+// At a start, before boot.log is made: each log gets one older, the oldest goes if there is no hole before it.
+//   Moved move(uint32_t age)    gives the log the name of the next older one, if that is free
+//   void remove(uint32_t age)
+// Always the oldest first, so after a power cut between any two steps every log is there once and in order. That leaves a hole, which the
+// next start fills instead of removing one.
+template <typename Folder>
+void shift_logs(const Folder& folder) {
+    uint32_t age = 0;
+    while (age < kOldLogs && folder.move(age) == Moved::kInTheWay) ++age;
+    if (age == kOldLogs) folder.remove(age);
+    while (age) {
+        if (folder.move(--age) == Moved::kInTheWay) return;  // the disk doesn't want to
+    }
+}
+
 // --- black box ----------------------------------------------------------------------------------------------------------
 // One disk sector of text: "GXBBOX1 <checksum>\n", what the caller says, then the end of the log.
 constexpr uint32_t kSector = 512, kBoxText = 17;
@@ -355,6 +382,18 @@ inline bool box_good(const char (&sector)[kSector]) {
         sum = sum << 4 | static_cast<uint32_t>(c >= 'a' ? c - 'a' + 10 : c - '0');
     }
     return !__builtin_memcmp(sector, "GXBBOX1 ", 8) && sum == checksum(sector + kBoxText, kSector - kBoxText);
+}
+
+// The box starts with what the program was doing. With this, both triggers of a pad were down (gxb_watchdog_triggers()).
+constexpr char kBoxTriggers[] = "running, L + R held,";
+inline bool box_before_reset(const char (&sector)[kSector]) {
+    return !__builtin_memcmp(sector + kBoxText, kBoxTriggers, sizeof kBoxTriggers - 1);
+}
+
+inline uint32_t first_line(const char* text, uint32_t length) {
+    uint32_t end = 0;
+    while (end < length && text[end] != '\r' && text[end] != '\n') ++end;
+    return end;
 }
 
 }  // namespace gxb::core

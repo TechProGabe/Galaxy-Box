@@ -5,15 +5,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
+#include <string>
 #include <vector>
 
 #include "gxb/pad_script.h"
+#include "gx/vp/vp_ops.h"
 #include "painter.h"
+#include "second.h"
 
 namespace {
 
 using painter::u32;
 using painter::u8;
+namespace vp = gxb::vp;
 
 #define CHECK(c, ...) ((c) ? (void)0 : (printf("line %d: %s  ", __LINE__, #c), printf("" __VA_ARGS__), printf("\n"), exit(1)))
 
@@ -171,19 +176,109 @@ void scripts() {
     int told = 0;
     const auto at = [&](int now) {
         return s.at(now, [](const char* place) { return strcmp(place, "title") ? -1 : 300; },
-                    [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; }, [&] { ++told; });
+                    [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; }, [&] { ++told; }, [&] { told += 100; },
+                    [&] { told += 1000; });
     };
     CHECK(s.read("# what\n1.5 press A START\r\n\ntitle+0.5 release A # and so on\ntitle tap B\n2 stick left -1 0.5\nnever press X"));
     CHECK(at(89).buttons == 0 && at(90).buttons == 0x10010 && at(119).stick[0][0] == 0 && at(120).stick[0][0] == -1);
     CHECK(at(299).buttons == 0x10010 && at(300).buttons == 0x30010 && at(305).buttons == 0x30010 && at(306).buttons == 0x10010);
     CHECK(at(330).buttons == 0x10 && at(9999).stick[0][1] == 0.5f);
+    CHECK(s.read("1 press A B\n2 tap A") && at(119).buttons == 0x30000 && at(120).buttons == 0x20000 && at(121).buttons == 0x20000);  // held: up first
+    CHECK(at(122).buttons == 0x30000 && at(127).buttons == 0x30000 && at(128).buttons == 0x20000);
     CHECK(s.read("title+30f press A\n1 stage SomeGalaxy 3\n2 press B") && at(59).buttons == 0 && asked.empty());
     CHECK(at(60).buttons == 0 && asked == "SomeGalaxy3" && at(400).buttons == 0);  // the later lines wait with it
     CHECK((ready = true) && at(401).buttons == 0x30000);
     CHECK(s.read("1 state\n1+2 press A") == false && s.read("1 state") && at(59).buttons == 0 && !told && at(60).buttons == 0 && at(61).buttons == 0 && told == 1);
-    for (const char* bad : {"1 press", "1 state now", "1", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
+    CHECK(s.read("1 whole") && at(59).buttons == 0 && told == 1 && at(60).buttons == 0 && at(61).buttons == 0 && told == 101);
+    CHECK(s.read("1 miss") && at(59).buttons == 0 && told == 101 && at(60).buttons == 0 && at(61).buttons == 0 && told == 1101);
+    CHECK(!s.read("1 miss A"));
+    for (const char* bad : {"1 press", "1 state now", "1 whole now", "1", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
                             "1 stage X", "1 stage X 0", "1 stage X 12"}) {
         CHECK(!s.read(bad) && s.bad == 1, "%s", bad);
+    }
+}
+
+// Textures that move another's place, and formats that a program's own pictures seldom have: as tests/nv2a/picture.h draws them.
+void bends() {
+    constexpr u32 kTexels = 0x500000, kSwizzled = 0x600000;
+    std::vector<u8> memory(64 << 20);
+    std::mt19937 random(5);
+    for (u32 i = 0; i < 0x40000; ++i) memory[kTexels + i] = static_cast<u8>(random()), memory[kSwizzled + i] = static_cast<u8>(random());
+    painter::Painter p(memory.data(), 64 << 20, 2);
+    Second second(memory.data());
+    const auto set = [&](u32 at, u32 v) { p.method(at, v, false), second.method(at, v, false); };
+    const auto real = [&](u32 at, float f) {
+        u32 v;
+        memcpy(&v, &f, 4);
+        set(at, v);
+    };
+    set(0x0200, 640 << 16), set(0x0204, 480 << 16), set(0x0208, 0x128), set(0x020C, 2560 | 2560 << 16), set(0x0210, kColor), set(0x0214, kDepth);
+    set(0x02C0, 639 << 16), set(0x02E0, 479 << 16), set(0x0358, 0x01010101), set(0x029C, 0x2601);
+    for (const u32 off : {0x02A4u, 0x0300u, 0x0304u, 0x0308u, 0x030Cu, 0x032Cu, 0x035Cu, 0x17BCu}) set(off, 0);
+    real(0x0394, 0), real(0x0398, 16777215);
+    set(0x1E94, 6), set(0x1E98, 0), set(0x1E9C, 0), set(0x1EA0, 0);
+    for (u32 i = 0; i < 4; ++i) {  // oPos = v0, oT0 to oT2 = v9 to v11
+        u32 words[4];
+        vp::Insn in = {};
+        in.mac = vp::MAC_MOV, in.s[0] = vp::V(static_cast<int>(i ? 8 + i : 0));
+        in.out = static_cast<u8>(i ? vp::O_T0 + i - 1 : vp::O_POS), in.omask = vp::MXYZW;
+        vp::encode(in, words);
+        for (u32 k = 0; k < 4; ++k) set(0x0B00 + i * 16 + k * 4, words[k] | (i == 3 && k == 3));
+    }
+    set(0x0260, 0), set(0x0AA0, 0), set(0x0AC0, 0), set(0x1E40, 0), set(0x1E60, 1), set(0x0A60, 0), set(0x0A80, 0), set(0x1E20, 0), set(0x1E24, 0);
+
+    struct Case {
+        const char* name;
+        u32 modes, shown, format, filter;  // of unit 0; the others read an A8R8G8B8 of 32 x 32
+    } const cases[] = {
+        {"linear A4R4G4B4", 1, 0, 0x00011D29, 0x02022000},
+        {"linear Y8", 1, 0, 0x00011329, 0x01012000},
+        {"linear A8", 1, 0, 0x00011F29, 0x02022000},
+        {"linear G8B8", 1, 0, 0x00011729, 0x02022000},
+        {"swizzled G8B8", 1, 0, 0x05512829, 0x02022000},
+        {"signed", 1, 0, 0x05510629, 0xF2022000},
+        {"bent, nearest texel", 1 | 6 << 5, 1, 0x05512829, 0x01012000},
+        {"bent, between texels", 1 | 6 << 5, 1, 0x05510629, 0x02022000},
+        {"bent by a linear one", 1 | 6 << 5, 1, 0x00011729, 0x02022000},
+        {"bent by signed texels", 1 | 6 << 5, 1, 0x05510629, 0xF2022000},
+        {"two dot products", 1 | 0x11 << 5 | 9 << 10, 2, 0x05510629, 0x02022000},
+    };
+    for (const Case& c : cases) {
+        for (u32 u = 0; u < 4; ++u) {
+            const u32 o = 0x1B00 + u * 64;
+            set(o + 0x0C, c.modes >> u * 5 & 31 ? 0x4003FFC0 : 0);
+            set(o, u ? kSwizzled : kTexels), set(o + 4, u ? 0x05560629 : c.format), set(o + 8, 0x00030101);
+            set(o + 0x10, 128 << 16), set(o + 0x14, u ? 0x02062000 : c.filter), set(o + 0x1C, 32 << 16 | 32);  // a bent one has smaller levels
+            if (!u) continue;
+            const float bend[4] = {0.31f, -0.07f, 0.11f, 0.23f};
+            for (u32 i = 0; i < 4; ++i) real(o + 0x28 + i * 4, bend[i]);
+        }
+        set(0x1E70, c.modes), set(0x1E78, 0), set(0x1E74, 0x11);
+        set(0x0288, 8 + c.shown), set(0x028C, (0x18 + c.shown) << 8);
+        for (u32 i = 0; i < 640 * 480; ++i) memcpy(&memory[kColor + i * 4], "\x10\x20\x30\x40", 4);
+        second.begin();
+        const u32 kind = c.format >> 8 & 255;
+        const float size = kind == 0x06 || kind == 0x28 ? 1 : 32;
+        set(0x17FC, 6);
+        for (u32 i = 0; i < 4; ++i) {
+            const float x = i & 1 ? 1.0f : 0.0f, y = i >> 1 ? 1.0f : 0.0f, q = 1 + x * 0.5f;
+            const auto put = [&](u32 to, float a, float b, float d, float e) {
+                real(0x1A00 + to * 16, a), real(0x1A04 + to * 16, b), real(0x1A08 + to * 16, d), real(0x1A0C + to * 16, e);
+            };
+            const bool dots = c.shown == 2;
+            put(9, x * 1.7f * size * q, y * 1.3f * size * q, 0, q);
+            put(10, dots ? 0.4f + x : 0.2f + x * 1.9f, dots ? 0.3f * y : y * 2.3f, dots ? 0.25f : 0, 1);
+            put(11, 0.1f * x, 0.8f * y + 0.1f, 0.35f, 1);
+            put(0, 20 + x * 200, 30 + y * 150, 0, 1);
+        }
+        set(0x17FC, 0);
+        const std::string said = second.end(kColor);
+        unsigned differ = 0, most = 0;
+        CHECK(sscanf(said.c_str(), "%u of 921600 bytes differ by more than 2, the most by %u", &differ, &most) == 2);
+        printf("  %s: %u bytes differ, the most by %u\n", c.name, differ, most);
+        CHECK(differ < 200, "%s", c.name);  // of 90,000: at the edges of texels that aren't mixed, and where the level changes
+        CHECK(memcmp(&memory[kColor + (100 * 640 + 100) * 4], "\x10\x20\x30\x40", 4), "%s: nothing was drawn", c.name);
+        CHECK(p.notes.empty(), "%s: %s", c.name, p.notes.begin()->first.c_str());
     }
 }
 
@@ -196,5 +291,6 @@ int main() {
     stencil();
     threads();
     scripts();
+    bends();
     printf("the painter: lines, points, blending, clipping, stencil, threads, pad scripts\n");
 }

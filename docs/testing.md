@@ -20,7 +20,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select, and a galaxy with one planet. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, two galaxies with one planet each, the second with a crowd of enemies, and an observatory. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -65,6 +65,7 @@ the console.
 title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds only
 stage+3       stick left 0 1
 stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
+0             whole          # from here every step does all of its work, see "State hash", O07. Developer builds only
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
@@ -74,21 +75,58 @@ file-select+1 stick left 0 1     # -1 to 1; up and right are positive. Stays the
 When: seconds since the start, a place, or seconds after a place; `title+30f` is 30 steps after it. A second is 60 reads of the controller, and the
 game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
 told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
-lines wait with it. Buttons:
+lines wait with it. From the `title` it needs no buttons, and `title-end` never comes then: what is held until there stays held in the stage, and
+the log says so. A `tap` lets go of a held button first. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
 
 ### Developer builds
 
 `GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
-200 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
-file, the program is like a normal one.
+160 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
+file, the program is like a normal one with a list of stages.
 
 - **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
 - **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
 - **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
-- **Memory**: 35 KB in the image, with the state hash, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+- **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
+- **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
-It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it, or of
+**`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
+minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
+its nerve, the velocity as numbers and in hex before and after the nerve, the state of the floating point unit, the stage, its step and the
+stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on. A normal
+build has neither. `[bind] the most steps so far` shows how far real movements stay below that limit.
+
+#### The list of stages
+
+For trying levels on a real console. **X and Y together at the title** open it; a developer build says so there in small letters. It has every
+stage of the disc's own table, by name, with the disc's title and star names for the one under the cursor.
+
+| Button | does |
+|---|---|
+| Up, Down, left stick | another stage. L and R: ten at a time |
+| Left, Right | another star |
+| A | starts the stage, as a script's `stage` line does |
+| B | back: at first to the title as it was. After a stage, the title is loaded |
+
+- **In the stage** the controller works as in the game, with pause, the options and quitting.
+- **However the stage ends, the list comes back**: a miss, a star, the end of the lives, or leaving through the pause menu. Neither the observatory nor the
+  title is loaded in between. A way from one stage into another works as in the game. When the lives are gone or the stage is left, the game may still
+  ask whether to save; the answer doesn't matter.
+- **The game's saves are not written** from the first stage on, until the program is started again. The game is told that they were, and
+  reading goes on. That holds for the title and the player's own save too, so for playing in earnest restart first. The list, the title and the file
+  select say so in yellow. The options are saved as always.
+- **"Needs more memory"** and a size: when measured, the stage needed that much more than a console has, and will probably end in the crash screen. The table is
+  `src/port/stage_needs.inc`, made by `tools/owner/stage_needs.py` from the `numbers.csv` of `tools/owner/measure.py` and the sizes in `port/ledger.toml`. Run it again when either changes. The peaks are from
+  the made-up console, not from a real one. A stage that isn't marked fits, or was never measured.
+- **The log** has a few `[stages]` lines for each visit: when it was chosen, how long it loaded, each heap's free bytes when it began, how it ended,
+  how long it was, how many pictures, their average and longest time, how many stood longer than two sixtieths of a second (`late`), and each heap's
+  peak during the visit and size. When a stage crashes or hangs, its `starts` line is the last one.
+
+`src/port/stage_list.h` has the overview of its files. The patch in `GameSequenceProgress.cpp`, through which every change of scene goes, sends the game back to
+the list.
+
+`src/port/autopad.cpp` is the script, and `src/port/autopad_game.cpp` asks the game for it. `tools/checks/run.py developer` fails if any of it, of the list or of
 `src/port/statehash.cpp`, is in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
@@ -103,9 +141,13 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
+- in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
+  loaded, or a file is loaded while a scene runs (`[late]` in the log);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
-  come on once, or comes and goes. With another build it says `NOT RUN`;
+  come on once, or comes and goes, or still shines after a change to another stage; that stage, with a crowd of enemies, has another state or other
+  pictures when undrawn steps do all of their work. With another build it says `NOT RUN`;
+- in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
 - in a developer build: the way from the title to the first stage can't be gone with the D-pad alone, the left stick alone or the pointer alone
@@ -146,9 +188,18 @@ It says `the same`, or the first step that differs and in which part: `pad`, `ra
 line that it prints, such as `EggStarGalaxy+227f state`, to the script of both runs: `state.txt` then has every living actor at that step, and the
 tool names those that differ, with their values.
 
-- **O07, work skipped on undrawn steps**: compare as above, and also a normal run with a slow one: the player's option `cpu=24` makes an instruction
-  take 24 ns instead of 2, so that four steps go into a picture instead of two. `tests/console/run.py` does this and shows how. What a step leaves
-  out because nobody sees it must not be in the numbers.
+- **O07, work left out on undrawn steps** ([performance](performance.md#what-an-undrawn-step-leaves-out)): needs one build only. Play a script twice,
+  the second time with the line `0 whole` at its start: then every step does all of its work. The state must be the same, and in the made-up console
+  the pictures too. This is how to try it on real stages:
+
+  ```bash
+  python3 tools/play.py --pack ~/GALAXY.GXP --out ~/lean --stage EggStarGalaxy --press pad.txt --until stage+60 --every 60
+  python3 tools/play.py --pack ~/GALAXY.GXP --out ~/whole --stage EggStarGalaxy --press pad-whole.txt --until stage+60 --every 60
+  python3 tools/statehash.py ~/lean ~/whole
+  ```
+
+  Also compare a normal run with a slow one: the player's option `cpu=24` makes an instruction take 24 ns instead of 2, so that four steps go into a
+  picture instead of two. `tests/console/run.py` does all of this with a crowd of enemies.
 - **O08, collision and gravity**: compare before and after, in a stage and with a script that touch the changed code. The made-up pack's stage is one
   flat floor with plane gravity, so it proves next to nothing here: use your own pack with `--pack`, and more than one stage.
 - **On a console** it is the same: `script.txt` beside `default.xbe`, then fetch `state.bin` from `E:\UDATA\<title id>\`. The next run writes it anew.
@@ -172,9 +223,43 @@ One command, one file back. Python, so they work the same on Mac and Windows.
 |---|---|
 | `tools/owner/test.py` | lists the tests of [first-boot.md](first-boot.md). With a name: builds, lays out the folder, and afterwards reads the logs and packs them |
 | `tools/deploy.py` | copies a build to the Xbox by FTP and fetches the logs. It never deletes |
+| `tools/owner/measure.py` | plays the owner's pack on the made-up console and writes down how much memory each heap needs, and how each run ended. See below |
 | `gxprep census` | what is in the real dump: counts and sizes ([prep-tool.md](prep-tool.md)) |
 
 Reports go in `reports/` as text. Screenshots and packs never do.
+
+### The game's memory with the real files
+
+`python3 tools/owner/measure.py --pack <folder> --out <folder outside the repository> title fileselect EggStarGalaxy:2` runs each target by itself on
+the [made-up console](#pictures-without-a-console), so a crash costs only its own run. `stages` is scenario 1 of every stage in the disc's tables, `all` every scenario,
+`EggStarGalaxy:all` those of one stage. `--jobs 4` plays four at a time. After a stop the same command goes on where it was: results
+of the same program, pack and limits are kept (`--again` ignores them). `--build` takes another branch's developer build. It needs one; nothing in the program is changed or
+added for this, `tests/console/census.cpp` watches its heaps from outside.
+
+- **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
+  sensors and draw buffers got; how it ended, and if early, the stack (the made-up CPU's own list of calls, so nothing old is in it), the files that the innermost functions have
+  an address of, the last ones that were loaded and the program's own last `[mem]` lines.
+- **`<target>/callers.txt`**: who the objects in each heap belong to, by the names of the program's functions, in three tables: by what the scene was making (`StarPiece::init`), by the function that asked for
+  the memory (`J3DMtxBuffer::create`), and by every function that was running then, so there a block counts many times. The stationed heaps after the start, the others at the end of each scene and of the run.
+  The linker keeps one of several functions with the same code, and what the compiler put into its caller has the caller's name.
+- **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
+- **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
+  negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
+- A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
+
+**Before that, every file:** `python3 tools/owner/check_pack.py --pack <folder>` gives all files of the pack to the program's own checks, on the same made-up console without the
+game, and lists what they refuse: a real pack takes under a minute. The game itself stops at the first one. It needs
+`GXB_START_GAME=1 GXB_DEVELOPER=1 python3 tools/build.py --debug`. That a file passes doesn't mean that the game gets along with it.
+
+**Freed memory.** In every run of `measure.py`, `play.py` and `tests/console` the made-up console overwrites what the game gives back to a heap with the byte `dd`, and in all
+but `measure.py` it keeps up to 64 small blocks a heap from being given out again at once. So an address like `dddddddd` in a crash is something that was used after it was freed. A
+console doesn't do that: there it would go wrong now and then.
+
+**The stack.** A console's interrupts write under the stack of whatever thread runs; the made-up console has none. `python3 tools/owner/check_stack.py --pack <folder>/GALAXY.GXP
+--stage HeavensDoorGalaxy:1 --seconds 40 --taps 20,22,24` runs a stage three times, twice with a word of its own there all the time, and compares the state hashes. A
+difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
+
+What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
 ## Logs on the console
 
@@ -182,9 +267,9 @@ In `E:\UDATA\47580001\`:
 
 | file | holds |
 |---|---|
-| `boot.log`, `boot_prev.log` | this run and the one before. At most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
+| `boot.log`, `boot_prev.log`, `boot_2.log` to `boot_8.log` | this run, the one before, and seven older ones; `boot_8.log` is the oldest. Each at most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
 | `crash.log`, `hang.log` | the last crash or hang: the facts every report needs, the last 8 KB of the log, the report. The report is in `boot.log` too |
-| `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally |
+| `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally. It also notes at once when L + R are both down, see below |
 
 ```bash
 python3 tools/sym.py boot.log --map default.map     # function names under every address of a report
@@ -197,7 +282,8 @@ by looking on the stack for addresses that come right after a call instruction, 
 **In code** (`include/gxb/`):
 
 - `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()` each line is on the disk when it returns; after
-  that a low-priority thread writes it within 50 ms. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
+  that a low-priority thread writes it within 50 ms. It has the highest priority while it writes, because it holds locks of the file system
+  then: with a game thread that spins, nobody else could write any more, not even the watchdog. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
 - `gxb_log_fact()` for lines that every report should repeat: pack version, CPU speed, video mode. `GXB_LOG_ONCE("stub: DVDOpen")` for stubs.
 - `gxb_fatal("pool scene: asked %u, free %u", ...)` stops with a full report.
 - **Every thread's body goes through `gxb_crash_guard(fn, arg, "name")`.** RXDK's library was built without its own exception handler, so
@@ -208,14 +294,32 @@ by looking on the stack for addresses that come right after a call instruction, 
 After a hang the front LED blinks orange, after a crash red. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
 answers; the power button always works.
 
-**What leaves no report:** a crash inside an interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
+**A softmod may reset the console by itself** on L + R + Back + Black (NKPatcher does; Start works like Black), at the moment the last button goes down
+and before our program sees it. So the black box is written as soon as both triggers of a controller are down, and the next start says `the last run
+ended while L + R were held: a reset with L + R + Back + Black, unless somebody saw it freeze`, not that the run ended badly.
+
+**What the graphics chip refuses** is in `boot.log` and `hang.log` (`src/hw/chip_error.cpp`; Direct3D's own answer is an `int3` in its interrupt
+work, which nothing can report):
+
+- `[chip] refused: class 97 method 1d94 data 00000bad, source 2, get 03f01234. Going on without it`. A mistake of ours, but the game goes on: the
+  chip has only left out this one method. Eight different ones are written down, and a line at 10, 100, 1000 and so on refusals. `method` is in
+  hexadecimal, as in `src/nv2a/`. `get` is where the chip was reading, some words after the method. `source` is a sum: 2 bad data, 4 protection,
+  8 a range, 10 and 20 (hexadecimal, as all of these) the limit of the color and depth buffer, 80 and 100 a read or write outside of its memory,
+  200 a format, 800 settings that don't go together. A method that the chip doesn't know at all (40) Direct3D skips without telling anybody.
+- `[chip] no command: word 3f800003 before get 03f01230, ...`: the chip read something that is no command. What follows can't be trusted either, so it
+  gets no more words, and the report of a hang comes at once. In the graphics test the same follows a refused method, and the error stays on the screen. The top digit of `state`: 8 or 9 is a word that means nothing, 2 a call inside of a call,
+  6 a return without one, c or d an address outside of memory.
+
+**What leaves no report:** a crash inside another interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
 only the black box. A stack overflow is reported in crash-test builds only, until a console has shown that it works; otherwise it freezes, and
 the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written, but the LED is set first.
 
 `python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
 
-Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 tests/os/test_os.py`.
+Tests without a console: `python3 tests/crash/test_crash.py`. **Does it start at all?** `python3 tests/boot/run.py` runs the last build on the
+made-up console from its entry point to its screens, with nothing replaced; with `--all` it makes and starts each kind of build. Run it after any
+change to the boot, the linking or `src/hw/`: the other tests on the made-up console take a shorter way to the game. Threads: `python3 tests/os/test_os.py`.
 
 ## Tests that pass on a Mac and fail on Linux
 

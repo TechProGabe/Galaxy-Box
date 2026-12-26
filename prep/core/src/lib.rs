@@ -9,4 +9,5 @@ pub mod census;
 pub mod conv;
 pub mod disc;
 pub mod pack;
+pub mod plan;
 pub mod xiso;

@@ -28,6 +28,19 @@ __attribute__((format(printf, 1, 2))) void say(const char* format, ...);
 void log_copy(const char* name);
 bool write_at(HANDLE file, const void* data, uint32_t length, uint32_t at);
 void sleep_ms(uint32_t ms);
+// For the threads that write with the lowest priority: nobody gets the CPU before they are done. In the middle of a write they hold
+// locks of the kernel's file system. A game thread that spins and never waits, as Direct3D's do for a chip that is stuck, would keep them
+// from ever letting go, and then the watchdog could write nothing either. The waits for the disk itself give the CPU to the game as always.
+class Undisturbed {
+public:
+    Undisturbed() : before_(KeSetBasePriorityThread(KeGetCurrentThread(), 7)) {}  // 15, the watchdog's: the highest there is
+    ~Undisturbed() { KeSetBasePriorityThread(KeGetCurrentThread(), before_); }
+    Undisturbed(const Undisturbed&) = delete;
+    Undisturbed& operator=(const Undisturbed&) = delete;
+
+private:
+    LONG before_;
+};
 
 // --- crash.cpp ---
 extern volatile LONG crashed;                   // 1 from the first crash on
@@ -45,8 +58,14 @@ void build_line(char* out, uint32_t room);      // what say_build() says
 bool known_thread(uint32_t number, PKTHREAD* thread, const char** name);
 bool return_address(uint32_t address);          // in the program's code, right after a call
 
+// --- chip_error.cpp ---
+bool check_chip();                              // logs what the graphics chip has refused since the last call. True: something new
+bool chip_stopped();                            // it can't go on, and nothing will be drawn any more
+void chip_reported();                           // that is on the disk, and the other threads stand
+void say_chip();                                // for the reports
+
 // --- watchdog.cpp ---
-// From the crashed thread. False if there is no watchdog to do the report; the caller then does it itself.
+// From the crashed thread. False if there is no watchdog to do the report; the caller then does it itself. Also at a raised IRQL.
 bool wake_watchdog();
 void report_crash();
 

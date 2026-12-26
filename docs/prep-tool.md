@@ -43,7 +43,7 @@ wherever the repo is; `tests/web/run.py` builds it in two folders and compares. 
 WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
 
 - **Workers**: one reader, and up to four converters. The reader opens the dump, checks it, sends files out and puts the results into the pack in the planned order,
-  so the pack doesn't depend on which converter is first. It is the pack that `gxprep pack` makes of a folder with the disc's files and
+  so the pack doesn't depend on which converter is first. It is the pack that `gxprep pack` makes of the same dump, or of a folder with the disc's files and
   `main.dol`, byte for byte. The tests compare without `main.dol`, because its converter takes only the real one.
 - **Memory**: the dump is read in 1 MiB slices. While building, at most 64 MiB is on its way, or one file if that is bigger, plus 16 MiB waiting to be saved.
   A converter that grew past 96 MiB starts afresh. Used buffers are given back at once (`src/discard.js`): the browser itself waits too long.
@@ -281,6 +281,8 @@ Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_ST
 - **Folders**: the game lists only `/StageData`. The names are read from the pack once, at the first `DVDOpenDir`. They are lowercase, unlike the disc's.
 - **Loads**: `gxbLoadArchive` and `gxbLoadFile` read each file straight to where it stays, at most 1 MiB at a time. There is no second copy and nothing
   to unpack, so `JKRDecomp` and the unpacking half of `FileRipper` have no work. Every way to mount an archive ends in `JKRMemArchive`.
+- **Sequences stay packed** in memory, as on the Wii. `JKRArchive::readResource`, with which JAudio2 copies the one that is going to play into its own block, unpacks it on the way:
+  `gxbUnpackFile`, on JAudio2's DVD thread. Damaged data gives 0 bytes, and then nothing plays.
 - **Addresses for the GPU** (`rt_gpu_address`, `rt_gpu_base`, `rt_cmd_base`) are filled once, at the end of the load, in textures, layouts, fonts,
   particles and models. Only the loader writes them. `TPLBind` turns a texture file's offsets into pointers and leaves the addresses alone.
 - **A scene that ends** while its files are loading: `FileLoader` gives those loads up, waits until the disk is done with their memory, and only then
@@ -297,8 +299,16 @@ Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_ST
 
 ### Command line
 
-`gxprep pack <folder> <out folder>`, `list`, `verify` and `root`; `gxprep help` has the options. `verify` names each damaged chunk and
-the files in it. `pack --raw` stores files unconverted, for test packs: without it, a file that no converter claims is an error.
+`gxprep pack [--key <file>] <dump> <out folder>`, `list`, `verify` and `root`; `gxprep help` has the options. `verify` names each damaged
+chunk and the files in it.
+
+`pack` takes the dumps that `check` takes, makes the same checks first, and then the page's pack to the byte: what goes in, in which order,
+and what is left out is `prep/core/src/plan.rs`, for both. Files are read from the dump one at a time, and nothing is unpacked to the drive.
+Memory is about twice the biggest file: 212 MB for a made-up disc of 410 MB with a movie of 90 MB in it.
+It refuses an out folder that has a pack in it. With `--replace` the old pack goes once the new one is complete, so until then both need room.
+
+It also takes a plain folder with the disc's files and `main.dol`, which it can't check. `pack --raw` stores such a folder unconverted, for test
+packs: without it, a file that no converter claims is an error.
 
 ## Xbox ISO
 
@@ -316,7 +326,7 @@ developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`
 
 | Wii data | becomes |
 |---|---|
-| Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it |
+| Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it. A sequence that is Yaz0 inside an archive stays so |
 | Models (BMD, BDL) | little-endian J3D header data; shapes as NV2A vertex and index buffers |
 | Animation (BCK, BTK, BRK, BTP, BVA, BPK, others) | little-endian, same layout |
 | Textures (exact format: [texture-format.md](texture-format.md)) | |
@@ -413,7 +423,7 @@ Then the entries and then the parts, 20 bytes each:
 | 0x08 | u32 | `size` | bytes after conversion. For a folder, its number |
 | 0x0C | u32 | `data` | first sector, counted from the end of the list's last sector. **Once loaded, S06 puts the address here** |
 | 0x10 | u16 | `id` | file ID; 0xFFFF for folders. For a part, the number of the entry it belongs to |
-| 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits |
+| 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits (0x84). Only a file that stays Yaz0 has them, and `size` is its packed size: `Converter::stays_packed` |
 | 0x13 | u8 | `flags` | 1: GPU block. 2: folder. 4: the data is another list |
 
 Last the names, each once, ending in a zero byte. Within one archive no two different names share a hash; the tool fails if they would.
@@ -438,8 +448,8 @@ Last the names, each once, ending in a zero byte. Within one archive no two diff
 | `countFile` | `wii_count`. The game subtracts 2 |
 | `getFirstFile`, `findNextFile` | the folder's entries, then stop. The game never needs the dots: it skips them or stops 2 before the end |
 | `countResource` | entries that aren't folders |
-| `getResSize`, `getExpandedResSize`, `findPtrResource` | the entry whose `data` is that address. Both sizes are `size` |
-| `decompressFileFromArchive` | a plain copy: nothing in the pack is Yaz0 |
+| `getResSize`, `getExpandedResSize`, `findPtrResource` | the entry whose `data` is that address. Both sizes are `size`; for a packed file the expanded one is read from its Yaz0 header |
+| `decompressFileFromArchive` | a plain copy: nothing that it is asked for is Yaz0 |
 
 Names are only asked for by the code that lists folders: `ResourceHolder`, `LayoutHolder`, `StageDataHolder` and `StageFileLoader`. They are at the end
 so that any other archive (messages, particles, fonts, scenarios, sound) can be loaded without them: allocate `names_size` less.
@@ -544,12 +554,16 @@ It doesn't stop at a failed file: every error is listed with its path, also insi
 of files; no text, pixels, table contents, hashes of content or other game data, so it can be committed. Error messages lose what is in brackets or quotes, and their numbers.
 A second file, `<report>.tev-states.txt`, has the materials' TEV states for `tests/tev/run.py --states FILE --list`. A third,
 `<report>.loaded.txt`, has a line for every file of the disc that is loaded whole: its bytes on the Wii once unpacked, then here for the CPU and for the GPU. With the game's own lists of
-files that gives what each heap needs. A fourth, `<report>.bends.txt`, lists the materials, effects and layouts that bend the copy of the screen, by the size of their indirect matrix. **Unlike the
-others it has names of materials and textures**, so it stays out of the repository. A dump that fails the checks gives no report.
+files that gives what each heap needs. A fourth, `<report>.bends.txt`, lists the materials, effects and layouts that bend the copy of the screen, by the size of their indirect matrix. **It has names of materials and
+textures**, so it stays out of the repository. `<report>.textures.txt` has a line for every texture record: bytes on the Wii and here, formats, sizes, and the file it is in.
+`<report>.colors.txt` has the models with shapes whose vertices all have the same color, and the bytes that one color for each such shape would save. `<report>.placed.txt` has the
+objects that each zone places, by layer, and the layers of each scenario. **It has names of zones and objects**, so it stays out as well. `python3 tools/stage_files.py <report.md>` makes the
+archives and bytes of every stage and scenario out of it. A dump that fails the checks gives no report.
 `--unchecked` takes a test disc.
 
 Scenes are those of `--scenes`, the same file `pack` takes. Without one, everything is scene 0.
 
 "Samples" lists every bank and wave file with its converted bytes, number of waves and longest wave. "Samples of a stage against memory" adds them up for each stage and scenario, with Mario and
 with Luigi, and says whether all of it fits at once ([audio.md](audio.md#samples-of-a-scene-a04)). Which banks a stage loads is in `prep/core/src/census/stages.txt`; `tests/audio` compares that list
-with what the game's own code loads. Only the command line has the census. It watches the converters and changes nothing in them, so packs are the same with and without it.
+with what the game's own code loads. "Banks of instruments" lists what the console's check
+of a bank (`src/sdk/ax/check.cpp`) would stumble over: the field, its place and size, and how far it leads behind the bank's end. Only the command line has the census. It watches the converters and changes nothing in them, so packs are the same with and without it.

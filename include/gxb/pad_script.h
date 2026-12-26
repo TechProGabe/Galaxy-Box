@@ -50,7 +50,7 @@ struct When {
 };
 
 struct Line {
-    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE } what;
+    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE, WHOLE, MISS } what;
     When when;
     uint32_t buttons;
     int which;                  // stick, or scenario
@@ -61,7 +61,7 @@ struct Line {
 
 template <int kLines>
 struct Script {
-    static constexpr int kTap = 6;  // steps
+    static constexpr int kTap = 6, kUp = 2;  // steps
     Line lines[kLines];
     int count = 0;
     int bad = 0;                // the number of the first line that can't be understood
@@ -69,6 +69,7 @@ struct Script {
     bool read(const char* text) {
         count = bad = 0;
         pad_ = Pad();
+        memset(from_, 0, sizeof from_);
         memset(tapped_, 0, sizeof tapped_);
         for (int number = 1; *text; ++number) {
             char line[160];
@@ -99,9 +100,10 @@ struct Script {
 
     // The pad at the read with the number `now`; they have to come in order. reached(place): the number of the read at which the
     // game got there, or less than 0. stage(name, scenario): a line that asks for a stage; false: not now, ask again.
-    // state(): a line that asks for all of the state (H04)
-    template <typename Reached, typename Stage, typename State>
-    Pad at(int now, Reached reached, Stage stage, State state) {
+    // state(): a line that asks for all of the state (H04). whole(): from here on, steps that aren't drawn do all of their work too (O07)
+    // miss(): a line that loses a life (H08)
+    template <typename Reached, typename Stage, typename State, typename Whole, typename Miss>
+    Pad at(int now, Reached reached, Stage stage, State state, Whole whole, Miss miss) {
         for (;;) {  // in the order of time; lines of the same time in the script's order
             int next = -1, soonest = 0;
             for (int i = 0; i < count; ++i) {
@@ -114,23 +116,29 @@ struct Script {
             if (l.what == Line::STAGE && !stage(l.stage, l.which)) break;  // what comes later waits with it
             l.done = true;
             if (l.what == Line::STATE) state();
+            if (l.what == Line::WHOLE) whole();
+            if (l.what == Line::MISS) miss();
             if (l.what == Line::PRESS) pad_.buttons |= l.buttons;
             if (l.what == Line::RELEASE) pad_.buttons &= ~l.buttons;
             if (l.what == Line::STICK) pad_.stick[l.which][0] = l.x, pad_.stick[l.which][1] = l.y;
             for (int bit = 0; bit < 24 && l.what == Line::TAP; ++bit) {
-                if (l.buttons >> bit & 1) tapped_[bit] = now + kTap;
+                if (!(l.buttons >> bit & 1)) continue;
+                const bool held = pad_.buttons >> bit & 1;  // then it is let go first, or the game wouldn't see a new press
+                pad_.buttons &= ~(1u << bit);
+                from_[bit] = now + (held ? kUp : 0);
+                tapped_[bit] = from_[bit] + kTap;
             }
         }
         Pad pad = pad_;
         for (int bit = 0; bit < 24; ++bit) {
-            if (now < tapped_[bit]) pad.buttons |= 1u << bit;
+            if (now >= from_[bit] && now < tapped_[bit]) pad.buttons |= 1u << bit;
         }
         return pad;
     }
 
   private:
     Pad pad_;                   // without the taps
-    int tapped_[24] = {};       // until when
+    int from_[24] = {}, tapped_[24] = {};  // from when, until when
 
     static bool number(const char* text, float& to) {
         char* end;
@@ -153,6 +161,14 @@ struct Script {
         if (n < 2 || !to.when.read(words[0])) return false;
         if (!strcmp(words[1], "state")) {
             to.what = Line::STATE;
+            return n == 2;
+        }
+        if (!strcmp(words[1], "whole")) {
+            to.what = Line::WHOLE;
+            return n == 2;
+        }
+        if (!strcmp(words[1], "miss")) {
+            to.what = Line::MISS;
             return n == 2;
         }
         if (n < 3) return false;

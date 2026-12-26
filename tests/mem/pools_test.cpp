@@ -339,16 +339,16 @@ void test_arena(bool one_piece, bool fresh) {
     CHECK(stops([] { gxb_mem_take("scene", "too late", 1, 0, GXB_MEM_CACHED); }) == 1);
 
     static char somewhere[64];
-    FakeHeap scene_heap = {6 * kMB, 6 * kMB};
+    FakeHeap scene_heap = {3 * kMB, 3 * kMB};
     gxb_mem_watch("scene.napa", &scene_heap, somewhere, read_fake);
-    scene_heap.free = 1 * kMB;
+    scene_heap.free = kMB / 2;
     gxb_mem_watch_peak(&scene_heap);
-    scene_heap.free = 4 * kMB;
+    scene_heap.free = 1 * kMB;
     lines.clear();
     gxb_mem_scene_end("Astro Galaxy");
     // After random work the line has an older, higher peak.
-    CHECK(logged(fresh ? "[mem] id=scene.napa size=6291456 used=2097152 peak=5242880 scene=Astro_Galaxy"
-                       : "[mem] id=scene.napa size=6291456 used=2097152 peak="));
+    const std::string budget = std::to_string(gxb_mem_budget("scene.napa")), budget_kib = std::to_string(gxb_mem_budget("scene.napa") / 1024);
+    CHECK(logged(("[mem] id=scene.napa size=" + budget + " used=2097152 peak=" + (fresh ? "2621440 scene=Astro_Galaxy" : "")).c_str()));
     CHECK(lines.back().find("[mem] id=free size=67108864 used=") == 0);
     CHECK(stops([&] { gxb_mem_heap_full(somewhere, 5 * kMB, 32, 3 * kMB, 4 * kMB); }) == 1);
     CHECK(stop_text.find("heap scene.napa") != std::string::npos);
@@ -363,11 +363,25 @@ void test_arena(bool one_piece, bool fresh) {
     scene_heap_broken = false;
     CHECK(locked == locks);
     CHECK(crash.find("[memory] scene Astro_Galaxy, change 0,") == 0);
-    CHECK(!fresh || crash.find("scene.napa 5120/6144") != std::string::npos);
+    CHECK(!fresh || crash.find("scene.napa 2560/" + budget_kib) != std::string::npos);
+
+    const char* id = "";
+    uint32_t size = 0, used = 0, most = 0;
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && !strcmp(id, "scene.napa") && size == 3 * kMB && used == 2 * kMB && most >= 5 * kMB / 2);
+    CHECK(!gxb_mem_heap_at(1, &id, &size, &used, &most));
 
     gxb_mem_unwatch(&scene_heap);
     gxb_mem_scene_freed();
     CHECK(logged("[mem] change=1 freed=2097152 kept="));
+    CHECK(!gxb_mem_heap_at(0, &id, &size, &used, &most));
+
+    // The list of stages: every scene with its own peaks. What is in use when the last one has gone counts
+    gxb_mem_peaks_by_scene();
+    gxb_mem_watch("scene.napa", &scene_heap, somewhere, read_fake);
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && most >= 5 * kMB / 2);
+    gxb_mem_scene_freed();
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && most == 2 * kMB);
+    gxb_mem_unwatch(&scene_heap);
 }
 
 void test_caches() {

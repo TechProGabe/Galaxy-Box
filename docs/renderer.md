@@ -34,6 +34,26 @@ on the hard drive and they are made during the next load, so only a first visit 
 overscan. Widescreen works as on the Wii: the same 640 pixels stretched, with a wider camera and layout. The game
 has this built in, so set its own 16:9 switch from the Xbox's setting.
 
+**Where the picture goes (U09).** A TV hides the edges of what it gets, and an Xbox's 640 columns are wider on it than a Wii's. In
+microseconds of a 480i line:
+
+| | 640 columns take |
+|---|---|
+| Wii, 4:3 and 16:9 | 49.63 and 50.81 |
+| Xbox with the Conexant or the Focus chip | 52.42 and 53.33 |
+| Wii and Xbox, 480p (a line is half as long) | about the same |
+
+So in 480i the game's picture is drawn 608 columns wide at 4:3 (the game's own layouts are 608 units wide) and 620 at 16:9, with the
+Focus chip 596 and 608, 4 columns left of the middle; in 480p it keeps all 640. The log's `encoder` says which chip there is. `core::picture_area()` in `include/gxb/video_core.h` has the numbers. The picture isn't
+drawn and then made smaller: the GX layer's target (`gx::Target`) scales viewports, scissors, clears and the sources of copies, so it
+costs no pass and no memory, and there are 5% fewer pixels. With width and height at 100% and no move it is pixel for pixel as it was.
+
+- A copy of the screen has the size of what was drawn, and the game's 0 to 1 still spans it. Bends are scaled in the same way.
+  `tests/nv2a` draws every test page at 600 x 450 too, and both halves of the cells must agree there.
+- A copy that is used one to one is as wide as the picture, so its pixels still fall on pixels.
+- Clears of the picture aren't at multiples of 16 pixels any more.
+- What the CPU draws (loading, options, the crash screen) is not moved. It is inside columns 52 to 588 and lines 39 to 441.
+
 ## TEV to combiners
 
 `src/gx/tev/`. Fill a `State`, `canonicalize()` it, look up `hash()`, and `compile()` when it is new. The result is 1 to 4 passes with
@@ -237,7 +257,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
-The FIFO block is 512 KB and 162,816 of it are used, so it could be 0x28000 bytes. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+The FIFO block has 163,840 bytes, of which 162,816 are used; the Wii has 512 KB (`GX_FIFO_SIZE` in `GameSystem.cpp`). The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
@@ -273,6 +293,10 @@ more lights than fit. That is several milliseconds for a single program.
 
 ### Not as on GX
 
+A normal build logs only the first inexact TEV state of a run. A developer build logs each of the first 128 once, when it is first drawn, with its model or layout
+and its material, as `gx: state HASH OFFSET: bytes`: the state (joined, it is a line for `tests/tev/run.py --states`), why it is inexact and by how
+much at worst, the TEV registers, the constants, the channels with their colors, and every light they use.
+
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
 repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
@@ -307,13 +331,22 @@ between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
 
 **Room is asked for before a primitive, never inside one.** When `BeginPush` passes the end of a 32 KB segment, it writes a fence of
 Direct3D's own first (`0x1D70`, `0x1D90` twice), whatever was pushed before. Between a primitive's begin and end the chip refuses such
-methods, Direct3D answers the chip's error with `int3` in its interrupt code, and the console stops with nothing in the log (G17). So
+methods, and Direct3D answers the chip's error with `int3` in its interrupt code, where the console stopped with nothing in the log (G17). So
 `draw.cpp` puts all of a primitive into one chunk of 512 words, and cuts longer strips and lists between two triangles. All three chip
-models refuse a state method inside a primitive. In the graphics test the error stands on the screen (`src/hw/gpu_error.cpp`).
+models refuse a state method inside a primitive. In the graphics test the error stands on the screen; all other builds write it to the
+log and go on (`src/hw/chip_error.cpp`, [testing.md](testing.md#logs-on-the-console)).
 
 **A texture begins on a multiple of 128 bytes.** The chip answered an address on a multiple of 64 with a data error, seen on the console
 (G17). Screen copies are rounded up to it, because the next one lies right behind. The layer leaves out a texture that lies elsewhere, or
 whose rows aren't of 64 bytes, and notes it once (`tex_place`).
+
+**The GPU can't call.** The push buffer knows a word to call commands elsewhere (address, bit 1 set) and one to come back (`0x00020000`). O09 used them for the models'
+index lists over 32 words. On the console the game's first picture with two such lists stopped the chip at the second call: it does come back from the first, but
+the active bit of its subroutine register stays set, so the next call counts as one inside a call, an error (`0x3228` = `0x2.......`, `0x324C` = the
+first call's address with bit 0 set). Linux's nouveau knows it of the NV20 (commit `ee508b821c20`), and Direct3D's `RunPushBuffer` only jumps, there and back.
+xemu clears the bit and shows nothing. So all commands are copied: on the console the title and the file select pushed at most 100,136 bytes a
+picture and never waited for the GPU. A jump back written into a list's end would do for one use at a time only, and the same model is often drawn several times. All three
+chip models refuse a call.
 
 ### Buffers and waits
 
@@ -330,7 +363,10 @@ All write-combined, taken once at the start. Nothing is allocated per draw.
 - A picture is shown by `gxb_frame_show()` after its game steps, not when it is drawn, because the game may copy the screen until then.
   It is 640x456, in the middle of the 480 lines (`gxb_video_place`).
 - Our own wait loop polls the fence, and in the game sleeps through the OS layer in between, so that other threads run. Direct3D's `BlockOnFence` forgets all but its newest 64 fences.
-- `gxb_mem_gpu_sync()` runs once a frame, before the first word. Data loaded in the middle of a frame needs `nv2a::data_written()`.
+- `gxb_mem_gpu_sync()` runs once a frame, before the first word. Textures and meshes that are written in the middle of a frame need `gx_data_written()` before the draw that shows them. Movies
+  didn't have it: on the owner's console they had flashing dark dashes, more where something moved, and more in the lower part of the picture. That is what lines of 32 bytes look like that are still in
+  the processor's cache: the chip shows the picture before in those places, and what was decoded last is what the cache still holds. So the chip doesn't seem to see that cache.
+  nxdk's `pbkit.c` fits: a word for the chip that it writes through the cache only works with a `wbinvd` after it. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
 - Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
   wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.
 
@@ -351,7 +387,7 @@ middle of a picture. Copies are made by drawing code, so two game steps for one 
 | GX | kept as | bytes for 640x456 |
 |---|---|---|
 | RGB565 | R5G6B5 | 583,680 |
-| RGB565, to be bent ("Bending") | R5G6B5, swizzled, 512x512 with the last lines repeated | 524,288 |
+| RGB565, to be bent ("Bending") | linear like the others until a console has shown that it draws into a swizzled surface; then R5G6B5, swizzled, 512x512 with the last lines repeated | 583,680; 524,288 |
 | I4, I8, `CTF_A8`, `R8`, `G8`, `B8`, `R4` | 8 bits, read back in all four channels | 291,840 |
 | IA4, IA8, `RA4`, `RA8` | 8 bits and 8 bits of alpha | 583,680 |
 | RGBA8 and the rest | 32 bits. Over half the pool (a whole screen): R5G6B5 with dithering, alpha reads as 1, which no effect looks at | 583,680 |
@@ -549,8 +585,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fourteen pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fifteen pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh, and what characters are made of: a second color with its own alpha, a shine, textures looked up by light and by normal. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -568,7 +604,9 @@ The page WATER has the strips, the contour and the specks in cells, and below th
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
 - What the game asks of the picture: the same answers in the same steps under a quick and a slow GPU, one to four steps a picture, and no wait.
-- All fourteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- Which side is the front comes from the game's own shadow box (`ShadowVolumeBox::drawShape`): with `GX_CULL_BACK` the middle of the picture has the depth of the
+  near side. And the ring and the tube, which are closed, look the same without culling. The ring was inside out until the owner saw it.
+- All fifteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
@@ -703,8 +741,7 @@ Card O09. A real program on the made-up console, x86 instructions counted: a mad
 
 The budget for this part is 7 ms, 5.1 million cycles. **Instructions aren't cycles**: how long the CPU waits for memory only a console can tell.
 
-- **The GPU calls a batch's commands where they lie**, if they are over 32 words. The push buffer gets two words: a `NOP`, and the address with bit 1 set. The commands end with a return.
-  Their memory counts as read by the GPU, as the vertices' does ("Freeing what the GPU reads"). 32 is a guess at what a jump costs the GPU (`COPIED` in `draw.cpp`).
+- **A batch's commands are copied into the push buffer**, read through the CPU's cache. See "The GPU can't call".
 - **A register write that changes nothing ends at once.** Most of a material's list repeats what the material before set, so lists that are alike cost little without merging anything.
 - **A picture that changes alone changes only its stage**: no TEV state, no key, no program is looked for. Programs are found by the registers they came from before anything is worked out.
 - **Constants go out by row**: only those that changed and that the program reads.
@@ -809,14 +846,23 @@ and the screen's haze: the state layer sees the stage and does the same on the c
   and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
+- **The matrix's registers are in the order 00, 01, 11, 10** (blue to s, blue to t, green to t, green to s), and the chip divides a signed byte by 128, not 127.
+  xemu's `pgraph.c` and the numbers of Direct3D's `D3DTSS_BUMPENVMAT` say the first; the console showed both (GB21). Until then ours were 00, 01, 10, 11, so what
+  green moves went the wrong way: only up and down in the water, and by 7.5 pictures in BEND FAR, whose half square of difference was the 128.
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
 - **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
   More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
-  coordinates in pixels if it is linear, so there it is 8 pixels at the largest offset, and the game's files ask for up to 128. So the copy that draws bend is
-  swizzled, where 1 is the whole picture and no bend comes near 8. `CaptureScreenDirector` says before each copy whether it is that one (`gxb_copy_bends()`).
+  coordinates in pixels if it is linear, so there it is 8 pixels at the largest offset, and the game's files ask for up to 128. So the copy that draws bend is to be
+  swizzled, where 1 is the whole picture and no bend comes near 8. **Off for now** (`bend_copy` in `nv2a.h`): the first console refused it, see below, and until one
+  takes it a bend is cut at 8 pixels. `CaptureScreenDirector` says before each copy whether it is that one (`gxb_copy_bends()`).
 - **512 columns for the screen's 640.** A swizzled texture has powers of two for its sides, and 1024x512 would be 1,048,576 bytes, which the pool doesn't have beside a
   picture's other copies. 512x512 is 524,288, less than the linear copy. What is seen through it is a little softer from left to right, a mirror on the floor
   and the full-screen blur too. Copies that are shown as they are (pause, wipes, camera cuts) and the underwater filter's (6.4 pixels at most) stay linear and sharp.
+- **A swizzled surface has as many bits for depth as for color**, also when there is no depth. The console stopped at 0208 = 09090223, which is 565 with Z24S8
+  (GB19). Direct3D's source (RXDK-Libs, `GetSurfaceFormat` and `SetRenderTarget`) says so and writes 565 with Z16, depth's place 0, depth's pitch the color's, and
+  0208 after pitch, places and size. So does `targets.cpp` now. A linear surface may differ: ours do, on the console. The chip model refuses what the console refused.
+- **Page 12 of the graphics test tries three ways**: 565 with Z16, 8888 with Z24S8 (1,048,576 bytes; known to work on a console from nxdk_pgraph_tests), no swizzled
+  surface. What it tries is in `E:\UDATA\<title id>\bends.txt` before the first draw, and a start that finds it there begins with the next. **X** shows the next one.
 - **The last way out**: any other copy that is bent by more than 8 pixels moves by 8 in that picture and is swizzled from its next copy on, one line in the log. For
   something that isn't a copy, the matrix is cut and the log says `ind_far`.
 
@@ -832,7 +878,6 @@ Where it isn't GX:
 | what | by how much |
 |---|---|
 | Offsets have 8 bits and a filter's fractions, GX's matrix 11 | the picture is at most 25 off, next to edges, and 0.16 on average |
-| Whether the chip divides a signed byte by 127 or 128 isn't known | 0.8 % of the shift; the test program's cell BEND FAR shows it |
 | A triangle that passes under and behind the camera | wrong where it is seen, 37 on average for one quad of 2,000 units, 0.16 when it is cut in 10 strips |
 | Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |

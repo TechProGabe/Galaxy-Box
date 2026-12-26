@@ -16,7 +16,6 @@ void draw(const GxbMesh* mesh, unsigned shape_number, unsigned batch_number, uns
     m.slots = static_cast<uint16_t>(shape.gx_attrs & GXB_GX_PNMTXIDX ? (1u << batch.palette_count) - 1 : 1);
     m.words = static_cast<const uint32_t*>(gxb_gpu_cached(mesh->rt_cmd_base + batch.cmd_off));
     m.nwords = gxb_mesh_cmd_words(batch.index_count);
-    m.words_gpu = mesh->rt_cmd_base + batch.cmd_off;
     if (shape.cull_radius >= 0) m.center = shape.cull_center, m.radius = shape.cull_radius;
     gx::gx_draw_mesh(m);
 }

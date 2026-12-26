@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::bank::{self, Bank};
 use super::le32;
 
 /// The first command of a converted sound archive.
@@ -26,9 +27,12 @@ pub(super) struct WaveFile {
 #[derive(Default)]
 pub(super) struct Sounds {
     pub files: Vec<WaveFile>,
+    pub banks: Vec<Bank>,
     /// Converted `.aw` files by name.
     sizes: BTreeMap<String, u64>,
     pub unreadable: u64,
+    /// Banks that the converter gave another size.
+    pub corrected: usize,
 }
 
 impl Sounds {
@@ -36,7 +40,10 @@ impl Sounds {
         let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
         if data.starts_with(ARCHIVE) {
             match archive(data) {
-                Some(files) => self.files.extend(files),
+                Some((files, banks)) => {
+                    self.files.extend(files);
+                    self.banks.extend(banks);
+                }
                 None => self.unreadable += 1,
             }
         } else if name.ends_with(".aw") {
@@ -78,15 +85,16 @@ impl Sounds {
     }
 }
 
-/// The wave tables of a converted archive. Tags are numbers there, so their letters are reversed.
-fn archive(data: &[u8]) -> Option<Vec<WaveFile>> {
+/// The wave tables and banks of a converted archive. Tags are numbers there, so their letters are reversed.
+fn archive(data: &[u8]) -> Option<(Vec<WaveFile>, Vec<Bank>)> {
     let mut out = Vec::new();
+    let (mut starts, mut banks) = (Vec::new(), Vec::new());
     let mut at = 4;
     loop {
         let mut tag: [u8; 4] = data.get(at..at + 4)?.try_into().ok()?;
         tag.reverse();
         let words = match &tag {
-            b">_AA" => return Some(out),
+            b">_AA" => break,
             b"ws  " | b"bms " => 3,
             b"bnk " | b"bl_<" | b"bsc " | b"bst " | b"bstn" | b"vbnk" => 2,
             b"bmsa" | b"dsqb" | b"bsft" | b"sect" => 1,
@@ -96,8 +104,22 @@ fn archive(data: &[u8]) -> Option<Vec<WaveFile>> {
         if &tag == b"ws  " {
             table(data, le32(data, at + 4)?, le32(data, at + 8)?, &mut out)?;
         }
+        // Every word that could be a place: banks have numbers too, but those are smaller than any.
+        for i in 0..if &tag == b"dsqb" { 0 } else { words } {
+            starts.push(le32(data, at + 4 + i * 4)? as usize);
+        }
+        if &tag == b"bnk " {
+            banks.push(le32(data, at + 8)? as usize);
+        }
         at += 4 + words * 4;
     }
+    let look = |start: &usize| {
+        let after = starts.iter().filter(|s| *s > start).min();
+        let bank = data.get(*start..)?;
+        bank::look(bank, after.map_or(bank.len(), |a| a - start))
+    };
+    let banks = banks.iter().map(look).collect::<Option<_>>()?;
+    Some((out, banks))
 }
 
 fn table(data: &[u8], bank: u32, base: u32, out: &mut Vec<WaveFile>) -> Option<()> {
@@ -223,7 +245,7 @@ mod tests {
     #[test]
     fn the_list_is_whole() {
         let s = Stages::read();
-        assert_eq!((s.room, s.always.len(), s.player), (2_853_120, 10, 34));
+        assert_eq!((s.room, s.always.len(), s.player), (2_779_392, 10, 34));
         let stages: BTreeSet<_> = s.list.iter().map(|l| l.0).collect();
         let own: Vec<_> = s.list.iter().filter(|l| l.1 == "*").collect();
         assert_eq!((stages.len(), own.len()), (51, 51));
@@ -273,6 +295,6 @@ mod tests {
         sounds.sizes.remove("14_0.aw");
         let needs = stages.needs(&sounds);
         assert_eq!(find(&needs, "OceanRingGalaxy", "*"), (with(10 + 11), 1));
-        assert!(stages.fits(2_763_960) && !stages.fits(2_763_961));
+        assert!(stages.fits(2_692_536) && !stages.fits(2_692_537));
     }
 }

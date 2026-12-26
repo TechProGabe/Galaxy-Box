@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Where a file of the scene goes (card M10). The game has two heaps for them: scene.files, which outlives the scene when the same stage
+// starts again, and scene.gddr, for what no longer fits. The Wii's game chose when it asked for a file, by how full scene.files was then.
+// But the memory is taken later, when the file's turn comes, and by then the files before it have taken theirs. So a file could be sent to
+// a heap without room for it. Here the choice is made when the memory is taken, by the file's size.
+//
+// So nobody knows a file's heap before that, and its entry in the game's list can't lie in either: it would be lost in scene.files each
+// time the same stage starts again. The entries have a place of their own, for as many as the list can hold.
+//
+// And which files are the scene's. The Wii's game keeps about 180 loaded from the start to the end (StationedFileInfo.cpp), a third of them
+// for the observatory and its domes alone. Those are loaded with the scenes that have them: nearly all are in the lists of
+// NameObjFactory.cpp, which the stage's file asks for while the screen is black, and the few others are asked for here.
+#include <Game/System/FileHolder.hpp>
+#include <Game/System/HeapMemoryWatcher.hpp>
+#include <Game/System/GalaxyStatusAccessor.hpp>
+#include <Game/Util/FileUtil.hpp>
+#include <Game/Util/MemoryUtil.hpp>
+#include <Game/Util/SceneUtil.hpp>
+#include <Game/Util/SingletonHolder.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <JSystem/JKernel/JKRSolidHeap.hpp>
+#include <revolution.h>
+
+#include <cstdio>
+#include <cstring>
+
+#include "gxb/crash.h"
+#include "gxb/log.h"
+#include "sdk/dvd/scene_files.h"
+
+namespace {
+
+constexpr u32 kEntries = 0x180;  // FileHolder::FileHolder
+
+union Slot {
+    Slot* next;
+    alignas(FileHolderFileEntry) u8 entry[sizeof(FileHolderFileEntry)];
+};
+Slot* slots;  // free ones
+bool made;
+char last[64];  // the file that took memory in scene.files or scene.gddr last
+
+u32 room_in(JKRHeap* heap, u32 align) {
+    const u32 most = heap ? heap->getMaxAllocatableSize(static_cast<int>(align)) : 0;
+    return most > align ? most - align : 0;  // from the back, the alignment comes on top
+}
+
+// What the scene loads itself, of the files in StationedFileInfo.cpp. A * stands for every ending. tools/stage_files.py reads this.
+const char* const kOfTheScene[] = {
+    // The observatory and its domes: what stands there, who lives there
+    "/ObjectData/Astro*",
+    "/ObjectData/Butler.arc",
+    "/ObjectData/DemoAstroReturn.arc",
+    "/ObjectData/MiniSurprisedGalaxy.arc",
+    "/ObjectData/RosettaLow.arc",
+    "/ObjectData/RosettaMiddle.arc",
+    "/ObjectData/TicoComet.arc",
+    "/ObjectData/TicoCometGoodsStar.arc",
+    // Its map, and choosing a galaxy
+    "/LayoutData/AllStarList.arc",
+    "/LayoutData/GalaxyDetail.arc",
+    "/LayoutData/GalaxyInfo.arc",
+    "/LayoutData/GalaxyNamePlate.arc",
+    "/LayoutData/GalaxySelect.arc",
+    "/LayoutData/IconComet.arc",
+    "/LayoutData/IconMario.arc",
+    "/LayoutData/Map*",
+    "/ObjectData/GalaxyInfoTexture.arc",
+    "/ObjectData/MiniatureGalaxySelect.arc",
+    "/ObjectData/MiniatureGalaxyShadow.arc",
+    "/ObjectData/MiniatureGalaxyUnknown.arc",
+    // What only some stages have: who lives there
+    "/ObjectData/Kinopio.arc",
+    "/ObjectData/KinopioGoodsLight.arc",
+    "/ObjectData/KinopioGoodsMailBag.arc",
+    "/ObjectData/KinopioGoodsPickel.arc",
+    "/ObjectData/KinopioGoodsRucksack.arc",
+    "/ObjectData/KinopioLow.arc",
+    "/ObjectData/KinopioMiddle.arc",
+    "/ObjectData/LuigiNPCLow.arc",
+    "/ObjectData/LuigiNPCMiddle.arc",
+    "/ObjectData/Tico.arc",
+    "/ObjectData/TicoFat.arc",
+    "/ObjectData/TicoFatGoodsStarPiece.arc",
+    "/ObjectData/TicoLow.arc",
+    "/ObjectData/TicoMiddle.arc",
+    // What stands there
+    "/ObjectData/Butterfly.arc",
+    "/ObjectData/CrystalBox.arc",
+    "/ObjectData/CrystalBoxBreak.arc",
+    "/ObjectData/CutBush.arc",
+    "/ObjectData/GCaptureRibbon.arc",
+    "/ObjectData/GCaptureTarget.arc",
+    "/ObjectData/GrandStar.arc",
+    "/ObjectData/MarioHair.arc",
+    "/ObjectData/PowerupFoo.arc",
+    "/ObjectData/SignBoard.arc",
+    "/ObjectData/SpinDriverPath.arc",
+    "/ObjectData/SuperSpinDriver.arc",
+    "/ObjectData/SuperSpinDriverEmpty.arc",
+    "/ObjectData/SuperSpinDriverShadow.arc",
+    "/ObjectData/WarpPod.arc",
+    "/ObjectData/WoodBox.arc",
+    "/ObjectData/WoodBoxBreak.arc",
+    "/ObjectData/YellowChip.arc",
+    // Its sky and its sun
+    "/ObjectData/GlareGlow.arc",
+    "/ObjectData/GlareLine.arc",
+    "/ObjectData/LensFlare.arc",
+    "/ObjectData/Sun.arc",
+    "/ObjectData/VROrbit.arc",
+    // What it shows on the screen
+    "/LayoutData/BlueChipCounter.arc",
+    "/LayoutData/CometScreenFilter.arc",
+    "/LayoutData/PurpleCoinCounter.arc",
+    "/LayoutData/ResultWindow.arc",
+    "/LayoutData/RetryButton.arc",
+    "/LayoutData/StarPieceTargetMeter.arc",
+    "/LayoutData/YellowChipCounter.arc",
+};
+
+// In no list of the game's, since they were always there.
+struct Extra {
+    const char* stage;
+    const char* path;
+};
+const Extra kExtra[] = {
+    {"AstroGalaxy", "/ObjectData/AstroNamePlateData.arc"},
+    {"FileSelect", "/LayoutData/GalaxyNamePlate.arc"},
+};
+// Goes with an archive that is in a list: the counter, with what it counts.
+struct With {
+    const char* name;
+    const char* path;
+};
+const With kWith[] = {
+    {"BlueChip", "/LayoutData/BlueChipCounter.arc"},
+    {"PurpleCoin", "/LayoutData/PurpleCoinCounter.arc"},
+    {"YellowChip", "/LayoutData/YellowChipCounter.arc"},
+};
+// GameScene::init and CometEventKeeper::init open these when a comet is there.
+const char* const kOfComets[] = {"/LayoutData/CometScreenFilter.arc", "/LayoutData/RetryButton.arc"};
+
+char small(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; }
+
+bool matches(const char* pattern, const char* path) {  // small letters and capitals are the same, as on the disc
+    while (*pattern && small(*pattern) == small(*path)) ++pattern, ++path;
+    return *pattern == '*' || (!*pattern && !*path);
+}
+
+}  // namespace
+
+// StationedArchiveLoader.cpp asks: is this file left to the scenes? With a language's folder in front it is the same file.
+bool gxbIsSceneFile(const char* path) {
+    const char* second = *path ? strchr(path + 1, '/') : nullptr;
+    for (const char* pattern : kOfTheScene) {
+        if (matches(pattern, path) || (second && matches(pattern, second))) return true;
+    }
+    return false;
+}
+
+// SceneDataInitializer.cpp, while the screen is black.
+void gxbRequestSceneFiles(const char* stage) {
+    for (const Extra& extra : kExtra) {
+        if (strcmp(extra.stage, stage) == 0) MR::mountAsyncArchive(extra.path, MR::getAproposHeapForSceneArchive(0.0f));
+    }
+}
+
+// FileUtil.cpp: an archive out of a list was asked for.
+void gxbRequestWith(const char* name) {
+    for (const With& with : kWith) {
+        if (matches(with.name, name)) MR::mountAsyncArchive(with.path, MR::getAproposHeapForSceneArchive(0.0f));
+    }
+}
+
+// SceneDataInitializer.cpp, once the scenario is known.
+void gxbRequestScenarioFiles() {
+    // What CometEventKeeper::init will ask for. It isn't there yet.
+    if (!MR::isEqualSceneName("Game") || !MR::makeCurrentGalaxyStatusAccessor().getCometName(MR::getCurrentScenarioNo())) return;
+    for (const char* path : kOfComets) MR::mountAsyncArchive(path, MR::getAproposHeapForSceneArchive(0.0f));
+}
+
+// HeapMemoryWatcher.cpp, before the message that names the heap: what the game makes of the files (models, pictures' headers) lies beside
+// them, so a stage can also be too large by that.
+void gxbSceneFilesFull(const JKRHeap* heap) {
+    HeapMemoryWatcher* heaps = SingletonHolder<HeapMemoryWatcher>::get();
+    if (!heaps || !heap || (heap != heaps->mFileCacheHeap && heap != heaps->mSceneHeapGDDR)) return;
+    gxb_log("[load] the files of %s and what is made of them don't fit: scene.files has %lu free, scene.gddr %lu, the last file was %s",
+            MR::getCurrentStageName(), room_in(heaps->mFileCacheHeap, 4), room_in(heaps->mSceneHeapGDDR, 4), last);
+}
+
+namespace gxb::dvd {
+
+u8* take_for_scene(const char* name, u32 bytes, int align, JKRHeap*& heap) {
+    HeapMemoryWatcher* heaps = SingletonHolder<HeapMemoryWatcher>::get();
+    JKRHeap* files = heaps ? heaps->mFileCacheHeap : nullptr;
+    if (!files) return nullptr;
+    // An object that opens such a file itself, while the scene is made, asks for the heap of the scene's objects.
+    if (heap == heaps->mSceneHeapNapa && gxbIsSceneFile(name)) {
+        gxb_log("[load] nobody asked for %s before an object needed it", name);
+        heap = files;
+    }
+    if (heap != files) return nullptr;
+    JKRHeap* scene = heaps->mSceneHeapGDDR;
+    const u32 alignment = static_cast<u32>(align < 0 ? -align : align);
+    files->lock();  // the game's thread allocates there too
+    if (scene) scene->lock();
+    const u32 in_files = room_in(files, alignment), in_scene = room_in(scene, alignment);
+    // For what the game makes of these files, in the same heap: a tenth to a seventh of the files' size in the first two real stages.
+    // The Wii's game kept 3%.
+    const u32 keep = files->mSize / 9;
+    if (in_files >= bytes && in_files - bytes >= keep) heap = files;
+    else if (in_scene >= bytes) heap = scene;
+    else if (in_files >= bytes) heap = files;
+    else heap = nullptr;
+    u8* block = heap ? static_cast<u8*>(JKRHeap::alloc(bytes, align, heap)) : nullptr;
+    if (scene) scene->unlock();
+    files->unlock();
+    if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free and scene.gddr %lu", name, bytes, in_files, in_scene);
+    snprintf(last, sizeof last, "%s", name);
+    if (heap == files && in_files - bytes < keep) gxb_log("[load] %s takes room that scene.files keeps for objects: %lu bytes of %lu, scene.gddr has %lu", name, bytes, in_files, in_scene);
+    if (heap == scene) gxb_log("[load] %s goes to scene.gddr: %lu bytes, scene.files has %lu free", name, bytes, in_files);
+    return block;
+}
+
+}  // namespace gxb::dvd
+
+void* FileHolderFileEntry::operator new(size_t) {
+    if (!made) {
+        made = true;  // the first file is asked for by the thread that starts the game, alone
+        Slot* all = static_cast<Slot*>(JKRHeap::alloc(kEntries * sizeof(Slot), 4, SingletonHolder<HeapMemoryWatcher>::get()->mStationedHeapNapa));
+        for (u32 i = 0; i < kEntries; ++i) {
+            all[i].next = slots;
+            slots = &all[i];
+        }
+    }
+    const BOOL level = OSDisableInterrupts();
+    Slot* slot = slots;
+    if (slot) slots = slot->next;
+    OSRestoreInterrupts(level);
+    if (!slot) gxb_fatal("more than %lu files are loaded at once", kEntries);
+    return slot;
+}
+
+void FileHolderFileEntry::operator delete(void* entry) {
+    Slot* slot = static_cast<Slot*>(entry);
+    if (!slot) return;
+    const BOOL level = OSDisableInterrupts();
+    slot->next = slots;
+    slots = slot;
+    OSRestoreInterrupts(level);
+}

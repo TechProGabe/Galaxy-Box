@@ -77,6 +77,38 @@ static const char* load(uint32_t at, uint32_t size, int damage) {
     return wrong;
 }
 
+// Yaz0, every byte of it changed and every shorter length tried. Memory of the exact size, so that the checks see one byte too many.
+static bool try_unpack(const std::vector<uint8_t>& packed, const std::vector<uint8_t>& right) {
+    const auto unpacked = [](const std::vector<uint8_t>& from, uint32_t size, uint32_t room, bool& good) {
+        uint8_t* const in = static_cast<uint8_t*>(malloc(size ? size : 1));
+        uint8_t* const out = static_cast<uint8_t*>(malloc(room ? room : 1));
+        memcpy(in, from.data(), size);
+        const uint32_t written = unpack(in, size, out, room);
+        good = written <= room;
+        std::vector<uint8_t> result(out, out + (good ? written : 0));
+        free(in), free(out);
+        return result;
+    };
+    const uint32_t whole = static_cast<uint32_t>(right.size()), size = static_cast<uint32_t>(packed.size());
+    bool good = true;
+    if (unpacked(packed, size, whole, good) != right || unpacked(packed, size, whole + 100, good) != right || !good) return false;
+    for (uint32_t room = 0; room < whole; ++room) {
+        if (unpacked(packed, size, room, good) != std::vector<uint8_t>(right.begin(), right.begin() + room) || !good) return false;
+    }
+    for (uint32_t cut = 0; cut < size; ++cut) {
+        if (!unpacked(packed, cut, whole, good).empty() || !good) return false;
+    }
+    for (uint32_t at = 0; at < size; ++at) {
+        for (int bit = 0; bit < 8; ++bit) {
+            std::vector<uint8_t> bad = packed;
+            bad[at] ^= static_cast<uint8_t>(1 << bit);
+            unpacked(bad, size, whole, good);
+            if (!good) return false;
+        }
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
     if (argc != 4) return 2;
     std::ifstream file(argv[1], std::ios::binary), expected(argv[2]);
@@ -86,6 +118,8 @@ int main(int argc, char** argv) {
         uint32_t at, size;
     };
     std::vector<One> all;
+    One file_of_archive = {};
+    int packed = 0;
     std::string line;
     while (std::getline(expected, line)) {
         std::istringstream words(line);
@@ -93,6 +127,14 @@ int main(int argc, char** argv) {
         One one;
         words >> kind >> one.path >> one.at >> one.size;
         if (kind == "A") all.push_back(one);
+        if (kind == "F") file_of_archive = one;
+        if (kind == "U") {
+            std::vector<uint8_t> right;
+            for (size_t i = 0; i < one.path.size(); i += 2) right.push_back(static_cast<uint8_t>(std::stoul(one.path.substr(i, 2), nullptr, 16)));
+            const auto from = pack.begin() + file_of_archive.at;
+            if (!try_unpack({from, from + file_of_archive.size}, right)) return printf("%s: unpacked wrongly\n", file_of_archive.path.c_str()), 1;
+            ++packed;
+        }
     }
     for (const One& one : all) {
         // Sectors are counted from after the 4 KB at the front of the part, which load() sees as the start.
@@ -108,5 +150,5 @@ int main(int argc, char** argv) {
         refused += load(one.at, one.size, 1 + static_cast<int>(dice() % 6)) != nullptr;
     }
     if (refused < rounds / 4) return printf("only %d of %d were refused\n", refused, rounds), 1;
-    printf("%zu archives loaded, %d of %d damaged ones refused, none went out of bounds\n", all.size(), refused, rounds);
+    printf("%zu archives loaded, %d of %d damaged ones refused, %d packed files unpacked, none went out of bounds\n", all.size(), refused, rounds, packed);
 }

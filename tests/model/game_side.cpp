@@ -59,6 +59,7 @@ namespace {
 J3DModel* of(void* model) { return static_cast<J3DModel*>(model); }
 J3DModelData* data_of(void* data) { return static_cast<J3DModelData*>(data); }
 Mtx inverse_view;
+bool undrawn;
 /* All that DrawBuffer asks of an actor is its model */
 const LiveActor* actor_of(void* model) {
     LiveActor* const actor = static_cast<LiveActor*>(b_take(sizeof(LiveActor), 16));
@@ -69,6 +70,8 @@ const LiveActor* actor_of(void* model) {
 }  // namespace
 
 extern "C" {
+int gxb_frame_undrawn(void) { return undrawn; }
+
 
 void b_start() {
     J3DShape::sOldVcdVatCmd = nullptr;
@@ -118,7 +121,13 @@ void b_place(void* model, const float m[3][4], const float scale[3]) {
     PSMTXCopy(m, of(model)->mBaseTransformMtx);
     of(model)->mBaseScale.x = scale[0], of(model)->mBaseScale.y = scale[1], of(model)->mBaseScale.z = scale[2];
 }
-void b_joints(void* model) { of(model)->calc(); }
+/* Every second time as a step that isn't drawn does it (O07): the skins' matrices come late, when somebody asks */
+void b_joints(void* model) {
+    static bool late;
+    undrawn = late = !late;
+    of(model)->calc();
+    undrawn = false;
+}
 void b_change(void* model, unsigned changes) {
     J3DModelData* const data = of(model)->getModelData();
     of(model)->calcMaterial();

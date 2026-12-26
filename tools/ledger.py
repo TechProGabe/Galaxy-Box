@@ -3,6 +3,7 @@
 
     python3 tools/ledger.py check              after build.py; CI runs this
     python3 tools/ledger.py check --no-build   only the ledger and the source, without an XBE
+    python3 tools/ledger.py budgets            after a change to the ledger: the program's copy of it, src/sdk/mem/budgets.inc, again
     python3 tools/ledger.py show
     python3 tools/ledger.py report boot.log    compare the console's numbers with the ledger
     python3 tools/ledger.py peaks boot.log     write the console's peaks into the ledger
@@ -31,6 +32,7 @@ BASES = ("estimate", "measured", "fixed")
 REQUIRED = {"id": str, "owner": str, "kind": str, "budget_kib": int, "basis": str, "what": str}
 OPTIONAL = {"symbol": str, "peak_bytes": int, "peak_where": str, "low_bytes": int}
 MAIN_STACK = "system.stack_main"
+BUDGETS = "src/sdk/mem/budgets.inc"
 
 
 class LedgerError(Exception):
@@ -616,12 +618,34 @@ def read(path):
                           "ledger and the source")
 
 
+def budgets_text(lines):
+    """What src/sdk/mem/budgets.inc has to be: the budgets as the program sees them."""
+    ids = [line["id"] for line in lines]
+    rows = [f'GXB_MEM_LINE("{line["id"]}", "{line["kind"]}", {line["budget_kib"]}, {ids.index(line.parent) if line.parent else -1})'
+            for line in lines]
+    return "// Written by `python3 tools/ledger.py budgets` from port/ledger.toml: id, kind, KiB, the line it is in.\n" + "\n".join(rows) + "\n"
+
+
+def check_budgets(repo, lines):
+    """The program goes by its own copy, so a changed ledger does nothing until that is written again."""
+    copy = repo / BUDGETS
+    if not copy.exists() or copy.read_text(encoding="utf-8") == budgets_text(lines):
+        return []
+    return [f"budgets: {BUDGETS} isn't what port/ledger.toml says, and the program goes by it. Run: python3 tools/ledger.py budgets"]
+
+
+def cmd_budgets(args):
+    (args.repo / BUDGETS).write_text(budgets_text(load(args.ledger)), encoding="utf-8", newline="\n")
+    print(f"wrote {BUDGETS}")
+    return 0
+
+
 def cmd_check(args):
     lines = load(args.ledger)
     tasks = args.repo / "docs" / "tasks.md"
     cards = set(re.findall(r"\*\*([A-Z][0-9]{2})\*\*", tasks.read_text(encoding="utf-8"))) if tasks.exists() else None
     problems, notes = check_ledger(lines, cards), []
-    problems += check_source(args.repo, lines)
+    problems += check_source(args.repo, lines) + check_budgets(args.repo, lines)
     total = sum(line["budget_kib"] for line in lines if not line.parent)
     title = f"ledger: {total} of {TOTAL_KIB} KiB"
     if args.no_build:
@@ -687,6 +711,7 @@ def main(argv=None):
     check.add_argument("--xbe", type=Path, help="default: build-xbox/default.xbe")
     check.add_argument("--map", type=Path, help="default: build-xbox/default.map")
     check.add_argument("--no-build", action="store_true", help="check only the ledger and the source")
+    commands.add_parser("budgets", help=f"write {BUDGETS}")
     commands.add_parser("show", help="print the ledger as a table")
     report = commands.add_parser("report", help="compare a console log with the ledger")
     peaks = commands.add_parser("peaks", help="write a console log's peaks into the ledger")
@@ -699,7 +724,7 @@ def main(argv=None):
         args.xbe = args.xbe or args.repo / "build-xbox" / "default.xbe"
         args.map = args.map or args.repo / "build-xbox" / "default.map"
     try:
-        return {"check": cmd_check, "show": cmd_show, "report": cmd_report, "peaks": cmd_peaks}[args.command](args)
+        return {"check": cmd_check, "budgets": cmd_budgets, "show": cmd_show, "report": cmd_report, "peaks": cmd_peaks}[args.command](args)
     except LedgerError as error:
         print(f"ledger: {error}", file=sys.stderr)
         return 2

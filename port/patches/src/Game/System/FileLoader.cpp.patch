@@ -1,15 +1,91 @@
 diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 --- a/src/Game/System/FileLoader.cpp
 +++ b/src/Game/System/FileLoader.cpp
-@@ -1,4 +1,5 @@
+@@ -1,7 +1,25 @@
  #include "Game/System/FileLoader.hpp"
 +#include "Game/System/FileRipper.hpp"
  #include "Game/Util/MemoryUtil.hpp"
  #include "Game/Util/StringUtil.hpp"
  #include <JSystem/JKernel/JKRExpHeap.hpp>
-@@ -84,7 +85,9 @@ JKRMemArchive* FileLoader::receiveArchive(const char* pName) {
++#include <JSystem/JKernel/JKRSolidHeap.hpp>
++#include "gxb/log.h"
++#if GXB_DEVELOPER
++#include "gxb/autopad.h"
++#endif
++
++// Requests come from several threads, and one of them may clear or remove what another is adding. The loader's thread never takes the
++// mutex, so it may be held while waiting for a file.
++struct TableLock {
++    explicit TableLock(OSMutex* pMutex) : mMutex(pMutex) {
++        OSLockMutex(mMutex);
++    }
++    ~TableLock() {
++        OSUnlockMutex(mMutex);
++    }
++    OSMutex* mMutex;
++};
+ 
+ FileLoader::FileLoader() {
+     mLoaderThread = nullptr;
+@@ -19,6 +37,7 @@ FileLoader::FileLoader() {
+ }
+ 
+ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHeap, JKRDvdRipper::EAllocDirection direction, bool jam) {
++    TableLock lock(&mMutex);
+     if (isNeedToLoad(pName)) {
+         if (pHeap == nullptr) {
+             pHeap = MR::getCurrentHeap();
+@@ -38,6 +57,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+ }
+ 
+ void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam) {
++    TableLock lock(&mMutex);
+     if (isNeedToLoad(pName)) {
+         if (pHeap == nullptr) {
+             pHeap = MR::getCurrentHeap();
+@@ -65,26 +85,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
+ }
+ 
+ void* FileLoader::receiveFile(const char* pName) {
+-    const RequestFileInfo* info = getRequestFileInfoConst(pName);
+-    if (info != nullptr) {
+-        info->mFileEntry->waitReadDone();
++    FileHolderFileEntry* entry = nullptr;
++    {
++        TableLock lock(&mMutex);
++        const RequestFileInfo* info = getRequestFileInfoConst(pName);
++        if (info != nullptr) {
++            entry = info->mFileEntry;
++        }
++    }
++    if (entry != nullptr) {
++        entry->waitReadDone();
+     }
+ 
+     return mFileHolder->getContext(pName);
+ }
+ 
+ JKRMemArchive* FileLoader::receiveArchive(const char* pName) {
+-    const RequestFileInfo* info = getRequestFileInfoConst(pName);
+-    if (info != nullptr) {
+-        info->mFileEntry->waitReadDone();
++    FileHolderFileEntry* entry = nullptr;
++    {
++        TableLock lock(&mMutex);
++        const RequestFileInfo* info = getRequestFileInfoConst(pName);
++        if (info != nullptr) {
++            entry = info->mFileEntry;
++        }
++    }
++    if (entry != nullptr) {
++        entry->waitReadDone();
+     }
+ 
+     return mArchiveHolder->getArchive(pName);
+ }
  
  void FileLoader::receiveAllRequestedFile() {
++    TableLock lock(&mMutex);
      for (u32 i = 0; i < mRequestedFileCount; i++) {
 -        mRequestFileInfos[i].mFileEntry->waitReadDone();
 +        if (mRequestFileInfos[i].mFileEntry != nullptr) {
@@ -18,31 +94,50 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      }
  }
  
-@@ -97,10 +100,31 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+@@ -97,16 +134,69 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
  }
  
  void FileLoader::clearRequestFileInfo(bool) {
 -    mRequestedFileCount = nullptr;
++    TableLock lock(&mMutex);
 +    receiveAllRequestedFile();  // the loader's thread may still have some
++    gxb_log("[files] %d asked for, room for %d; %d files and %d archives are loaded", static_cast< int >(mRequestedFileCount), 0x140,
++            static_cast< int >(mFileHolder->mEntries.size()), static_cast< int >(mArchiveHolder->mEntries.size()));
 +    mRequestedFileCount = 0;
 +}
 +
 +static bool isForHeap(const RequestFileInfo& rInfo, JKRHeap* pHeap) {
 +    JKRHeap* pOwn = rInfo.mFileEntry != nullptr ? rInfo.mFileEntry->mHeap : nullptr;
 +    return pOwn != nullptr && (pOwn == pHeap || MR::getHeapNapa(pOwn) == pHeap || MR::getHeapGDDR3(pOwn) == pHeap);
++}
++
++// Still to be loaded for the scene, and it may go to either of its heaps (src/sdk/dvd/scene_files.cpp).
++static bool isUndecided(const RequestFileInfo& rInfo, JKRHeap* pHeap) {
++    return pHeap != nullptr && (pHeap == MR::getSceneHeapNapa() || pHeap == MR::getSceneHeapGDDR3()) && rInfo._88 != 2 &&
++           rInfo.mFileEntry != nullptr && rInfo.mFileEntry->mHeap == MR::getAproposHeapForSceneArchive(0.0f);
  }
  
  void FileLoader::removeHolderIfIsEqualHeap(JKRHeap* pHeap) {
++    if (pHeap == nullptr) {
++        return;
++    }
++
++    TableLock lock(&mMutex);
++
 +    // Give up what is still being loaded there, and forget the requests, so that the next scene can make them again.
 +    for (s32 i = 0; i < mRequestedFileCount; i++) {
-+        if (isForHeap(mRequestFileInfos[i], pHeap)) {
++        if (isForHeap(mRequestFileInfos[i], pHeap) || isUndecided(mRequestFileInfos[i], pHeap)) {
 +            mRequestFileInfos[i]._0 = 2;
 +            gxbLoadCancel(mRequestFileInfos[i].mFileEntry->mHeap);
++            gxbLoadCancel(MR::getSceneHeapGDDR3());
 +        }
 +    }
 +    for (s32 i = 0; i < mRequestedFileCount; i++) {
-+        if (isForHeap(mRequestFileInfos[i], pHeap)) {
++        if (mRequestFileInfos[i]._0 == 2 && mRequestFileInfos[i].mFileEntry != nullptr) {
 +            mRequestFileInfos[i].mFileEntry->waitReadDone();
++            if (mRequestFileInfos[i].mFileEntry->mContext == nullptr) {
++                mFileHolder->removeFile(mRequestFileInfos[i].mFileName);
++            }
 +            mRequestFileInfos[i].mFileEntry = nullptr;
 +            mRequestFileInfos[i].mFileName[0] = '\0';
 +        }
@@ -51,7 +146,33 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      mFileHolder->removeIfIsEqualHeap(pHeap);
      mArchiveHolder->removeIfIsEqualHeap(pHeap);
  }
-@@ -134,6 +158,10 @@ RequestFileInfo* FileLoader::addRequest(const char* pName) {
+ 
+ void FileLoader::removeFile(const char* pName) {
+-    mFileHolder->removeFile(pName);
++    TableLock lock(&mMutex);
++
++    // Its request would lead to an entry that is gone, and clearRequestFileInfo() waits for all of them.
++    for (s32 i = 0; i < mRequestedFileCount; i++) {
++        if (mRequestFileInfos[i].mFileEntry != nullptr && MR::isEqualStringCase(mRequestFileInfos[i].mFileName, pName)) {
++            mRequestFileInfos[i].mFileEntry->waitReadDone();
++            mRequestFileInfos[i].mFileEntry = nullptr;
++            mRequestFileInfos[i].mFileName[0] = '\0';
++        }
++    }
++
++    if (mFileHolder->isExist(pName)) {
++        mFileHolder->removeFile(pName);
++    }
+ }
+ 
+ bool FileLoader::isNeedToLoad(const char* pName) const {
+@@ -131,9 +221,16 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
+ 
+ // string load is in the wrong spot for some reason
+ RequestFileInfo* FileLoader::addRequest(const char* pName) {
++#if GXB_DEVELOPER
++    gxb_late_file(pName);
++#endif
      OSMutex* mutex = &mMutex;
      OSLockMutex(mutex);
  

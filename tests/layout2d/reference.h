@@ -6,6 +6,7 @@
 #define GXB_TESTS_LAYOUT2D_REFERENCE_H
 #include <algorithm>
 #include <functional>
+#include <utility>
 
 #include "files.h"
 

@@ -6,8 +6,8 @@ disc
   stream AudioRes/Stream/Made
 
 archives AudioRes/Seqs JaiSeq packing=none
-  sequence Made
-  sequence MadeLoop loop
+  sequence Made packed
+  sequence MadeLoop loop packed
 
 archives AudioRes/Info JaiMe packing=none
   phrases Made

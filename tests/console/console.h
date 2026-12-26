@@ -33,9 +33,10 @@ struct Console : Machine {
         });
         replace_simple("gxb_fatal", [this](Thread& t) -> u32 {
             stopped = format(arg(t, 0), t.cpu.r[ESP] + 8);
-            throw Stopped(stopped + "\n    " + where(t));
+            throw Stopped(stopped + "\n    " + where(t, kWhole));
         });
         replace("gxb_crash_guard", [this](Script& s) {
+            s.t.name = string(s.arg(2));
             if (ticks) known(s.t, s.arg(2));
             if (!booted_) {
                 booted_ = true;
@@ -159,10 +160,10 @@ struct Console : Machine {
         s.t.name = "main";
         s.t.cpu.fcw = 0x027F;  // gxb_float_mode_set
         s.call("gxb_mem_hold");
-        if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
-        if (files.count("script.txt")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
-        if (files.count("prof.txt")) s.call("gxb_prof_start");
         s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
+        if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
+        if (has("gxb_autopad_start")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
+        if (files.count("prof.txt")) s.call("gxb_prof_start");
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);
         store<u32>(screen, function([this](Script& t) {

@@ -266,8 +266,10 @@ pub fn bank(number: u32, low: u16, high: u16, drums: &[u16]) -> Vec<u8> {
     b.bytes(b"Perc").words(&[keys.len() as u32]).words(&keys);
     b.set(start - 4, b.at() - start as u32);
     b.bytes(b"LIST").words(&[4 + 12, 3, instrument, 0, set]);
+    let end = b.at();
     b.align(32);
-    b.set(4, b.at());
+    // Some of the disc's banks are a little longer than they say.
+    b.set(4, if number == 1 { end - 4 } else { b.at() });
     b.0
 }
 

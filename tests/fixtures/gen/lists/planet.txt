@@ -21,6 +21,9 @@ archives StageData EggStarGalaxy PeachCastleGardenGalaxy
     | BrightObj 5 200 -1 -1 -1 -1 -1 -1 -1 3500 30 0 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
     | LensFlareArea 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 8 8 8 -1 ..
+    # The game makes this one's collision by itself, without a file (`DynamicCollisionObj`). On its side, so that the wall it
+    # starts with lies 90 under the floor: every line that looks for the ground goes through it, and nobody touches it.
+    | CollisionArea 1 -1 -1 -1 1 -1 -1 -1 -1 0 -600 0 0 0 90 1 1 1 -1 ..
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object
     | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
@@ -34,3 +37,86 @@ archives StageData EggStarGalaxy PeachCastleGardenGalaxy
 archives ObjectData TestPlanet
   model $ size=4000
   collision $ size=4000 height=4000
+
+# ---- The same with a crowd of enemies and things: work for every step ----
+
+archives StageData/HeavensDoorGalaxy HeavensDoorGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | HeavensDoorGalaxy
+archives StageData HeavensDoorGalaxy
+  folder arc
+  folder jmp/{MapParts,GeneralPos,ChildObj}/Common
+  table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f
+    | Mario 0 0 0 200 0 0 0 0 1 1 1
+  table jmp/Placement/Common/ObjInfo @object
+    | PowerStar 2 1 -1 -1 -1 -1 -1 -1 -1 0 200 -1500 0 0 0 1 1 1 -1 ..
+    | PowerStar 3 2 -1 -1 -1 -1 -1 -1 -1 -1000 200 -1500 0 0 0 1 1 1 -1 ..
+    | PowerStar 4 3 -1 -1 -1 -1 -1 -1 -1 1000 200 -1500 0 0 0 1 1 1 -1 ..
+    | BrightObj 5 200 -1 -1 -1 -1 -1 -1 -1 3500 30 0 0 0 0 1 1 1 -1 ..
+    | Kuribo 10 -1 -1 -1 -1 -1 -1 -1 -1 900 0 -500 0 0 0 1 1 1 -1 ..
+    | Kuribo 11 -1 -1 -1 -1 -1 -1 -1 -1 900 0 -250 0 40 0 1 1 1 -1 ..
+    | Kuribo 12 -1 -1 -1 -1 -1 -1 -1 -1 900 0 0 0 80 0 1 1 1 -1 ..
+    | Kuribo 13 -1 -1 -1 -1 -1 -1 -1 -1 900 0 250 0 120 0 1 1 1 -1 ..
+    | Kuribo 14 -1 -1 -1 -1 -1 -1 -1 -1 900 0 500 0 160 0 1 1 1 -1 ..
+    | Kuribo 15 -1 -1 -1 -1 -1 -1 -1 -1 1150 0 -500 0 200 0 1 1 1 -1 ..
+    | Kuribo 16 -1 -1 -1 -1 -1 -1 -1 -1 1150 0 -250 0 240 0 1 1 1 -1 ..
+    | Kuribo 17 -1 -1 -1 -1 -1 -1 -1 -1 1150 0 0 0 280 0 1 1 1 -1 ..
+    | Kuribo 18 -1 -1 -1 -1 -1 -1 -1 -1 1150 0 250 0 320 0 1 1 1 -1 ..
+    | Kuribo 19 -1 -1 -1 -1 -1 -1 -1 -1 1150 0 500 0 360 0 1 1 1 -1 ..
+    | Coin 20 -1 -1 -1 -1 -1 -1 -1 -1 500 100 -300 0 0 0 1 1 1 -1 ..
+    | Coin 21 -1 -1 -1 -1 -1 -1 -1 -1 500 100 -150 0 40 0 1 1 1 -1 ..
+    | Coin 22 -1 -1 -1 -1 -1 -1 -1 -1 500 100 0 0 80 0 1 1 1 -1 ..
+    | Coin 23 -1 -1 -1 -1 -1 -1 -1 -1 500 100 150 0 120 0 1 1 1 -1 ..
+    | Coin 24 -1 -1 -1 -1 -1 -1 -1 -1 500 100 300 0 160 0 1 1 1 -1 ..
+    | Coin 25 -1 -1 -1 -1 -1 -1 -1 -1 650 100 -300 0 200 0 1 1 1 -1 ..
+    | Coin 26 -1 -1 -1 -1 -1 -1 -1 -1 650 100 -150 0 240 0 1 1 1 -1 ..
+    | Coin 27 -1 -1 -1 -1 -1 -1 -1 -1 650 100 0 0 280 0 1 1 1 -1 ..
+    | Coin 28 -1 -1 -1 -1 -1 -1 -1 -1 650 100 150 0 320 0 1 1 1 -1 ..
+    | Coin 29 -1 -1 -1 -1 -1 -1 -1 -1 650 100 300 0 360 0 1 1 1 -1 ..
+    | WoodBox 30 -1 -1 -1 -1 -1 -1 -1 -1 2600 0 -300 0 0 0 1 1 1 -1 ..
+    | WoodBox 31 -1 -1 -1 -1 -1 -1 -1 -1 2600 0 0 0 40 0 1 1 1 -1 ..
+    | WoodBox 32 -1 -1 -1 -1 -1 -1 -1 -1 2600 0 300 0 80 0 1 1 1 -1 ..
+    | WoodBox 33 -1 -1 -1 -1 -1 -1 -1 -1 2900 0 -300 0 120 0 1 1 1 -1 ..
+    | WoodBox 34 -1 -1 -1 -1 -1 -1 -1 -1 2900 0 0 0 160 0 1 1 1 -1 ..
+    | WoodBox 35 -1 -1 -1 -1 -1 -1 -1 -1 2900 0 300 0 200 0 1 1 1 -1 ..
+    | Takobo 36 -1 -1 -1 -1 -1 -1 -1 -1 1600 0 600 0 0 0 1 1 1 -1 ..
+    | Takobo 37 -1 -1 -1 -1 -1 -1 -1 -1 1600 0 900 0 40 0 1 1 1 -1 ..
+    | Takobo 38 -1 -1 -1 -1 -1 -1 -1 -1 1900 0 600 0 80 0 1 1 1 -1 ..
+    | Takobo 39 -1 -1 -1 -1 -1 -1 -1 -1 1900 0 900 0 120 0 1 1 1 -1 ..
+    | Karikari 40 -1 -1 -1 -1 -1 -1 -1 -1 1600 0 -1200 0 0 0 1 1 1 -1 ..
+    | Karikari 41 -1 -1 -1 -1 -1 -1 -1 -1 1600 0 -900 0 40 0 1 1 1 -1 ..
+    | Karikari 42 -1 -1 -1 -1 -1 -1 -1 -1 1900 0 -1200 0 80 0 1 1 1 -1 ..
+    | Karikari 43 -1 -1 -1 -1 -1 -1 -1 -1 1900 0 -900 0 120 0 1 1 1 -1 ..
+    | Unizo 44 -1 -1 -1 -1 -1 -1 -1 -1 2400 0 600 0 0 0 1 1 1 -1 ..
+    | Unizo 45 -1 -1 -1 -1 -1 -1 -1 -1 2400 0 900 0 40 0 1 1 1 -1 ..
+    | Unizo 46 -1 -1 -1 -1 -1 -1 -1 -1 2400 0 1200 0 80 0 1 1 1 -1 ..
+    | Dossun 47 -1 -1 -1 -1 -1 -1 -1 -1 3000 400 -1100 0 0 0 1 1 1 -1 ..
+    | Dossun 48 -1 -1 -1 -1 -1 -1 -1 -1 3000 400 -700 0 40 0 1 1 1 -1 ..
+  table jmp/Placement/Common/AreaObjInfo @object
+    | LensFlareArea 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 8 8 8 -1 ..
+  table jmp/Placement/Common/CameraCubeInfo @object
+  table jmp/Placement/Common/PlanetObjInfo @object
+    | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+    | TestPlanet 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -4000 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/Common/DemoObjInfo @object
+  table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
+  table jmp/List/ChangeSceneListInfo @object
+  table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+  table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
+archives ObjectData Kuribo UnizoBreak Karipon Takobo Karikari Unizo UnizoShoal UnizoLand
+  model $ size=120 joints=Center,Body:Center,Head:Body,Face:Head,ArmL:Body,HandL:ArmL,ArmR:Body,HandR:ArmR,LegL:Center,FootL:LegL,LegR:Center,FootR:LegR skinned
+  bck AppearFromBox Attack Bite Blow Death FlatDown FlatDownReverse Glad HipDropDown HipDropDownReverse Hit Jump Land Press Run Search Stagger Stun StunEnd StunStart SpinX Touch Turn Wait Walk
+  btp Angry Bite Blink Land Normal
+  brk Break FireDown
+  bva Attack Wait
+archives ObjectData WoodBox IceBox Dossun
+  model $ size=100
+  collision $ size=100 height=100
+  bck Attack FallStart Land Wait
+  bva WoodBox Attack Wait
+  brk SpinningBox

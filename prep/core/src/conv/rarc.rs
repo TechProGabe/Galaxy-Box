@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{be, convert, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
+use super::{be, convert, yaz0, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
 
 pub const LIST_MAGIC: [u8; 4] = *b"GXAR";
@@ -34,7 +34,7 @@ const ENTRY: usize = 20;
 
 // `JKRArchive::EFileFlag`
 const ATTR_FOLDER: u8 = 0x02;
-/// Compressed, and compressed with Yaz0. No longer true after conversion.
+/// Compressed, and compressed with Yaz0. After conversion only true for what [`Converter::stays_packed`].
 const ATTR_COMPRESSED: u8 = 0x84;
 
 pub struct Archive;
@@ -114,6 +114,8 @@ struct Held {
     path: String,
     size: u32,
     gpu: bool,
+    /// Still Yaz0: `size` is that of the packed data, as on the disc.
+    packed: bool,
     /// Sectors, CPU bytes and GPU bytes of the files that follow a nested list, from its header.
     archive: Option<[u32; 3]>,
 }
@@ -128,6 +130,7 @@ impl Held {
             path: o.path.clone(),
             size: o.data.len() as u32,
             gpu: o.flags & FLAG_GPU != 0,
+            packed: o.kind == Kind::SEQUENCE && yaz0::stays_packed(&o.data),
             archive: match o.kind {
                 Kind::ARCHIVE => (|| Some([field(0x10)?, field(0x18)?, field(0x1C)?]))(),
                 _ => None,
@@ -389,6 +392,9 @@ impl<'a> Source<'a> {
                 return Err(format!("{path}: its converter gave no main file, or two"));
             };
             row.size = o.size;
+            if o.packed {
+                row.attr |= ATTR_COMPRESSED;
+            }
             if let Some([inner_sectors, inner_cpu, inner_gpu]) = o.archive {
                 row.flags = ENTRY_ARCHIVE;
                 row.data = place(o);

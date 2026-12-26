@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The GX layer against the reference. run.py builds and runs this; each test can be named on the command line. */
+#include "gxb/gpu.h"
 #include "generate.h"
 #include "sdk/gx/cache.h"
 #include "sdk/gx/shader_list.h"
@@ -44,7 +45,7 @@ struct Setup {
     explicit Setup(uint32_t ring = 256 * 1024, uint32_t s = seed) {
         m.rng.seed(s);
         d = rec::driver(m, ring);
-        fifo = (uint8_t*)mem.take(0x80000);      /* the game's */
+        fifo = (uint8_t*)mem.take(0x28000);      /* the game's */
         m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& c) { check.on_draw(nv, c); };
         gx_stats = Stats{};
         gx_set_target(Target{0, 0, 1, 1, 640, 480, 16777215.0f, 0});
@@ -858,7 +859,7 @@ void long_meshes() {
             triangles(want, prim, index);
             words.push_back(1u << 18 | 0x17FC), words.push_back(prim);
             for (uint32_t i = 0; i + 1 < count;) {
-                const uint32_t n = std::min(count / 2 - i / 2, turn % 4 == 3 ? 1 + rng() % 700 : 2047u);
+                const uint32_t n = std::min<uint32_t>(count / 2 - i / 2, turn % 4 == 3 ? 1 + rng() % 700 : 2047u);
                 words.push_back(0x40000000u | n << 18 | 0x1800);
                 for (const uint32_t to = i + n * 2; i < to; i += 2) words.push_back(index[i] | index[i + 1] << 16);
             }
@@ -975,6 +976,11 @@ void no_driver() {
     Setup t;
     logged.clear();
     gx_set_driver(nullptr);
+    static bool found;
+    static const char* const of = "Model";
+    found = false;
+    gxb_draws_with([](const void* a, const void* b, const char* names[2]) { found = true, names[0] = *(const char* const*)a, names[1] = (const char*)b; }, &of, "skin");
+    CHECK(!found);      /* only for a line */
     for (int frame = 0; frame < 3; frame++) {
         Game g(seed + (uint32_t)frame, t.mem, t.check, Options{});
         g.fifo = t.fifo;
@@ -994,8 +1000,13 @@ void no_driver() {
         GXPeekZ(1, 1, &z);
     }
     int said = 0;
-    for (const std::string& line : logged) said += line.find("no_driver") != std::string::npos;
-    CHECK(said == 1);
+    gxb_draws(nullptr, nullptr);
+    for (const std::string& line : logged) {
+        if (line.find("no_driver") == std::string::npos) continue;
+        said++;
+        CHECK(line.find(" in Model, material skin") != std::string::npos);
+    }
+    CHECK(said == 1 && found);
     std::set<std::string> each(logged.begin(), logged.end());
     CHECK(each.size() == logged.size());
 }

@@ -12,12 +12,13 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <utility>
 
 #include "stage.h"
 
 namespace {
 
-constexpr uint32_t kRoomBytes = 3200u * 1024 - 0x5000 - 2 * 20 * kStreamBlock;
+constexpr uint32_t kRoomBytes = GXB_MEM_ARAM_BYTES - 0x5000 - 2 * 20 * kStreamBlock;
 constexpr uint32_t kAllFits = kRoomBytes - kRoomBytes / 32;  // up to here waves.cpp reads everything ahead: a little is lost between the waves
 const int kStatic[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 11};
 const char* const kStages[] = {

@@ -155,7 +155,7 @@ Tilt stages use
 built on top of a class named `SpherePadController`, so check first whether the stick version already does the job.
 
 Rumble maps to both motors with a strength setting. On-screen prompts that show a Wii Remote get Xbox button
-art that we draw ourselves.
+art that we draw ourselves (card U07, low priority).
 
 ## Port options
 
@@ -193,6 +193,10 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 
 | row | values | default | takes effect |
 |---|---|---|---|
+| Video output | 480p, 480i. 480p only if the cable and the dashboard allow it, else it is 480i | 480p | after a restart |
+| Widescreen | auto (the dashboard's), on, off | auto | after a restart |
+| Picture width, Picture height | 85% to 100%, auto (as on a Wii, [renderer.md](renderer.md)) | auto | at once |
+| Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
 | Rumble | 0% to 100% in tens | 100% | at once |
@@ -202,6 +206,9 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Check game files | only where the game is started | | at the next start |
 | Defaults | all settings | | at once |
 | Quit to dashboard | | | at once |
+
+While one of the four picture rows is chosen, a green frame shows the true edge of what the game draws: change them until the TV shows
+all of it. The game's picture itself moves when the screen is closed.
 
 It opens over the loading screen and over the running game. There it holds the game between two pictures, so no step runs, and
 never opens during a save. The game doesn't see Back any more; Start pauses.
@@ -242,7 +249,7 @@ callback the game gives to `WPADSetConnectCallback` (`WPad::connectCallback`): c
 Until something does, the game believes that no controller is there and shows the message. The text is the disc's and speaks of a Remote.
 
 **System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the dashboard's language (English, French, Spanish),
-sound mode, widescreen and 480p.
+sound mode, and with the widescreen and 480p that `src/hw/video.cpp` really set, from the dashboard and the port's own settings.
 
 ## Loading screen
 

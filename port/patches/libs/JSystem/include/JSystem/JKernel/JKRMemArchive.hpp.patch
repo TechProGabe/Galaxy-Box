@@ -1,16 +1,17 @@
 diff --git a/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp b/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
 --- a/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
 +++ b/libs/JSystem/include/JSystem/JKernel/JKRMemArchive.hpp
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  
  enum JKRMemBreakFlag { JKR_MEM_BREAK_FLAG_0 = 0, JKR_MEM_BREAK_FLAG_1 = 1 };
  
 +void* gxbLoadArchive(s32, JKRHeap*, bool);  // src/sdk/dvd/load.cpp
++u32 gxbUnpackFile(const void*, u32, void*, u32);
 +
  class JKRMemArchive : public JKRArchive {
  public:
      JKRMemArchive();
-@@ -20,6 +22,7 @@ public:
+@@ -20,6 +23,7 @@ public:
      bool mountFixed(void*, JKRMemBreakFlag);
      bool open(long, EMountDirection);
      bool open(void*, unsigned long, JKRMemBreakFlag);

@@ -70,8 +70,8 @@ include(cmake/xbe.cmake)
 
 # These read Petari's headers, so they are built like the game.
 set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|statehash)\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|statehash)\\.cpp$")
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|stage_list_game|statehash)\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|stage_list_game|statehash)\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
@@ -123,15 +123,20 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
-if(GXB_GFX_TEST)  # src/hw/gpu_error.cpp
-  set_property(SOURCE src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_GFX_TEST=1)
-  target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")
-endif()
+set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
+  COMPILE_DEFINITIONS GXB_GFX_TEST=${GXB_GFX_TEST})
+target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")  # src/hw/chip_error.cpp
 set_property(SOURCE src/hw/main.cpp src/hw/pad.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_PAD_TEST=${GXB_PAD_TEST})
-# The only files that differ in a developer build
+if(GXB_SOUND_TEST OR GXB_DEVELOPER)  # src/hw/audio_memory.h
+  set_property(SOURCE src/hw/audio.cpp src/hw/audio_memory.nolto.cpp src/hw/audio_test.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_AUDIO_TRACE=1)
+endif()
+# The only other files that differ in a developer build
 if(GXB_DEVELOPER)
-  set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
-    src/port/statehash.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
+  set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/sdk/nand/nand.cpp src/port/autopad.cpp src/port/autopad_game.cpp
+    src/port/settings.cpp src/port/options/game.cpp src/port/stage_list.cpp src/port/stage_list_draw.cpp src/port/stage_list_game.cpp src/port/statehash.cpp
+    src/sdk/gx/draw.cpp src/sdk/gx/hw.cpp
+    third_party/petari/src/Game/LiveActor/LiveActor.cpp third_party/petari/src/Game/LiveActor/Binder.cpp
+    third_party/petari/src/Game/System/FileLoader.cpp third_party/petari/src/Game/System/GameSequenceProgress.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
 endif()
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.

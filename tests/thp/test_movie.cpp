@@ -11,6 +11,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../audio/bridge.h"
@@ -103,7 +104,8 @@ static double chip_ms = 1.0;
 static unsigned long long drawn_until;
 static bool torn;
 static unsigned let_go;
-extern "C" void DCStoreRange(void*, unsigned long) { torn |= drawn_until > test_now; }
+static bool in_cache;  // where the chip doesn't see it
+extern "C" void DCStoreRange(void*, unsigned long) { torn |= drawn_until > test_now, in_cache = true; }
 extern "C" void gxb_gpu_let_go(const void*, long) {
     while (drawn_until > test_now) gxb_frame_rest();
     ++let_go;
@@ -111,6 +113,7 @@ extern "C" void gxb_gpu_let_go(const void*, long) {
 namespace gxb::gx {
 LetGo gx_let_go(const void*, uint32_t, uint32_t, uint32_t* fence) { return *fence = 1, drawn_until > test_now ? LET_GO_WAIT : LET_GO_FREE; }
 bool gx_passed(uint32_t) { return drawn_until <= test_now; }
+void gx_data_written() { in_cache = false; }
 }  // namespace gxb::gx
 
 // --- the game ----------------------------------------------------------------------------------------------------------------------------
@@ -186,6 +189,7 @@ struct Game {
             const int next = player.due(test_now, 2 * static_cast<float>(kStep));
             if (next >= 0) {
                 player.decode(next);
+                CHECK(!in_cache, "a picture is drawn while some of it is still in the processor's cache");
                 pass(decode_ms / 1000);
             }
             if (player.picture() >= 0) {

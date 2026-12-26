@@ -1,0 +1,26 @@
+diff --git a/src/Game/MapObj/DynamicCollisionObj.cpp b/src/Game/MapObj/DynamicCollisionObj.cpp
+--- a/src/Game/MapObj/DynamicCollisionObj.cpp
++++ b/src/Game/MapObj/DynamicCollisionObj.cpp
+@@ -159,12 +159,22 @@ void DynamicCollisionObj::createCollision() {
+     mKCLFile = new KCLFile();
+     mKCLFile->mPos = new TVec3f[v];
+     mKCLFile->mNorms = new TVec3f[v * 4];
++#ifdef GXB_PORT  // One block for both: getTriangleNum takes all that lies between them for triangles, even a heap's own notes.
++    u8* block = new (4) u8[sizeof(KC_PrismData) * (v + 1) + sizeof(u16) * (v + 3)];
++    mKCLFile->mPrisms = reinterpret_cast< KC_PrismData* >(block);
++    u16* u16array = reinterpret_cast< u16* >(mKCLFile->mPrisms + v + 1);
++    mKCLFile->mOctree = u16array;
++
++    // The octree is a single leaf, a 32-bit number that searchBlock reads as one: the list starts 2 bytes on.
++    *reinterpret_cast< u32* >(u16array) = 0x80000002;
++#else
+     mKCLFile->mPrisms = new KC_PrismData[(v + 1) * 1];
+     u16* u16array = new (4) u16[v + 3];
+     mKCLFile->mOctree = u16array;
+ 
+     u16array[0] = 0x8000;
+     u16array[1] = 2;
++#endif
+ 
+     s32 count = v;
+     for (s32 i = 0; i <= v; i++) {

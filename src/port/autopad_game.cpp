@@ -6,6 +6,8 @@
 // open the stage, in the user file in memory, and asks for the scene change. That needs a scene to change from, so it is done in the
 // file select or in another stage, never in the logo.
 #include "gxb/autopad.h"
+#include "gxb/log.h"
+#include "port/stage_list.h"
 
 #if GXB_DEVELOPER
 #define private public  // the game has no way to ask how far its title is
@@ -21,6 +23,7 @@
 #include "Game/System/GameSystemSceneController.hpp"
 #include "Game/System/ScenarioDataParser.hpp"
 #include "Game/Util/LayoutUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
 #include "Game/Util/SequenceUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
@@ -46,6 +49,7 @@ namespace {
 
 char wanted[32];       // the stage that was asked for and isn't there yet
 FileSelector* select;  // while its scene runs
+bool running;          // since the last step
 
 GameSystemSceneController* controller() {
     GameSystem* system = SingletonHolder<GameSystem>::get();
@@ -72,10 +76,17 @@ extern "C" {
 
 int gxb_autopad_runs() { return runs(); }
 
+void gxb_late_file(const char* path) {
+    if (!runs() || !MR::isEqualSceneName("Game")) return;  // the logo scene is there to load
+    const SceneControlInfo& now = controller()->mCurrSceneControlInfo;
+    gxb_log("[late] %s %s", now.mStage, path);
+}
+
 void gxb_autopad_step() {
     if (!runs()) {
         select = nullptr;
-        return;
+        running = false;
+        return gxb_stage_list_step(0);
     }
     if (MR::isEqualSceneName("Logo")) return gxb_autopad_place("logo");
     if (!MR::isEqualSceneName("Game")) return;
@@ -84,12 +95,22 @@ void gxb_autopad_step() {
         gxb_autopad_place(wanted);
         wanted[0] = 0;
     }
-    if (!MR::isStageFileSelect()) return;
+    if (!running) gxb_autopad_begins(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
+    if (!running) gxb_stage_list_scene(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
+    running = true;
+    if (!MR::isStageFileSelect()) return gxb_stage_list_step(0);
     if (!select) select = find_select();
     if (!select) return;
-    if (select->mTitle && !MR::isDead(select->mTitle->mPressStartLayout)) gxb_autopad_place("title");
+    // "Press A and B" itself is never put away: the game goes on to the files before the title's last step
+    const bool title = select->mTitle && select->mTitle->isActive() && !MR::isDead(select->mTitle->mPressStartLayout);
+    if (title) gxb_autopad_place("title");
+    gxb_stage_list_step(title ? 1 : 2);
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd))) gxb_autopad_place("title-end");
     if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvFileSelect))) gxb_autopad_place("file-select");
+}
+
+void gxb_autopad_miss() {
+    if (runs()) MR::forceKillPlayerByAbyss();
 }
 
 int gxb_autopad_stage(const char* name, int scenario) {
@@ -98,7 +119,8 @@ int gxb_autopad_stage(const char* name, int scenario) {
     for (ScenarioDataIter iter = MR::makeBeginScenarioDataIter(); !iter.isEnd(); iter.goNext()) {
         const GalaxyStatusAccessor galaxy = iter.makeAccessor();
         if (!MR::isEqualString(galaxy.getName(), name)) continue;
-        if (scenario > galaxy.getPowerStarNum()) return -1;
+        // The observatory has scenarios without a star, and some stages have none at all and are there all the same.
+        if (scenario > 1 && scenario > galaxy.getScenarioNum()) return -1;
         MR::copyString(wanted, name, sizeof wanted);
         MR::requestChangeStageInGameWithSyncGameData(name, scenario);
         return 1;

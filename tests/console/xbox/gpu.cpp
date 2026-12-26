@@ -72,6 +72,10 @@ void Gpu::kernel() {
         return 1;
     });
     m_.import(44, 2, [this, arg](T t) { m_.store<u8>(arg(t, 1), 0); return 0x33; });
+    m_.import(45, 4, [this, arg](T t) {      // HalReadSMBusValue: the Conexant answers, nobody else
+        m_.store<u32>(arg(t, 3), 0);
+        return arg(t, 0) == 0x8A ? 0u : 0xC0000010u;
+    });
     // The kernel's video: whatever mode is asked for is set.
     m_.import(1, 0, [](T) { return 0; });    // AvGetSavedDataAddress
     m_.import(2, 4, [this, arg](T t) {       // AvSendTVEncoderOption
@@ -167,14 +171,14 @@ void Gpu::port_out(u32, u32, int) {}
 
 namespace {
 struct Header {
-    enum { kMethods, kJump, kCall, kReturn } kind;
+    enum { kMethods, kJump } kind;
     u32 to, words, subchannel, step;
 };
 Header header(u32 v, u32 at) {
     if ((v & 0xE0000003) == 0x20000000) return {Header::kJump, v & 0x1FFFFFFC, 0, 0, 0};
     if ((v & 3) == 1) return {Header::kJump, v & 0xFFFFFFFC, 0, 0, 0};
-    if ((v & 3) == 2) return {Header::kCall, v & 0xFFFFFFFC, 0, 0, 0};
-    if (v == 0x00020000) return {Header::kReturn, 0, 0, 0, 0};
+    // The console stopped at the second one of a run: the chip comes back, but still believes that it is away (docs/renderer.md)
+    if ((v & 3) == 2) throw Fault(text("a call, %08x at %08x: the chip can't take two of them", v, at));
     if ((v & 0xA0030003) || !(v >> 18 & 0x7FF)) throw Fault(text("the push buffer has %08x at %08x, which isn't a header", v, at));
     return {Header::kMethods, v & 0x1FFC, v >> 18 & 0x7FF, v >> 13 & 7, v & 0x40000000 ? 0u : 4u};
 }
@@ -183,12 +187,10 @@ Header header(u32 v, u32 at) {
 void Gpu::look() {
     if (running_) return;
     if (seen_ == get_ && get_ != put_) held_since_ = m_.now;
-    u32 back = 0;
     while (seen_ != put_ && !flip_seen_) {
         const Header h = header(word(seen_), seen_);
         if (h.kind != Header::kMethods) {
-            if (h.kind == Header::kCall) back = seen_ + 4;
-            seen_ = h.kind == Header::kReturn ? back : h.to;
+            seen_ = h.to;
             continue;
         }
         const u32 at = seen_ + 4;
@@ -258,8 +260,7 @@ bool Gpu::one() {
     if (get_ == mark_) library_done = true;
     const Header h = header(word(get_), get_);
     if (h.kind != Header::kMethods) {
-        if (h.kind == Header::kCall) back_ = get_ + 4;
-        get_ = h.kind == Header::kReturn ? back_ : h.to;
+        get_ = h.to;
         return true;
     }
     const u32 at = get_ + 4;

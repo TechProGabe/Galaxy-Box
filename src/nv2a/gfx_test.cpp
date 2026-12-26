@@ -270,7 +270,7 @@ void picture(float x, float y, float w, float h, float s0, float t0, float s1, f
 }
 void blended() { GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_COPY); }
 
-void text(float x, float y, const char* line, Rgba c = kWhite) {
+void text(float x, float y, const char* line, Rgba c = kWhite, float size = 1) {
     plain();
     textured(GX_MODULATE);
     blended();
@@ -283,11 +283,11 @@ void text(float x, float y, const char* line, Rgba c = kWhite) {
         char ch = line[i];
         if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
         const unsigned g = ch >= 0x20 && ch <= 0x5F ? static_cast<unsigned>(ch - 0x20) : 31;
-        const float s = static_cast<float>(g & 15) / 16, t = static_cast<float>(g >> 4) / 4, l = x + static_cast<float>(i) * 12;
+        const float s = static_cast<float>(g & 15) / 16, t = static_cast<float>(g >> 4) / 4, l = x + static_cast<float>(i) * 12 * size;
         corner(l, y, 0, c), GXTexCoord2f32(s, t);
-        corner(l + 12, y, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t);
-        corner(l + 12, y + 16, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t + 0.25f);
-        corner(l, y + 16, 0, c), GXTexCoord2f32(s, t + 0.25f);
+        corner(l + 12 * size, y, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t);
+        corner(l + 12 * size, y + 16 * size, 0, c), GXTexCoord2f32(s + 6 / 128.0f, t + 0.25f);
+        corner(l, y + 16 * size, 0, c), GXTexCoord2f32(s, t + 0.25f);
     }
 }
 
@@ -1250,7 +1250,8 @@ uint32_t s16_pair(float x, float y, float scale) {
 }
 
 constexpr float kTurn = 6.2831853f;
-// A ring: position, normal, texture coordinate in 16 bytes
+// A ring: position, normal, texture coordinate in 16 bytes. It goes round backward, so that its triangles run clockwise seen from
+// outside: GX's front. The owner saw through the other way round (G17)
 void make_ring() {
     begin_layout(&ring_model, 16);
     attribute(&ring_model, GXB_SLOT_POS, GXB_NV_S16X4, 0), attribute(&ring_model, GXB_SLOT_NRM, GXB_NV_CMP, 8);
@@ -1260,7 +1261,7 @@ void make_ring() {
     if (!p) return;
     for (int k = 0; k <= ROUND; k++)
         for (int i = 0; i <= RING; i++, p += 16) {
-            const float a = static_cast<float>(i) * kTurn / RING, b = static_cast<float>(k) * kTurn / ROUND;
+            const float a = static_cast<float>(-i) * kTurn / RING, b = static_cast<float>(k) * kTurn / ROUND;
             const V3 n = {cosf(a) * cosf(b), sinf(a) * cosf(b), sinf(b)};
             const float r = 1.6f + 0.7f * cosf(b);
             put_texel(p, s16_pair(cosf(a) * r, sinf(a) * r, 4096), 4);
@@ -1409,7 +1410,7 @@ void page_skin(float seconds) {
 // --- page: bent pictures, normal maps, fur --------------------------------------------------------------------------
 constexpr int kNormals[4][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {-24, 0, 0}};      // S, T, U in T_NORMALS, by quarter
 constexpr float kSpin[2][3] = {{0.0625f, 0.1875f, 0.3125f}, {0.1875f, 0.0625f, -0.0625f}};
-// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512
+// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512, or what bend_copy says
 void bent_screen() {
     static char name[32];
     const Place soft = cell("SCREEN SOFT", 9), far = cell("SCREEN BENT", 9);
@@ -1435,7 +1436,7 @@ void bent_screen() {
     show_copy(name, 640, COLOR);
     picture(soft.x, soft.y, kHalf, kHigh, soft.x / 640, soft.y / 480, (soft.x + kHalf) / 640, (soft.y + kHigh) / 480);
     // 32 lines down, four times what the chip's matrix allows in pixels
-    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 120, 0, 0}};
+    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 112, 0, 0}};
     bent(T_FAR, down);
     GXTexObj o;
     GXInitTexObj(&o, name, 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
@@ -1445,9 +1446,11 @@ void bent_screen() {
     GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
     plain();
     ramp(soft.right(), 8, 72), stripes(far.right(), kHalf, 4, 8);
-    text(kLeft, 262, "SOFT AND BENT USE A NEW KIND OF SCREEN COPY.");
-    text(kLeft, 280, "FAILED: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
-    text(kLeft, 298, "PLEASE TAKE A PHOTO THEN. OR DID IT FREEZE?");
+    if (test_way) text(kLeft, 256, test_way, {255, 220, 90, 255}, 2);
+    if (test_way_states) text(kLeft, 292, test_way_states);
+    text(kLeft, 310, "LOOK AT SOFT AND BENT. X SHOWS THE NEXT WAY.");
+    text(kLeft, 328, bend_copy == BEND_LINEAR ? "HERE THE HALVES OF BENT DIFFER. THAT IS EXPECTED." : "WRONG: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
+    text(kLeft, 346, "IF IT STOPS, START AGAIN: IT TAKES THE NEXT WAY.");
     gxb_copy_done(name);
 }
 void page_bent(float) {
@@ -1460,10 +1463,10 @@ void page_bent(float) {
         const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
         return moved(x + by[1] * 3 / 32, y - by[0] * 3 / 32);
     });
-    // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
+    // The chip takes a signed byte over 128 (GB21). So far that 127 would show as 3 squares
     p = cell("BEND FAR", 3);
-    const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
-    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times what is seen
+    const f32 far[2][3] = {{0.4375f, 0, 0}, {0, 0, 0}};
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 112 x 3.5 texels, 49 times what is seen
     // The chip takes a matrix up to 8 pictures, so the picture is 64 texels wide, and 8 of them are seen
     use(0, textures[T_FINE], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
     picture(p.x, p.y, kHalf, kHigh, 0, 0, 0.125f, 0.125f);
@@ -1598,6 +1601,203 @@ struct Page {
     void (*draw)(float seconds);
     const char* look[3];
 };
+// --- page: the second color ----------------------------------------------------------------------------------
+// What characters are made of: a second color channel with its own alpha, a shine, a texture looked up by light or by normal
+void second_channel(bool shine, Rgba mat, Rgba amb) {
+    GXSetNumChans(2), GXSetNumTevStages(2);
+    GXSetChanMatColor(GX_COLOR1A1, gx_color(mat)), GXSetChanAmbColor(GX_COLOR1A1, gx_color(amb));
+    GXSetChanCtrl(GX_COLOR1, shine ? GX_TRUE : GX_FALSE, GX_SRC_REG, GX_SRC_REG, shine ? 1 : 0, GX_DF_NONE, shine ? GX_AF_SPEC : GX_AF_NONE);
+    GXSetChanCtrl(GX_ALPHA1, GX_FALSE, GX_SRC_REG, GX_SRC_REG, 0, GX_DF_NONE, GX_AF_NONE);
+    GXSetTevDirect(1), GXSetTevSwapMode(1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevOrder(1, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR1A1);
+}
+// One ball: `each` sends what follows a corner's place and normal
+template <class Each> void round(float x0, float y0, Each each) {
+    static const int ring[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int q = 0; q < 64; q++)
+        for (const auto& r : ring) {
+            const int i = (q & 7) + r[0], k = (q >> 3) + r[1];
+            GXPosition3f32(x0 + static_cast<float>(i) * 8, y0 + static_cast<float>(k) * 8, 0);
+            each(unit({static_cast<float>(i) / 4 - 1, static_cast<float>(k) / 4 - 1, 0.6f}));
+        }
+}
+// The light on a character: two lights and a far one for the color, and for the alpha only one at the camera, whose factor has a sign.
+// So the alpha says how much a face looks at the camera. 64 faces with a normal each; the camera is at 0, 0, 0
+constexpr Rgba kCharacter = {64, 76, 84, 110}, kSun = {250, 156, 130, 0}, kFill = {44, 60, 90, 0};
+constexpr int kEyeLight = 184;
+constexpr V3 kSunAt = {19000, 99000, 99000}, kFillAt = {-19000, -99000, 25000};
+V3 face(int i) { return unit({static_cast<float>(i & 7) / 4 - 0.875f, 0.875f - static_cast<float>(i >> 3) / 4, 0.4f}); }
+void character_lights() {
+    const auto load_light = [](int id, V3 at, GXColor color, float square) {
+        GXLightObj o;
+        memset(&o, 0, sizeof o);
+        GXInitLightPos(&o, at.x, at.y, at.z), GXInitLightColor(&o, color), GXInitLightAttn(&o, 1, 0, 0, 1, 0, square);
+        GXLoadLightObjImm(&o, id);
+    };
+    load_light(1 << 0, kSunAt, gx_color(kSun), 0);
+    load_light(1 << 1, kFillAt, gx_color(kFill), 0);
+    load_light(1 << 2, {0, 0, 0}, GXColor{0, 0, 0, kEyeLight}, 0);
+    load_light(1 << 4, {220, -1960, -4300}, GXColor{0, 0, 0, 255}, 0.00023f);
+    GXSetChanAmbColor(GX_COLOR0A0, gx_color(kCharacter)), GXSetChanMatColor(GX_COLOR0A0, gx_color(kWhite));
+    GXSetChanCtrl(GX_COLOR0, GX_TRUE, GX_SRC_REG, GX_SRC_VTX, 1 << 0 | 1 << 1 | 1 << 4, GX_DF_CLAMP, GX_AF_SPOT);
+    GXSetChanCtrl(GX_ALPHA0, GX_TRUE, GX_SRC_REG, GX_SRC_REG, 1 << 2, GX_DF_SIGN, GX_AF_SPOT);
+}
+Rgba character_lit(Place p, int i) {
+    const V3 n = face(i), at = {p.x + static_cast<float>(i & 7) * 8 + 4 - 320, 240 - p.y - static_cast<float>(i >> 3) * 8 - 4, -kEye};
+    const float sun = dot(n, unit(minus(kSunAt, at))), fill = dot(n, unit(minus(kFillAt, at))), eye = dot(n, unit(minus({0, 0, 0}, at)));
+    const auto one = [&](int base, int a, int b) {
+        return clamp8(static_cast<float>(base) + static_cast<float>(a) * (sun > 0 ? sun : 0) + static_cast<float>(b) * (fill > 0 ? fill : 0));
+    };
+    return {one(kCharacter.r, kSun.r, kFill.r), one(kCharacter.g, kSun.g, kFill.g), one(kCharacter.b, kSun.b, kFill.b),
+            clamp8(static_cast<float>(kCharacter.a) + static_cast<float>(kEyeLight) * eye)};
+}
+// Each face with a texel of its own
+void character(Place p) {
+    perspective();
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT), GXSetVtxDesc(GX_VA_NRM, GX_DIRECT), GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT), GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    character_lights();
+    static const int ring[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    GXBegin(GX_QUADS, GX_VTXFMT0, 256);
+    for (int i = 0; i < 64; i++)
+        for (const auto& r : ring) {
+            const V3 n = face(i);
+            GXPosition3f32(p.x + static_cast<float>(((i & 7) + r[0]) * 8) - 320, 240 - p.y - static_cast<float>(((i >> 3) + r[1]) * 8), -kEye);
+            GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 255, 255, 255);
+            GXTexCoord2f32((static_cast<float>(i & 7) + 0.5f) / 8, (static_cast<float>(i >> 3) + 0.5f) / 8);
+        }
+    plain(), ortho();
+}
+
+void page_second(float) {
+    const Rgba first = {90, 60, 30, 255};
+    Place p = cell("COLOR 2", 2);
+    second_channel(false, {50, 120, 160, 96}, {0, 0, 0, 0});
+    stage(1, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    box(p.x, p.y, kHalf, kHigh, first);
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, {140, 180, 190, 255});
+
+    p = cell("ALPHA 2", 3);                // white by the second alpha: all white if the chip has 1 there
+    second_channel(false, {50, 120, 160, 96}, {0, 0, 0, 0});
+    stage(1, GX_CC_CPREV, GX_CC_ONE, GX_CC_RASA, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    box(p.x, p.y, kHalf, kHigh, first);
+    plain();
+    const auto whiter = [](int v) { return clamp8(static_cast<float>(v) + static_cast<float>(255 - v) * 96 / 255); };
+    box(p.right(), p.y, kHalf, kHigh, {whiter(90), whiter(60), whiter(30), 255});
+
+    p = cell("SHINE", 5);
+    const Rgba skin = {70, 30, 110, 255}, shine = {180, 220, 140, 255};
+    const V3 from = unit({-0.5f, -0.6f, 0.8f}), half = unit({from.x, from.y, from.z + 1});
+    GXLightObj o;
+    memset(&o, 0, sizeof o);
+    GXInitSpecularDir(&o, -from.x, -from.y, -from.z);
+    GXInitLightColor(&o, gx_color(shine));
+    GXInitLightAttn(&o, 0, 0, 1, 8, 0, -7);
+    GXLoadLightObjImm(&o, GX_LIGHT0);
+    second_channel(true, kWhite, {0, 0, 0, 0});
+    stage(1, GX_CC_RASC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    vertices(LIT);
+    round(p.x, p.y, [&](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(skin.r, skin.g, skin.b, 255); });
+    plain();
+    round(p.right(), p.y, [&](V3 n) {
+        const float c = dot(n, half), at = c > 0 && dot(n, from) >= 0 ? c * c / (8 - 7 * c * c) : 0;
+        const auto one = [&](uint8_t base, uint8_t add) { return clamp8(static_cast<float>(base) + static_cast<float>(add) * at); };
+        GXColor4u8(one(skin.r, shine.r), one(skin.g, shine.g), one(skin.b, shine.b), 255);
+    });
+
+    // The light picks the texel: red across, green down
+    const Lamp lamp = {{4e6f, -4e6f, 3e6f}, {240, 230, 0, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}};
+    const Rgba dark = {10, 20, 0, 255};
+    p = cell("LIGHT MAP", 6);
+    load_lamps(&lamp, 1, false, kWhite, dark);
+    textured(), use(0, textures[T_8888], GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    vertices(LIT);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_SRTG, GX_TG_COLOR0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+    round(p.x, p.y, [](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 0, 255, 255); });
+    plain(), textured();
+    round(p.right(), p.y, [&](V3 n) {
+        const float k = dot(n, unit(lamp.at)), up = k > 0 ? k : 0;
+        const auto one = [&](float base, float add) { const float v = (base + add * up) / 255; return v > 1 ? 1 : v; };
+        GXColor4u8(255, 255, 255, 255), GXTexCoord2f32(one(10, 240), one(20, 230));
+    });
+
+    p = cell("NORMAL MAP", 5);
+    const f32 look[2][4] = {{0.5f, 0, 0, 0.5f}, {0, 0.5f, 0, 0.5f}};
+    GXLoadTexMtxImm(look, GX_TEXMTX0, GX_MTX2x4);
+    textured(), use(0, textures[T_8888], GX_CLAMP, GX_CLAMP, GX_LINEAR, GX_LINEAR);
+    vertices(LIT);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_NRM, GX_TEXMTX0, GX_FALSE, GX_PTIDENTITY);
+    round(p.x, p.y, [](V3 n) { GXNormal3f32(n.x, n.y, n.z), GXColor4u8(255, 0, 255, 255); });
+    plain(), textured();
+    round(p.right(), p.y, [](V3 n) { GXColor4u8(255, 255, 255, 255), GXTexCoord2f32(n.x / 2 + 0.5f, n.y / 2 + 0.5f); });
+
+    p = cell("MUCH LIGHT", 2);         // light stops at 1 before it meets the material
+    Lamp two[2] = {{{p.x + 32, p.y + 32, 1e6f}, {200, 180, 160, 255}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}}, {}};
+    two[1] = two[0];
+    load_lamps(two, 2, false, {130, 70, 40, 255}, {60, 60, 60, 255});
+    vertices(LIT);
+    round(p.x, p.y, [](V3) { GXNormal3f32(0, 0, 1), GXColor4u8(255, 0, 255, 255); });
+    plain();
+    box(p.right(), p.y, kHalf, kHigh, {130, 70, 40, 255});
+
+    p = cell("EYE LIGHT", 4);              // the alpha as gray: bright where a face looks at the camera
+    stage(0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASA, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    character(p);
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) {
+        const uint8_t a = character_lit(p, i).a;
+        want[i] = {a, a, a, 255};
+    }
+    answer(p, want);
+
+    p = cell("SUN LIGHT", 3);
+    character(p);
+    for (int i = 0; i < 64; i++) want[i] = character_lit(p, i);
+    answer(p, want);
+
+    // All of a character's material: a rim where the texture's alpha has one, less the more a face looks at the camera, then
+    // twice what texture and rim make of the light
+    for (int k = 0; k < 2; k++) {
+        const int less = k ? 104 : 54, times_more = k ? 4 : 2;
+        p = cell(k ? "RIM X4" : "RIM X2", 14);
+        textured(), use(0, textures[T_8888]);
+        GXSetNumTevStages(3);
+        for (int s = 1; s < 3; s++) GXSetTevDirect(s), GXSetTevSwapMode(s, GX_TEV_SWAP0, GX_TEV_SWAP0), GXSetTevOrder(s, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+        GXSetTevColorS10(GX_TEVREG0, GXColorS10{0, 0, 0, static_cast<s16>(-less)}), GXSetTevColorS10(GX_TEVREG1, GXColorS10{0, 0, 0, 200});
+        GXSetTevKAlphaSel(0, GX_TEV_KASEL_1_8), GXSetTevKAlphaSel(1, GX_TEV_KASEL_1);
+        GXSetTevColorIn(0, GX_CC_ZERO, GX_CC_C0, GX_CC_RASC, GX_CC_C0);
+        GXSetTevColorOp(0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(0, GX_CA_TEXA, GX_CA_KONST, GX_CA_RASA, GX_CA_A0);
+        GXSetTevAlphaOp(0, GX_TEV_ADD, GX_TB_ZERO, k ? GX_CS_SCALE_4 : GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+        GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_RASC, GX_CC_APREV, GX_CC_CPREV);
+        GXSetTevColorOp(1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_KONST, GX_CA_KONST, GX_CA_ZERO);
+        GXSetTevAlphaOp(1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVPREV);
+        GXSetTevColorIn(2, GX_CC_C1, GX_CC_TEXC, GX_CC_RASC, GX_CC_CPREV);
+        GXSetTevColorOp(2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+        GXSetTevAlphaIn(2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        GXSetTevAlphaOp(2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVPREV);
+        character(p);
+        for (int i = 0; i < 64; i++) {
+            const Rgba lit = character_lit(p, i), t = textures[T_8888].want[i];
+            const float eye = static_cast<float>(lit.a) / 255;
+            const float rim = clamp8((static_cast<float>(t.a) * (1 - eye) + 32 * eye - static_cast<float>(less)) * static_cast<float>(times_more));
+            const auto one = [&](int light, int texel) { return clamp8(static_cast<float>(light) * (static_cast<float>(texel) + rim) * 2 / 255); };
+            want[i] = {one(lit.r, t.r), one(lit.g, t.g), one(lit.b, t.b), 255};
+        }
+        answer(p, want);
+    }
+
+    p = cell("TEXTURE X2", 4);
+    textured(), use(0, textures[T_8888]);
+    stage(0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2);
+    draw_texture(p, {220, 160, 100, 255});
+    tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r * 440 / 255.0f), clamp8(c.g * 320 / 255.0f), clamp8(c.b * 200 / 255.0f), 255}; });
+    plain();
+}
+
 #define HALVES "IN EVERY CELL THE LEFT AND RIGHT HALF ARE ALIKE"
 const Page pages[] = {
     {"SPINNING MODEL", page_model,
@@ -1610,11 +1810,12 @@ const Page pages[] = {
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT IS A PICTURE IN FOUR MIXED UP QUARTERS.", "NO PURPLE IN THE TWO COPY CELLS."}},
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
-    {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "THIN PALE LINES DRIFT, NO TEARS, NO BLACK."}},
+    {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "PALE LINES DRIFT, NO TEARS. DARK EDGES ARE FINE"}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
-    {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
+    {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "IF ONE DIFFERS, PLEASE TAKE A PHOTO."}},
     {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
+    {"SECOND COLOR, SHINE", page_second, {HALVES, "SMOOTH BALLS. WHAT MARIO IS DRAWN WITH: IF A LEFT", "HALF IS BRIGHTER, PLEASE TAKE A PHOTO."}},
 };
 
 }  // namespace
@@ -1655,7 +1856,7 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         const uint8_t t = static_cast<uint8_t>(128 + by[1]);
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
-    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 240}; });
     make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
     make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
@@ -1671,6 +1872,14 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
     make_patch();
     return !full;
 }
+
+unsigned test_bent_page() {
+    unsigned i = 0;
+    while (pages[i].draw != page_bent) i++;
+    return i;
+}
+const char* const kTestWays[3] = {"565 WITH Z16", "8888 WITH Z24S8", "NOT SWIZZLED"};
+const char *test_way, *test_way_states;
 
 unsigned test_pages() { return sizeof pages / sizeof *pages; }
 const char* test_name(unsigned page) { return pages[page % test_pages()].name; }

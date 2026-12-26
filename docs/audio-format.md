@@ -10,7 +10,7 @@ Everything is little-endian, except the sequences.
 | `AudioRes/SMR.szs` | the sound archive: wave tables, banks, effect sequences, sound tables | same layout, little-endian; the wave tables describe the converted waves | `sound-bank` |
 | `AudioRes/Waves/*.aw` | samples; no header | the same waves as Xbox ADPCM | `sound-bank` |
 | `AudioRes/Stream/*.ast` | streamed music | [below](#streams) | `stream` |
-| `AudioRes/Seqs/JaiSeq.arc`: 105 files, all called `.szs` | music sequences (`.bms`) | unchanged, big-endian | `sequence` |
+| `AudioRes/Seqs/JaiSeq.arc`: 105 files, all called `.szs` | music sequences (`.bms`), each in Yaz0 | the same bytes, still in Yaz0; what is inside is big-endian | `sequence` |
 | `AudioRes/Info/JaiMe.arc`: `.bme`, `.bmt` | melody phrases, and the table of their names | numbers in tables swapped, phrases unchanged | `sequence`, `sound-bank` |
 | `AudioRes/Info/JaiChord.arc`: `.cit` | chords | little-endian | `sound-bank` |
 | `AudioRes/Info/JaiRemixSeq.arc`: `.brs` | the notes that Mario collects | little-endian | `sequence` |
@@ -159,6 +159,10 @@ which decides whether it is swapped.
 | Remix notes (`.brs`) | no name | every word. **All of it is little-endian**, note counts included |
 | Speaker table (`.bct`) | no name | four words, the name offsets, the u16 at 0 and 4 of each entry |
 | Speaker waves (`.csw`) | no name | all numbers and the samples, which stay 16-bit PCM: the game mixes them itself. They aren't in any wave table |
+
+11 of the disc's 48 banks are 4 or 8 bytes longer than their header says: the end of `LIST` is outside, the last offsets of instruments or their count. The game never
+looks at that. The console's check of damaged banks does (`src/sdk/ax/check.cpp`), so the converter writes the size up to the last thing that is used. More than there is
+room for up to the next thing in the archive is an error. The census counts them.
 
 Bank version 0 is refused. Petari can read it, but the game's banks are version 1.
 

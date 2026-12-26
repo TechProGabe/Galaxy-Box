@@ -41,7 +41,8 @@ import deploy  # noqa: E402
 import private  # noqa: E402
 
 OUT = REPO / "build-owner"
-LOGS = ("boot.log", "boot_prev.log", "crash.log", "hang.log", "blackbox.txt")
+OLDER = ("boot_prev.log", *(f"boot_{n}.log" for n in range(2, 9)))  # the starts before, the last one first (src/hw/log.cpp)
+LOGS = ("boot.log", *OLDER, "crash.log", "hang.log", "blackbox.txt")
 PHOTOS = (".jpg", ".jpeg", ".png", ".heic", ".heif")
 FILMS = (".mov", ".mp4", ".m4v", ".avi", ".3gp")
 SAVE_FOLDER = "42E8D9C1B38C"
@@ -314,7 +315,7 @@ def examine(test, folder, place):
     if "boot.log" not in texts:
         rows.append(("MISSING", "There is no boot.log."))
     for name, text in texts.items():
-        if name in ("blackbox.txt", "boot_prev.log"):
+        if name == "blackbox.txt" or name in OLDER:
             continue
         if not sym.BUILD.search(text):  # the first versions didn't say it
             rows.append(("note", f"{name} doesn't say which build it is from. Its lines are read all the same."))
@@ -327,6 +328,10 @@ def examine(test, folder, place):
             old = name != "boot.log" and "boot.log" in texts and "boot.log" not in other
             rows.append(("note", f"{name} is left from an earlier build, so it isn't read here.") if old else
                         ("BAD", f"{name} doesn't belong to this test's build ({problems[0]}). Was the right default.xbe on the Xbox?"))
+    if "boot.log" in other:
+        fits = [name for name in OLDER if sym.BUILD.search(texts.get(name, "")) and not sym.check_build(texts[name], symbols)]
+        if fits:
+            rows.append(("note", f"{fits[0]} is from this test's build: other programs of ours were started after it."))
     for name, result in (("crash.log", "crash-names.txt"), ("hang.log", "hang-names.txt"), ("boot.log", "boot-names.txt")):
         text = texts.get(name, "")
         if name not in other | unnamed and ("[crash] " in text or "[hang] " in text):

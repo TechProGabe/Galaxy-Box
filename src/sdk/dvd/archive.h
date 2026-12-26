@@ -190,6 +190,44 @@ class Walk {
     int depth_ = 0;
 };
 
+// --- files that stay packed -----------------------------------------------------------------------------------------------
+
+enum { kAttrPacked = 0x84 };  // JKRArchive's FILE_FLAG_COMPRESSED and FILE_FLAG_IS_YAZ0
+
+// Unpacks Yaz0, at most `room` bytes of it, as the game does. The bytes written, or 0 if the data is damaged; what is in `to` counts for
+// nothing then. The game's own unpacker (JKRDecomp) reads numbers the Wii's way round, believes every one, and has a thread for it.
+inline uint32_t unpack(const uint8_t* from, uint32_t size, uint8_t* to, uint32_t room) {
+    if (size < 16 || from[0] != 'Y' || from[1] != 'a' || from[2] != 'z' || from[3] != '0') return 0;
+    const uint32_t whole = static_cast<uint32_t>(from[4]) << 24 | from[5] << 16 | from[6] << 8 | from[7];
+    const uint32_t want = whole < room ? whole : room;
+    uint32_t in = 16, out = 0, flags = 0;
+    for (uint32_t step = 0; out < want; ++step, flags <<= 1) {
+        if (step % 8 == 0) {
+            if (in == size) return 0;
+            flags = from[in++];
+        }
+        if (flags & 0x80) {
+            if (in == size) return 0;
+            to[out++] = from[in++];
+            continue;
+        }
+        if (size - in < 2) return 0;
+        const uint32_t back = ((from[in] & 15u) << 8 | from[in + 1]) + 1;
+        uint32_t count = from[in] >> 4;
+        in += 2;
+        if (count) {
+            count += 2;
+        } else {
+            if (in == size) return 0;
+            count = from[in++] + 0x12u;
+        }
+        if (back > out) return 0;
+        if (count > want - out) count = want - out;
+        for (; count; --count, ++out) to[out] = to[out - back];  // may overlap: that is how it repeats
+    }
+    return out;
+}
+
 // --- what the GPU needs to know ---------------------------------------------------------------------------------------------
 
 enum { kPixels, kVertices, kCommands, kPartKinds };

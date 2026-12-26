@@ -26,6 +26,7 @@ enum { D0, D1, FOG, T0 };
 struct Texel { double c[4]; };
 
 struct Screen {
+    bool both_sides = false;                          /* a test's: nothing is culled, whatever the registers say */
     std::vector<uint8_t> color = std::vector<uint8_t>(640 * 480 * 8), depth = std::vector<uint8_t>(640 * 480 * 4);
     uint64_t pixels = 0;                       /* that a triangle covers */
     uint64_t written = 0;                      /* of those, the ones whose color or alpha changed hands */
@@ -59,7 +60,7 @@ struct Screen {
         Chip* c;
         uint32_t offset, format, address, control0, control1, filter, rect;
         int kind() const { return format >> 8 & 0xFF; }
-        bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1F || k == 0x20; }
+        bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1D || k == 0x1F || k == 0x20; }
         uint32_t w(int l) const { const uint32_t v = linear() ? rect >> 16 : 1u << (format >> 20 & 15) >> l; return v ? v : 1; }
         uint32_t h(int l) const { const uint32_t v = linear() ? rect & 0xFFFF : 1u << (format >> 24 & 15) >> l; return v ? v : 1; }
         int levels() const { return format >> 16 & 15; }
@@ -108,7 +109,7 @@ struct Screen {
             case 0x28: case 0x17: return {{(v & 255) / 255.0, (v >> 8) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
             case 0x01: case 0x1B: return {{v / 255.0, v / 255.0, v / 255.0, v / 255.0}};
             case 0x02: return {{(v >> 10 & 31) / 31.0, (v >> 5 & 31) / 31.0, (v & 31) / 31.0, (double)(v >> 15)}};
-            case 0x04: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
+            case 0x04: case 0x1D: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
             case 0x05: case 0x11: return c565(v);
             case 0x06: case 0x12: return argb(v);
             case 0x1A: case 0x20: return {{(v & 255) / 255.0, (v & 255) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
@@ -116,8 +117,8 @@ struct Screen {
             fail("a texture format the model doesn't know", k);
             return {};
         }
-        /* a byte as two's complement, 127 for 1 */
-        static double to_signed(double v) { const int b = (int)(v * 255 + 0.5); return (b < 128 ? b : b - 256) / 127.0; }
+        /* a byte as two's complement, over 128: over 127 the console's BEND FAR would not have been 4 squares off (GB21) */
+        static double to_signed(double v) { const int b = (int)(v * 255 + 0.5); return (b < 128 ? b : b - 256) / 128.0; }
         static int wrap(int i, int n, uint32_t mode) {
             if (mode == 1) return ((i % n) + n) % n;
             if (mode == 2) { const int k = ((i % (2 * n)) + 2 * n) % (2 * n); return k < n ? k : 2 * n - 1 - k; }
@@ -237,9 +238,10 @@ struct Screen {
         const bool swizzled = (c.reg(0x0208) & 0xF00) == 0x200;
         if (swizzled) d.across = 1u << (c.reg(0x0208) >> 16 & 15), d.down = 1u << (c.reg(0x0208) >> 24 & 15);
         if (swizzled && ((c.reg(0x0200) >> 16) > d.across || (c.reg(0x0204) >> 16) > d.down || nv.at(0x030C) || nv.at(0x032C))) fail("a swizzled surface drawn past its sides, or with depth", c.reg(0x0208));
-        if ((c.reg(0x0208) & 0xFF0) != (swizzled ? 0x220u : 0x120u) || (d.color != 3 && d.color < 8) || d.color > 10) fail("a surface format the model doesn't know", c.reg(0x0208));
+        const uint32_t deep = swizzled && bytes_of(d.color) == 2 ? 2 : 4;        /* bytes of depth */
+        if ((c.reg(0x0208) & 0xFF0) != ((swizzled ? 0x200u : 0x100u) | (deep == 2 ? 0x10u : 0x20u)) || (d.color != 3 && d.color < 8) || d.color > 10) fail("a surface format the model doesn't know", c.reg(0x0208));
         /* what makes the console stop, by Prime-X: a pitch too small for what is drawn */
-        if (d.pitch < (c.reg(0x0200) >> 16) * bytes_of(d.color) || c.reg(0x020C) >> 16 < (c.reg(0x0200) >> 16) * 4 || d.pitch & 63) fail("a surface pitch that can't be", c.reg(0x020C), c.reg(0x0200));
+        if (d.pitch < (c.reg(0x0200) >> 16) * bytes_of(d.color) || c.reg(0x020C) >> 16 < (c.reg(0x0200) >> 16) * deep || d.pitch & 63) fail("a surface pitch that can't be", c.reg(0x020C), c.reg(0x0200));
         d.l = std::max(c.reg(0x0200) & 0xFFFF, nv.at(0x02C0) & 0xFFFF), d.r = std::min((c.reg(0x0200) & 0xFFFF) + (c.reg(0x0200) >> 16), (nv.at(0x02C0) >> 16) + 1);
         d.t = std::max(c.reg(0x0204) & 0xFFFF, nv.at(0x02E0) & 0xFFFF), d.b = std::min((c.reg(0x0204) & 0xFFFF) + (c.reg(0x0204) >> 16), (nv.at(0x02E0) >> 16) + 1);
         return d;
@@ -260,7 +262,8 @@ struct Screen {
         memcpy(p, &v, bytes_of(color));
     }
     /* Where unit u reads its texture, for the coordinates given: its own, moved by another unit's texels, or two dot products.
-     * From xemu's psh.c; that coordinates of a bent unit aren't divided by q is what D3D8 says of its BUMPENVMAP too */
+     * From xemu's psh.c. The matrix's registers are 00, 01, 11, 10 (xemu's pgraph.c, Direct3D's D3DTSS_BUMPENVMAT numbers), and the
+     * console draws page 12 as this model does with the wrong order too (GB21). That coordinates of a bent unit aren't divided by q is what D3D8 says of its BUMPENVMAP too */
     static Texel source(const Draw& d, int u, const double at[8][4]) {
         if ((d.stages >> u * 5 & 31) != 1) fail("offsets from a unit that isn't a plain texture", u);
         const double uv[2] = {at[T0 + u][0] / at[T0 + u][3], at[T0 + u][1] / at[T0 + u][3]}, none[2] = {0, 0};
@@ -279,7 +282,7 @@ struct Screen {
             const double du = sign >> 31 & 1 ? t.c[2] : Unit::to_signed(t.c[2]), dv = sign >> 30 & 1 ? t.c[1] : Unit::to_signed(t.c[1]);
             float m[4];
             for (uint32_t i = 0; i < 4; i++) { const uint32_t v = d.nv.at(0x1B28 + (uint32_t)u * 64 + i * 4); memcpy(&m[i], &v, 4); }
-            uv[0] = own[0] + m[0] * du + m[2] * dv, uv[1] = own[1] + m[1] * du + m[3] * dv;
+            uv[0] = own[0] + m[0] * du + m[3] * dv, uv[1] = own[1] + m[1] * du + m[2] * dv;
         } else if (stage == 9 && u >= 2) {
             if ((d.stages >> (u - 1) * 5 & 31) != 0x11) fail("the second dot product without the first", u);
             for (int i = 0; i < 2; i++) {
@@ -410,7 +413,7 @@ struct Screen {
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         if (area == 0 || std::isnan(area)) return;
         const Nv& nv = d.nv;
-        if (nv.at(0x0308)) {
+        if (nv.at(0x0308) && !both_sides) {
             /* y points down, so a positive area turns clockwise on the screen */
             const bool front = (area > 0) == (nv.at(0x03A0) == 0x900);
             const uint32_t cull = nv.at(0x039C);

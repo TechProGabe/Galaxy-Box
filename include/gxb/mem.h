@@ -12,7 +12,7 @@
 #define GXB_POOL(id, bytes) (bytes)
 
 // Which parts of the game's memory have a size that the compiler must know. The rest is read from the ledger.
-#define GXB_MEM_ARAM_BYTES (3200u * 1024u)  // audio.aram; src/sdk/mem/pools.cpp checks that they agree
+#define GXB_MEM_ARAM_BYTES (3128u * 1024u)  // audio.aram; src/sdk/mem/pools.cpp checks that they agree
 
 // --- addresses ---------------------------------------------------------------------------------------------------------
 // The Xbox has one memory for CPU and GPU. Contiguous memory is at 0x80000000 + its physical address, which is where the Wii
@@ -97,6 +97,10 @@ void gxb_mem_scene_freed(void);
 // A heap of the game that fills an arena part, so the report shows what is used inside. `read` gives its size and free bytes.
 void gxb_mem_watch(const char* id, void* heap, void* start, void (*read)(void* heap, uint32_t* size, uint32_t* free));
 void gxb_mem_unwatch(void* heap);
+// The heaps that are watched, one after another: its line, size, and bytes in use, now and at most. 0 when there is no such index.
+int gxb_mem_heap_at(int index, const char** id, uint32_t* size, uint32_t* used, uint32_t* peak);
+// From now on the peaks of the game's heaps start again with every scene, when the last one has been freed (H08). Its report is written before.
+void gxb_mem_peaks_by_scene(void);
 void gxb_mem_watch_peak(void* heap);  // after each allocation; does nothing for a heap that isn't watched
 void gxb_mem_heap_full(const void* start, uint32_t asked, int align, uint32_t biggest, uint32_t free);  // logs and stops
 

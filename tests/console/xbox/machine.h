@@ -20,6 +20,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "cpu.h"
@@ -90,8 +91,14 @@ struct File {
 
 class Machine {
   public:
+    static inline u32 interrupted_stack = 0;  // every 64 instructions, the 2 KB under the stack get this word, unless it's 0
     static inline u32 instruction_ns = 2;  // a guess: there are no caches here
     static inline int dirt = 0xCD;  // fills memory at the start. A program that goes another way with another number reads what it never wrote
+
+    // Bytes. With more than 64 MB the program still sees 64, and gets the rest only for what doesn't fit there. No console is like that:
+    // it is for measuring how much something would need (census.h). Set it before a Machine is made; at most 208 MB:
+    // above, the chips are in the second view.
+    static inline u32 ram = 64u << 20;
 
     explicit Machine(const std::string& build);  // the folder with default.xbe and default.map
     ~Machine();
@@ -112,8 +119,10 @@ class Machine {
 
     // The disk: D:\ is a table of files. Each read costs a seek, unless it goes on where the last one ended, and its bytes.
     std::map<std::string, std::vector<u8>> files;  // "GALAXY.GXP"
+    bool map_file(const std::string& path, const std::string& name);  // one that is only read, and may be bigger than this computer's memory
     u64 seek_ns = 12'000'000, bytes_per_second = 12'000'000;
     std::function<bool(u32 offset, u32 bytes)> disk_good;
+    std::function<void(u32 to, u32 bytes)> disk_gave;
     u32 disk_reads = 0;
     u64 disk_bytes = 0;
 
@@ -126,6 +135,7 @@ class Machine {
     using Native = std::function<void(Thread&)>;
     void replace(const std::string& name, std::function<u32(Script&)> body);  // a cdecl function
     void replace_simple(const std::string& name, std::function<u32(Thread&)> f, int stdcall = 0);  // can't call or wait. stdcall: how many arguments it takes away
+    void replace_end(const std::string& name, Native f);  // one that never returns: the innermost Script's call ends instead, with 0
     void observe(const std::string& name, Native f);
     void observe_at(u32 address, Native f);
     u32 function(std::function<u32(Script&)> body);                       // a function pointer for the program
@@ -148,8 +158,11 @@ class Machine {
         memcpy(&v, t.cpu.memory + t.cpu.r[ESP] + 4 + 4 * i, 4);
         return v;
     }
-    std::string where(const Thread& t) const;
-    std::string all_threads() const;
+    static constexpr int kWhole = 60;
+    std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first, by the CPU's own list of calls (Cpu::Frame)
+    u32 stack_used(const Thread& t) const;                   // the most it ever was. An array that nobody wrote to, at the deepest place, doesn't show
+    std::string registers(const Cpu& cpu) const;
+    std::string all_threads() const;                         // the running one first, with all of its stack and its registers
     void say(const std::string& line);
 
     // A division that the CPU refuses. As the kernel does, the handlers in the list at fs:[0] are asked, then this one if there is any.
@@ -159,7 +172,7 @@ class Machine {
     std::function<void(u32 at)> divided;  // told when somebody has gone on, with the place of the division
     [[noreturn]] void give_up(Thread& t);  // the Fault, with the thread as it was
 
-    u32 free_pages = 16384;
+    u32 free_pages = ram / 4096;
     u32 take_contiguous(u32 bytes, u32 low, u32 high, u32 align);
     u32 take_virtual(u32 bytes);
     void commit(u32 at, u32 bytes);
@@ -190,6 +203,12 @@ class Machine {
         bool writes;
         u32 place = 0;  // of the next read or write without one
     };
+    struct View {
+        const u8* data;
+        u32 size;
+    };
+    View view(const std::string& name) const;
+    std::map<std::string, View> mapped_;
     std::set<std::string> folders_;
     void show_threads();
 

@@ -292,6 +292,7 @@ public:
     void draw();
     void update();
     void calcAnim();
+    void check_undrawn();
     ObjHolder* mObjHolder;
     Load load;
     unsigned draws, updates, calcs, since_draw, most_since_draw;
@@ -313,9 +314,20 @@ void GameSystem::update() {
     check(w.now >= w.previous_done, "a step while the GPU still draws the picture before");
     ++updates;
     if (++since_draw > most_since_draw) most_since_draw = since_draw;
+    check_undrawn();
     pass(load.step + (load.extra ? load.extra(updates) : 0));
 }
-void GameSystem::calcAnim() { ++calcs; }
+// Of the steps before a picture only the last is seen (src/port/frame_skip.cpp). A worker's work is never left out.
+void GameSystem::check_undrawn() {
+    check(gxb_frame_undrawn() == (since_draw < static_cast<unsigned>(gxb_frame_last_steps())), "step %u of %d", since_draw, gxb_frame_last_steps());
+    thread = &other_thread;
+    check(!gxb_frame_undrawn(), "a worker leaves out work");
+    thread = &main_thread;
+}
+void GameSystem::calcAnim() {
+    ++calcs;
+    check_undrawn();
+}
 
 namespace {
 

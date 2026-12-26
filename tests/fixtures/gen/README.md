@@ -15,7 +15,7 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 | Size | What for |
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
-| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, and a galaxy with one planet. About 4 MB. No sound files: the game starts silent. |
+| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, two galaxies with one planet each: `EggStarGalaxy`, and `HeavensDoorGalaxy` with a crowd of enemies and things, and an observatory with everything that stands there. About 5 MB. No sound files: the game starts silent. |
 | `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
@@ -24,7 +24,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 ## The lists
 
-`lists/tiny.txt`, `lists/stage.txt` and `lists/planet.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
+`lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt` and `lists/observatory.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
 - `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
@@ -53,7 +53,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `movie <name>... [sound] [frames=] [room=]` | `.thp`. `room=` KB in all, filled with zeros, for a test that puts a movie of its own there (`tests/console/movie.cpp`) |
 | `soundarchive <folder> stream=<path>` | `SMR.szs` with two banks, four sounds and five waves of all formats, and `Waves/Made1_0.aw`, `Waves/Made2_0.aw` |
 | `stream <name>...` | `.ast`, two channels, a loop that starts and ends inside blocks |
-| `sequence <name>... [loop]` | `.bms`: four notes on one track, drums on another |
+| `sequence <name>... [loop] [packed]` | `.bms`: four notes on one track, drums on another. `packed`: in Yaz0 and called `.szs`, as in the disc's `JaiSeq.arc` |
 | `phrases`, `speaker` `<name>...` | `.bme` and `.bmt`, `.bct` and `.csw` |
 | `chords`, `remixes` `<name>...` | `.cit`, `.brs` |
 | `folder <path>`, `archive <path>...` | An empty folder, an archive inside |

@@ -1,0 +1,56 @@
+
+# ---- The observatory: scene Game, stage AstroGalaxy, on the planet of planet.txt. What stands there is loaded with the stage in the
+# port (src/sdk/dvd/scene_files.cpp), and tests/console/run.py goes back and forth between the two. High above the floor and out of the way ----
+
+scene 4
+archives StageData/AstroGalaxy AstroGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 0 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | AstroGalaxy
+archives StageData AstroGalaxy
+  folder arc
+  folder jmp/{MapParts,GeneralPos,ChildObj}/Common
+  table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f
+    | Mario 0 0 0 200 0 0 0 0 1 1 1
+  table jmp/Placement/Common/ObjInfo @object
+    | AstroBaseC 2 -1 -1 -1 -1 -1 -1 -1 -1 -5000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroBaseKitchen 3 -1 -1 -1 -1 -1 -1 -1 -1 -4500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroBaseCenterA 4 -1 -1 -1 -1 -1 -1 -1 -1 -4000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroBaseCenterB 5 -1 -1 -1 -1 -1 -1 -1 -1 -3500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroBaseCenterTop 6 -1 -1 -1 -1 -1 -1 -1 -1 -3000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroRotateStepA 7 -1 -1 -1 -1 -1 -1 -1 -1 -2500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroRotateStepB 8 -1 -1 -1 -1 -1 -1 -1 -1 -2000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroDecoratePartsA 9 -1 -1 -1 -1 -1 -1 -1 -1 -1500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroDecoratePartsGearA 10 -1 -1 -1 -1 -1 -1 -1 -1 -1000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroChildRoom 11 -1 -1 -1 -1 -1 -1 -1 -1 -500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroParking 12 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroLibrary 13 -1 -1 -1 -1 -1 -1 -1 -1 500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroCore 14 -1 -1 -1 -1 -1 -1 -1 -1 1000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroMapBoard 15 -1 -1 -1 -1 -1 -1 -1 -1 1500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroDomeEntrance 16 1 -1 -1 -1 -1 -1 -1 -1 2000 3000 -6000 0 0 0 1 1 1 -1 1 -1 ..
+    | AstroDomeEntrance 17 3 -1 -1 -1 -1 -1 -1 -1 2500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroDomeEntrance 18 4 -1 -1 -1 -1 -1 -1 -1 3000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroDomeEntrance 19 5 -1 -1 -1 -1 -1 -1 -1 3500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 20 1 -1 -1 -1 -1 -1 -1 -1 4000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 21 2 -1 -1 -1 -1 -1 -1 -1 4500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 22 3 -1 -1 -1 -1 -1 -1 -1 5000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 23 4 -1 -1 -1 -1 -1 -1 -1 5500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 24 5 -1 -1 -1 -1 -1 -1 -1 6000 3000 -6000 0 0 0 1 1 1 -1 ..
+    | AstroStarPlate 25 6 -1 -1 -1 -1 -1 -1 -1 6500 3000 -6000 0 0 0 1 1 1 -1 ..
+    | WoodBox 26 -1 -1 -1 -1 -1 -1 -1 -1 -3000 3000 -7000 0 0 0 1 1 1 -1 ..
+    | Butterfly 27 -1 -1 -1 -1 -1 -1 -1 -1 -2500 3000 -7000 0 0 0 1 1 1 -1 ..
+    | Koura 28 -1 -1 -1 -1 -1 -1 -1 -1 -2000 3000 -7000 0 0 0 1 1 1 -1 ..
+    | GrandStar 29 0 -1 -1 -1 -1 -1 -1 -1 -1500 3000 -7000 0 0 0 1 1 1 -1 ..
+    | VROrbit 30 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -7000 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/Common/AreaObjInfo @object
+  table jmp/Placement/Common/CameraCubeInfo @object
+  table jmp/Placement/Common/PlanetObjInfo @object
+    | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+    | TestPlanet 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -4000 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/Common/DemoObjInfo @object
+  table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
+  table jmp/List/ChangeSceneListInfo @object
+  table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+  table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -

@@ -17,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import ledger
 import setup
 
 REPO = Path(__file__).resolve().parent.parent
@@ -31,6 +32,9 @@ def run(command):
 
 
 def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
+    stale = ledger.check_budgets(REPO, ledger.load(REPO / "port" / "ledger.toml"))
+    if stale:
+        sys.exit(f"build failed: {stale[0]}")
     pins = setup.load_pins()
     tools = {name: setup.tool_dir(pins, name) for name in ("llvm", "rxdk", "dotnet", "sdk", "cmake", "ninja")}
     missing = [name for name, path in tools.items() if not path.exists()]

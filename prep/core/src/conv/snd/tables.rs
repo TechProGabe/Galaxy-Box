@@ -4,11 +4,19 @@
 use super::swap::{plus, Swap};
 use super::waves::{self, Record};
 
+pub struct Archive {
+    pub data: Vec<u8>,
+    pub waves: Vec<Record>,
+    /// Banks whose size had to be put right.
+    pub corrected: usize,
+}
+
 /// `JAUAudioArcInterpreter::readCommand_`: a list of commands, most with offsets of what they are about.
-pub fn archive(data: &[u8]) -> Result<(Vec<u8>, Vec<Record>), String> {
+pub fn archive(data: &[u8]) -> Result<Archive, String> {
     let mut swap = Swap::new(data);
     let s = &mut swap;
     let mut records = Vec::new();
+    let (mut places, mut banks) = (vec![data.len()], Vec::new());
     // Names are compared as numbers.
     if s.tag(0)? != b"AA_<" {
         return Err("not a sound archive".into());
@@ -30,10 +38,16 @@ pub fn archive(data: &[u8]) -> Result<(Vec<u8>, Vec<Record>), String> {
         s.words(at, 1)?;
         let n = s.array(at + 4, words)?;
         let failed = |e: String| format!("{} at {at:#x}: {e}", tag.escape_ascii());
+        // Where something begins or ends.
+        places.extend(match tag {
+            b"ws  " | b"bnk " | b"bms " => &n[1..],
+            b"bst " | b"bstn" | b"bsc " | b"bsft" => &n[..],
+            _ => &[],
+        });
         match tag {
             b">_AA" => break,
             b"ws  " => waves::table(s, n[1], &mut records).map_err(failed)?,
-            b"bnk " => bank(s, n[1]).map_err(failed)?,
+            b"bnk " => banks.push(bank(s, n[1]).map_err(failed)?),
             b"bsc " => effects(s, n[0], n[1]).map_err(failed)?,
             b"bst " => sounds(s, n[0]).map_err(failed)?,
             b"bstn" => names(s, n[0]).map_err(failed)?,
@@ -48,13 +62,39 @@ pub fn archive(data: &[u8]) -> Result<(Vec<u8>, Vec<Record>), String> {
         }
         at += 4 + words * 4;
     }
-    let mut out = swap.finish();
-    waves::update(&mut out, &records)?;
-    Ok((out, records))
+    // Some of the disc's banks are 4 or 8 bytes longer than they say. The game never looks; the console's check of a damaged bank does.
+    let mut corrected = 0;
+    for bank in banks.iter().filter(|b| b.used > b.size) {
+        let room = places.iter().filter(|p| **p > bank.base).min();
+        let room = room.map_or(0, |p| p - bank.base);
+        if bank.used > room {
+            return Err(format!(
+                "the bank at {:#x} takes {} bytes, and there are {room}",
+                bank.base, bank.used
+            ));
+        }
+        s.put(bank.base + 4, bank.used)?;
+        corrected += 1;
+    }
+    let mut data = swap.finish();
+    waves::update(&mut data, &records)?;
+    Ok(Archive {
+        data,
+        waves: records,
+        corrected,
+    })
+}
+
+/// Where a bank is, how long it says that it is, and how long it is.
+struct Bank {
+    base: usize,
+    size: usize,
+    used: usize,
 }
 
 /// `JASBNKParser::Ver1`.
-fn bank(s: &mut Swap, base: usize) -> Result<(), String> {
+fn bank(s: &mut Swap, base: usize) -> Result<Bank, String> {
+    s.end = base;
     if s.tag(base)? != b"IBNK" {
         return Err("not a bank".into());
     }
@@ -64,6 +104,7 @@ fn bank(s: &mut Swap, base: usize) -> Result<(), String> {
         return Err(format!("bank version {version}"));
     }
     let end = plus(base, size)?;
+    let mut parts = base;
     let (mut oscillators, mut envelopes, mut list) = (None, None, None);
     let mut at = base + 0x20;
     // The game takes the first of each kind.
@@ -71,6 +112,9 @@ fn bank(s: &mut Swap, base: usize) -> Result<(), String> {
         let tag = s.tag(at)?;
         s.words(at, 2)?;
         let size = s.word(at + 4)?;
+        if envelopes.is_none() || oscillators.is_none() || list.is_none() {
+            parts = plus(at + 8, size)?;
+        }
         match tag {
             b"ENVT" if envelopes.is_none() => {
                 // Points of an envelope: three s16 each.
@@ -108,7 +152,8 @@ fn bank(s: &mut Swap, base: usize) -> Result<(), String> {
     for (i, offset) in list.into_iter().enumerate().filter(|l| l.1 != 0) {
         instrument(s, base, offset, oscillators).map_err(|e| format!("instrument {i}: {e}"))?;
     }
-    Ok(())
+    let used = s.end.max(parts) - base;
+    Ok(Bank { base, size, used })
 }
 
 fn instrument(s: &mut Swap, base: usize, offset: usize, oscillators: usize) -> Result<(), String> {

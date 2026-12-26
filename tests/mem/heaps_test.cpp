@@ -60,6 +60,7 @@ void JUTWarningConsole_f_va(const char*, va_list) {}
 void JUTReportConsole_f(const char*, ...) {}
 void JUTReportConsole(const char*) {}
 }
+void gxbSceneFilesFull(const JKRHeap*) {}  // src/sdk/dvd/scene_files.cpp
 void JUTException::panic_f(const char* file, int line, const char* text, ...) {
     log_line("panic: %s:%d: %s", file, line, text);
     quit(1);

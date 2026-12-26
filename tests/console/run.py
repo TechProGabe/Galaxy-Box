@@ -20,8 +20,15 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     he should with his shadow, and does the same in a second run
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
+  - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
+    while a scene runs, and there is room in the list of files that a scene asks for
+  - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
+    free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
+  - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
+    the new one before that one's own is seen. With work left out in undrawn steps (src/port/frame_skip.cpp) and without: the same
+    state hash and the same pictures, with two and with up to four steps in a picture, and more pictures when the processor is slow
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -31,6 +38,7 @@ import argparse
 import array
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,10 +57,17 @@ import statehash  # noqa: E402
 import sym  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
-OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
+OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap RIGHT\nfile-select+1.3 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
+ROUNDS = 10  # from the observatory to the galaxy and back
+BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalaxy")) * ROUNDS
+# Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
+# is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
+LATE = {}
+CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
+    f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
@@ -95,15 +110,30 @@ def compare(name, parts, update):
             f"{max(columns) * 16 + 16}, y {min(rows) * 16} to {max(rows) * 16 + 16}. See it with --out; if it's right, --update")
 
 
+def flares(details, step):
+    """The three parts of the lens flare at that step: name, is it dead, nerve, for how many steps."""
+    return sorted((name, flags[1] == "1", nerve, int(steps)) for key, (name, flags, nerve, _, steps, *_) in statehash.actors(details).items()
+                  if key[1] == step and name in ("レンズフレアリング", "グレア（円形）", "グレア（ライン）"))
+
+
 def flare_blinks(details):
     """The lens flare (src/fx/query.cpp) says how long it has been as it is. Empty: since before the first of the two steps, and on."""
-    seen = [sorted((name, nerve, int(steps)) for name, _, nerve, _, steps, *_ in part if name in ("レンズフレアリング", "グレア（円形）", "グレア（ライン）"))
-            for part in ([a for key, a in sorted(statehash.actors(details).items()) if key[1] == step] for step in sorted({k[1] for k in statehash.actors(details)}))]
+    seen = [[(name, nerve, steps) for name, _, nerve, steps in flares(details, step)] for step in FLARE]
     if len(seen) != 2 or len(seen[0]) != 3 or len(seen[1]) != 3:
         return f"it isn't there: {seen}"
     if [(name, nerve, steps + FLARE[1] - FLARE[0]) for name, nerve, steps in seen[0]] != seen[1]:
         return f"it changed: {seen}"
     return ""
+
+
+def flare_stays_behind(details):
+    """After a scene change. Empty: the flare is off at the new stage's second step, and comes on once after it."""
+    early, late = flares(details, 2), flares(details, FLARE[0])
+    if len(early) != 3 or not all(dead for _, dead, _, _ in early):
+        return f"it is on before its bright object can have been seen: {early}"
+    if any(dead or steps >= FLARE[0] - 2 for _, dead, _, steps in late):
+        return f"it didn't come on after that: {late}"
+    return flare_blinks(details)
 
 
 def loudest(sound, start, end):
@@ -169,6 +199,133 @@ def profiled(exe, build, folder):
     return problems
 
 
+# Pointing at the pause menu's second button, then at the window's "yes", in the made-up layouts. The game asks whether to save first
+LEAVE = """visit1+2.5 press START
+visit1+3 release START
+visit1+4 stick right -0.95 -0.31
+visit1+260f stick right 0 0
+visit1+5 tap A
+visit1+6.5 stick right 0.56 1
+visit1+415f stick right 0 0
+visit1+8 tap A
+visit1+14 tap A
+visit1+17 tap A
+"""
+VISITS = 10
+EGG_STAR, ASTRO = "R", "L"  # ten rows on or back in the list of the made-up pack, from one end to the other
+# Five misses are the end of the lives, and then the game asks whether to save. Where the pointer has to be: as above, from the middle
+FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
+    f"list{n}+0.4 tap {EGG_STAR if n % 2 else ASTRO}\nlist{n}+0.6 tap A\nvisit{n}+0.5 miss\n" for n in range(1, VISITS + 1)) + (
+    "visit5+8 stick right -0.38 1\nvisit5+498f stick right 0 0\n" + "".join(f"visit5+{s} tap A\n" for s in (11, 13, 15, 17, 19)))
+
+
+# The list, a stage, out of it, the list, the title, the file select, and back to the dashboard
+THE_WHOLE_WAY = ("title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + LEAVE +
+                 "list2+1 tap B\nlist2+9 press A B\nlist2+10 release A B\nfile-select+1 tap X Y\nlist2+16 press L R BACK BLACK\n")
+
+
+def owners_save(run, pack):
+    """Somebody who has a save uses the list: nothing on E: may change. A list of sentences."""
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="gxb-drive-") as folder:
+        def drive():
+            return {path.name: path.read_bytes() for path in Path(folder).iterdir()}
+        # The save comes from the game itself, on its way out of the stage, because this run's list doesn't switch the saves off. So it is
+        # also the proof that a save written there gets noticed
+        first, _, took = run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+3", script=THE_WHOLE_WAY, pack=pack)
+        before = drive()
+        if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
+            problems.append("without the guard the game writes no save, so the test of the guard says nothing")
+        second, _, more = run(0, "hand=1", f"drive={folder}", until="quit", script=THE_WHOLE_WAY, pack=pack)
+        after = drive()
+        log = "\n".join(second.log)
+        if "[save] found: no save" in log or "[save] found: " not in log:
+            problems.append("the save of the run before isn't found")
+        for words in ("EggStarGalaxy:1 over: title", "[save] left out"):
+            if words not in log:
+                problems.append(f"with a save on E:, the log doesn't say \"{words}\"")
+        for place in ("list1", "visit1", "list2", "quit"):
+            if place not in second.points:
+                problems.append(f"with a save on E:, the run doesn't get to {place}")
+        if "list3" in second.points:
+            problems.append("X and Y open the list of stages in the file select, not only at the title")
+        changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+        if changed:
+            problems.append(f"after stages from the list, these files on E: are others than before: {changed}")
+        print(f"a save on E:, a stage from the list, the title and the way out: {len(after)} files on E:, {len(changed)} changed, in {took + more:.1f} s")
+    return problems
+
+
+def stage_list(run, loud, quiet):
+    """The list of stages: ten visits from one to the next, and once with a controller, without a script."""
+    problems = []
+    result, _, took = run(0, until=f"visit{VISITS}+0.2", script=FROM_THE_LIST, pack=quiet)
+    lines = [line for line in result.log if line.startswith("[stages] ")]
+    free, ends = {}, []
+    for line in lines:
+        if match := re.match(r"\[stages\] (\d+) free: (.*)", line):
+            free.setdefault(int(match[1]), []).append(match[2])
+        elif match := re.match(r"\[stages\] (\d+) (\w+:\d) over: (\w+), ", line):
+            ends.append((match[2], match[3]))
+    wanted = [("AstroGalaxy:1" if n % 2 == 0 else "EggStarGalaxy:1", "title" if n == 5 else "miss") for n in range(1, VISITS)]
+    if ends != wanted:
+        problems.append(f"the visits from the list of stages ended otherwise: {ends}")
+    # The first two come from the title, and into the observatory for the first time. After that a stage finds what it found before
+    for first in (3, 2):
+        found = {str(free.get(n)) for n in range(first, VISITS + 1, 2)}
+        if len(found) != 1 or found == {"None"}:
+            problems.append(f"a stage from the list doesn't find the same memory every time: {found}")
+    print(f"{VISITS} visits from the list of stages, one with the end of the lives, in {took:.1f} s")
+
+    result, _, took = run(0, "hand=1", until="list3+0.5", pack=loud,
+                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
+                          "list2+1 tap B\nlist2+9 press X Y\n")
+    problems += owners_save(run, quiet)
+
+    # Somebody opens the list and goes away. It still takes buttons after that
+    result, _, took = run(0, "hand=1", "watch=1", until="visit1+0.2", pack=quiet, script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+300 tap R\nlist1+301 tap A\n")
+    if "visit1" not in result.points or result.points["visit1"] < 300:
+        problems.append("after five minutes with the list open, no stage starts")
+    print(f"the list open for five minutes, and the watchdog content, in {took:.1f} s")
+    log = "\n".join(result.log)
+    for words in ("EggStarGalaxy:1 over: title", "[save] left out", "[stages] the list is closed"):
+        if words not in log:
+            problems.append(f"with a controller, the log doesn't say \"{words}\"")
+    # The title's music goes on while the list holds the game
+    start = result.points["list1"] + 0.3
+    parts = [loudest(result.sound, start + i / 4, start + (i + 1) / 4) for i in range(10)]
+    if min(parts) < 500:
+        problems.append(f"the music stops while the list is open: {parts}")
+    print(f"with a controller: through the pause menu back to the list, no save written, in {took:.1f} s; the music meanwhile {min(parts)} to {max(parts)}")
+    return problems
+
+
+def late(log):
+    """Files loaded while a scene ran: a list of sentences."""
+    files = [line.split("[late] ")[1].split(" ", 1) for line in log if "[late] " in line]
+    return [f"{file} is loaded while {stage} runs, and the picture waits for it" for stage, file in files if file not in LATE]
+
+
+def rounds(run, pack):
+    """What is wrong with going back and forth between two stages: a list of sentences."""
+    result, _, took = run(0, until="stage+40", script=BACK_AND_FORTH, pack=pack)
+    changes = [dict(part.split("=", 1) for part in line.split() if "=" in part) for line in result.log if line.startswith("[mem] change=")]
+    kept = {place: [int(c["kept"]) for c in changes if c["scene"] == place] for place in ("AstroGalaxy", "EggStarGalaxy")}
+    files = [[int(n) for n in re.findall(r"\d+", line)] for line in result.log if line.startswith("[files] ")]
+    asked = [n[0] for n in files]
+    loaded = [tuple(n[2:]) for n in files[-2 * ROUNDS + 1:]]  # after each scene has started; the first ones are the title's
+    print(f"back and forth: {len(kept['AstroGalaxy'])} times out of the observatory, {len(kept['EggStarGalaxy'])} out of the galaxy, in {took:.1f} s; "
+          f"{sorted(set(sum(kept.values(), [])))} bytes stay; at most {max(asked, default=0)} files asked for in a scene")
+    problems = sorted(set(late(result.log)))
+    if len(kept["AstroGalaxy"]) < ROUNDS or len(kept["EggStarGalaxy"]) < ROUNDS - 1:
+        problems.append(f"only {len(changes)} changes of the scene")
+    if len(set(kept["AstroGalaxy"] + kept["EggStarGalaxy"])) != 1:
+        problems.append(f"a round leaves something behind, or takes something: {kept}")
+    if len(set(loaded)) != 2 or loaded[2:] != loaded[:-2]:
+        problems.append(f"the files and archives that are loaded aren't the same in every round: {loaded}")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
@@ -184,7 +341,7 @@ def main():
         temp = Path(folder)
         painter = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-ffp-contract=off", "-Wall",
                    "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src", HERE / "test_painter.cpp", HERE / "painter.cpp",
-                   "-o", temp / "test_painter"]
+                   HERE / "second.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp", *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp")), "-o", temp / "test_painter"]
         cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
         divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
@@ -270,7 +427,7 @@ def main():
         if len(opened.stills) != 4 or len(opened.pictures) < count:
             problems.append(f"the options screen changed {len(opened.stills)} times, not 4")
         else:
-            screens = [more[name] for name, _ in opened.stills]  # opened, down, 90%, saving
+            screens = [more[name] for name, _ in opened.stills]  # opened, down, "Widescreen" on, saving
             problems += filter(None, [compare("options", small(*screens[2]), options.update)])
             if any(outside_of_safe(*screen) for screen in screens):
                 problems.append("the options screen draws outside of the safe borders")
@@ -297,9 +454,13 @@ def main():
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)
             count = len(stage.pictures)
-            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            in_air = next((p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4), None)
+            if in_air is None:  # as with the octree of its CollisionArea the wrong way round: lines then look for it for seconds
+                sys.exit(f"the stage's pictures stop {stage.pictures[-1][1] - stage.points['stage']:.1f} s after its start")
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
+            problems += late(stage.log)
+            problems += stage_list(run, loud, quiet)
             if out:
                 (out / "stage.png").write_bytes(play.png(*images[in_air]))
             if any("GXPeek" in line for line in stage.log):
@@ -333,6 +494,24 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            thrown, _ = state("poke=LiveActor::movement(),3000,48,1241513984")  # somebody's mVelocity.x, to millions
+            if not any(line.startswith("[bind]") and "velocity 2097152.0" in line for line in thrown.log):
+                problems.append("nobody said who has a velocity of millions: is checkVelocity in this build?")
+            for heaps, room in (("heaps=1", "a console's"), ("heaps=2", "more")):
+                measured, difference = state(heaps)
+                told = {}  # by the program itself, at the end of the file select
+                for line in measured.log:
+                    words = dict(word.split("=", 1) for word in line.split() if "=" in word)
+                    if line.startswith("[mem] id=scene.") and words.get("scene") == "FileSelect":
+                        told[words["id"]] = int(words["used"])
+                seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
+                print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
+                asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
+                print(f"  {asked} of them with the function that asked for it")
+                if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
+                    problems.append("who asked for the memory in scene.napa isn't known for enough of it")
+                if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
+                    problems.append(f"they should be {told}, with the same game: {difference or 'it is'}")
             sampled, difference = state("prof=0 60", "cpu=24")
             profile = prof.Profile(sampled.profile)
             symbols = sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
@@ -350,6 +529,26 @@ def main():
             print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
             if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
                 problems.append("that is more than such jumps can take, or something else is behind the last function")
+            problems += rounds(run, quiet)
+
+            crowd = {}
+            for work, first in (("left out", ""), ("done", "0 whole\n")):  # the work that no picture shows
+                for name, every, seconds, more in (("quick", 3, 3, ()), ("slow", 0, 6, ("cpu=24",))):
+                    crowd[work, name] = run(every, *more, until=f"HeavensDoorGalaxy+{seconds}", script=first + CROWD)
+            for name in ("quick", "slow"):
+                (lean, seen, _), (whole, others, _) = crowd["left out", name], crowd["done", name]
+                a, b = (statehash.read(r.states, "") for r in (lean, whole))
+                steps, difference = min(len(a[-1][1]), len(b[-1][1])), statehash.compare(a, b)
+                print(f"a stage with a crowd, {name}, {steps} steps with undrawn work left out and with all of it: {len(lean.pictures)} and "
+                      f"{len(whole.pictures)} pictures; {difference or 'the same state'}")
+                if difference or steps < 100 or seen != others:
+                    problems.append("work that a step leaves out is missed" if difference or seen != others else "too few steps with a crowd")
+                flare = flare_stays_behind(lean.details.decode("ascii"))
+                if flare:
+                    problems.append("the flare after a scene change: " + flare)
+            if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
+                problems.append("undrawn steps leave nothing out")
+
             text, wrong = menus.run(exe, options.build, quiet)
             print(text, end="")
             problems += wrong

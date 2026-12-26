@@ -402,14 +402,13 @@ void cost() {
     const auto draw = [&] { for (int pass = 0; pass < 2; pass++) for (Kind& k : kinds) b_draw(k.buffer, pass); };
     step(), look(), draw(), m.done();
     gx::gx_stats = gx::Stats{};
-    const uint64_t words = m.c.words_run - m.c.words_called, called = m.c.words_called;
+    const uint64_t words = m.c.words_run;
     draw(), m.done();
     const gx::Stats s = gx::gx_stats;
     printf("  the scene: %d models, %d joints, %d triangles\n", actors, joints, triangles);
     printf("  one picture: %u draws, %u bytes of push buffer (%.0f a draw), %u of ring; %u TEV and %u vertex programs looked up, %u made, %u uploads\n", (unsigned)s.draws,
-           (unsigned)(m.c.words_run - m.c.words_called - words) * 4, (double)(m.c.words_run - m.c.words_called - words) * 4 / s.draws, (unsigned)s.ring_bytes, (unsigned)(s.tev_hits + s.tev_misses),
+           (unsigned)(m.c.words_run - words) * 4, (double)(m.c.words_run - words) * 4 / s.draws, (unsigned)s.ring_bytes, (unsigned)(s.tev_hits + s.tev_misses),
            (unsigned)(s.vp_hits + s.vp_misses), (unsigned)(s.tev_misses + s.vp_misses), (unsigned)s.vp_uploads);
-    printf("  %u of those draws called their commands: %u bytes that nobody copied\n", (unsigned)s.calls, (unsigned)(m.c.words_called - called) * 4);
     CHECK(!s.dropped);
 
     /* Time on this computer: only to compare with each other. The driver without the model behind it */
@@ -520,6 +519,15 @@ void broken() {
     own("toys.bdl", write(toys(m))), own("snake.bdl", write(snake(m, 10, false)));
     Model old = toys(m);
     old.kind = "bmd3", own("toys.bmd", write(old));
+    const auto chain = [&](size_t joints) {
+        Model t = toys(m);
+        while (t.joints.size() < joints) t.joints.push_back({{}, (int)t.joints.size() - 1, {}});
+        return t;
+    };
+    own("deep.bdl", write(chain(150)));  /* the disc's deepest has 127 levels */
+    Model odd = snake(m, 2, false);
+    if (odd.envelopes.size() % 2 == 0) odd.joints.push_back({{}, 0, {}}), odd.envelopes.push_back({{{(int)odd.joints.size() - 1, 0.5f}, {0, 0.5f}}});
+    own("odd.bdl", write(odd));
     std::mt19937 random(seed);
     may_stop = true;
     struct Count { unsigned opened = 0, refused = 0; } counts[2];
@@ -548,6 +556,8 @@ void broken() {
         return true;
     };
     for (const Converted& c : all) if (!run(c)) printf("%s: %s\n", c.name.c_str(), stopped.c_str()), rec::fail("a good file is refused");
+    const Written too_deep = write(chain(170));
+    CHECK(!run({"too deep.bdl", {too_deep.file, {}, too_deep.vertices, too_deep.commands}}) && stopped.find("INF1") != std::string::npos);
     int rounds = 0;
     for (int i = 0; i < 12000; i++, rounds++) {
         Converted c = all[random() % all.size()];

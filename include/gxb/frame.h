@@ -20,6 +20,15 @@ int gxb_frame_steps(void);
 /* The same number again, for the few things that count time while they draw. */
 int gxb_frame_last_steps(void);
 
+/* At the start of each of these steps, with how many are left, this one too. src/port/frame_skip.cpp has it and the next two (O07). */
+void gxb_frame_step(int left);
+
+/* In a step that another one follows before the next picture: nobody sees what it looks like. 0 on all threads but the game's main one. */
+int gxb_frame_undrawn(void);
+
+/* 1: every step does all of its work, as on the Wii. For comparing: a script's line `whole` (gxb/pad_script.h). */
+void gxb_frame_whole_steps(int on);
+
 /* Shows the picture. Not before the last one has had its time on the screen, so that pictures stay evenly spaced. */
 void gxb_frame_show(void* xfb);
 
@@ -34,6 +43,9 @@ void gxb_frame_set_least_steps(int steps);
 
 /* SEAM U03: called between two pictures, on the game's main thread, when no step is running. One function; null is none. */
 void gxb_frame_between(void (*fn)(void));
+
+/* When a picture is drawn, as far as the CPU goes, and not shown yet. One function; null is none. Only developer builds have one. */
+void gxb_frame_before_show(void (*fn)(void));
 
 #ifdef __cplusplus
 }

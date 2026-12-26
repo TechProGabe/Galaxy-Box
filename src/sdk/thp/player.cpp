@@ -179,6 +179,7 @@ void Player::begin(unsigned char* memory) {
     movie.start(opened, file.size, memory);
     gxb_log("[movie] %d x %d, %u pictures, %d in 1,000 s, sound: %d x %d Hz", opened.width, opened.height, opened.frames, static_cast<int>(opened.rate * 1000 + 0.5f),
             opened.channels, opened.hertz);
+    gxb_log("[movie] uses %u bytes of its heap, frames of %u at most", this->memory(), opened.buffer_bytes);
     const int on = OSDisableInterrupts();
     movie.sound_plays(movie.has_sound() && gxb_audio_is_open());
     state = State::kPlaying;
@@ -224,6 +225,7 @@ void Player::decode(int frame) {
     const char* const wrong = decode_picture(from, bytes, opened.width, opened.height, to, work_);
     if (wrong && !bad_++) gxb_log("[movie] picture %d: %s; logged once", frame, wrong);
     DCStoreRange(planes_, pixel_bytes());
+    gxb::gx::gx_data_written();  // the game has drawn in this picture already, and shows the movie's in the same one
     picture_ = frame;
     const int on = OSDisableInterrupts();
     movie.shown(frame);

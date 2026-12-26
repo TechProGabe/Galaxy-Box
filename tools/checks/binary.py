@@ -18,6 +18,7 @@ IMAGE_BUDGET = 7_864_320  # 7.5 MB, docs/memory.md
 PAGE = 4096
 CODE = 0x20  # IMAGE_SCN_CNT_CODE
 EXECUTE = 0x20000000
+READ, WRITE, DISCARDABLE = 0x40000000, 0x80000000, 0x02000000
 
 
 def page_up(size):
@@ -494,9 +495,9 @@ def check_stubs(build, listed=None):
 
 
 def check_developer(build):
-    """a developer build, which plays a script from D:, can start in any stage and has the profiler"""
+    """a developer build, which plays a script from D:, can start in any stage, has a list of them and the profiler"""
     where = Attribution(build.exe, build.pieces, build.libraries)
-    names = sorted({n for piece in where.pieces for _, n in piece.symbols if re.match(r"_gxb_(autopad|statehash|prof)_", n)})
+    names = sorted({n for piece in where.pieces for _, n in piece.symbols if re.match(r"_gxb_(autopad|statehash|prof|stage_list)_", n)})
     # The name of the script's file too: link-time optimization can leave a function without a name
     files = [name for name in ("script.txt", "prof.txt", "prof.bin") if name.encode() in build.exe.data]
     if names or files:
@@ -504,8 +505,37 @@ def check_developer(build):
                       "build again without GXB_DEVELOPER", "default.xbe")
 
 
+def check_imports(build):
+    """import pointers that the linker made itself, to a function of the program instead of the kernel's"""
+    # For an __imp__name without a library behind it lld makes a pointer to the program's own `name`, or with --wrap=name to __wrap_name, and only
+    # warns. The map says nothing about it, so: words of read-only data that no object put there, with the address of code.
+    where = Attribution(build.exe, build.pieces, build.libraries)
+    for _, size, rva, raw_size, raw, flags in build.exe.sections:
+        if flags & (CODE | EXECUTE | WRITE) or not flags & READ or flags & DISCARDABLE:
+            continue
+        at, end = rva, rva + min(size, raw_size)
+        for piece in [*(p for p in where.pieces if rva <= p.start < end), None]:
+            for hole in range(at + 3 & ~3, (piece.start if piece else end) - 3, 4):
+                target = struct.unpack_from("<I", build.exe.data, raw + hole - rva)[0]
+                if any(low <= target < high for low, high in where.code):
+                    to = where.find(target)
+                    name = next((n for start, n in to.symbols if start == target - build.exe.base), None) if to else None
+                    name = name or f"0x{target:08x}"
+                    yield Finding("imports", f"0x{build.exe.base + hole:08x} {name}", "is what the program gets for an import: its own function",
+                                  "call the function by its name, or link the library that has it; a --wrap function can't reach the wrapped one "
+                                  "through __imp_", name)
+                    pointer = struct.pack("<I", build.exe.base + hole)
+                    begin = target - build.exe.base
+                    stop = min((start for start, _ in to.symbols if start > begin), default=to.start + to.size) if to else begin
+                    if pointer in build.exe.read(target, stop - begin):
+                        yield Finding("imports", f"0x{target:08x} {name}", "goes through that pointer, so it calls itself for ever",
+                                      "end there, or find another way to the kernel's function", f"{name}:itself")
+            if piece:
+                at = max(at, piece.start + piece.size)
+
+
 CHECKS = {"cpu": check_cpu, "clock": check_clock, "unwind": check_unwind, "size": check_size, "limit64": check_limit64,
-          "stubs": check_stubs, "developer": check_developer}
+          "stubs": check_stubs, "developer": check_developer, "imports": check_imports}
 
 
 def summary(build):

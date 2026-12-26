@@ -285,6 +285,7 @@ arena as it is.
 | `FileLoader.cpp`, `addRequest` | No limit on the list of 320 requests | Stops with a message |
 | `FileLoader.cpp`, `removeHolderIfIsEqualHeap` | A scene's heap could go while a file was still being read into it | Gives the loads up and waits for them first |
 | `JKRArchivePri.cpp`, `findIdResource` | Uses the ID as an index without looking at the number of entries | Checks it |
+| `JKRMemArchive.cpp`, `fetchResource` | Hands a compressed file to `JKRDecomp`'s thread, whose `decodeSZS` reads its size big-endian and believes every number in the file | `gxbUnpackFile` (`src/sdk/dvd/load.cpp`) unpacks it on the calling thread and stays inside both files. Only sequences are compressed |
 | `LayoutHolder.cpp:160,183`, `ResourceHolder.cpp:133,155` | `sprintf` and `snprintf` with a null pointer for `%s`. Metrowerks prints nothing, RXDK `(null)`, so no file is found | The game gets `gxb_snprintf` and its relatives (`src/sdk/clib.cpp`), which make null strings empty first |
 
 **System/GameSystemSceneController.cpp** (5,372 bytes)
@@ -294,6 +295,10 @@ arena as it is.
 | 326-341 | Suspicion. "Wait for draw done" waits for nothing itself | The GPU may still read the old scene when `destroyScene` frees it on another thread | Wait for the GPU before 141 |
 | 117 | Fact, not a bug: the file cache heap is `0x1040400` bytes, 17 MB | A quarter of our memory | Memory budget |
 | 144-146 | USA deletes the scene before clearing the pointer | Fine while only the Normal state uses it | None |
+
+**System/GameSequenceProgress.cpp**: changed by H08, in developer builds only. `requestGalaxyMove`, through which every change of scene goes, first
+asks the list of stages (`src/port/stage_list.h`): a stage that came from it goes back to it, whether by a miss, a star, the end of the lives or the pause
+menu. After a reset the game goes on to the title as always. Nothing wrong was found in the file.
 
 **System/GameDataFunction.cpp** (5,104 bytes)
 
@@ -428,6 +433,26 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
 | all others | flags, colors, bit masks | Not addresses |
 
+### Vectors without a value
+
+Read in the code (M01), none seen in a run. Each of these hands a local vector without a value to a function that leaves it alone when it
+finds nothing, and doesn't look at the result. What lies on the stack is then used. The Wii has the same gap with other leftovers: its
+addresses, `80xxxxxx`, are close to 0 as a float; those of our stacks, `d0xxxxxx`, are about -10^10. `getFirstPoly*`, `findNamePos` and
+`checkHitSemilinePlane` are such functions. `calcGravityVector*`, `calcScreenPosition` and `getJMapInfoArg*WithInit` always write.
+
+| place | vector | when, and what comes of it | state |
+|---|---|---|---|
+| `NPC/DemoRabbit.cpp:151` | `normal` | no ground within 10 under the rabbit: becomes its velocity | Patched: it keeps its velocity and falls |
+| `MapObj/LavaGalaxyParts.cpp:26` | `groundVec` | no ground: the height of a model's matrix | Open |
+| `Util/MapUtil.cpp`, `calcMapGroundUpper` | `hit.mHitPos` | the object's own collision isn't hit: the start of the next line, for the row above | Open |
+| `Enemy/RingBeam.cpp:250` | `temp2` | the beam meets nothing: the place of an effect | Open |
+| `Util/StarPointerUtil.cpp:576` | `forceIntersectPos` | the plane is behind the camera: a place for the pointer | Open |
+| `Boss/KoopaSequencerVs1.cpp:139`, `Vs2.cpp:117`, `Demo/GrandStarReturnDemoStarter.cpp:116`, `Enemy/StinkBugParent.cpp:327,468`, `Util/ObjUtil.cpp:946` | a named place | the stage doesn't have it | Open, not expected |
+| `MapObj/MeteorStrike.cpp:126` | `movedPos` | it starts later than its path is long | Open, not expected |
+
+A script found the calls of functions that return `bool` and are declared in a header. Functions that return nothing, those local to one
+file and members without a value weren't looked at.
+
 ### Sound (A02)
 
 The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii's DSP code (`dsptask`, `dspproc`, `osdsp`, `osdsp_task`) isn't compiled. What was changed above it:
@@ -511,7 +536,7 @@ Patched by G15 ([audio.md](audio.md#movies-g15)).
 | file | what | why |
 |---|---|---|
 | `THPSimplePlayerWrapper` | Not compiled. `src/sdk/thp/game.cpp` has the class, written anew | Its decoder is the Wii's hardware and SDK, and it trusts the sizes in the file |
-| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end | The Wii panicked or waited forever, and stopping waited for the drive |
+| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end. Its heap is in the scene's part of MEM2 | The Wii panicked or waited forever, and stopping waited for the drive. 1.7 MB don't fit beside the scene's objects in MEM1 |
 | `MoviePlayingSequence` | Subtitles and rumble go through every picture number since the last step, once each. A movie that can't be played goes on to the wipe and the end | They were compared with the number that is shown, and a number that is left out was missed |
 
 ## What clang says
