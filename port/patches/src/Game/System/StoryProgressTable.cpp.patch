@@ -1,0 +1,8 @@
+diff --git a/src/Game/System/StoryProgressTable.cpp b/src/Game/System/StoryProgressTable.cpp
+--- a/src/Game/System/StoryProgressTable.cpp
++++ b/src/Game/System/StoryProgressTable.cpp
+@@ -1,2 +1,3 @@
+ #include "Game/System/StoryProgressTable.hpp"
+-#include <assets/StoryProgressTable.hpp>
++
++const u8 (*gxbStoryProgressTable)[1];

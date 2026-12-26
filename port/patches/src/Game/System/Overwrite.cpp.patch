@@ -1,0 +1,9 @@
+diff --git a/src/Game/System/Overwrite.cpp b/src/Game/System/Overwrite.cpp
+--- a/src/Game/System/Overwrite.cpp
++++ b/src/Game/System/Overwrite.cpp
+@@ -1,3 +1,5 @@
++// Makes the functions here strong, so they win over the weak ones in JSystem whatever the link order.
++#define GXB_OVERWRITES
+ #include "Game/System/ShapePacketUserData.hpp"
+ #include "Game/System/WPad.hpp"
+ #include "Game/Util/MathUtil.hpp"

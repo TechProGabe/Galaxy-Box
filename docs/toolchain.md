@@ -51,7 +51,9 @@ The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the
 | `cmake/cxxabi.cpp` | the few C++ runtime symbols that are only in `libcpp.lib` |
 | `cmake/build_id.cmake` | version, commit and build kind for the log and the loading screen. A `+` means uncommitted changes |
 | `cmake/host.cmake` | the host build, see [below](#host-build) |
-| `cmake/opt.cmake`, `petari.cmake` | made by O02 and D05; used as soon as they exist. What each may do is at the top of `CMakeLists.txt` |
+| `cmake/petari.cmake` | the game: see [The game in the build](#the-game-in-the-build) |
+| `cmake/ctors.cpp`, `ctors_first.cpp`, `ctors_last.cpp` | run constructors before `main()`, but not the game's |
+| `cmake/opt.cmake` | made by O02; used as soon as it exists. What it may do is at the top of `CMakeLists.txt` |
 
 **Adding a file** under `src/` needs no change anywhere: the build looks for new files each time. `src/host/` is skipped. `src/hw/string.c` and
 anything named `*.nolto.c` or `*.nolto.cpp` is built without LTO, for functions the compiler calls by itself. Objects are linked before the
@@ -118,8 +120,7 @@ files change?" step.
 
 ## Building Petari for x86
 
-1,804 of the 1,807 files we want parse and build with RXDK's clang; the other 3 need tables from the disc. [parse-status.md](parse-status.md) lists the rest, and the ones that
-build but do nothing yet. All fixes are in `include/gxb/compat.h`, the flags in `tools/parse_petari.py`, and small patches.
+All 1,806 files we want build with RXDK's clang. [parse-status.md](parse-status.md) has the count and what is left out. All fixes are in `include/gxb/compat.h`, the flags in `tools/parse_petari.py`, and small patches.
 
 ```bash
 python3 tools/parse_petari.py                    # parse everything, about 15 seconds; add --emit to build objects too
@@ -142,6 +143,10 @@ target `gxb_abi`: it adds RXDK's headers and defines.
 | `-fno-delete-null-pointer-checks` | `this` and references are compared with null |
 | `-fno-strict-return` | without it, a missing `return` runs into whatever code comes next |
 | `-fno-finite-loops` | without it, an empty endless loop may be removed |
+| `-fno-strict-bool` | any non-zero byte in a `bool` counts as true, as on the Wii |
+
+And one because this is a console: `-fno-c++-static-destructors`. The game never exits, and each destructor would register itself with the C
+library at start. Warnings are off with `-Wno-everything -Werror=return-type`; `-w` would silence the second one too.
 
 Never `-ffast-math`. Not `-fno-strict-float-cast-overflow` either: it clamps `(u8)300.0f` to 255 where the Wii gives 44.
 
@@ -178,7 +183,7 @@ itself, but nothing in Petari tests them. `GXB_PORT` is ours, for the places whe
 | Multiply-add rounds twice instead of once. `double` math runs on the x87 unit: set it to 53-bit precision at boot | D04, S02 |
 | An enum with no negative value is stored as `unsigned`; Metrowerks used `int`. In C++, comparisons and arithmetic still turn it into `int`, unless one of its values is `0x80000000` or more. In C, and read from a bit-field, it stays unsigned. No comparison in the game depends on it (checked with `-Wsign-compare`) | - |
 | Function arguments may be evaluated in another order. Only matters where two of them have side effects, such as two random numbers | D08 |
-| 47 files have constructors that run before `main`, and the order between files is the link order. Keep Petari's | D05 |
+| 47 files have constructors that run before `main`, and the order between files is the link order | Done in D05: [the game in the build](#the-game-in-the-build) |
 
 `char` is signed, `long` and `long double` are 4 and 8 bytes, enums are 4 bytes: the same on both, and `compat.h` fails the build if that changes.
 
@@ -192,13 +197,10 @@ once files are cached):
 python3 tools/sjis.py --tree third_party/petari --out <build>/sjis --depfile <build>/sjis.d
 ```
 
-For CMake (D05):
+`cmake/petari.cmake` runs it before any game file compiles, and gives each one `-ivfsoverlay <build>/sjis/overlay.yaml`:
 
-- Run that before any game file compiles, with `<build>/sjis/sjis.stamp` as its output (Ninja's `restat`), `sjis.d` as its depfile and
-  `converter.id` as a byproduct.
-- Compile every game file with `-ivfsoverlay <build>/sjis/overlay.yaml`, make it order-only dependent on the stamp, and make it depend on
-  `converter.id`.
-- Change nothing else: no include paths, no source paths. Clang reads the copy in `<build>/sjis/tree/` whenever it opens the original, also
+- A game file depends on `converter.id`, which changes only when the converter does, and is order-only dependent on `sjis.stamp`.
+- Nothing else changes: no include paths, no source paths. Clang reads the copy in `<build>/sjis/tree/` whenever it opens the original, also
   through quoted and `../` includes, and `__FILE__`, errors, debug info and depfiles keep the original paths.
 - The overlay matches paths by their text. The script writes resolved paths (no symlinks), so compile with those, or the originals are read
   and the strings are silently UTF-8.
@@ -210,11 +212,56 @@ which becomes `81 7C`. A character with no CP932 mapping stops the build with it
 
 Three tables that Petari extracts from the disc's `main.dol` are missing in a clean checkout
 (`StoryProgressTable`, `PowerStarNumTable`, `ErrorMessageArchive`). CI has no disc, so they go in the
-pack and are loaded at boot (P05, D06).
+pack and are loaded at boot (P05, D06). For D06: each is now a pointer, `gxbStoryProgressTable`, `gxbPowerStarNumTable` and
+`gxbErrorMessageArchive`, declared in Petari's header of that name. Set all three before `gxbGameMain()`; null until then.
 
 Only Petari's `Game`, `JSystem` and `nw4r` are on the list. Its SDK is rewritten in `src/sdk/`, and RXDK's C library replaces Metrowerks'. If a
 card wants to reuse an SDK file, such as `mtx`, never take these: Bluetooth (`bte`, `wpad`, `wud`), `vf`, `nwc24`, `net`, `nand`, `fs`, `esp`, `euart`, `usb`,
 MetroTRK, NDEV, and RVLFaceLib. That is well over 400 KB of code before counting data.
+
+## The game in the build
+
+Every build links the whole game into `default.xbe`, but **doesn't start it**: most of the SDK is still stubs. The console shows the loading
+screen and the pad test, as before. To start it after the boot steps:
+
+```bash
+GXB_START_GAME=1 python3 tools/build.py      # Windows: set GXB_START_GAME=1, then py tools/build.py
+```
+
+The setting is read on every run and never kept, so the next plain build is safe again. Without it `gxb_run_game_ctors` isn't in the map.
+
+A clean build takes about 35 seconds on a 10-core Mac, an unchanged one under a second. `tools/petari.py sync` must have run first.
+
+| target in `cmake/petari.cmake` | holds | flags |
+|---|---|---|
+| `gxb_game` | Petari's files, in link order | the game's |
+| `gxb_sdk` | everything in `src/sdk/`, and `src/port/layout_asserts.cpp` | the game's, plus `-Wall -Wextra` for our own code, and `src/` on the include path |
+| `gxb_stubs` | `src/sdk/stubs.cpp` | the game's, never LTO |
+
+**Link order** is the original program's, from the addresses in Petari's `splits.txt`; `configure.py` groups files by library, which isn't the
+same. The C library runs constructors backwards, all of them, before `main()`. So `--wrap=__main` puts `cmake/ctors.cpp` in its place: ours
+run as before, and the game's wait for `gxb_run_game_ctors()`, which goes forwards.
+
+**`tools/check_link.py`** runs after each link and fails the build when a Japanese string is UTF-8, when constructors are out of order, or when a
+JSystem function wins over the game's own version in `Overwrite.cpp` or `OverwriteJAudio.cpp`. That last one happened: Petari declares both
+weak, and with ThinLTO the last one won. A patch makes the game's strong.
+
+**Stubs.** `src/sdk/stubs.cpp` has one for each function that nobody has written, grouped by the card that will. `tools/stubs.py` writes it from the
+linker's list and Petari's headers; what a stub returns is in that script.
+
+- Stubs are weak. To replace one, define the function in any file under `src/sdk/`: nothing else changes and the stub disappears from the
+  build. Run `tools/stubs.py` before committing to take it off the list too. After a merge conflict in `stubs.cpp` or `stubs.txt`, take
+  either side and run it again.
+- Each logs `stub: <name>` the first time it is called.
+- The host build has them too, with its own log.
+- A new call to a missing function fails the link with its name. `tools/stubs.py` then adds a stub for it.
+
+**C library.** RXDK's, except `swprintf`: there `%s` means a wide string and the game means a narrow one, so it gets `gxb_swprintf` from
+`src/sdk/clib.cpp`. `sprintf` and its family allocate memory only for a format longer than 126 characters, and no format written in the
+game's code is. `new` and `delete` are the game's own, on `JKRHeap`, for the whole program, so **port code can't use `new`** before the
+game has made its heaps. Of what we link, only RXDK's own code calls `malloc`.
+
+**Left out:** `ut_RomFont.cpp`. Nothing makes a `RomFont`, and the disc has none of its functions.
 
 ## Host build
 
@@ -332,11 +379,7 @@ Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 
   `libxapi` (`QueryPerformanceCounter`), `libd3d8` (two places, only for swap callback times), `libgl`, `libxnet` and `libxneto`.
   Clang's own `libclang_rt.builtins` has `xgetbv` in its CPU detection, which we don't link.
 
-**Marking a stub.** Put each one in a section named after it, so the map shows exactly the stubs that were linked, also after LTO:
+**Marking a stub.** `tools/stubs.py` does it. Each stub calls a small function in a section named after it, so the map shows exactly the stubs
+that were linked: `.text$gxbstub$DVDOpen`. It has to be `inline`, because the linker never drops other functions in a section we name.
 
-```cpp
-extern "C" __attribute__((noinline, section(".text$gxbstub$DVDOpen"))) int DVDOpen(...) { ... }
-```
-
-`stubs.txt` has one name per line, the part after `gxbstub$`; `#` starts a comment. For C++ functions use the mangled name.
-Without LTO the linker also keeps stubs nobody calls.
+`stubs.txt` has one name per line, the part after `gxbstub$`; `#` starts a comment. C++ functions have their mangled name.

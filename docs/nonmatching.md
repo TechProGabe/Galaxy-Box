@@ -19,8 +19,8 @@ they are the first suspects when the game behaves wrong.
 | 1 | [Math helpers with empty bodies outside Metrowerks](#math-helpers-with-no-body), including `TVec3<f32>::operator=`. **Fixed** (D02, D04) | Compiled quietly. Copying a vector did nothing |
 | 2 | [Bitfields also read as whole words](#bitfields-read-as-whole-words) | Wrong hit damage type, wrong audio bus and pan, wrong player flags, wrong collision filter. Fixed by D07 |
 | 3 | `KCollision.cpp:91` tells "already set up" from the top bit of a pointer | Second object using the same collision file corrupts it, if the heap is below `0x80000000`. Fixed by D07 |
-| 4 | `StarPointerFunction::forceOutsideScreenEdge` has no body | USA build does not link |
-| 5 | `JKRDvdRipper.cpp:237` tests a function's address instead of calling it | A failed disc read retries forever |
+| 4 | `StarPointerFunction::forceOutsideScreenEdge` has no body | USA build does not link. Written in D05 |
+| 5 | `JKRDvdRipper.cpp:237` tests a function's address instead of calling it | A failed disc read retries forever. Fixed in D05 |
 
 ### How sure is each finding
 
@@ -61,7 +61,7 @@ Where results differ from the Wii, on purpose:
 The same on both: a square root returns its input when that is zero, negative or NaN, and callers rely on it (`MarioWalk.cpp:393`). Normalizing a zero
 vector gives NaN. The Wii's start-up code turns on the mode that flushes denormal results to zero; setting FTZ in `MXCSR` does the same (S02, S04).
 
-What the pinned clang does with `-march=pentium3`, from all 1,804 objects at `-O2`:
+What the pinned clang does with `-march=pentium3`, from all 1,804 objects that built then, at `-O2`:
 
 - `float` math is SSE: about 64,000 arithmetic instructions. x87 only moves `float` return values and arguments, which changes no bits.
 - `double` math is x87, about 75 arithmetic instructions in 11 files: `JUTDirectPrint` (debug text), `MathUtil`, `JMATrigonometric` (builds its tables), `BezierRail` and seven with
@@ -267,7 +267,7 @@ rate, then uses it only to reset a timer. If vertical camera follow feels abrupt
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 237 | Proven. `isErrorRetry` without `()`; line 263 has it | Endless loop on a bad read instead of an error | Add `()` |
+| 237 | Proven. `isErrorRetry` without `()`; line 263 has it | Endless loop on a bad read instead of an error | Done in D05 |
 | 285 | Proven. Yaz0 length read as big-endian | Garbage size | Swap, or ship files unpacked |
 | 84-88 | Suspicion. Goes on with a null buffer if a temporary allocation fails and the caller owns the target | Crash when memory is short | Return null |
 
@@ -301,7 +301,7 @@ Numbers are written in native order. That is fine for our own saves, and rules o
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| none | Proven. `forceOutsideScreenEdge` is declared at `StarPointerDirector.hpp:86` and called at `StarPointerController.cpp:134`, USA path only | Link error. It is 508 bytes on the disc | Write it: move the point to 20 pixels outside the edge, along its travel |
+| none | Proven. `forceOutsideScreenEdge` is declared at `StarPointerDirector.hpp:86` and called at `StarPointerController.cpp:134`, USA path only | Link error. It is 508 bytes on the disc | Done in D05, after Nebula: moves the point to 20 pixels outside the edge, along its travel |
 | 17, 44 | Proven. `_18` is read before anything sets it | A counter starts at random | Set to 0 |
 | 52 | Proven. The projection is used before the first draw fills it | Garbage pointer position on the first frame | Zero it |
 | 161-169 | `GXPeekZ` per pointer per frame | No cheap depth read on Xbox | Replace with a ray test |
@@ -383,7 +383,7 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | irrelevant | Library we drop from the build |
 
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 26 look, 332 unknown, 150 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 25 look, 333 unknown, 150 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -607,11 +607,11 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
-| StarPointerDirector.cpp | look | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 function with no body found: `forceOutsideScreenEdge`; 1 version switch |
 | CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
 | LayoutManager.cpp | unknown | 8,336 | matches no version |
 | MiiSelect.cpp | unknown | 5,480 | matches no version |
 | MoviePlayingSequence.cpp | unknown | 3,720 | matches no version |
+| StarPointerDirector.cpp | unknown | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 version switch |
 | WaterCameraFilter.cpp | unknown | 2,980 | matches no version |
 | StarPointerBlur.cpp | unknown | 2,468 | matches no version |
 | ImageEffectDirector.cpp | unknown | 2,456 | matches no version |

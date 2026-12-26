@@ -20,7 +20,7 @@ diff --git a/libs/RVL_SDK/include/revolution/types.h b/libs/RVL_SDK/include/revo
  #endif
  
 -#if __MWERKS__
-+#if defined(__MWERKS__) || defined(GXB_PORT)
++#if defined(__MWERKS__) || (defined(GXB_PORT) && !defined(GXB_OVERWRITES))
  #define ATTRIBUTE_WEAK __attribute__((weak))
  #else
  #define ATTRIBUTE_WEAK

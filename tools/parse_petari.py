@@ -6,7 +6,7 @@
     python3 tools/parse_petari.py src/Game/Map         one folder, or a file, or several of either
     python3 tools/parse_petari.py --report             parse and emit everything, then write docs/parse-status.md
     python3 tools/parse_petari.py --print-flags        the compiler flags, one per line, for CMake (add --c for C files)
-    python3 tools/parse_petari.py --print-sources      the wanted files, one per line, relative to third_party/petari
+    python3 tools/parse_petari.py --print-sources      the wanted files in link order, one per line, relative to third_party/petari
 
 This file is the one place that knows which files we build from Petari and with which flags. Needs
 tools/setup.py and tools/petari.py sync first.
@@ -55,18 +55,25 @@ def abi_flags(c_file=False):
     return flags["target"] + flags["all"] + ([] if c_file else flags["c++"])
 
 
-def flags_for(c_file=False, warnings=("-w",)):
+# Old code gives thousands of warnings, but a function that forgets its return value is a bug here. Not -w: it would
+# silence that one too, whatever comes after it.
+QUIET = ("-Wno-everything", "-Werror=return-type")
+
+
+def flags_for(c_file=False, warnings=QUIET):
     clang_include = setup.tool_dir(setup.load_pins(), "llvm") / "lib" / "clang" / "24" / "include"
     flags = abi_flags(c_file) + (["-std=gnu11"] if c_file else CXX_FLAGS)
     flags += [*SAFE_FLAGS, *warnings]
     flags += [f"-D{name}={number}" for name, number in VERSIONS.items()] + [f"-DVERSION={VERSIONS[VERSION]}"]
+    flags += ["-Dswprintf=gxb_swprintf"]  # src/sdk/clib.cpp
     flags += ["-include", (REPO / "include/gxb/compat.h").as_posix(), "-I" + (REPO / "include").as_posix()]
     flags += ["-I" + (PETARI / path).as_posix() for path in INCLUDES]
     # The define keeps clang's SSE headers from asking for RXDK's stdlib.h.
     return flags + ["-D__MM_MALLOC_H", "-isystem", clang_include.as_posix()]
 
 
-CXX_FLAGS = ["-std=c++17", "-Wno-register"]
+# No static destructors: the game never exits, and each one would register itself with the C library at start.
+CXX_FLAGS = ["-std=c++17", "-Wno-register", "-fno-c++-static-destructors"]
 # Decompiled code leans on things C++ leaves undefined but Metrowerks' compiler did in the plain way.
 SAFE_FLAGS = [
     "-fno-strict-aliasing",             # floats read as integers, Vec cast to TVec3f
@@ -74,11 +81,39 @@ SAFE_FLAGS = [
     "-fno-delete-null-pointer-checks",  # "this" and references are compared with null
     "-fno-strict-return",               # a missing return falls out of the function instead of crashing
     "-fno-finite-loops",                # an empty endless loop stays a loop
+    "-fno-strict-bool",                 # any non-zero byte in a bool counts as true, as on the Wii
 ]
 
 
+# On the list, but the game doesn't contain them: the linker of the original dropped every function, and Petari has bodies
+# for only some. {path: reason}
+NOT_IN_GAME = {
+    "src/nw4r/ut/ut_RomFont.cpp": "nothing makes a RomFont, and the disc has none of its functions; most have no body in Petari",
+}
+
+
+def link_order():
+    """{path: position} of every file in the original program, from the addresses Petari splits it by."""
+    order = {}
+    for line in (PETARI / "config" / VERSION / "splits.txt").read_text(encoding="utf-8").splitlines():
+        if line.endswith(":") and not line[0].isspace() and line != "Sections:":
+            order.setdefault("src/" + line[:-1], len(order))
+    return order
+
+
+def in_link_order(found):
+    """configure.py groups files by library; constructors that run before main need the order of the original link. A file
+    that the original doesn't have stays behind the one before it on the list."""
+    order, position, keyed = link_order(), -1, []
+    for index, (lib, path) in enumerate(found):
+        position = order.get(path, position)
+        keyed.append((position, index, lib, path))
+    return [(lib, path) for _, _, lib, path in sorted(keyed)]
+
+
 def wanted_sources(categories=WANTED_CATEGORIES):
-    """[(library, path below third_party/petari)], from running Petari's configure.py with its build writer replaced."""
+    """[(library, path below third_party/petari)] in link order, from running Petari's configure.py with its build writer
+    replaced."""
     captured = {}
     stub = types.ModuleType("tools.project")
     stub.Object = lambda matching, path, **options: path
@@ -107,8 +142,8 @@ def wanted_sources(categories=WANTED_CATEGORIES):
     found = []
     for lib in captured["libs"]:
         if lib["progress_category"] in categories:
-            found += [(lib["lib"], "src/" + path) for path in lib["objects"]]
-    return found
+            found += [(lib["lib"], "src/" + path) for path in lib["objects"] if "src/" + path not in NOT_IN_GAME]
+    return in_link_order(found)
 
 
 ERROR = re.compile(r"^(?P<file>.*?):(?P<line>\d+):\d+: (?:fatal )?error: (?P<text>.*)$", re.MULTILINE)
@@ -145,7 +180,7 @@ def compile_one(clang, source, emit, warnings):
     return ("compiler", f"exit code {result.returncode}: {lines[0]}"), found, result.stderr
 
 
-def compile_all(sources, emit, jobs, warnings=("-w",)):
+def compile_all(sources, emit, jobs, warnings=QUIET):
     exe = ".exe" if os.name == "nt" else ""
     clang = setup.tool_dir(setup.load_pins(), "llvm") / "bin" / f"clang++{exe}"
     if not clang.exists():
@@ -181,15 +216,8 @@ def warning_places(results):
     return sorted(set().union(*(found for _, found, _ in results.values())))
 
 
-# Why a file on the list still fails. A failure with no entry here is a new problem.
-REASONS = {
-    "src/Game/System/StoryProgressTable.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-    "src/Game/System/PowerStarNumTable.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-    "src/Game/System/ErrorMessageArchive.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-    "src/Game/Util/MathUtil.cpp": "PowerPC assembly; needs D04",
-    "src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp": "PowerPC assembly; needs D04",
-    "src/JSystem/J3DGraphBase/J3DTransform.cpp": "PowerPC assembly; needs D04",
-}
+# Why a file on the list still fails: {path: reason}. A failure with no entry here is a new problem.
+REASONS = {}
 
 
 # Checked by hand: doing nothing is right here.
@@ -225,7 +253,7 @@ def silent_blocks():
 
 
 def write_report(sources, jobs):
-    parsed = compile_all(sources, False, jobs, ["-Wno-everything", "-Wreturn-type"])
+    parsed = compile_all(sources, False, jobs)
     built = compile_all(sources, True, jobs)
     cannot_parse, cannot_build = failures(parsed), failures(built)
     areas = collections.OrderedDict((area, [s for s in sources if s.startswith(f"src/{area}/")]) for area in ("Game", "JSystem", "nw4r"))
@@ -233,7 +261,7 @@ def write_report(sources, jobs):
         "# Parse status", "",
         "Written by `python3 tools/parse_petari.py --report`. Don't edit by hand; notes belong in [toolchain.md](toolchain.md).", "",
         f"Petari's {VERSION} file list from its `configure.py`, compiled with the pinned RXDK clang. \"Builds\" means an object file came out,",
-        "at `-O2` without LTO. Nothing here has been linked into a program or run.", "",
+        "at `-O2` without LTO. How they link is in [toolchain.md](toolchain.md#the-game-in-the-build).", "",
         "| part | files | parse | build |", "|---|---|---|---|",
     ]
     for area, files in [*areas.items(), ("**total**", sources)]:
@@ -244,16 +272,13 @@ def write_report(sources, jobs):
             where, text = cannot_build[source]
             lines.append(f"| `{source}` | {'no' if source in cannot_parse else 'yes'} | `{where.rpartition(':')[2]}`: {text} | "
                          f"{REASONS.get(source, '**new, not looked at**')} |")
-    lines += [
-        "", "## Files that build but are not finished", "",
-        "These hold only Metrowerks assembly, so with clang they compile to nothing. A file that uses one builds cleanly and is still wrong.",
-        "D04 writes the bodies. More on each: [Math helpers with no body](nonmatching.md#math-helpers-with-no-body).", "",
-        "Assembly under `__MWERKS__` with no `#else`:", "",
-        *(f"- `{place}`" for place in silent_blocks()), "",
-        "Functions that must return a value and don't (`-Wreturn-type`). When this list is empty, D04 can turn on `-Werror=return-type`; until",
-        "then it would fail nearly every file, because `JMath.hpp` is included almost everywhere:", "",
-        *(f"- `{where}`" for _, where, _ in warning_places(parsed)), "",
-    ]
+    lines += ["", "## Left out", "", *(f"- `{path}`: {why}" for path, why in NOT_IN_GAME.items())]
+    unfinished = silent_blocks()
+    if unfinished:
+        lines += ["", "## Files that build but are not finished", "",
+                  "These hold Metrowerks assembly with no `#else`, so with clang they compile to nothing:", "",
+                  *(f"- `{place}`" for place in unfinished)]
+    lines.append("")
     REPORT.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"{len(sources)} files, {len(sources) - len(cannot_parse)} parsed, {len(sources) - len(cannot_build)} built. Wrote {relative(REPORT)}")
     unexplained = [source for source in cannot_build if source not in REASONS]
@@ -297,7 +322,7 @@ def main(argv=None):
         return write_report(sources, args.jobs)
 
     chosen = select(sources, args.paths)
-    warnings = ["-Wno-everything", *(f"-W{name}" for name in args.warn)] if args.warn else ["-w"]
+    warnings = ["-Wno-everything", *(f"-W{name}" for name in args.warn)] if args.warn else QUIET
     results = compile_all(chosen, args.emit, args.jobs, warnings)
     failed = failures(results)
     if args.full:

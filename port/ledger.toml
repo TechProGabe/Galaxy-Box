@@ -34,6 +34,24 @@ basis = "estimate"
 what = "XBE image. Aim for 6656 and give the rest to scenes"
 
 [[line]]
+id = "xbe.sincos"
+owner = "O06"
+kind = "static"
+symbol = "JMath::sSinCosTable"
+budget_kib = 128
+basis = "fixed"
+what = "The game's sine and cosine table: 16,384 pairs of floats, filled at start"
+
+[[line]]
+id = "xbe.mario_anims"
+owner = "D05"
+kind = "static"
+symbol = "marioAnimeTable"
+budget_kib = 23
+basis = "fixed"
+what = "Names and settings of the player's animations, constant data of the game"
+
+[[line]]
 id = "system"
 owner = "S04"
 kind = "group"

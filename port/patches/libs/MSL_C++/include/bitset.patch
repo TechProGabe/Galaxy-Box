@@ -1,0 +1,18 @@
+diff --git a/libs/MSL_C++/include/bitset b/libs/MSL_C++/include/bitset
+--- a/libs/MSL_C++/include/bitset
++++ b/libs/MSL_C++/include/bitset
+@@ -5,10 +5,13 @@
+ #include <cstdio>
+ #include <cstdlib>
+ 
++// The C library is not Metrowerks', so its stderr is not one we can write to.
++extern "C" void OSReport(const char*, ...);
++
+ namespace std {
+     // TODO: where does this go?
+     inline void __msl_error(const char* param_0) {
+-        fprintf(stderr, param_0);
++        OSReport("%s", param_0);
+         abort();
+     }
+ 

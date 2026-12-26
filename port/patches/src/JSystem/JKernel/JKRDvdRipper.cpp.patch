@@ -1,0 +1,12 @@
+diff --git a/src/JSystem/JKernel/JKRDvdRipper.cpp b/src/JSystem/JKernel/JKRDvdRipper.cpp
+--- a/src/JSystem/JKernel/JKRDvdRipper.cpp
++++ b/src/JSystem/JKernel/JKRDvdRipper.cpp
+@@ -234,7 +234,7 @@ static inline u8* nextSrcData(u8* src) {
+         if (result >= 0)
+             break;
+ 
+-        if (result == -3 || !JKRDvdRipper::isErrorRetry)
++        if (result == -3 || !JKRDvdRipper::isErrorRetry())
+             return nullptr;
+ 
+         VIWaitForRetrace();

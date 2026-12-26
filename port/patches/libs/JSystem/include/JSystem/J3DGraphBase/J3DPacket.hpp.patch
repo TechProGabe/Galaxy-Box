@@ -1,0 +1,12 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DPacket.hpp b/libs/JSystem/include/JSystem/J3DGraphBase/J3DPacket.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DPacket.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DPacket.hpp
+@@ -119,7 +119,7 @@ public:
+     }
+ 
+     virtual int entry(J3DDrawBuffer*);
+-    virtual void draw();
++    virtual void draw() = 0;
+     virtual ~J3DPacket() {
+     }
+ 

@@ -1,0 +1,11 @@
+diff --git a/include/Game/System/PowerStarNumTable.hpp b/include/Game/System/PowerStarNumTable.hpp
+--- a/include/Game/System/PowerStarNumTable.hpp
++++ b/include/Game/System/PowerStarNumTable.hpp
+@@ -2,4 +2,6 @@
+ 
+ #include <revolution/types.h>
+ 
+-extern const u8 PowerStarNumTable_bcsv_start[];
++// The data is in the player's pack, not in the program. Null until it is loaded, which must be before gxbGameMain().
++extern const u8 (*gxbPowerStarNumTable)[1];
++#define PowerStarNumTable_bcsv_start (*gxbPowerStarNumTable)

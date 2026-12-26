@@ -1,0 +1,44 @@
+diff --git a/src/Game/Screen/StarPointerDirector.cpp b/src/Game/Screen/StarPointerDirector.cpp
+--- a/src/Game/Screen/StarPointerDirector.cpp
++++ b/src/Game/Screen/StarPointerDirector.cpp
+@@ -172,6 +172,40 @@ void StarPointerPeekZ::drawSyncCallback(u16 token) {
+ 
+ namespace StarPointerFunction {
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
++    // Moves rPos along rDir to where it meets the edge of the screen, which the margins shrink or, below zero, grow.
++    bool forceOutsideScreenEdge(TVec2f* pOut, const TVec2f& rPos, const TVec2f& rDir, f32 marginX, f32 marginY) {
++        if (!isInScreen(rPos, marginX, marginY)) {
++            return false;
++        }
++
++        TVec2f dir(rDir);
++        MR::normalizeOrZero(&dir);
++
++        if (dir.x != 0.0f) {
++            f32 edge = dir.x <= 0.0f ? marginX : MR::getScreenWidth() - marginX;
++            f32 dist = (edge - rPos.x) / dir.x;
++            TVec2f pos(edge, dir.y * dist + rPos.y);
++
++            if (isInScreen(pos, marginX, marginY)) {
++                pOut->set(pos);
++                return true;
++            }
++        }
++
++        if (dir.y != 0.0f) {
++            f32 edge = dir.y <= 0.0f ? marginY : MR::getScreenHeight() - marginY;
++            f32 dist = (edge - rPos.y) / dir.y;
++            TVec2f pos(dir.x * dist + rPos.x, edge);
++
++            if (isInScreen(pos, marginX, marginY)) {
++                pOut->set(pos);
++                return true;
++            }
++        }
++
++        return false;
++    }
++
+     bool isInScreen(const TVec2f& rPos, f32 marginX, f32 marginY) {
+         if (rPos.x < marginX) {
+             return false;
