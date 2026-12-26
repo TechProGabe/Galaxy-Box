@@ -67,6 +67,7 @@ void* open(const char* path, unsigned long access, unsigned long how, unsigned l
 }  // namespace
 
 #if GXB_DEVELOPER
+// GXB_NOT_A_POOL: up to 700 KB of the 2 MB kept free, in developer builds only, while a script plays
 unsigned char* in_memory::room(unsigned bytes) { return static_cast<unsigned char*>(VirtualAlloc(nullptr, bytes, 0x3000, 4)); }
 void in_memory::give_back(unsigned char* memory) { VirtualFree(memory, 0, 0x8000); }
 #endif
