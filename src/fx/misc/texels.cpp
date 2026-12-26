@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Textures that the game writes with the CPU while it runs: snow that is dug (SnowFloor, SnowFloorTile) and the light ramp of
-// normal maps (NormalMapBase). See gxb/misc.h.
+// normal maps (NormalMapBase), and the dots of the shade on a wall and of the dark at a game over (MarioActor). See gxb/misc.h.
 #include <string.h>
 
 #include "gxb/log.h"
@@ -11,7 +11,7 @@
 
 namespace {
 
-enum { kI8 = 1, kIA8 = 3 };                // GXTexFmt
+enum { kI8 = 1, kIA4 = 2, kIA8 = 3 };      // GXTexFmt
 
 unsigned log2_of(unsigned v) {
     unsigned n = 0;
@@ -68,14 +68,30 @@ uint32_t texels_at(const void* record) {
     return head + (0u - gxb_gpu_address(record) - head) % 128;
 }
 
+bool can_be(unsigned width, unsigned height, unsigned format, bool known) {
+    if (known && !(width & (width - 1) || height & (height - 1) || width > 256 || height > 256 || width < 8 || height < 4)) return true;
+    gxb_log("texels: %u x %u of format %u can't be made a texture", width, height, format);
+    return false;
+}
+
+// The record for texels of 1 or 2 bytes in the NV2A's order: one number for all four channels, or color and alpha
+void describe(void* record, const void* texels, unsigned width, unsigned height, unsigned size, unsigned format) {
+    GxbTexture t = {};
+    t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1;
+    t.flags = GXB_TEX_HAS_ALPHA;
+    t.nv_format = 0x00010029u | (size == 1 ? 0x01u : 0x1Au) << 8 | log2_of(width) << 20 | log2_of(height) << 24;
+    t.pixel_size = width * height * size;
+    t.rt_gpu_address = gxb_gpu_address(texels);
+    t.src_width = t.width = static_cast<uint16_t>(width), t.src_height = t.height = static_cast<uint16_t>(height);
+    t.gx_format = static_cast<uint8_t>(format), t.gx_palette = 0xFF;
+    memcpy(record, &t, sizeof t);
+}
+
 }  // namespace
 
 extern "C" void gxb_texels_tiled(void* image, unsigned width, unsigned height, unsigned format, int half) {
     const unsigned size = format == kIA8 ? 2 : 1, bytes = width * height * size;
-    if ((format != kI8 && format != kIA8) || width & (width - 1) || height & (height - 1) || width > 256 || height > 256 || width < 8 || height < 4) {
-        gxb_log("texels: %u x %u of format %u can't be made a texture", width, height, format);
-        return;
-    }
+    if (!can_be(width, height, format, format == kI8 || format == kIA8)) return;
     Order order;
     make_order(&order, width, height, 8 / size, half != 0);
     if (size == 1) reorder(static_cast<uint8_t*>(image), width * height, order);
@@ -83,16 +99,24 @@ extern "C" void gxb_texels_tiled(void* image, unsigned width, unsigned height, u
     uint8_t* const start = static_cast<uint8_t*>(image);
     uint8_t* const texels = start + texels_at(start);
     memmove(texels, start, bytes);
-    GxbTexture t = {};
-    t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1;
-    t.flags = GXB_TEX_HAS_ALPHA;
-    t.nv_format = 0x00010029u | (size == 1 ? 0x01u : 0x1Au) << 8 | log2_of(width) << 20 | log2_of(height) << 24;
-    t.pixel_size = bytes;
-    t.rt_gpu_address = gxb_gpu_address(texels);
-    t.src_width = t.width = static_cast<uint16_t>(width), t.src_height = t.height = static_cast<uint16_t>(height);
-    t.gx_format = static_cast<uint8_t>(format), t.gx_palette = 0xFF;
-    memcpy(image, &t, sizeof t);
+    describe(image, texels, width, height, size, format);
     gxb_mem_cpu_wrote(image, bytes + GXB_TEXELS_ROOM);
+}
+
+extern "C" void* gxb_texels_beside(void* texels, unsigned width, unsigned height, unsigned format) {
+    const uint8_t* const from = static_cast<const uint8_t*>(texels);
+    uint8_t* const record = static_cast<uint8_t*>(texels) + width * height;
+    if (!can_be(width, height, format, format == kIA4)) return record;
+    Order order;
+    make_order(&order, width, height, 8, false);
+    uint8_t* const to = record + texels_at(record);
+    for (unsigned i = 0; i < width * height; i++) {
+        const unsigned v = from[order(i)];
+        to[i * 2] = static_cast<uint8_t>((v & 15) * 17), to[i * 2 + 1] = static_cast<uint8_t>((v >> 4) * 17);     // color, alpha
+    }
+    describe(record, to, width, height, 2, format);
+    gxb_mem_cpu_wrote(record, width * height * 2 + GXB_TEXELS_ROOM);
+    return record;
 }
 
 extern "C" void gxb_texels_swap_gb(void* image) {

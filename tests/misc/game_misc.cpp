@@ -12,6 +12,7 @@
 #include <Game/LiveActor/MirrorCamera.hpp>
 #include <Game/LiveActor/ModelManager.hpp>
 #include <Game/MapObj/NormalMapBase.hpp>
+#include <Game/Player/MarioActor.hpp>
 #include <Game/Scene/SceneObjHolder.hpp>
 #include <Game/System/GameSystem.hpp>
 #include <Game/System/ResourceHolder.hpp>
@@ -52,7 +53,9 @@ TVec3f lights[2];
 TProj3f projection;
 MirrorCamera* mirror;
 JUTTexture* screen;
+MarioActor* masked;
 }  // namespace
+void gxb_mask_texture(JUTTexture*);       // MarioActorSpecialDraw.cpp, called by MarioActorDraw.cpp
 
 extern "C" {
 void g_start() {                          // for MR::getRandom()
@@ -84,6 +87,24 @@ void* g_texture(const void* record, unsigned width, unsigned height, unsigned fo
 }
 
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height) { TDDraw::tileConversion8(texels, width, height); }
+
+void g_dots() {
+    masked = blank<MarioActor>();
+    for (JUTTexture*& mask : masked->mMaskTextures) {
+        mask = new JUTTexture(8, 8, GX_TF_IA4);
+        mask->mWrapS = mask->mWrapT = 1, mask->mMinType = mask->mMagType = 0;
+        mask->init();
+        gxb_mask_texture(mask);
+    }
+    masked->initDarkMask();               // on the console they start as whatever was in memory
+}
+const unsigned char* g_dots_step(int dark, float distance) {
+    dark ? masked->updateDarkMask(0) : masked->updateRandomTexture(distance);
+    return masked->mMaskTextures[masked->_B88]->mImage;
+}
+void g_dots_draw(const float at[3], const float normal[3]) {
+    masked->drawWallShade(TVec3f(at[0], at[1], at[2]), TVec3f(normal[0], normal[1], normal[2]), 0);
+}
 
 void g_screen(void* d, const char* name) {
     J3DModelData* const data = static_cast<J3DModelData*>(d);

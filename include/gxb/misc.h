@@ -23,6 +23,13 @@ enum { GXB_TEXELS_ROOM = 192 };
  * NV2A's dot products count from the corner. */
 void gxb_texels_tiled(void* image, unsigned width, unsigned height, unsigned format, int half);
 
+/* The same for a small texture that the game reads again before it changes it, so its own texels have to stay as they are: the GPU's
+ * are a second copy right behind them. Call it each time the texels were written. Returns the texture record, which is always at the
+ * same place. format: GX_TF_IA4. The memory is 32-byte aligned and has this many bytes. A picture that is still being drawn may get some
+ * of the new texels. */
+#define GXB_TEXELS_BESIDE(width, height) ((width) * (height) * 3 + GXB_TEXELS_ROOM)
+void* gxb_texels_beside(void* texels, unsigned width, unsigned height, unsigned format);
+
 /* NormalMapBase::swapColorGB, for a converted texture: green and blue change places, red goes */
 void gxb_texels_swap_gb(void* image);
 

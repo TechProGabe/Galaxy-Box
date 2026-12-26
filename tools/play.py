@@ -10,7 +10,8 @@
   play.py --out DIR --quiet               a made-up pack without sound files
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
-DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py.
+DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py,
+and with --prof prof.bin, for tools/prof.py.
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
 It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. For --stage it has to be a
@@ -84,7 +85,7 @@ def stage_line(text):
 class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
-        self.states, self.details = b"", b""  # of a developer build: tools/statehash.py
+        self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
@@ -122,6 +123,8 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.states = process.stdout.read(int(rest))
                 elif kind == "details":
                     result.details = process.stdout.read(int(rest))
+                elif kind == "profile":
+                    result.profile = process.stdout.read(int(rest))
                 elif kind == "voices":
                     result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":
@@ -183,6 +186,7 @@ def main():
     parser.add_argument("--stage", metavar="NAME[:N]", help="starts there, in scenario N (1), right from the title. Needs a developer build")
     parser.add_argument("--until", help="without: file-select+2, and with --stage stage+10")
     parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, or nothing with --stage; and with --pack also B at the start")
+    parser.add_argument("--prof", metavar="SECONDS", help="also prof.bin, for tools/prof.py. \"20 10\": 10 s of it, from second 20 on. A developer build")
     parser.add_argument("--every", type=int, default=30, metavar="N")
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     options = parser.parse_args()
@@ -208,13 +212,13 @@ def main():
             jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
-        result = play(exe, options.build, pack, until, options.every, script, image)
+        result = play(exe, options.build, pack, until, options.every, script, image, [f"prof={options.prof}"] if options.prof else [])
         for job in jobs:
             job.result()
         took = time.monotonic() - started
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
-    for name, data in (("state.bin", result.states), ("state.txt", result.details)):
+    for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile)):
         (out / name).unlink(missing_ok=True)
         if data:
             (out / name).write_bytes(data)

@@ -1,0 +1,25 @@
+diff --git a/include/Game/MapObj/BrightObj.hpp b/include/Game/MapObj/BrightObj.hpp
+--- a/include/Game/MapObj/BrightObj.hpp
++++ b/include/Game/MapObj/BrightObj.hpp
+@@ -77,6 +77,21 @@ public:
+     /* 0x58 */ f32 mBrightness;
+     /* 0x5C */ bool mIsNotVisible;
+     /* 0x60 */ BrightDrawInfo mDrawInfo;
++#ifdef GXB_PORT
++    enum { cPointNum = 17 };
++    // What one picture was asked: src/fx/query.cpp
++    struct Asked {
++        unsigned mQuestion;
++        TVec2f mCenter;
++        TVec2f mPoints[cPointNum];
++    };
++    void ask(const TVec3f&, f32);
++
++    Asked mAsked[2];
++    CheckArg mAnswer;
++    u8 mNextAsked;
++    u8 mStepsSinceAsked;
++#endif
+ };
+ 
+ class BrightObj : public LiveActor, public BrightObjBase {

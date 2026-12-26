@@ -117,7 +117,7 @@ set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_STAR
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
 # The only files that differ in a developer build
 if(GXB_DEVELOPER)
-  set_property(SOURCE src/hw/pad.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
+  set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
     src/port/statehash.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
 endif()
 

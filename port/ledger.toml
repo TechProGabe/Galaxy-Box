@@ -135,6 +135,22 @@ basis = "estimate"
 what = "Writes settings.ini while the options screen holds the game"
 
 [[line]]
+id = "system.stack_prof"
+owner = "O05"
+kind = "stack"
+budget_kib = 8
+basis = "estimate"
+what = "The profiler's sampler. Developer builds only, while it runs"
+
+[[line]]
+id = "system.stack_samples"
+owner = "O05"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Writes the profiler's samples. Developer builds only, while it runs"
+
+[[line]]
 id = "system.stack_interrupt"
 owner = "S04"
 kind = "stack"

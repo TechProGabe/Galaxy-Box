@@ -85,13 +85,14 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
-    std::string poke;
+    std::string poke, prof;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "compare=", 8)) compare = static_cast<u32>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "cpu=", 4)) Machine::instruction_ns = static_cast<u32>(atoi(argv[i] + 4));
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
+        if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
@@ -124,6 +125,8 @@ int main(int argc, char** argv) {
 
     Console k(argv[1], true, plays);
     if (plays) k.files["script.txt"].assign(words.begin(), words.end());
+    if (!prof.empty() && !plays) return printf("failed only a developer build has the profiler\n"), 2;
+    if (!prof.empty()) k.files["prof.txt"].assign(prof.begin(), prof.end()), k.ticks = true;
     // The first part, and those after it beside it: .001, .002 (docs/prep-tool.md, "Files and parts")
     const auto part = [&k](const std::string& path, const std::string& name) {
         std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -205,14 +208,18 @@ int main(int argc, char** argv) {
         // A picture that nobody asked for still matters where it copies the screen into a texture: later ones may use it. While it
         // isn't pushed to its end, nobody knows yet.
         painter.drawing = wanted(gpu.flips + 1) || w.copies || !w.whole;
+        painter.depths = w.counts;
         drawn = drawn && painter.drawing, copies = copies || w.copies;
         sent += w.words;
         if (second && gpu.flips + 1 == compare && !second->is_on()) second->begin();
-        painter.whole_only = second && second->is_on();
+    };
+    gpu.counted = [&] {
+        if (second && second->is_on()) second->counted(static_cast<u32>(painter.counted));
+        return static_cast<u32>(painter.counted);
     };
     gpu.method = [&](u32 at, u32 v) {
         painter.method(at, v, !gpu.library_done);
-        if (second) second->leave_out(painter.left_out), second->method(at, v, !gpu.library_done);
+        if (second) second->method(at, v, !gpu.library_done);
     };
     u32 flips_seen = 0;
     std::map<u32, u64> shown;           // the sum of each surface's bytes, as last seen
@@ -282,8 +289,8 @@ int main(int argc, char** argv) {
         gxb_audio_stats(&stats);
         printf("voices %u %u %u\n", stats.started, stats.refused, stats.stuck);
     }
-    for (const char* const name : {"states", "details"}) {
-        const std::string end = *name == 's' ? "\\state.bin" : "\\state.txt";  // in GXB_DATA_DIR on E:
+    for (const char* const name : {"states", "details", "profile"}) {
+        const std::string end = *name == 's' ? "\\state.bin" : *name == 'd' ? "\\state.txt" : "\\prof.bin";  // in GXB_DATA_DIR on E:
         const auto file = std::find_if(k.files.begin(), k.files.end(), [&end](const auto& f) {
             return f.first.size() > end.size() && !f.first.compare(f.first.size() - end.size(), end.size(), end);
         });
