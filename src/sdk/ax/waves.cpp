@@ -47,6 +47,7 @@ File files[kFiles];
 bool plan_is_old;
 u32 longest_ahead;          // longer waves aren't read ahead
 bool started_over;          // for this plan
+u32 no_place;               // waves of the plan for which there was no stretch long enough, between those that voices still play
 
 u32 wave_bytes(const JASWaveInfo& w) { return gxbAdpcmBytes(static_cast<u32>(w.mLoopFlags ? w.mSampleLoopEnd : w.mSampleCount)); }
 
@@ -292,6 +293,9 @@ void look_at_jobs() {
 // Up to which length the waves of all files fit together. If not all do, a quarter of the room stays for the others.
 void make_plan() {
     plan_is_old = started_over = false;
+    no_place = 0;
+    // Also the files that were there before: a scene that doesn't fit can have pushed some of their waves out.
+    for (File& file : files) file.next = 0, file.busy = file.arc != nullptr;
     constexpr int kSizes = 40;  // from 512 bytes on, four steps from one power of two to the next
     static u32 sum[kSizes];
     __builtin_memset(sum, 0, sizeof sum);
@@ -367,7 +371,7 @@ bool read_ahead(File& file) {
     }
     if (!address) {
         // Full, or in too many pieces, which waves of the last scene that stayed can lead to. Once, everything is laid out anew.
-        if (started_over) ++file.next;  // this one comes when a note asks for it
+        if (started_over) ++file.next, ++no_place;  // this one comes when a note asks for it
         else start_over();
         return true;
     }
@@ -397,6 +401,7 @@ void tell_scene() {
     }
     gxb_log("[audio] waves: %u files with %u KB, %u KB of them are there, room for %u KB. %s", count, all / 1024, there / 1024, kRoom / 1024,
             longest_ahead == 0xFFFFFFFF ? "All fit" : "The long ones come when they are played");
+    if (no_place) gxb_log("[audio] waves: %u found no place yet, sounds of the last scene are in between. They come when they are played", no_place);
 }
 
 }  // namespace
@@ -501,7 +506,7 @@ void gxbWavesWork() {
     look_at_jobs();
     bool busy = false;
     for (File& file : files) busy |= file.arc && file.busy;
-    if (!busy) return;
+    if (!busy && !plan_is_old) return;  // a stage can also have no files of its own
     if (plan_is_old) make_plan();
     busy = false;
     for (File& file : files) {
@@ -522,7 +527,7 @@ void gxbWavesReport() {
 
 const GxbWaveStats& gxbWaveStats() {
     static GxbWaveStats out;
-    out = {now.notes, now.late, now.missed, now.read_kb, now.broken, now.worst * 5 / 2, 0, 0, 0};
+    out = {now.notes, now.late, now.missed, now.read_kb, now.broken, now.worst * 5 / 2, 0, 0, 0, no_place};
     for (u16 i = first_slot; i != kNone; i = wave_slots[i].after) out.there += wave_slots[i].bytes, out.used += wave_slots[i].users, ++out.waves;
     return out;
 }
