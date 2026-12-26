@@ -12,20 +12,20 @@ import stage_parts  # noqa: E402
 
 PARTS = """# made up
 in StageData/AGalaxy.arc
-cpu 100 90 80 1 .
-cpu 640 320 200 2 jmp/Placement/Common/ObjInfo
+cpu 100 90 80 600 1 .
+cpu 640 320 200 600 2 jmp/Placement/Common/ObjInfo
 in ObjectData/TicoComet.arc
-cpu 33 40 40 3 .
-cpu 1000 400 300 4 Run.bck
-cpu 3000 500 400 5 Walk.bck
-cpu 1000 400 300 4 Again.bck
-cpu 2000 1000 900 6 TicoComet.kcl
+cpu 33 40 40 600 3 .
+cpu 1000 400 300 600 4 Run.bck
+cpu 3000 500 400 600 5 Walk.bck
+cpu 1000 400 300 600 4 Again.bck
+cpu 2000 1000 900 600 6 TicoComet.kcl
 kcl 360 300 480 240 0 640 520 TicoComet.kcl
 gpu 1000 7 TicoComet.bdl/pixels
 picture 512 8 TicoComet.bdl/pixels
 picture 488 9 TicoComet.bdl/pixels
 in ObjectData/Mario.arc
-cpu 64 64 64 10 .
+cpu 64 64 64 600 10 .
 gpu 1024 11 Mario.bdl/pixels
 picture 512 8 Mario.bdl/pixels
 picture 512 8 Mario.bdl/pixels
@@ -47,13 +47,13 @@ class Sums(unittest.TestCase):
         parts = stage_parts.Parts(PARTS)
         paths = {"stagedata/agalaxy.arc", "objectdata/ticocomet.arc"}
         t = stage_parts.Total(parts, paths, {"objectdata/mario.arc"})
-        self.assertEqual(t.kinds["joint animations"], [3, 1024 + 3008 + 1024, 416 + 512 + 416, 320 + 416 + 320, 1024])
-        self.assertEqual(t.kinds["tables"], [1, 640, 320, 224, 0])
-        self.assertEqual(t.kinds["lists of archives"], [2, 128 + 64, 96 + 64, 96 + 64, 0])  # the one that LZ4 makes bigger stays
+        self.assertEqual(t.kinds["joint animations"], [3, 1024 + 3008 + 1024, 416 + 512 + 416, 320 + 416 + 320, 3 * 608, 1024])
+        self.assertEqual(t.kinds["tables"], [1, 640, 320, 224, 608, 0])
+        self.assertEqual(t.kinds["lists of archives"], [2, 128 + 64, 96 + 64, 96 + 64, 128 + 64, 0])  # the one that LZ4 makes bigger stays
         self.assertEqual(t.gpu, 1024)
         self.assertEqual(t.shared["picture"], (2, 1000, 0, 512))    # one is Mario's, which is always there
         self.assertEqual(t.kcl, [360, 300, 480, 240, 0, 640, 520])
-        self.assertEqual(t.moving, [(5056, 1344, 1056, 3008, 3, "objectdata/ticocomet.arc")])
+        self.assertEqual(t.moving, [(5056, 1344, 1056, 1824, 3008, 3, "objectdata/ticocomet.arc")])
         self.assertEqual(stage_parts.Total(parts, {"objectdata/mario.arc"}).shared["picture"], (2, 1024, 512, 512))
 
 

@@ -125,6 +125,26 @@ pub(super) fn lz4(data: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The bytes of a Yaz0 file, counted: matches of 3 to 273 bytes, at most 4096 back, and a bit for each match or literal. The program has
+/// an unpacker for these.
+pub(super) fn yaz0(data: &[u8]) -> usize {
+    let (mut bytes, mut bits) = (16, 0usize);
+    tokens(
+        Finder::new(data, 3, 273, 4096),
+        data.len(),
+        data.len(),
+        |literals, length, _| {
+            bytes += literals.len();
+            bits += literals.len();
+            if length > 0 {
+                bytes += if length < 18 { 2 } else { 3 };
+                bits += 1;
+            }
+        },
+    );
+    bytes + bits.div_ceil(8)
+}
+
 /// The bytes of a zlib file, counted.
 pub(super) fn deflate(data: &[u8]) -> usize {
     let mut bits = 0;
@@ -326,6 +346,15 @@ mod tests {
         }
         assert_eq!(unpack(&lz4(&twice)), twice);
         assert!(lz4(&twice).len() < 5000 + 400 + 700);
+    }
+
+    #[test]
+    fn yaz0_counts() {
+        assert_eq!(yaz0(&[]), 16);
+        assert_eq!(yaz0(&[1, 2, 3, 4]), 16 + 4 + 1);
+        assert_eq!(yaz0(&[7; 1 + 273 + 10]), 16 + 1 + 3 + 2 + 1);
+        let far = [&curves(64)[..], &[0; 5000], &curves(64)].concat();
+        assert!(yaz0(&far) > lz4(&far).len());
     }
 
     #[test]

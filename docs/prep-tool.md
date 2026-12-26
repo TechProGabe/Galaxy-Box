@@ -559,7 +559,7 @@ textures**, so it stays out of the repository. `<report>.textures.txt` has a lin
 `<report>.colors.txt` has the models with shapes whose vertices all have the same color, and the bytes that one color for each such shape would save. `<report>.placed.txt` has the
 objects that each zone places, by layer, and the layers of each scenario. **It has names of zones and objects**, so it stays out as well. `python3 tools/stage_files.py <report.md>` makes the
 archives and bytes of every stage and scenario out of it. `<report>.parts.txt` has what is inside each archive: every file with its size, also packed as LZ4 and
-counted as zlib, and running numbers that are equal where files, pictures, shapes or draws are. `python3 tools/stage_parts.py <report.md>` adds that up by kind for the
+counted as zlib and Yaz0, and running numbers that are equal where files, pictures, shapes or draws are. `python3 tools/stage_parts.py <report.md>` adds that up by kind for the
 always loaded files and the five fullest galaxies. A dump that fails the checks gives no report.
 `--unchecked` takes a test disc.
 

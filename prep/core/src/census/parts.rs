@@ -25,7 +25,7 @@ struct Waiting {
 pub(super) struct Parts {
     numbers: HashMap<Digest, usize>,
     /// Packed sizes by the content's number.
-    packed: BTreeMap<usize, (usize, usize)>,
+    packed: BTreeMap<usize, [usize; 3]>,
     waiting: Waiting,
     list: String,
     unread: u64,
@@ -55,13 +55,13 @@ impl Parts {
             let _ = writeln!(self.list, "gpu {} {number} {name}", o.data.len());
             return self.of_the_gpu(o, name);
         }
-        let (lz4, deflate) = *self
-            .packed
-            .entry(number)
-            .or_insert_with(|| (squeeze::lz4(&o.data).len(), squeeze::deflate(&o.data)));
+        let [lz4, deflate, yaz0] = *self.packed.entry(number).or_insert_with(|| {
+            let (lz4, zlib) = (squeeze::lz4(&o.data), squeeze::deflate(&o.data));
+            [lz4.len(), zlib, squeeze::yaz0(&o.data)]
+        });
         let _ = writeln!(
             self.list,
-            "cpu {} {lz4} {deflate} {number} {name}",
+            "cpu {} {lz4} {deflate} {yaz0} {number} {name}",
             o.data.len()
         );
         self.waiting = Waiting {
@@ -118,7 +118,7 @@ impl Parts {
         format!(
             "# From gxprep census, for tools/stage_parts.py. Bytes, and numbers that are equal where the contents are\n\
              # in: a file of the disc; what follows is inside it (. is the file itself)\n\
-             # cpu: bytes, as LZ4, as zlib, number, name\n\
+             # cpu: bytes, as LZ4, as zlib, as Yaz0, number, name\n\
              # gpu: bytes, number, name\n\
              # picture, shape (its vertices), draw (its commands): bytes, number, the part they are in\n\
              # kcl: bytes of corners, of different ones, of normals, of different ones, of those that 16 bits hold exactly, of triangles, of\n\
