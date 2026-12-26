@@ -1,17 +1,7 @@
 diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
 --- a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
 +++ b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
-@@ -3,6 +3,9 @@
- #include "JSystem/J3DGraphBase/J3DMaterial.hpp"
- #include "JSystem/J3DGraphLoader/J3DModelLoader.hpp"
- #include "JSystem/JKernel/JKRHeap.hpp"
-+#ifdef GXB_PORT
-+#include "gxb/frame.h"
-+#endif
- 
- Mtx J3DMtxBuffer::sNoUseDrawMtx;
- Mtx33 J3DMtxBuffer::sNoUseNrmMtx;
-@@ -24,6 +27,9 @@ void J3DMtxBuffer::initialize() {
+@@ -24,6 +24,9 @@ void J3DMtxBuffer::initialize() {
      mMtxNum = 1;
      mCurrentViewNo = 0;
      mpUserAnmMtx = NULL;
@@ -21,7 +11,7 @@ diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGrap
  }
  
  enum {
-@@ -177,6 +183,40 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
+@@ -177,6 +180,32 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
  
  static f32 J3DUnit01[] = {0.0f, 1.0f};
  
@@ -30,14 +20,6 @@ diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGrap
 +extern "C" void gxb_mtx_concat_madd(Mtx sum, const Mtx a, const Mtx b, f32 weight);
 +
 +void J3DMtxBuffer::calcWeightEnvelopeMtx() {
-+    if (gxb_frame_undrawn()) {
-+        mIsLateWeightEvlpMtx = true;
-+        return;
-+    }
-+    makeWeightEnvelopeMtx();
-+}
-+
-+void J3DMtxBuffer::makeWeightEnvelopeMtx() {
 +    mIsLateWeightEvlpMtx = false;
 +    const u16* index = mJointTree->getWEvlpMixMtxIndex();
 +    const f32* weight = mJointTree->getWEvlpMixWeight();
@@ -62,7 +44,7 @@ diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGrap
  void J3DMtxBuffer::calcWeightEnvelopeMtx() {
      __REGISTER MtxPtr weightAnmMtx;
      __REGISTER MtxPtr worldMtx;
-@@ -303,10 +343,14 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
+@@ -303,10 +332,14 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
          }
      }
  }

@@ -1,0 +1,26 @@
+diff --git a/src/JSystem/J3DGraphAnimator/J3DModel.cpp b/src/JSystem/J3DGraphAnimator/J3DModel.cpp
+--- a/src/JSystem/J3DGraphAnimator/J3DModel.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DModel.cpp
+@@ -3,6 +3,9 @@
+ #include "JSystem/J3DGraphAnimator/J3DMaterialAnm.hpp"
+ #include "JSystem/J3DGraphBase/J3DMaterial.hpp"
+ #include "JSystem/J3DGraphBase/J3DShapeMtx.hpp"
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ void J3DModel::initialize() {
+     mModelData = NULL;
+@@ -252,6 +255,12 @@ void J3DModel::calcAnmMtx() {
+ void J3DModel::calcWeightEnvelopeMtx() {
+     if (getModelData()->getWEvlpMtxNum() != 0 && !checkFlag(J3DMdlFlag_EnableLOD)) {
+         if (!getModelData()->checkFlag(0x100)) {
++#ifdef GXB_PORT
++            if (gxb_frame_undrawn()) {
++                mMtxBuffer->mIsLateWeightEvlpMtx = true;
++                return;
++            }
++#endif
+             mMtxBuffer->calcWeightEnvelopeMtx();
+         }
+     }

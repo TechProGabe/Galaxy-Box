@@ -26,17 +26,16 @@ diff --git a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp b/li
  #endif
      }
  
-@@ -134,6 +142,16 @@ public:
+@@ -134,6 +142,15 @@ public:
      /* 0x2C */ u32 mMtxNum;
      /* 0x30 */ u32 mCurrentViewNo;
      /* 0x34 */ Mtx* mpUserAnmMtx;
 +#ifdef GXB_PORT
 +    // An undrawn step left them out: whoever asks for one makes them all (O07).
 +    bool mIsLateWeightEvlpMtx;
-+    void makeWeightEnvelopeMtx();
 +    void makeLateWeightEnvelopeMtx() {
 +        if (mIsLateWeightEvlpMtx) {
-+            makeWeightEnvelopeMtx();
++            calcWeightEnvelopeMtx();
 +        }
 +    }
 +#endif

@@ -372,8 +372,8 @@ def main():
 
             crowd = {}
             for work, first in (("left out", ""), ("done", "0 whole\n")):  # the work that no picture shows
-                for name, every, more in (("quick", 3, ()), ("slow", 0, ("cpu=24",))):
-                    crowd[work, name] = run(every, *more, until="HeavensDoorGalaxy+3", script=first + CROWD)
+                for name, every, seconds, more in (("quick", 3, 3, ()), ("slow", 0, 6, ("cpu=24",))):
+                    crowd[work, name] = run(every, *more, until=f"HeavensDoorGalaxy+{seconds}", script=first + CROWD)
             for name in ("quick", "slow"):
                 (lean, seen, _), (whole, others, _) = crowd["left out", name], crowd["done", name]
                 a, b = (statehash.read(r.states, "") for r in (lean, whole))
