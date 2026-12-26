@@ -1436,7 +1436,7 @@ void bent_screen() {
     show_copy(name, 640, COLOR);
     picture(soft.x, soft.y, kHalf, kHigh, soft.x / 640, soft.y / 480, (soft.x + kHalf) / 640, (soft.y + kHigh) / 480);
     // 32 lines down, four times what the chip's matrix allows in pixels
-    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 120, 0, 0}};
+    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 112, 0, 0}};
     bent(T_FAR, down);
     GXTexObj o;
     GXInitTexObj(&o, name, 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
@@ -1463,10 +1463,10 @@ void page_bent(float) {
         const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
         return moved(x + by[1] * 3 / 32, y - by[0] * 3 / 32);
     });
-    // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
+    // The chip takes a signed byte over 128 (GB21). So far that 127 would show as 3 squares
     p = cell("BEND FAR", 3);
-    const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
-    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times what is seen
+    const f32 far[2][3] = {{0.4375f, 0, 0}, {0, 0, 0}};
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 112 x 3.5 texels, 49 times what is seen
     // The chip takes a matrix up to 8 pictures, so the picture is 64 texels wide, and 8 of them are seen
     use(0, textures[T_FINE], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
     picture(p.x, p.y, kHalf, kHigh, 0, 0, 0.125f, 0.125f);
@@ -1615,7 +1615,7 @@ const Page pages[] = {
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "THIN PALE LINES DRIFT, NO TEARS, NO BLACK."}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
-    {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
+    {"BENT PICTURES, FUR", page_bent, {HALVES, "ALSO IN BEND TURNED, BEND FAR AND LEANING.", "IF ONE DIFFERS, PLEASE TAKE A PHOTO."}},
     {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
@@ -1658,7 +1658,7 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         const uint8_t t = static_cast<uint8_t>(128 + by[1]);
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
-    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 240}; });
     make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
     make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
