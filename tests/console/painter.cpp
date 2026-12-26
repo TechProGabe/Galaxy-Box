@@ -167,7 +167,9 @@ void Painter::method(u32 at, u32 v, bool library) {
         snprintf(words, sizeof words, "method %04x isn't in the console's list", at);
         note(words);
     } else if (known && !library) {
-        if (const char* wrong = chip::Methods::wrong(*known, v)) {
+        // Census (census.h) can give the console more memory than any has. Then an address may have the bits above 64 MB.
+        const bool above = bytes_ > 64u << 20 && (v & 0x0FFFFFFF) < bytes_ && strstr(known->name, "_OFFSET");
+        if (const char* wrong = chip::Methods::wrong(*known, above ? v & ~0x0C000000u : v)) {
             snprintf(words, sizeof words, "%s (%04x) = %08x: %s", known->name, at, v, wrong);
             note(words);
         }

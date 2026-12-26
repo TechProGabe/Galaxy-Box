@@ -87,7 +87,9 @@ class Played:
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
-        self.heaps = []  # (scene, id, {name: number}), with the option heaps=
+        self.near = []  # files that a failed run was busy with, with the option heaps=
+        self.stages = {}  # name: number of stars, with the option heaps=
+        self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
@@ -137,6 +139,15 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "heap":
                     scene, name, *numbers = rest.split()
                     result.heaps.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
+                elif kind == "near":
+                    result.near.append(rest)
+                elif kind == "stage":
+                    stars, name = rest.split()
+                    result.stages[name] = int(stars)
+                elif kind == "pool":
+                    numbers, _, name = rest.partition(" name=")
+                    scene, *numbers = numbers.split()
+                    result.pools.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
                 elif kind == "methods":
                     result.methods = int(rest)
                 elif kind == "end":

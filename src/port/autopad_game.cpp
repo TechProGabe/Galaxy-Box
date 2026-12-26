@@ -98,7 +98,7 @@ int gxb_autopad_stage(const char* name, int scenario) {
     for (ScenarioDataIter iter = MR::makeBeginScenarioDataIter(); !iter.isEnd(); iter.goNext()) {
         const GalaxyStatusAccessor galaxy = iter.makeAccessor();
         if (!MR::isEqualString(galaxy.getName(), name)) continue;
-        if (scenario > galaxy.getPowerStarNum()) return -1;
+        if (scenario > 1 && scenario > galaxy.getPowerStarNum()) return -1;  // some stages have no star, and are there all the same
         MR::copyString(wanted, name, sizeof wanted);
         MR::requestChangeStageInGameWithSyncGameData(name, scenario);
         return 1;

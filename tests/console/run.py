@@ -332,6 +332,17 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            for heaps, room in (("heaps=1", "a console's"), ("heaps=2", "more")):
+                measured, difference = state(heaps)
+                told = {}  # by the program itself, at the end of the file select
+                for line in measured.log:
+                    words = dict(word.split("=", 1) for word in line.split() if "=" in word)
+                    if line.startswith("[mem] id=scene.") and words.get("scene") == "FileSelect":
+                        told[words["id"]] = int(words["used"])
+                seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
+                print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
+                if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
+                    problems.append(f"they should be {told}, with the same game: {difference or 'it is'}")
             sampled, difference = state("prof=0 60", "cpu=24")
             profile = prof.Profile(sampled.profile)
             symbols = sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))

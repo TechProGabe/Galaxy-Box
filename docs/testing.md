@@ -106,6 +106,7 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
   come on once, or comes and goes. With another build it says `NOT RUN`;
+- in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
 - a function doesn't return to where it was called from.
@@ -170,9 +171,27 @@ One command, one file back. Python, so they work the same on Mac and Windows.
 |---|---|
 | `tools/owner/test.py` | lists the tests of [first-boot.md](first-boot.md). With a name: builds, lays out the folder, and afterwards reads the logs and packs them |
 | `tools/deploy.py` | copies a build to the Xbox by FTP and fetches the logs. It never deletes |
+| `tools/owner/measure.py` | plays the owner's pack on the made-up console and writes down how much memory each heap needs, and how each run ended. See below |
 | `gxprep census` | what is in the real dump: counts and sizes ([prep-tool.md](prep-tool.md)) |
 
 Reports go in `reports/` as text. Screenshots and packs never do.
+
+### The game's memory with the real files
+
+`python3 tools/owner/measure.py --pack <folder> --out <folder outside the repository> title fileselect EggStarGalaxy:2` runs each target by itself on
+the [made-up console](#pictures-without-a-console), so a crash costs only its own run. `stages` is scenario 1 of every stage in the disc's tables, `all` every scenario,
+`EggStarGalaxy:all` those of one stage. `--jobs 4` plays four at a time. `--build` takes another branch's developer build. It needs one; nothing in the program is changed or
+added for this, `tests/console/census.cpp` watches its heaps from outside.
+
+- **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
+  sensors and draw buffers got; how it ended, and if early, the stack (the made-up CPU's own list of calls, so nothing old is in it), the files that the innermost functions have
+  an address of, the last ones that were loaded and the program's own last `[mem]` lines.
+- **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
+- **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
+  negative rest is what is missing.
+- A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
+
+What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
 ## Logs on the console
 

@@ -156,7 +156,7 @@ class Machine {
         return v;
     }
     static constexpr int kWhole = 60;
-    std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first. Found by looks, so an old one may be among them
+    std::string where(const Thread& t, int deep = 14) const;  // names, the innermost first, by the CPU's own list of calls (Cpu::Frame)
     std::string all_threads() const;                         // the running one first, with all of its stack
     void say(const std::string& line);
 

@@ -23,8 +23,11 @@
 //   sound RATE FRAMES             followed by 16-bit samples, left and right, from the start on; at the end, if the game opened the chip
 //   voices STARTED REFUSED STUCK
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
-//   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks= biggest=
-//                                 since the change of scene before. has: what it has on a console, piece: the largest free one, biggest: the largest block
+//   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks=
+//                                 since the change of scene before. has: what it has on a console, piece: the largest free one
+//   near PATH, byte N      when it failed: a file that the running thread has the address of. At most three
+//   stage STARS NAME       every stage that the pack's tables have
+//   pool SCENE size= peak= count= full_size= full_peak= name=WORDS    all of a kind together, how many there are, and the fullest of them
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
 //   details BYTES, and the bytes: its state.txt
@@ -291,7 +294,8 @@ int main(int argc, char** argv) {
         code = 1, failed = e.what();
     }
     log();
-    if (census) census->print("now");
+    if (census) census->print("now"), census->print_stages();
+    if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
     if (gxb_audio_is_open()) {
         const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
