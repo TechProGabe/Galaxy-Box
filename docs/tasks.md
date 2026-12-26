@@ -89,7 +89,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha is drawn too | `src/sdk/gx/draw.cpp` | G05 | No leaks; correct on curved ground. *Built; waiting for the owner: graphics test, page DEPTH, STENCIL, ALPHA, in [first-boot.md](first-boot.md)* |
 | ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
 | ☐ | **G14** | Depth and color reads through visibility tests. Answers arrive two pictures later, in the same step however fast the GPU is | `src/fx/query.cpp` | G03 | No GPU stall. *Built; waiting for the owner: graphics test, page VISIBILITY COUNTS, in [first-boot.md](first-boot.md)* |
-| ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
+| ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync. *Built; waiting for the owner: [audio.md](audio.md), "Tests", number 9* |
 | ☐ | **G16** | A list on the drive of the programs each stage needed, made while it loads the next time. If first visits hitch: likely states from the materials in the owner's pack, worked out by the prep tool | `src/sdk/gx/shader_list.*`, `src/port/shaders.cpp` | G06 | No hitch over 5 ms on second visit. *Built, no program made on the second visit; waiting for the owner: play a stage twice, in [first-boot.md](first-boot.md)* |
 
 ## A. Audio
