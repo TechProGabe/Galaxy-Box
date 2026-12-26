@@ -1,0 +1,12 @@
+diff --git a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
+--- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
++++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
+@@ -103,6 +103,8 @@ public:
+             psq_st u, 24(destination), 0, 0
+             stfs v, 32(destination)
+         }
++#else
++        J3DPSMtx33CopyFrom34(mtx, mpNrmMtxArr[1][mCurrentViewNo][idx]);
+ #endif
+     }
+ 

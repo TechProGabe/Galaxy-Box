@@ -1,0 +1,20 @@
+diff --git a/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp b/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp
+--- a/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DAnimation.cpp
+@@ -548,6 +548,16 @@ inline f32 J3DHermiteInterpolation(__REGISTER f32 pp1, __REGISTER s16 const* pp2
+     }
+ 
+     return value;
++#else
++    f32 start = *pp3;
++    f32 end = *pp6;
++    f32 duration = (f32)*pp5 - (f32)*pp2;
++    f32 t = (pp1 - (f32)*pp2) / duration;
++    f32 slope = duration * (f32)*pp4;
++    f32 delta = (end - start) - slope;
++    f32 tt = t * t;
++    f32 cubic = tt * ((((f32)*pp7 * duration + start) - end) - delta);
++    return (delta * tt + ((slope + cubic) * t + start)) - cubic;
+ #endif
+ }
+ 

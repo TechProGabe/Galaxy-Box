@@ -1,0 +1,15 @@
+diff --git a/include/Game/Util/MathUtil.hpp b/include/Game/Util/MathUtil.hpp
+--- a/include/Game/Util/MathUtil.hpp
++++ b/include/Game/Util/MathUtil.hpp
+@@ -657,7 +657,10 @@ namespace MR {
+     }
+ 
+ #else
+-    f32 fastSqrtf(f32);
++    // The input itself when it is zero, negative or NaN: callers rely on it.
++    inline f32 fastSqrtf(f32 x) {
++        return x > 0.0f ? __builtin_sqrtf(x) : x;
++    }
+ #endif
+ 
+     template < typename T >
