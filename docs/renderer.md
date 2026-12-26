@@ -315,6 +315,14 @@ models refuse a state method inside a primitive. In the graphics test the error 
 (G17). Screen copies are rounded up to it, because the next one lies right behind. The layer leaves out a texture that lies elsewhere, or
 whose rows aren't of 64 bytes, and notes it once (`tex_place`).
 
+**The GPU can't call.** The push buffer knows a word to call commands elsewhere (address, bit 1 set) and one to come back (`0x00020000`). O09 used them for the models'
+index lists over 32 words. On the console the game's first picture with two such lists stopped the chip at the second call: it does come back from the first, but
+the active bit of its subroutine register stays set, so the next call counts as one inside a call, an error (`0x3228` = `0x2.......`, `0x324C` = the
+first call's address with bit 0 set). Linux's nouveau knows it of the NV20 (commit `ee508b821c20`), and Direct3D's `RunPushBuffer` only jumps, there and back.
+xemu clears the bit and shows nothing. So all commands are copied: on the console the title and the file select pushed at most 100,136 bytes a
+picture and never waited for the GPU. A jump back written into a list's end would do for one use at a time only, and the same model is often drawn several times. All three
+chip models refuse a call.
+
 ### Buffers and waits
 
 | what | bytes | ledger line |
@@ -705,8 +713,7 @@ Card O09. A real program on the made-up console, x86 instructions counted: a mad
 
 The budget for this part is 7 ms, 5.1 million cycles. **Instructions aren't cycles**: how long the CPU waits for memory only a console can tell.
 
-- **The GPU calls a batch's commands where they lie**, if they are over 32 words. The push buffer gets two words: a `NOP`, and the address with bit 1 set. The commands end with a return.
-  Their memory counts as read by the GPU, as the vertices' does ("Freeing what the GPU reads"). 32 is a guess at what a jump costs the GPU (`COPIED` in `draw.cpp`).
+- **A batch's commands are copied into the push buffer**, read through the CPU's cache. See "The GPU can't call".
 - **A register write that changes nothing ends at once.** Most of a material's list repeats what the material before set, so lists that are alike cost little without merging anything.
 - **A picture that changes alone changes only its stage**: no TEV state, no key, no program is looked for. Programs are found by the registers they came from before anything is worked out.
 - **Constants go out by row**: only those that changed and that the program reads.
