@@ -104,6 +104,13 @@ struct Layout {
             n.GetIndTexStageNum() * sizeof(lyt::IndirectStage) + n.GetTevStageNum() * sizeof(lyt::TevStage) +
             n.HasAlphaCompare() * sizeof(lyt::AlphaCompare) + n.HasBlendMode() * sizeof(lyt::BlendMode);
         f.at<uint8_t>(at + sizeof(res::Material), bytes);
+        const uint64_t coordinates = at + sizeof(res::Material) + maps * sizeof(res::TexMap) + n.GetTexSRTNum() * sizeof(lyt::TexSRT);
+        for (uint32_t i = 0; i < n.GetTexCoordGenNum() && f.good(); ++i) {
+            const lyt::TexCoordGen& c = *f.at<lyt::TexCoordGen>(coordinates + i * sizeof(lyt::TexCoordGen));
+            // Material::SetupGX notes which of ten matrices it needs.
+            f.need(c.texGenType != GX_TG_MTX2x4 || (c.texMtx >= GX_TEXMTX0 && c.texMtx <= GX_IDENTITY), "a texture matrix that GX doesn't have",
+                   coordinates);
+        }
         for (uint32_t i = 0; i < maps && f.good(); ++i) {
             const uint32_t texture = f.at<res::TexMap>(at + sizeof(res::Material), maps)[i].texIdx;
             name<res::TextureList>(textures, texture, f.at<res::TextureList>(textures)->texNum, "a material with a texture that isn't there");
@@ -129,8 +136,10 @@ struct Layout {
         material(c.materialIdx);
         const uint32_t frames = p.frameNum;
         for (uint32_t i = 0; i < frames && f.good(); ++i) {
-            const u32 frame = *f.at<u32>(uint64_t{b.at} + p.frameOffsetTableOffset + i * sizeof(u32));
-            material(f.at<res::WindowFrame>(uint64_t{b.at} + frame)->materialIdx);
+            const u32 offset = *f.at<u32>(uint64_t{b.at} + p.frameOffsetTableOffset + i * sizeof(u32));
+            const res::WindowFrame& frame = *f.at<res::WindowFrame>(uint64_t{b.at} + offset);
+            f.need(frame.textureFlip < 6, "a frame turned in a way the game doesn't know", b.at);
+            material(frame.materialIdx);
         }
     }
 };
