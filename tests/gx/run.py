@@ -9,8 +9,9 @@
   run.py --need-petari       fail, instead of skipping, where the game's source is missing
 
 calls     every GX and GD function the game, JSystem and nw4r call is in calls.def and defined here
-console   the folder compiles as the console build does: i686, no exceptions, no RTTI
-petari    the folder compiles against Petari's own headers, so every signature is the one the game calls
+console   the folder compiles for the console with its own types, those the C++ tests use
+petari    the folder compiles as tools/build.py does it, against Petari's own headers, so every signature is the one the
+          game calls
 tests     the C++ tests, with this computer's compiler
 census    the census the layer writes is what tests/tev/run.py --states reads
 
@@ -31,6 +32,7 @@ GX = os.path.join(ROOT, "src", "sdk", "gx")
 PETARI = os.path.join(ROOT, "third_party", "petari")
 STEPS = ["calls", "console", "petari", "tests", "census"]
 CALL = re.compile(r'^CALL\((\w+), (\w+), "((?:[^"\\]|\\.)*)"\)$', re.M)
+WRITES = {"U8": "GXCmd1u8", "U16": "GXCmd1u16", "S16": "GXCmd1u16", "U32": "GXCmd1u32", "F32": "GXCmd1f32"}
 NAME = re.compile(r"\b_{0,2}G[XD][A-Z0-9]\w*\b")
 
 
@@ -70,14 +72,14 @@ def game_calls():
     for path in files:
         text = code_only(read(path))
         used |= set(NAME.findall(text))
-        if re.search(r"\bGX_WRITE_\w+\(|\bgxfifo\b|\bGXWGFifo\b", text):
+        # our patch of GXRegs.h turns the SDK's macros for FIFO writes into calls
+        used |= {WRITES[m] for m in re.findall(r"\bGX_WRITE_(\w+)\(", text)}
+        if re.search(r"\bgxfifo\b|\bGXWGFifo\b", text):
             raw.add(os.path.basename(path))
     # inline functions of the SDK's headers that the game may use, GDWrite and so on
     for m in re.finditer(r"inline[^;{]*\{(.*?)\n\}", inline, re.S):
         used |= set(NAME.findall(m.group(1)))
-    # The SDK's own macro for FIFO writes. One line of the game uses it: a clock setting (BP 0x58), which means nothing
-    # here. Written to a variable it is lost, so anything else must not go that way.
-    if raw - {"MainLoopFramework.cpp"} and "gxfifo.u8" in read(os.path.join(PETARI, sdk, "gx", "GXRegs.h")):
+    if raw:
         sys.exit("these write to the FIFO register, which isn't there: " + ", ".join(sorted(raw)))
     return used & declared, len(files)
 
@@ -180,11 +182,7 @@ def step_petari(args):
     if len(flags) == 1:
         flags = flags[0].split()
     with tempfile.TemporaryDirectory() as tmp:
-        with open(os.path.join(tmp, "string.h"), "w") as f:
-            f.write(SHIM)
-        # the compiler's own size_t stands in for MSL's, which it takes for another type here
-        return compile_all(clang, [*flags, "-I" + tmp, "-I" + os.path.join(ROOT, "src"), "-DGXB_GX_PETARI",
-                                   "-D__INTERNAL_SIZE_T_H__"], tmp)
+        return compile_all(clang, [*flags, "-I" + os.path.join(ROOT, "src")], tmp)
 
 
 def build_tests(cxx, args, tmp):
@@ -196,18 +194,9 @@ def build_tests(cxx, args, tmp):
     # the console build is clang's; what other compilers think of our enums doesn't matter
     clang = "clang" in subprocess.run([cxx, "--version"], capture_output=True, text=True).stdout
     strict = ["-Werror"] if clang else ["-w"]
-    # tev.cpp compares nodes byte by byte, unused bits of its bit fields included, so what it finds equal depends on
-    # what was on the stack. Clearing locals makes its answers repeatable; the tests compare two of them.
-    probe = os.path.join(tmp, "probe.cpp")
-    with open(probe, "w") as f:
-        f.write("int main() { return 0; }\n")
-    clear = ["-ftrivial-auto-var-init=zero"]
-    if subprocess.run([cxx, *clear, "-c", probe, "-o", probe + ".o"], capture_output=True).returncode:
-        print("  (this compiler can't clear locals: a mismatch in combiner words may be tev.cpp's)")
-        clear = []
     units = [(p, small + strict) for p in sorted(glob.glob(os.path.join(GX, "*.cpp")))]
     units += [(p, small + strict) for p in sorted(glob.glob(os.path.join(ROOT, "src", "gx", "vp", "*.cpp")))]
-    units += [(os.path.join(ROOT, "src", "gx", "tev", "tev.cpp"), small + strict + clear), (os.path.join(HERE, "test_gx.cpp"), strict)]
+    units += [(os.path.join(ROOT, "src", "gx", "tev", "tev.cpp"), small + strict), (os.path.join(HERE, "test_gx.cpp"), strict)]
     jobs, objects = [], []
     for path, extra in units:
         objects.append(os.path.join(tmp, os.path.basename(path) + ".o"))

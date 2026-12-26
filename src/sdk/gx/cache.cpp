@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "cache.h"
 
-#include <string.h>
-
 namespace gxb {
 namespace gx {
 

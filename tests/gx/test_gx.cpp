@@ -4,6 +4,12 @@
 #include "generate.h"
 #include "sdk/gx/cache.h"
 
+#include <set>
+
+/* what the layer logs while no driver is set */
+static std::vector<std::string> logged;
+extern "C" void gxb_log_stub(const char* text) { logged.push_back(text); }
+
 using namespace gxb;
 using namespace gxb::gx;
 using gen::Game;
@@ -721,6 +727,36 @@ void lost() {
     t.end();
 }
 
+/* No driver from the start, as in the game until G03: nothing crashes or waits, and the log says so once */
+void no_driver() {
+    Setup t;
+    logged.clear();
+    gx_set_driver(nullptr);
+    for (int frame = 0; frame < 3; frame++) {
+        Game g(seed + (uint32_t)frame, t.mem, t.check, Options{});
+        g.fifo = t.fifo;
+        g.begin();
+        for (int i = 0; i < 200; i++) {
+            g.call();
+            GXBegin(GX_TRIANGLES, 0, 3);
+            for (int k = 0; k < 3; k++) GXPosition3f32(0, 0, 0);
+        }
+        GXCopyDisp(t.fifo, GX_TRUE);
+        GXSetDrawDone();
+        GXWaitDrawDone();
+        GXDrawDone();
+        GXFlush();
+        gx_poll();
+        u32 z;
+        GXPeekZ(1, 1, &z);
+    }
+    int said = 0;
+    for (const std::string& line : logged) said += line.find("no_driver") != std::string::npos;
+    CHECK(said == 1);
+    std::set<std::string> each(logged.begin(), logged.end());
+    CHECK(each.size() == logged.size());
+}
+
 /* Lights: the SDK's formulas, checked for what they promise */
 void lights() {
     std::mt19937 rng(seed);
@@ -768,6 +804,7 @@ void lights() {
 }
 
 const struct { const char* name; void (*f)(); } kTests[] = {
+    {"no_driver", no_driver},   /* first: a note is logged only once in a run */
     {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"lists", lists},
     {"shadows", shadows}, {"gd", gd}, {"broken", broken_lists}, {"textures", textures}, {"census", census}, {"sync", sync},
     {"copies", copies}, {"depth", constant_depth}, {"meshes", meshes}, {"lost", lost}, {"lights", lights}};

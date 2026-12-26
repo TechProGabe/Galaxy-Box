@@ -12,7 +12,7 @@
 #ifndef GXB_GX_HW_H
 #define GXB_GX_HW_H
 
-#include <string.h>
+#include "libc.h"
 
 #include "backend.h"
 #include "gx/tev/tev.h"

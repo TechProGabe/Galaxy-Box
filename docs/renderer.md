@@ -210,6 +210,9 @@ GXPosition.., raw FIFO bytes (stream) ──────────────
 The layer writes NV097 methods itself. The driver owns the targets, `CONTROL0`, the depth format and presenting. Order:
 `gx_set_driver`, `gx_set_target`, then the game's `GXInit`.
 
+Until there is a driver every call is safe: state is kept, draws and copies are dropped, waits return at once. The log says so
+once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other note.
+
 - Call `GXFlush()` before anything else uses the GPU, `gx_state_lost()` after it. `gx_constants_lost(0, 2)` if only
   D3D8's viewport rows were overwritten.
 - Call `gx_poll()` once a frame or from the vertical blank: it runs the draw-done and draw-sync callbacks.
@@ -223,7 +226,8 @@ The layer writes NV097 methods itself. The driver owns the targets, `CONTROL0`, 
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
 | Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame`) |
-| Static data | 14,377 | no single object over 6 KB |
+| Static data | 13,787 | no single object over 6 KB |
+| Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
 The FIFO block is 512 KB and 115,712 of it are used. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
@@ -241,7 +245,8 @@ worked back from the registers, which hold about 11 bits of it.
 
 `python3 tests/gx/run.py` checks all of it on a PC (`--sanitize` too): random calls against a slow reference on a small model of the
 NV2A, the same calls with everything sent again, evictions, a ring that wraps under a slow GPU, lists, and that every call in
-Petari's source is listed and has Petari's signature. The model checks words, not pixels: nothing here has run on a console yet.
+Petari's source is listed and has Petari's signature. The builds use Petari's headers directly; `libc.h` evens out its C headers, whose `uint32_t` is another
+type than in `src/gx/`. The model checks words, not pixels: nothing here has run on a console yet.
 
 ## Effects that need their own version
 

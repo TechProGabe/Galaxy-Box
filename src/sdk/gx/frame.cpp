@@ -155,7 +155,8 @@ GXFifoObj* GXInit(void* base, u32 size) {
     memset(&frame, 0, sizeof frame);
     if (!hw.memory_set) hw.memory = (uintptr_t)base & ~(uintptr_t)0x1FFFFFFF;
     /* The game's FIFO memory: the chip that read it is gone, so the program caches live there. */
-    if (!draw_setup((uint8_t*)base, (uint32_t)size)) note(N_no_driver, (uint32_t)size, kFifoUsed);
+    if (!hw.drv) note(N_no_driver);
+    if (!draw_setup((uint8_t*)base, (uint32_t)size)) note(N_fifo_small, (uint32_t)size, kFifoUsed);
     Fifo& f = *(Fifo*)&fifo_obj;
     memset(&fifo_obj, 0, sizeof fifo_obj);
     f.base = (u8*)base;

@@ -9,6 +9,15 @@ namespace gx {
 Hw hw;
 Stats gx_stats;
 
+} /* namespace gx */
+} /* namespace gxb */
+
+/* The log's way in for src/sdk/: src/hw/main.cpp, or src/sdk/stubs.cpp in the host build. It puts "stub: " in front. */
+extern "C" void gxb_log_stub(const char* text);
+
+namespace gxb {
+namespace gx {
+
 /* ---- notes ---- */
 
 namespace {
@@ -40,7 +49,7 @@ char* add_hex(char* p, char* end, uint32_t v) {
 const char* drawing = nullptr;
 
 void say(const char* name, const char* text, const uint32_t* v, int n) {
-    if (!hw.drv || !hw.drv->log) return;
+    if (hw.drv && !hw.drv->log) return;
     char line[256], *p = line, *const end = line + sizeof line - 1;
     p = add_text(p, end, "gx: ");
     p = add_text(p, end, name);
@@ -49,7 +58,8 @@ void say(const char* name, const char* text, const uint32_t* v, int n) {
     for (int i = 0; i < n; i++) p = add_hex(p, end, v[i]);
     if (drawing) p = add_text(add_text(p, end, " in "), end, drawing);
     *p = 0;
-    hw.drv->log(line);
+    if (hw.drv) hw.drv->log(line);
+    else gxb_log_stub(line);
 }
 
 bool same(const char* a, const char* b) {

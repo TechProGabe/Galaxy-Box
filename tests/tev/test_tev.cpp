@@ -441,7 +441,44 @@ static bool check_alpha_tests() {   // every pair of functions and operators
     return !bad;
 }
 
+// ---- the same answer every time ----
+// The compiler compares its nodes byte by byte, so a bit that nothing sets would make the answer depend on what was on
+// the stack before. Fills the stack with different values and compiles each state again.
+__attribute__((noinline)) static void fill_stack(int value) {
+    volatile char area[60000];
+    for (size_t i = 0; i < sizeof area; i++) area[i] = (char)value;
+}
+
+static bool check_repeats(long count) {
+    std::vector<State> states;
+    // the state that showed it: found equal nodes only while the stack held small values
+    static const uint8_t kFound[32] = {1, 0x0b, 0x77, 0, 0, 0, 1, 0x55, 1, 0, 0, 0, 0, 0, 0, 0,
+                                       0xca, 0xf8, 0x47, 0x75, 0, 0x10, 0x10, 0, 0, 3, 5, 0x52, 9, 0, 0, 0};
+    State s;
+    memset(&s, 0, sizeof s);
+    memcpy(&s, kFound, sizeof kFound);
+    states.push_back(s);
+    Rng r = {0x9E3779B97F4A7C15ull | 1};
+    for (long i = 0; i < count; i++) states.push_back(i % 2 ? nasty(r) : realistic(r, 1 + r.below(6)));
+    long differ = 0;
+    for (const State& state : states) {
+        Program p[2];
+        static const int kFill[] = {0, 0x20, 0x55, 0xFF};
+        for (int i = 0; i < 4; i++) {
+            Program& to = p[i > 0];
+            memset(&to, 0, sizeof to);
+            fill_stack(kFill[i]);
+            compile(state, &to);
+            if (i && memcmp(&p[0], &p[1], sizeof(Program))) { differ++; break; }
+        }
+    }
+    printf("%zu states compiled four times over different stacks: %ld differ\n%s\n", states.size(), differ,
+           differ ? "FAILED" : "PASSED");
+    return !differ;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 2 && !strcmp(argv[1], "--repeat")) return check_repeats(2000) ? 0 : 1;
     long count = 5000;
     int pixels = 200;
     uint64_t seed = 1;

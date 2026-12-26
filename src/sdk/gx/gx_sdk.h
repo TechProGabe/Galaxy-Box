@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The GX types and names this folder uses. With GXB_GX_PETARI defined they come from Petari's headers, which the
- * game is built with; tests/gx/run.py builds the folder that way to prove that every function here has the
- * signature the game calls. Without it they come from below, so our own build and the host tests need no Petari.
+ * The GX types and names this folder uses. In the Xbox and host builds they come from Petari's headers, which
+ * also proves that every function here has the signature the game calls. In the tests they come from below, so
+ * those need no Petari.
  * Values are GX's; sizes are the console's. */
 #ifndef GXB_GX_SDK_H
 #define GXB_GX_SDK_H
+
+#include "libc.h"
 
 #ifdef GXB_GX_PETARI
 #include <revolution/gd.h>

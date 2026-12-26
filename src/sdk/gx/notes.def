@@ -1,6 +1,8 @@
 /* NOTE(name, text): what the layer can't do as GX does. Logged once each, by name, with up to four values.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 NOTE(no_driver, "draws are dropped: no driver is set")
+NOTE(no_caches, "draws are dropped: GXInit wasn't called or its block was too small")
+NOTE(fifo_small, "GXInit's block is too small for the program caches (size, needed)")
 NOTE(ring_too_small, "draw dropped: its vertices don't fit the ring (bytes, ring)")
 NOTE(vertex_missing, "a draw got fewer vertices than GXBegin promised (missing)")
 NOTE(vertex_outside, "vertex data outside GXBegin (byte)")

@@ -9,6 +9,8 @@
 #ifndef GXB_GX_BACKEND_H
 #define GXB_GX_BACKEND_H
 
+#include "libc.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -62,7 +64,7 @@ struct Driver {
 
     /* --- may be NULL --- */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
-    void (*log)(const char* line);
+    void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
 };
 
 enum {

@@ -31,7 +31,8 @@ struct Op {
     uint8_t v;         // V_*
     uint8_t map : 3;
     uint8_t ch : 1;    // color operation: 0 rgb, 1 alpha in all three; alpha operation: 0 blue, 1 alpha
-    uint8_t rn : 1;    // the register may be negative where the value means 0
+    uint8_t rn : 4;    // the register may be negative where the value means 0. Wide, so that no bit is unused: nodes
+                       // are compared byte by byte, and nothing sets unused bits
     uint16_t ref;      // V_CONST
 };
 const Op kZero = {V_ZERO, M_UID, 0, 0, 0};
@@ -118,6 +119,7 @@ struct Node {
     uint8_t live, stage, last, unit, phys;
 };
 enum { kNodeKey = offsetof(Node, in_unit_range) };
+static_assert(__has_unique_object_representations(Node), "Builder::add compares nodes with memcmp");
 
 // ---- the running color through the stages, for splitting ----
 struct Chain {

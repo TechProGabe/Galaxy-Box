@@ -1029,7 +1029,7 @@ bool resolve(const Source& s) {
 
 bool draw_ready() {
     if (!hw.drv || !tev_cache.ready()) {
-        note(N_no_driver);
+        note(hw.drv ? N_no_caches : N_no_driver);
         return false;
     }
     return true;

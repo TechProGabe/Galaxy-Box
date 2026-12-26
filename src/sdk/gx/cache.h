@@ -9,6 +9,8 @@
 #ifndef GXB_GX_CACHE_H
 #define GXB_GX_CACHE_H
 
+#include "libc.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
