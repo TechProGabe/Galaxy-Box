@@ -5,13 +5,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 #include <utility>
 
 namespace {
 
 // JKRHeap, JKRSolidHeap and JKRExpHeap, as src/port/layout_asserts.cpp and Petari's headers have them.
 enum : u32 { kStart = 0x30, kEnd = 0x34, kSize = 0x38, kSolidFree = 0x6C, kSolidHead = 0x70, kSolidTail = 0x74, kFreeList = 0x78 };
-enum : u32 { kBlockSize = 4, kBlockNext = 12 };
+enum : u32 { kBlockSize = 4, kBlockNext = 12, kBlockHead = 16 };
+enum : u32 { kHeapHead = 0x80 };  // at least so much of a heap's block is the heap itself
 enum : u32 { kReadTo = 8 };  // GxbPackRead::to
 
 constexpr u32 kMB = 1u << 20, kAbove = 0x80000000u + 64 * kMB;
@@ -25,6 +27,9 @@ const struct More { const char* id; u32 region, bytes; } kMore[] = {
 
 Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8), exp_(k_.symbol("vtable for JKRExpHeap") + 8) {
     more_room(more, less);
+    for (const char* name : {"JKRExpHeap::create(unsigned long, JKRHeap*, bool)", "JKRSolidHeap::create(unsigned long, JKRHeap*, bool)"}) makers_.insert(k_.symbol(name));
+    const char* const unit = "JKRUnitHeap::create(unsigned long, unsigned long, unsigned long, JKRHeap*, bool)";
+    if (k_.has(unit)) units_.insert(k_.symbol(unit));
     k_.observe("gxb_mem_watch", [this, less](Thread& t) {
         const u32 at = Machine::arg(t, 1);
         // The scene's two heaps get what is left of their regions, so nobody asks for their size: here all but so much is in use from the start
@@ -36,14 +41,14 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
         Heap& heap = heaps_[at] = Heap();
         heap.id = k_.string(Machine::arg(t, 0));
         heap.has = on_console(heap, room(at).size);
-        changed_ = true;
+        look();
     });
     k_.observe("gxb_mem_unwatch", [this](Thread& t) { heaps_.erase(Machine::arg(t, 0)); });
     k_.observe("gxb_mem_scene_end", [this](Thread& t) { print(Machine::arg(t, 0) ? k_.string(Machine::arg(t, 0)) : ""); });
     for (const char* name : {"JKRExpHeap::do_alloc(unsigned long, int)", "JKRSolidHeap::do_alloc(unsigned long, int)"}) {
         k_.observe(name, [this](Thread& t) {
-            look();
-            asked_[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0), chain(t)});
+            finished(t.cpu.r[ECX]);
+            asked_[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0), chain(t), runs(t, makers_)});
             const u32 back = k_.load<u32>(t.cpu.r[ESP]);
             if (!returns_.insert(back).second) return;
             k_.observe_at(back, [this](Thread& s) {
@@ -57,15 +62,19 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
     }
     // A heap in a block of another often gets all that is left, for a while. What is free inside of it isn't used.
     k_.observe("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [this](Thread& t) {
-        if (around(t.cpu.r[ECX])) inner_.insert(t.cpu.r[ECX]);
+        const u32 at = t.cpu.r[ECX], bytes = Machine::arg(t, 1);
+        if (!around(at)) return;
+        if (!blocks_.count(at) || inner_.count(at)) return void(inner_[at] = bytes);
+        // Two kinds stay as full as they are now: equal pieces, all set aside, and the one of src/sdk/particle/pool.cpp, which only fills a place
+        if (bytes && !runs(t, units_)) throw std::runtime_error("a heap in a block that counts as full, because none of the functions known to make one asked for it");
     });
     k_.observe("JKRExpHeap::do_free(void*)", [this](Thread& t) {
-        look();
         const u32 at = Machine::arg(t, 0);
         const auto block = blocks_.find(at);
         if (block != blocks_.end()) gave(at, at + block->second.bytes);
     });
     k_.observe("JKRExpHeap::do_resize(void*, unsigned long)", [this](Thread& t) {
+        finished(Machine::arg(t, 0));  // JKRExpHeap::adjustSize() and JKRSolidHeap's
         const auto block = blocks_.find(Machine::arg(t, 0));
         if (block == blocks_.end()) return;
         const u32 bytes = Machine::arg(t, 1);
@@ -110,8 +119,13 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
 Census::Room Census::room(u32 heap) const {
     Room room = {k_.load<u32>(heap + kSize), 0, 0};
     const u32 kind = k_.load<u32>(heap);
+    const auto inner = inner_.find(heap);
+    if (inner != inner_.end() && inner->second) {
+        room.size = inner->second;
+        room.free = room.piece = room.size - (kind == exp_ ? kBlockHead : 0);
+        return room;
+    }
     if (kind == solid_) room.free = room.piece = k_.load<u32>(heap + kSolidFree);
-    // Another kind has no list of what is free: a heap that isn't finished yet, or the one of src/sdk/particle/pool.cpp, which only fills a place
     if (kind != exp_) return room;
     for (u32 block = k_.load<u32>(heap + kFreeList); block; block = k_.load<u32>(block + kBlockNext)) {
         room.free += k_.load<u32>(block + kBlockSize);
@@ -120,10 +134,8 @@ Census::Room Census::room(u32 heap) const {
     return room;
 }
 
-// Not right after a block was taken: if it is for a heap, that one isn't there yet.
+// Right after a block was taken. Later would be another thread's turn, and what it finds would depend on when that comes.
 void Census::look() {
-    if (!changed_) return;
-    changed_ = false;
     for (auto& [at, heap] : heaps_) {
         const u32 used = in_use(at);
         if (used > heap.peak) heap.peak = used, heap.peak_files = heap.files, heap.peak_number = number_;
@@ -133,17 +145,28 @@ void Census::look() {
 u32 Census::in_use(u32 heap) const {
     const Room all = room(heap);
     u32 used = all.size - all.free;
-    for (auto one = inner_.lower_bound(k_.load<u32>(heap + kStart)); one != inner_.end() && *one < k_.load<u32>(heap + kEnd); ++one) used -= room(*one).free;
+    for (auto one = inner_.lower_bound(k_.load<u32>(heap + kStart)); one != inner_.end() && one->first < k_.load<u32>(heap + kEnd); ++one) used -= room(one->first).free;
     return used;
+}
+
+bool Census::runs(const Thread& t, const std::set<u32>& functions) const {
+    return std::any_of(t.cpu.frames.begin(), t.cpu.frames.end(), [&](const auto& frame) { return frame.place >= t.cpu.r[ESP] && functions.count(frame.function); });
+}
+
+// Somebody uses this heap now, so what is in its memory is right.
+void Census::finished(u32 heap) {
+    const auto inner = inner_.find(heap);
+    if (inner != inner_.end()) inner->second = 0;
 }
 
 void Census::took(const Asked& asked, u32 at) {
     // What was there before is gone, however it went.
     gave(at, at + std::max(asked.bytes, 1u));
     blocks_[at] = {asked.bytes, ++number_, false, asked.chain};
-    changed_ = true;
+    if (asked.for_heap && around(at)) inner_[at] = asked.bytes - kHeapHead;
     const auto found = heaps_.find(asked.heap);
     if (found != heaps_.end()) ++found->second.allocations;
+    look();
 }
 
 u32 Census::chain(const Thread& t) {
@@ -162,7 +185,7 @@ void Census::print_callers(const std::string& scene, u32 at, const Heap& heap) c
     const u32 end = k_.load<u32>(at + kEnd);
     for (auto block = blocks_.lower_bound(k_.load<u32>(at + kStart)); block != blocks_.end() && block->first < end; ++block) {
         const auto inner = inner_.lower_bound(block->first);
-        if (block->second.file || (inner != inner_.end() && *inner - block->first < block->second.bytes)) continue;  // of a heap in it, its blocks count
+        if (block->second.file || (inner != inner_.end() && inner->first - block->first < block->second.bytes)) continue;  // of a heap in it, its blocks count
         Sum& sum = chains[block->second.chain];
         sum.bytes += block->second.bytes, ++sum.blocks;
     }
@@ -283,8 +306,8 @@ void Census::print(const std::string& scene) {
         const Room now = room(at);
         const u32 used = in_use(at);
         u32 piece = now.piece;  // or in a heap inside of it: the sound system puts all that is left of audio.heap into one of its own
-        for (auto one = inner_.lower_bound(k_.load<u32>(at + kStart)); one != inner_.end() && *one < k_.load<u32>(at + kEnd); ++one) {
-            piece = std::max(piece, room(*one).piece);
+        for (auto one = inner_.lower_bound(k_.load<u32>(at + kStart)); one != inner_.end() && one->first < k_.load<u32>(at + kEnd); ++one) {
+            piece = std::max(piece, room(one->first).piece);
         }
         printf("heap %s %s has=%lld size=%u peak=%u peak_files=%u used=%u files=%u free=%u piece=%u blocks=%u\n", scene.empty() ? "-" : scene.c_str(),
                heap.id.c_str(), static_cast<long long>(heap.has), now.size, heap.peak, heap.peak_files, used, heap.files, now.free, piece, heap.allocations);

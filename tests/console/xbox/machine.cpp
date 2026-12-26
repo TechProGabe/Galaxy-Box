@@ -451,6 +451,15 @@ void Machine::observe_at(u32 address, Native f) {
         return true;
     });
 }
+void Machine::observe_too(const std::string& name, Native f) {
+    const u32 at = symbol(name);
+    const auto old = traps_.find(at);
+    trap(at, [f, before = old == traps_.end() ? nullptr : old->second.f](Thread& t) {
+        const bool go_on = !before || before(t);
+        if (go_on) f(t);
+        return go_on;
+    });
+}
 u32 Machine::function(std::function<u32(Script&)> body) {
     const u32 at = next_trap_++;
     trap(at, [this, body](Thread& t) {
