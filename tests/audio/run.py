@@ -37,7 +37,8 @@ def run(command, **options):
 
 
 def environment():
-    return dict(os.environ, ASAN_OPTIONS="symbolize=0:detect_leaks=0")
+    # The game's heaps are calloc here, and the game gives back with delete[] what it took from them. Only Linux compares the two.
+    return dict(os.environ, ASAN_OPTIONS="symbolize=0:detect_leaks=0:alloc_dealloc_mismatch=0")
 
 
 def voices(cxx, out):

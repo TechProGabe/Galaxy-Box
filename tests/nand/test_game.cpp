@@ -60,7 +60,9 @@ void frame() {
 
 // Until the game has nothing to do (0) or waits for the player in this window.
 void until(const char* window) {
-    for (int i = 0; i < 20000; ++i) {
+    // Frames pass much faster here than the drive's copies do under the thread sanitizer, so it gives up by the clock.
+    const Clock::time_point start = Clock::now();
+    for (int i = 0; i < 20000 || Clock::now() - start < std::chrono::minutes(3); ++i) {
         frame();
         if (!game_active() || game_window() == 1 || game_window() == 3) break;
     }
