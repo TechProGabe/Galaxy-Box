@@ -11,7 +11,7 @@
    use, and a slow disk. The game's own FileLoader, FileHolder and JKRArchive load every archive, and every file must be what this
    script finds in the pack with a parser of its own. Then scene changes in the middle of loads, reads beside them, a heap that is
    too small, damage, and a disk that stops.
-3. test_start.cpp: the same program from its entry point through gxbGameMain to the logo scene.
+3. test_start.cpp: the same program from its entry point through gxbGameMain to the logo scene, and out of the game from there.
 
 What this can't show: the real kernel, disk, GPU, caches and speed. console.h says what stands in for unfinished cards.
 """
@@ -172,6 +172,7 @@ def main():
             if words not in text:
                 sys.exit(f"{what}: the message should say '{words}':\n{text}")
             print(f"{what}: {text.splitlines()[0]}")
+        print(packs.run([temp / "test_start", options.build, temp / "stage" / "GALAXY.GXP", "quit"]).strip())
         print(packs.run([temp / "test_start", options.build, temp / "stage" / "GALAXY.GXP", *(["trace"] if options.trace else [])]).strip())
     print("all good")
 

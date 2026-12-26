@@ -3,8 +3,9 @@
 // The start of the game (card S06): default.xbe from its entry point through gxbGameMain to the logo scene, and on through the permanent
 // archives to the first model (card G06), on the made-up console.
 //
-//   test_start <folder with default.xbe> <GALAXY.GXP> [trace]
+//   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit]
 //
+// quit: in the logo scene, hold the buttons that end the game, until it leaves.
 // trace: print the log, and the first time each part of the start runs.
 #include <stdio.h>
 #include <unistd.h>
@@ -39,6 +40,7 @@ int main(int argc, char** argv) {
     int code = 1;
     size_t next = 0;
     std::string order;
+    const std::string what = argc > 3 ? argv[3] : "";
     Console console(argv[1]);
     const auto once = [&](const std::string& name, std::function<void(Thread&)> then) {
         console.observe(name, [seen = false, then](Thread& t) mutable {
@@ -46,7 +48,7 @@ int main(int argc, char** argv) {
             seen = true;
         });
     };
-    if (argc > 3) {
+    if (what == "trace") {
         console.print = true;
         for (const char* part : {"::execute(Spine*) const", "LogoScene", "HeapMemoryWatcher::", "Holder::init"}) {
             for (const std::string& name : console.names_with(part)) {
@@ -56,6 +58,7 @@ int main(int argc, char** argv) {
         }
     }
     for (const char* step : steps) {
+        if (what == "quit") break;  // the other run looks at these
         // GameSystem::init() may be inlined, and then there's nothing to watch.
         if (console.names_with(step).empty()) {
             order += std::string("  (inlined: ") + step + ")\n";
@@ -66,6 +69,15 @@ int main(int argc, char** argv) {
             while (next < std::size(steps) && console.names_with(steps[next]).empty()) ++next;
             if (next >= std::size(steps) || strcmp(steps[next], step) != 0) throw std::runtime_error(std::string(step) + " came too early");
             ++next;
+        });
+    }
+    bool left = false;
+    if (what == "quit") {
+        console.replace("LogoScene::calcAnim()", [&](Script& s) { return s.call("gxbRemoteQuit()"); });
+        console.replace("gxb_leave_game", [&](Script& s) {
+            left = true;
+            for (;;) s.sleep_ms(1000);
+            return 0u;
         });
     }
     std::ifstream file(argv[2], std::ios::binary);
@@ -88,6 +100,13 @@ int main(int argc, char** argv) {
     };
     try {
         console.power_on();
+        if (what == "quit") {
+            console.run([&] { return left || console.now > 20'000'000'000ull; });
+            if (!left) throw std::runtime_error("the game didn't leave");
+            printf("quit: the game left after %.1f s\n", static_cast<double>(console.now) / 1e9);
+            fflush(stdout);
+            _exit(0);
+        }
         // The scenario data is the last thing that comes from the pack here, found through the list of /StageData's folders.
         console.run([&] { return console.now > 20'000'000'000ull || !galaxy.empty(); });
         if (next != std::size(steps)) throw std::runtime_error(std::string("the start never got to ") + steps[next]);
@@ -102,7 +121,7 @@ int main(int argc, char** argv) {
         code = 0;
     } catch (const std::exception& e) {
         printf("%.3f s: %s\n", static_cast<double>(console.now) / 1e9, e.what());
-        if (argc > 3) printf("%s", console.all_threads().c_str());
+        if (what == "trace") printf("%s", console.all_threads().c_str());
     }
     fflush(stdout);
     _exit(code);  // threads of scripts may still wait
