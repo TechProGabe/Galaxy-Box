@@ -103,6 +103,7 @@ struct Marks {                            /* the most seen since start() */
     uint32_t copies_bytes;                /* held at one time */
     uint32_t copies_early;                /* times one had to go in the picture that used it. Not a mark: all since start() */
     uint32_t copy_pixels;                 /* in one frame */
+    uint32_t draws, joined;               /* the frame with the most draws, and how many of those were joined to the one before */
 };
 extern Marks most;
 
