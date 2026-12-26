@@ -79,6 +79,24 @@ void note(NoteId id, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
     say(kNotes[id].name, kNotes[id].text, v, 4);
 }
 
+#ifdef GXB_DEVELOPER
+void note_bytes(const char* name, uint32_t number, const void* bytes, uint32_t n) {
+    if (!hw.drv || !hw.drv->log) return;
+    const uint8_t* b = (const uint8_t*)bytes;
+    for (uint32_t at = 0; at < n; at += 64) {
+        char line[256], *p = line, *const end = line + sizeof line - 1;
+        p = add_hex(add_text(add_text(p, end, "gx: "), end, name), end, number);
+        p = add_text(add_hex(p, end, at), end, ": ");
+        for (uint32_t i = at; i < n && i < at + 64; i++)
+            if (p + 2 <= end) *p++ = "0123456789abcdef"[b[i] >> 4], *p++ = "0123456789abcdef"[b[i] & 15];
+        if (owner) p = add_text(add_text(p, end, " in "), end, owner);
+        if (part) p = add_text(add_text(p, end, ", material "), end, part);
+        *p = 0;
+        hw.drv->log(line);
+    }
+}
+#endif
+
 void stub(const char* call, uint32_t a, uint32_t b, uint32_t c) {
     for (StubCount& s : stubs) {
         if (!s.name) {

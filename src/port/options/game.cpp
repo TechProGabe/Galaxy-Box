@@ -14,6 +14,7 @@
 #include "gxb/options.h"
 #include "gxb/pack.h"
 #include "gxb/shaders.h"
+#include "gxb/video.h"
 #include "gxb/watchdog.h"
 #include "hw/video.h"
 #include "port/stage_list.h"
@@ -103,6 +104,7 @@ void between() {
 #if GXB_DEVELOPER
     gxb_stage_list_held();
 #endif
+    gxb_video_borders();
 }
 
 }  // namespace

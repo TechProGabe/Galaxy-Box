@@ -39,14 +39,20 @@ constexpr SettingPage kVideo = SettingPage::kVideo, kControls = SettingPage::kCo
                       kSystem = SettingPage::kSystem;
 
 #define GXB_RANGE(name, min, max, step, preset, unit) name, kRange, min, max, step, preset, unit, {}
+// The last value is a word, not a number: the port chooses
+#define GXB_RANGE_AUTO(name, min, max, step, unit) name, kRange, min, (max) + 1, step, (max) + 1, unit, {"auto"}
 #define GXB_CHOICE2(name, preset, a, b) name, kChoice, 0, 1, 1, preset, "", {a, b}
 #define GXB_CHOICE3(name, preset, a, b, c) name, kChoice, 0, 2, 1, preset, "", {a, b, c}
 #define GXB_SWITCH(name, preset) GXB_CHOICE2(name, preset, "off", "on")
 
 // name, type, range, default; page, needs a restart, the feature is there; the row's text; its line of help.
 const SettingInfo kTable[] = {
-    {GXB_CHOICE2("output", 0, "480p", "480i"), kVideo, true, false, "Video output", "480p needs component cables."},
-    {GXB_CHOICE3("widescreen", 0, "auto", "on", "off"), kVideo, true, false, "Widescreen", "auto follows the dashboard."},
+    {GXB_CHOICE2("output", 0, "480p", "480i"), kVideo, true, true, "Video output", "480p needs component cables and the dashboard's setting."},
+    {GXB_CHOICE3("widescreen", 0, "auto", "on", "off"), kVideo, true, true, "Widescreen", "auto follows the dashboard."},
+    {GXB_RANGE_AUTO("picture_width", 85, 100, 1, "%"), kVideo, false, true, "Picture width", "Until the TV shows the whole green frame. auto is as on a Wii."},
+    {GXB_RANGE_AUTO("picture_height", 85, 100, 1, "%"), kVideo, false, true, "Picture height", "Until the TV shows the whole green frame."},
+    {GXB_RANGE("picture_across", -48, 48, 2, 0, ""), kVideo, false, true, "Move right, left", "Minus is left. Only as far as there is room."},
+    {GXB_RANGE("picture_down", -48, 48, 2, 0, ""), kVideo, false, true, "Move down, up", "Minus is up. Only as far as there is room."},
     {GXB_CHOICE2("frame_rate", 0, "30", "60"), kVideo, false, false, "Frame rate", "60 when there is time for it."},
     {GXB_CHOICE3("bloom", 0, "full", "simple", "off"), kVideo, false, true, "Bloom", "The glow around bright things."},
     {GXB_SWITCH("flicker_filter", 1), kVideo, false, false, "Flicker filter", "Calms thin lines on interlaced screens."},
@@ -162,13 +168,17 @@ bool parse(int id, Span from, int& value) {
     if (from.length && from.at[from.length - 1] == '%') {
         from = trimmed(from.at, from.at + from.length - 1);
     }
+    if (s.choices[0] && same(from, s.choices[0])) return value = s.max, true;
+    const bool minus = from.length && from.at[0] == '-';
+    if (minus) ++from.at, --from.length;
     if (!from.length || from.length > 6) return false;
     int number = 0;
     for (unsigned i = 0; i < from.length; ++i) {
         if (from.at[i] < '0' || from.at[i] > '9') return false;
         number = number * 10 + (from.at[i] - '0');
     }
-    if (number < s.min || number > s.max) return false;
+    if (minus) number = -number;
+    if (number < s.min || number > s.max - (s.choices[0] ? 1 : 0)) return false;
     return value = number, true;
 }
 
@@ -187,6 +197,7 @@ unsigned make_line(char (&line)[kLineMost], int id, Span comment) {
     const SettingInfo& s = kTable[id];
     char value[8];
     if (s.kind == kChoice) snprintf(value, sizeof value, "%s", s.choices[values[id]]);
+    else if (s.choices[0] && values[id] == s.max) snprintf(value, sizeof value, "%s", s.choices[0]);
     else snprintf(value, sizeof value, "%d", values[id]);
     char left[40];
     snprintf(left, sizeof left, "%s = %s", s.name, value);
@@ -197,7 +208,8 @@ unsigned make_line(char (&line)[kLineMost], int id, Span comment) {
         length = snprintf(line, sizeof line, "%-24s ; %s%s%s%s%s. %s%s", left, s.choices[0], ", ", s.choices[1], s.max > 1 ? ", " : "",
                           s.max > 1 ? s.choices[2] : "", s.help, s.ready ? "" : " Not used yet.");
     } else {
-        length = snprintf(line, sizeof line, "%-24s ; %d to %d. %s%s", left, s.min, s.max, s.help, s.ready ? "" : " Not used yet.");
+        length = snprintf(line, sizeof line, "%-24s ; %d to %d%s%s. %s%s", left, s.min, s.choices[0] ? s.max - 1 : s.max, s.choices[0] ? ", " : "",
+                          s.choices[0] ? s.choices[0] : "", s.help, s.ready ? "" : " Not used yet.");
     }
     const unsigned n = length < static_cast<int>(sizeof line) - 2 ? static_cast<unsigned>(length) : sizeof line - 3;
     line[n] = '\r';

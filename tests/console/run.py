@@ -56,7 +56,7 @@ import statehash  # noqa: E402
 import sym  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
-OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
+OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap RIGHT\nfile-select+1.3 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
@@ -418,7 +418,7 @@ def main():
         if len(opened.stills) != 4 or len(opened.pictures) < count:
             problems.append(f"the options screen changed {len(opened.stills)} times, not 4")
         else:
-            screens = [more[name] for name, _ in opened.stills]  # opened, down, 90%, saving
+            screens = [more[name] for name, _ in opened.stills]  # opened, down, "Widescreen" on, saving
             problems += filter(None, [compare("options", small(*screens[2]), options.update)])
             if any(outside_of_safe(*screen) for screen in screens):
                 problems.append("the options screen draws outside of the safe borders")

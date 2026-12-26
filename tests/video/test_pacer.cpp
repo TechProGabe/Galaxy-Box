@@ -241,10 +241,33 @@ void test_modes() {
     check(mode_score(p60, false) > mode_score(i60, false) && mode_score(i60, false) > mode_score(i50, false) && mode_score(i50, false) >= 0, "order");
     check(mode_score(p60w, true) > mode_score(p60, true) && mode_score(p60, true) > mode_score(i60w, true), "wide order");
     check(mode_score(i60, true) > mode_score(i50w, true), "50 Hz over 60 for the wide signal");
+    check(mode_score(i60, false, true) > mode_score(p60, false, true) && mode_score(p60, false, true) >= 0, "480i asked for, and a cable that has only 480p");
     for (const Mode& m : {p60w, i60w, i50w}) check(mode_score(m, false) < 0, "a wide signal nobody asked for");
     for (const Mode& m : {Mode{720, 480, 60, true, false, false}, Mode{1280, 720, 60, true, true, false}, Mode{640, 576, 50, false, false, false},
                           Mode{1920, 1080, 60, false, true, false}, Mode{640, 480, 60, true, false, true}})
         check(mode_score(m, true) < 0, "%u x %u", m.width, m.height);
+}
+
+void test_area() {
+    using gxb::core::Area;
+    using gxb::core::picture_area;
+    using gxb::core::Wish;
+    const auto is = [](const Area& a, int x, int y, int width, int height, const char* what) {
+        check(a.x == x && a.y == y && a.width == width && a.height == height, "%s: %d, %d, %d x %d", what, a.x, a.y, a.width, a.height);
+    };
+    is(picture_area(640, 456, {100, 100, 0, 0}, false, false), 0, 12, 640, 456, "pixel for pixel");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, false), 12, 12, 608, 456, "as on a Wii");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, true), 6, 12, 620, 456, "as on a Wii, 16:9");
+    is(picture_area(640, 456, {0, 0, 0, 0}, true, false), 0, 12, 640, 456, "480p");
+    is(picture_area(640, 456, {95, 0, 0, 0}, true, false), 16, 12, 608, 456, "480p, 95 %");
+    is(picture_area(640, 456, {100, 100, 48, 48}, false, false), 0, 24, 640, 456, "no room to the side");
+    for (int width = 0; width <= 100; width = width ? width + 1 : 85)
+        for (int height = 0; height <= 100; height = height ? height + 1 : 85)
+            for (int move = -48; move <= 48; move += 2) {
+                const Area a = picture_area(640, 456, {width, height, move, -move}, false, false);
+                check(a.x >= 0 && a.y >= 0 && a.x + a.width <= 640 && a.y + a.height <= 480 && !(a.width & 3) && !(a.height & 3) && a.width >= 540 &&
+                          a.height >= 384, "%d %d %d: %d, %d, %d x %d", width, height, move, a.x, a.y, a.width, a.height);
+            }
 }
 
 }  // namespace
@@ -257,5 +280,6 @@ int main() {
     test_clock_jumps();
     test_change();
     test_modes();
+    test_area();
     printf("pacer: %d checks ok\n", checks);
 }

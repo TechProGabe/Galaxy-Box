@@ -134,6 +134,7 @@ endif()
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/sdk/nand/nand.cpp src/port/autopad.cpp src/port/autopad_game.cpp
     src/port/settings.cpp src/port/options/game.cpp src/port/stage_list.cpp src/port/stage_list_draw.cpp src/port/stage_list_game.cpp src/port/statehash.cpp
+    src/sdk/gx/draw.cpp src/sdk/gx/hw.cpp
     third_party/petari/src/Game/LiveActor/LiveActor.cpp third_party/petari/src/Game/LiveActor/Binder.cpp
     third_party/petari/src/Game/System/FileLoader.cpp third_party/petari/src/Game/System/GameSequenceProgress.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)
 endif()
