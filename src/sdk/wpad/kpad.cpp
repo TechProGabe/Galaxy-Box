@@ -12,6 +12,7 @@
 
 #include "gxb/log.h"
 #include "gxb/pad.h"
+#include "gxb/tilt.h"
 #include "sdk/wpad/remote.h"
 
 // src/sdk/wpad/game.cpp; the host build has no game to ask.
@@ -320,6 +321,7 @@ void KPADInit() {
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
     gxb::remote_hooks.pointer = gxb::pointer_step;
+    gxb::remote_hooks.tilt = gxb::tilt_step;
     gxb::remote_players(2);  // the co-star's pad may come and go at any time
 #endif
 }

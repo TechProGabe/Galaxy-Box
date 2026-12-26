@@ -64,7 +64,7 @@ const SettingInfo kTable[] = {
     {GXB_SWITCH("invert_y", 0), kControls, false, false, "Invert camera Y", "Turns the camera the other way, up and down."},
     {GXB_RANGE("rumble", 0, 100, 10, 100, "%"), kControls, false, true, "Rumble", "Motor strength. 0% turns it off."},
     {GXB_RANGE("dead_zone", 0, 50, 2, 24, "%"), kControls, false, true, "Dead zone", "Stick travel that is ignored. Raise it if it drifts."},
-    {GXB_RANGE("tilt_strength", 50, 150, 10, 100, "%"), kControls, false, false, "Tilt strength", "How far the stick tilts."},
+    {GXB_RANGE("tilt_strength", 50, 150, 10, 100, "%"), kControls, false, true, "Tilt strength", "How far the stick tilts."},
     {GXB_RANGE("music_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Music", "Volume of the music."},
     {GXB_RANGE("effects_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Effects", "Volume of the sound effects."},
     {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, true, "Remote sounds", "The Remote's speaker, on the TV."},

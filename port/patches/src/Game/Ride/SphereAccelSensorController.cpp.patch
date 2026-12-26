@@ -1,0 +1,23 @@
+diff --git a/src/Game/Ride/SphereAccelSensorController.cpp b/src/Game/Ride/SphereAccelSensorController.cpp
+--- a/src/Game/Ride/SphereAccelSensorController.cpp
++++ b/src/Game/Ride/SphereAccelSensorController.cpp
+@@ -4,6 +4,9 @@
+ #include <JSystem/JMath/JMATrigonometric.hpp>
+ #include <JSystem/JMath/JMath.hpp>
+ #include <revolution/wpad.h>
++#ifdef GXB_PORT
++#include "gxb/tilt.h"
++#endif
+ 
+ void SphereAccelSensorController_FORCE_MATCH_SDATA2() {
+     (void)1.0f;
+@@ -76,6 +79,9 @@ void SphereAccelSensorController::update(const TVec3f&) {
+ }
+ 
+ void SphereAccelSensorController::clacXY(f32* pX, f32* pY) {
++#ifdef GXB_PORT
++    gxb_tilt(WPAD_CHAN0, GXB_TILT_BALL);
++#endif
+     f32 accelMargine = isCorePad() ? MR::toRadian(::sCoreAccelDegreMargine) : MR::toRadian(::sSubAccelDegreMargine);
+     f32 accelRange = isCorePad() ? MR::toRadian(::sCoreAccelDegreeRange) : MR::toRadian(::sSubAccelDegreeRange);
+     f32 accelRangeY = isCorePad() ? MR::toRadian(::sCoreAccelDegreeRangeY) : MR::toRadian(::sSubAccelDegreeRangeY);

@@ -15,8 +15,8 @@ struct Vec {
 
 // What the game can't get from buttons alone. A null function means the plain version.
 struct RemoteHooks {
-    // SEAM I03, tilt. Which way is down for each hand, in g and in KPAD's axes: x to the right, y out of the face with the
-    // buttons, z toward the player's end. Both come in as {0, -1, 0}: lying flat, buttons up. Once per step.
+    // Tilt (I03, gxb/tilt.h). Which way is down for each hand, in g and in KPAD's axes: x to the left, y out of the face with the
+    // buttons, z away from the player. Both come in as {0, -1, 0}: lying flat, buttons up. Once per step.
     void (*tilt)(int player, const GxbPad& pad, Vec& remote, Vec& nunchuk);
 
     // The pointer (I04, gxb/pointer.h). Moves x and y, -1 to 1, right and down are positive, by one step of `seconds`. False: it
@@ -53,7 +53,7 @@ constexpr int kSamplesPerSecond = 200, kStepsPerSecond = 60;
 //   fade   so slowly that going back isn't a second swing
 //
 // The next shake goes the other way, as with a real hand. A press during the first 48 samples waits for its turn: before
-// that the game wouldn't take it for a new swing. The Remote shakes along its length, which tilting doesn't use.
+// that the game wouldn't take it for a new swing. The Remote shakes along its length, which only the ball looks at.
 class Shake {
 public:
     enum Hand { kRemote, kNunchuk };

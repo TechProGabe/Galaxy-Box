@@ -1,0 +1,23 @@
+diff --git a/src/Game/Ride/Tamakoro.cpp b/src/Game/Ride/Tamakoro.cpp
+--- a/src/Game/Ride/Tamakoro.cpp
++++ b/src/Game/Ride/Tamakoro.cpp
+@@ -20,6 +20,9 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include <revolution/mtx.h>
+ #include <revolution/wpad.h>
++#ifdef GXB_PORT
++#include "gxb/tilt.h"
++#endif
+ 
+ namespace {
+     static const f32 mBaseRadius = 150.0f;
+@@ -558,6 +561,9 @@ void Tamakoro::exeBindStart() {
+ }
+ 
+ void Tamakoro::exeBindStartLand() {
++#ifdef GXB_PORT
++    gxb_tilt(WPAD_CHAN0, GXB_TILT_BALL);  // upright by the time the ball first asks
++#endif
+     if (MR::isFirstStep(this)) {
+         if (!isNeedTutorial()) {
+             if (MR::isEqualStageName("HellProminenceGalaxy")) {

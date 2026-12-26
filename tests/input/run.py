@@ -7,6 +7,7 @@
 pad      what src/hw/pad.cpp decides, on made-up controllers
 pointer  src/port/pointer.cpp on made-up targets: speed, magnet, jumps between buttons, hiding, player 2
 remote   src/sdk/wpad/ read by the game's own classes, and next to the Wii library's KPAD.c, compiled for this computer
+tilt     src/port/tilt.cpp read by the game's own ray and ball, which are steered along a made-up course
 """
 import argparse
 import json
@@ -27,6 +28,8 @@ CHECKED = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
 GAME = [f"src/Game/System/{name}.cpp" for name in (
     "WPad", "WPadAcceleration", "WPadButton", "WPadHVSwing", "WPadHolder", "WPadInfoChecker", "WPadLeaveWatcher", "WPadPointer",
     "WPadRumble", "WPadRumbleData", "WPadStick", "PauseButtonCheckerInGame")] + ["src/Game/Util/GamePadUtil.cpp"]
+RIDE = [f"src/Game/Ride/{name}.cpp" for name in (
+    "SurfRay", "SurfRayTutorial", "Tamakoro", "TamakoroTutorial", "SphereController", "SpherePadController", "SphereAccelSensorController")] + ["src/JSystem/JMath/JMATrigonometric.cpp"]
 # Nintendo's library gets other names, so that it can stand next to ours.
 RENAMED = """KPADInit KPADRead KPADReset KPADSetAccParam KPADSetBtnRepeat KPADSetPosParam KPADSetHoriParam KPADSetDistParam
     KPADSetSensorHeight WPADInit WPADGetStatus WPADProbe WPADRead WPADGetDataFormat WPADSetDataFormat WPADGetAccGravityUnit
@@ -53,7 +56,9 @@ def pointer(cxx, folder):
     print(run([folder / "pointer"]), end="")
 
 
-def remote(cxx, folder):
+def with_the_game(cxx, folder, name, tests, port, ride=()):
+    """Compiles a test with the game's own classes and runs it. Of the files in `ride` only the functions that the test reaches are kept:
+    the rest of them would need the whole game."""
     if not PETARI.exists():
         sys.exit("third_party/petari is missing: run tools/petari.py sync, or --only pad")
     # The game's flags without the ones for a 32-bit Windows target, as in tests/math/test_math.py.
@@ -70,33 +75,43 @@ def remote(cxx, folder):
              for name in ("MSL_C/include/size_t.h", "MSL_C/include/__internal/__size_t.h")]
     (folder / "overlay.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
     flags += ["-ivfsoverlay", folder / "overlay.json"]
-    sources = [HERE / "test_remote.cpp", HERE / "game_parts.cpp", ROOT / "src/sdk/wpad/kpad.cpp", ROOT / "src/sdk/wpad/remote.cpp",
+    sources = [*(HERE / test for test in tests), ROOT / "src/sdk/wpad/kpad.cpp", ROOT / "src/sdk/wpad/remote.cpp",
                *(PETARI / name for name in GAME)]
     jobs = [[cxx, "-x", "c++", *flags, "-c", source] for source in sources]
+    jobs += [[cxx, "-x", "c++", *flags, "-fno-sanitize=all", "-ffunction-sections", "-fdata-sections", "-c", PETARI / source] for source in ride]
     jobs.append([cxx, "-x", "c++", *flags, *(f"-D{name}=ref_{name}" for name in RENAMED), "-include", "mem.h", "-c", PETARI / "src/RVL_SDK/kpad/KPAD.c"])
-    jobs.append([cxx, "-std=c++17", "-O1", *CHECKED, "-I", ROOT / "include", "-c", ROOT / "src/port/pointer.cpp"])
+    jobs += [[cxx, "-std=c++17", "-O1", *CHECKED, "-I", ROOT / "include", "-I", ROOT / "src", "-c", ROOT / source] for source in port]
     objects, running = [], []
     for number, job in enumerate(jobs):
-        objects.append(folder / f"{number}.o")
+        objects.append(folder / f"{name}{number}.o")
         running.append((job, subprocess.Popen([str(part) for part in [*job, "-o", objects[-1]]], stderr=subprocess.PIPE,
                                               encoding="utf-8", errors="replace")))
     for job, process in running:
         errors = process.communicate()[1]
         if process.returncode:
             sys.exit(f"{job[-1]}:\n" + "\n".join(errors.splitlines()[:30]))
-    run([cxx, *CHECKED, *objects, "-o", folder / "remote"])
-    print(run([folder / "remote"]), end="")
+    keep_reached = ["-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"] if ride else []
+    run([cxx, *CHECKED, *objects, *keep_reached, "-o", folder / name])
+    print(run([folder / name]), end="")
+
+
+def remote(cxx, folder):
+    with_the_game(cxx, folder, "remote", ["test_remote.cpp", "game_parts.cpp"], ["src/port/pointer.cpp"])
+
+
+def tilt(cxx, folder):
+    with_the_game(cxx, folder, "tilt", ["test_tilt.cpp", "game_parts.cpp"], ["src/port/pointer.cpp", "src/port/tilt.cpp"], RIDE)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=["pad", "pointer", "remote"])
+    parser.add_argument("--only", choices=["pad", "pointer", "remote", "tilt"])
     args = parser.parse_args()
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
     with tempfile.TemporaryDirectory() as folder:
-        for test in (pad, pointer, remote):
+        for test in (pad, pointer, remote, tilt):
             if args.only in (None, test.__name__):
                 test(cxx, Path(folder))
 

@@ -60,7 +60,7 @@ Card I02: `src/sdk/wpad/`. The game's own `WPad` classes are unchanged. They get
 | Remote's speaker | There while the pad is. Its sounds come out of the TV ([audio.md](audio.md#the-remotes-speaker-a05)). At 0% in the settings it says it's off |
 | Battery, sleep, sensor bar | Never a problem |
 
-For other cards, all in `remote.h`: `remote_hooks.tilt` (I03), `remote_hooks.pointer` and `remote_players(2)` (I04 uses both), `remote_hooks.in_play`.
+For other cards, all in `remote.h`: `remote_hooks.tilt` (I03 uses it), `remote_hooks.pointer` and `remote_players(2)` (I04 uses both), `remote_hooks.in_play`.
 A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 
 **What reads what.** Files are in Petari's `src/Game/`. "Yes" means that the input reaches the game's own test functions, which
@@ -86,8 +86,8 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | Camera behind Mario | `CameraLocalUtil` 277, 285 | White, left stick click | yes |
 | Camera while paused | `CameraManPause` | left stick, White, left trigger | yes |
 | Cannon: aim, fire, get out | `MarioLauncher` 244, 251 | left or right stick, A, B | yes |
-| Ride a ray | `SurfRay` 837 (tilt), 617, 789 (A), 1010 (shake) | left stick, A, X | A and X. **Tilt: I03** |
-| Roll a ball | `SphereAccelSensorController` 53, 61, 68 | left stick, A | A. **Tilt: I03** |
+| Ride a ray | `SurfRay` 837 (tilt), 617, 789 (A), 1010 (shake) | left stick, A, X | yes, see [Tilt](#tilt) |
+| Roll a ball | `SphereAccelSensorController` 53, 61, 68 | left stick, A | yes, see [Tilt](#tilt) |
 | The tutorials for both | `SurfRayTutorial` 49, `TamakoroTutorial` 108 | left stick | **I03** |
 | Pause and back | `PauseButtonCheckerInGame`, `PauseMenu` 285 | Start | yes |
 | Title: A and B together | `TitleSequenceProduct` 131 | A with B or right trigger | yes |
@@ -150,9 +150,31 @@ its button when that moves, and back leads to where one came from. In every layo
 
 ### Tilt
 
-Tilt stages use
-`SphereAccelSensorController` and the surfing code; give them a synthetic gravity vector from the stick. `SphereAccelSensorController` is
-built on top of a class named `SpherePadController`, so check first whether the stick version already does the job.
+Card I03: the left stick turns the made-up Remote, and the game reads it as it reads a real one. `src/port/tilt.cpp`, and **every number is in
+`TiltFeel` in `include/gxb/tilt.h`**. Nobody has felt it on a console yet.
+
+| | what the game's code wants | what the stick gives |
+|---|---|---|
+| Ray (`SurfRay::updateRotate`) | The Remote flat, twisted to the side. Steering is the sideways part of down: 1 on its side, up to 1.5 turned over. Under 0.106 nothing happens. Turning ends at 1.12 degrees a step, which 1.11 reaches | 0.106 to 1 at 100%: 1.01 degrees a step. 0.7 at 50%, 1.35 at 150%, which turns only 11% faster than 100% but gets there sooner |
+| Its lesson (`SurfRayTutorial`) | 0.65 to each side for 1.5 seconds, under 0.25 for straight on | reached at every strength |
+| Ball (`SphereAccelSensorController`) | The Remote upright, 10 degrees forward is level. From 5 to 25 degrees away from that, in any direction, is no push to full push | the whole range. A full push is always full speed; the strength decides how much half a push is |
+| Its lesson (`TamakoroTutorial`) | within 30 degrees of upright for a second | yes with the stick let go; not while it is pushed fully forward |
+
+- **Who holds it how**: the game's code says before it reads whether it is the ray or the ball (`gxb_tilt()`, four small patches). After ten steps
+  in which nobody asked, as in a pause or on a rail, the Remote goes back to level, so a ball doesn't start with a push.
+- **At most 9 degrees a step.** The game takes a change of 1 g within 0.1 s for a shake. X still shakes at any tilt.
+- `SpherePadController`, which the ball's class is built on, reads the stick itself. It isn't used: the lesson looks at the Remote, and the row
+  "Tilt strength" would need the same code again.
+- `python3 tests/input/run.py --only tilt` steers the game's own ray and ball along a made-up track and around corners, at 50, 100 and 150%.
+
+**For the owner: what to try, and which number to change** (all in `TiltFeel`). First the row "Tilt strength", which works at once.
+
+| try | if it isn't right |
+|---|---|
+| Surf straight on for a while | wanders: `dead` up |
+| Small corrections on the ray, then a tight bend | too nervous near the middle: `curve` up. Too lazy there: `curve` down. Bends too wide with a full push: `ray` up, 1.11 is the most that helps |
+| Weave from side to side | the ray lags behind the thumb: `turn_degrees` up, 9 is close to where a shake begins |
+| Roll the ball along a narrow path, then stop | too fast with half a push: `curve` up. The ball itself is slow to stop, as on a Wii: A doesn't brake, it jumps |
 
 Rumble maps to both motors with a strength setting. On-screen prompts that show a Wii Remote get Xbox button
 art that we draw ourselves (card U07, low priority).
