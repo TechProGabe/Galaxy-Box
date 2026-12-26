@@ -27,7 +27,7 @@ function serve(work) {
 
 function startConverter(module, port) {
   let core, outputs;
-  port.onmessage = ({ data: { n, path, data } }) => {
+  port.onmessage = ({ data: { n, path, data, companion } }) => {
     outputs = [];
     let failed = null;
     try {
@@ -35,7 +35,8 @@ function startConverter(module, port) {
       core.input(PATHS, new TextEncoder().encode(path));
       core.input(DATA, new Uint8Array(data));
       discard(data);
-      core.must(0, "gx_convert");
+      if (companion) core.input(COMPANION, companion);
+      core.must(0, "gx_convert", companion ? 1 : 0);
     } catch (e) {
       failed = { message: e.message || String(e) };
       core = null;
@@ -48,7 +49,8 @@ function startConverter(module, port) {
 
 // --- reader ---
 
-let core, files;
+// What goes along with a file whose converter needs another one.
+let core, files, companion;
 const reader = new FileReaderSync();
 
 function readSlice(file, offset, to) {
@@ -75,6 +77,7 @@ function check({ module, chosen, paths, key, testDol }) {
       last = now;
       postMessage({ is: "progress", done, total });
     },
+    output: (o) => (companion = o.data),
     pull: (to) => pull(to),
     write: (part, offset, bytes) => write(part, offset, bytes),
   });
@@ -161,6 +164,14 @@ async function build({ partBytes, ports }) {
   const send = () => {
     const n = sent++;
     const path = core.call("gx_file", n).said.path[0];
+    // The other file is read and unpacked here, once; the converters get the few KB they need of it.
+    companion = undefined;
+    const { result, said } = core.call("gx_companion", n);
+    if (!result) {
+      // Waits for its turn like any other failure.
+      finished.set(n, { n, failed: { message: said.error[0] }, outputs: [], bytes: 0 });
+      return;
+    }
     let data;
     try {
       data = new Uint8Array(sizes[n]);
@@ -172,7 +183,7 @@ async function build({ partBytes, ports }) {
       data.set(core.here(core.must(0, "gx_piece", n, at, length).result, length), at);
     }
     inFlight += data.length;
-    idle.pop().postMessage({ n, path, data: data.buffer }, [data.buffer]);
+    idle.pop().postMessage({ n, path, data: data.buffer, companion }, [data.buffer]);
   };
 
   const add = ({ n, failed, outputs, bytes }) => {

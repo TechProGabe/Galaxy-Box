@@ -114,7 +114,7 @@ stride = round_up(0x20 + 0x2760 * channels, 2048) = 10,240 * channels
 |---|---|---|---|
 | 0x00 | u8[4] | `tag` | `STRM`, as bytes |
 | 0x04 | u32 | | size of the blocks: `stride * blocks` |
-| 0x08 | u16 | `format` | 0. **It is a u16**: on this side its value is in the byte at 0x08, not 0x09 as Petari's struct has it |
+| 0x08 | u16 | `format` | 0. Petari's struct reads the byte at 0x09, which is 0 too |
 | 0x0A | u16 | `bits` | 4 |
 | 0x0C | u16 | `channels` | 1 to 6 |
 | 0x0E | u16 | `loop` | 0 or 0xFFFF |

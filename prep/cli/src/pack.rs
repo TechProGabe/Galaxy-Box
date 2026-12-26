@@ -1,9 +1,10 @@
 //! `gxprep pack`.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use gxprep_core::conv::{self, skip, ConvertError, Input};
+use gxprep_core::conv::{self, skip, Companions, ConvertError, Input};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::{FileMeta, PackWriter, SceneList, Summary, WriterOptions};
 
@@ -55,6 +56,11 @@ pub fn run(options: &Options) -> Result<Packed, Error> {
 
     let mut writer = PackWriter::new(FileSink::new(&options.output)?, &options.writer)?;
     let mut skipped = Vec::new();
+    let files: HashMap<&str, &Path> = sources
+        .iter()
+        .map(|s| (s.path.as_str(), s.file.as_path()))
+        .collect();
+    let mut companions = Companions::default();
     for (scene, i) in plan {
         let source = &sources[i];
         let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", source.file.display());
@@ -74,7 +80,12 @@ pub fn run(options: &Options) -> Result<Packed, Error> {
             continue;
         }
         let data = fs::read(&source.file).map_err(|e| failed(&e))?;
-        conv::convert(&Input::new(&source.path, &data), &mut |o| {
+        let companion = companions.of(&source.path, &mut |path| {
+            let data = files.get(path).map(fs::read).transpose();
+            data.map_err(|e| e.to_string())
+        })?;
+        let input = Input::new(&source.path, &data).with(companion.as_deref());
+        conv::convert(&input, &mut |o| {
             let meta = FileMeta {
                 path: &o.path,
                 scene,

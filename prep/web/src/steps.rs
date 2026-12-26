@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 use std::io;
+use std::sync::Arc;
 
-use gxprep_core::conv::{self, skip, Emit};
+use gxprep_core::conv::{self, skip, Companions, Emit};
 use gxprep_core::disc::{Disc, DiscError, Folder, Note, ReadAt, Report, Target};
 use gxprep_core::pack::format::canonical_path;
 use gxprep_core::pack::sha1::Digest;
@@ -145,6 +146,33 @@ pub fn plan(disc: &Disc, program: bool) -> Result<Plan, String> {
     Ok(plan)
 }
 
-pub fn convert(path: &str, data: &[u8], emit: &mut Emit) -> Result<(), String> {
-    conv::convert(&conv::Input::new(path, data), emit).map_err(|e| e.to_string())
+/// What goes along with a file whose converter needs another one. The worker that has the disc calls it: so that other
+/// file is read and unpacked once, whatever the number of workers, and they only get the short form.
+pub fn companion(
+    companions: &mut Companions,
+    files: &[(String, Source)],
+    n: usize,
+    disc: &mut Disc,
+) -> Result<Option<Arc<[u8]>>, String> {
+    let found = companions.of(&files[n].0, &mut |path| {
+        let source = files.iter().find(|f| f.0 == path);
+        let Some((_, Source::File(i))) = source else {
+            return Ok(None);
+        };
+        let mut data = vec![0; disc.files()[*i].size as usize];
+        let read = disc.read_file(*i, 0, &mut data);
+        read.map(|_| Some(data)).map_err(|e| e.to_string())
+    });
+    found.map_err(|e| e.to_string())
+}
+
+/// `companion` is what [`companion`] gave.
+pub fn convert(
+    path: &str,
+    data: &[u8],
+    companion: Option<&[u8]>,
+    emit: &mut Emit,
+) -> Result<(), String> {
+    let input = conv::Input::new(path, data).with(companion);
+    conv::convert(&input, emit).map_err(|e| e.to_string())
 }

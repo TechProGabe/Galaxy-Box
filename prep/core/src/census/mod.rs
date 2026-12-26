@@ -17,7 +17,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
-use crate::conv::{convert_with, skip, ConvertError, Converter, Emit, Input, Output, CONVERTERS};
+use crate::conv::{
+    convert_with, skip, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
+};
 use crate::disc::{Disc, DiscError};
 use crate::pack::format::{canonical_path, path_hash, Kind, FLAG_GPU};
 use crate::pack::{SceneList, SceneListError};
@@ -304,6 +306,7 @@ impl Census {
         }
         let total: u64 = disc.files().iter().map(|f| u64::from(f.size)).sum();
         let log = Mutex::new(Log::default());
+        let mut companions = Companions::with_list(converters);
         let mut done = 0;
         for i in disc.disc_order() {
             let entry = disc.files()[i].clone();
@@ -315,7 +318,29 @@ impl Census {
             } else {
                 let mut data = vec![0; entry.size as usize];
                 match disc.read_file(i, 0, &mut data) {
-                    Ok(()) => census.file(converters, &log, &entry.path, &data, scene_of[i]),
+                    Ok(()) => {
+                        let companion = companions.of(&entry.path, &mut |path| {
+                            let Some(i) = paths.iter().position(|p| p == path) else {
+                                return Ok(None);
+                            };
+                            let mut data = vec![0; disc.files()[i].size as usize];
+                            let read = disc.read_file(i, 0, &mut data);
+                            read.map(|_| Some(data)).map_err(|e| e.to_string())
+                        });
+                        match companion {
+                            Ok(c) => {
+                                let input = Input::new(&entry.path, &data).with(c.as_deref());
+                                census.file(converters, &log, &input, scene_of[i]);
+                            }
+                            Err(ConvertError::Bad {
+                                converter, reason, ..
+                            }) => {
+                                lock(&log).source(&entry.path, size);
+                                lock(&log).error(&entry.path, converter, &reason);
+                            }
+                            Err(e) => lock(&log).error(&entry.path, "census", &e.to_string()),
+                        }
+                    }
                     Err(e) => lock(&log).error(&entry.path, "disc", &e.to_string()),
                 }
             }
@@ -323,7 +348,7 @@ impl Census {
         }
         // The pack also gets data out of the program.
         match disc.main_dol() {
-            Ok(dol) => census.file(converters, &log, "main.dol", &dol, 0),
+            Ok(dol) => census.file(converters, &log, &Input::new("main.dol", &dol), 0),
             Err(e) => return Err(CensusError::Disc(e)),
         }
         census.log = log.into_inner().unwrap_or_else(|e| e.into_inner());
@@ -334,26 +359,19 @@ impl Census {
         Ok(census)
     }
 
-    fn file(
-        &mut self,
-        converters: &[&dyn Converter],
-        log: &Mutex<Log>,
-        path: &str,
-        data: &[u8],
-        scene: u32,
-    ) {
+    fn file(&mut self, converters: &[&dyn Converter], log: &Mutex<Log>, input: &Input, scene: u32) {
         let watch = Watch {
             list: converters,
             log,
         };
         let list: [&dyn Converter; 1] = [&watch];
-        let result = convert_with(&list, &Input::new(path, data), &mut |o| {
+        let result = convert_with(&list, input, &mut |o| {
             self.output(log, o, scene);
             Ok(())
         });
         // The watch turns every failure into a record of its own.
         if let Err(e) = result {
-            lock(log).error(path, "census", &e.to_string());
+            lock(log).error(input.path, "census", &e.to_string());
         }
     }
 

@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::io::{self, Read};
 
+use gxprep_core::conv::Companions;
 use gxprep_core::disc::{validate, Disc, Input, Key};
 use gxprep_core::pack::format::Kind;
 use gxprep_core::pack::sha1::{hex, DIGEST_SIZE};
@@ -95,13 +96,15 @@ impl PartSink for Parts {
 }
 
 thread_local! {
-    static INPUTS: [RefCell<Vec<u8>>; 3] = const { [const { RefCell::new(Vec::new()) }; 3] };
+    static INPUTS: [RefCell<Vec<u8>>; 4] = const { [const { RefCell::new(Vec::new()) }; 4] };
     static DISC: RefCell<Option<Disc>> = const { RefCell::new(None) };
     /// Whether `main.dol` goes into the pack.
     static HAS_PROGRAM: Cell<bool> = const { Cell::new(true) };
     /// `main.dol`, once there is a plan. Empty for a test disc.
     static PROGRAM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static PLAN: RefCell<Vec<(String, Source)>> = const { RefCell::new(Vec::new()) };
+    /// What files need of other files, kept for the whole pack.
+    static COMPANIONS: RefCell<Companions<'static>> = RefCell::new(Companions::default());
     static PACK: Cell<Option<PackWriter<Parts>>> = const { Cell::new(None) };
 }
 
@@ -110,6 +113,8 @@ const PATHS: usize = 0;
 const DATA: usize = 1;
 /// SHA-1 of a test disc's program. Empty in the page that players get.
 const TEST: usize = 2;
+/// What goes along with a file, from [`gx_companion`].
+const COMPANION: usize = 3;
 
 fn take(input: usize) -> Vec<u8> {
     INPUTS.with(|i| i[input].take())
@@ -238,25 +243,48 @@ pub extern "C" fn gx_piece(n: usize, offset: u32, len: usize) -> *const u8 {
     })
 }
 
-/// Converts the file in input 1, whose path is in input 0. Sends each result through `output`.
+/// Sends what has to go along with a file of the plan to the worker that converts it, through `output`. Most files need
+/// nothing, and then nothing is sent.
 #[no_mangle]
-pub extern "C" fn gx_convert() -> bool {
+pub extern "C" fn gx_companion(n: usize) -> bool {
+    let found = PLAN.with_borrow(|plan| {
+        DISC.with_borrow_mut(|disc| {
+            let disc = disc.as_mut().ok_or("no disc is open")?;
+            COMPANIONS.with_borrow_mut(|c| steps::companion(c, plan, n, disc))
+        })
+    });
+    if let Ok(Some(c)) = &found {
+        unsafe { js::output("".as_ptr(), 0, 0, 0, c.as_ptr(), c.len()) }
+    }
+    done(found)
+}
+
+/// Converts the file in input 1, whose path is in input 0. `companion`: what goes along with it is in input 3. Sends
+/// each result through `output`.
+#[no_mangle]
+pub extern "C" fn gx_convert(companion: bool) -> bool {
     let (path, data) = (take_text(PATHS), take(DATA));
-    done(steps::convert(&path, &data, &mut |o| {
-        let (p, d) = (&o.path, &o.data);
-        let kind = o.kind.0 as u32;
-        unsafe {
-            js::output(
-                p.as_ptr(),
-                p.len(),
-                kind,
-                o.flags as u32,
-                d.as_ptr(),
-                d.len(),
-            )
-        };
-        Ok(())
-    }))
+    let companion = companion.then(|| take(COMPANION));
+    done(steps::convert(
+        &path,
+        &data,
+        companion.as_deref(),
+        &mut |o| {
+            let (p, d) = (&o.path, &o.data);
+            let kind = o.kind.0 as u32;
+            unsafe {
+                js::output(
+                    p.as_ptr(),
+                    p.len(),
+                    kind,
+                    o.flags as u32,
+                    d.as_ptr(),
+                    d.len(),
+                )
+            };
+            Ok(())
+        },
+    ))
 }
 
 #[no_mangle]
