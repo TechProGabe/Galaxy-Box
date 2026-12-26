@@ -1,12 +1,13 @@
 diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 --- a/src/Game/System/GameSystem.cpp
 +++ b/src/Game/System/GameSystem.cpp
-@@ -32,8 +32,11 @@
+@@ -32,8 +32,12 @@
  #include <JSystem/JKernel/JKRExpHeap.hpp>
  #include <nw4r/lyt/init.h>
  #include <revolution.h>
 +#ifdef GXB_PORT
 +#include "gxb/frame.h"
++#include "gxb/skin.h"
 +#endif
  
 -#define GX_FIFO_SIZE 0x80000
@@ -14,7 +15,7 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
  
  #define INIT_AUDIO_KEY "オーディオ初期化"  // "Audio Initialization"
  
-@@ -45,7 +48,11 @@ namespace NrvGameSystem {
+@@ -45,7 +49,11 @@ namespace NrvGameSystem {
      NEW_NERVE(GameSystemNormal, GameSystem, Normal);
  };  // namespace NrvGameSystem
  
@@ -26,7 +27,7 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      OSInitFastCast();
      DVDInit();
      VIInit();
-@@ -77,7 +84,7 @@ GameSystem::GameSystem()
+@@ -77,7 +85,7 @@ GameSystem::GameSystem()
  }
  
  void GameSystem::init() {
@@ -35,7 +36,7 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      mObjHolder = new GameSystemObjHolder();
      mFontHolder = new GameSystemFontHolder();
      mFontHolder->createFontFromEmbeddedData();
-@@ -194,8 +201,16 @@ void GameSystem::frameLoop() {
+@@ -194,9 +202,20 @@ void GameSystem::frameLoop() {
      MainLoopFramework::sManager->beginRender();
      draw();
      MainLoopFramework::sManager->endRender();
@@ -48,7 +49,34 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 +#else
      update();
      calcAnim();
+-    mObjHolder->captureIfAllowForScreenPreserver();
 +#endif
-     mObjHolder->captureIfAllowForScreenPreserver();
++#ifdef GXB_PORT
++    if (!gxb_frame_held())  // a picture that is kept has no options in it
++#endif
++        mObjHolder->captureIfAllowForScreenPreserver();
      MainLoopFramework::sManager->endFrame();
      MainLoopFramework::sManager->waitForRetrace();
+ }
+@@ -204,7 +223,10 @@ void GameSystem::frameLoop() {
+ void GameSystem::draw() {
+     mSceneController->drawScene();
+     mSequenceDirector->draw();
+-    mObjHolder->drawStarPointer();
++#ifdef GXB_PORT
++    if (!gxb_frame_held())  // the options are moved through without it
++#endif
++        mObjHolder->drawStarPointer();
+     mObjHolder->drawBeforeEndRender();
+ 
+     if (mSystemWipeHolder != nullptr) {
+@@ -214,6 +236,9 @@ void GameSystem::draw() {
+     mErrorWatcher->draw();
+     mHomeButtonLayout->draw();
+     SingletonHolder< GameSystemResetAndPowerProcess >::get()->draw();
++#ifdef GXB_PORT
++    gxb_skin_draw();
++#endif
+ }
+ 
+ void GameSystem::update() {

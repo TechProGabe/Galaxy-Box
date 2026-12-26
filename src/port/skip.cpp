@@ -71,7 +71,7 @@ namespace {
 void draw() {
     static bool drawn;
     const int part = gxb_skip_hint();
-    if (part < 0 || !gxb::video::device) {  // tests run the program without one
+    if (part < 0 || gxb_frame_held() || !gxb::video::device) {  // tests run the program without one
         if (drawn) gxb_video_borders();     // the hint can be below the game's picture, where nothing else clears it
         drawn = false;
         return;

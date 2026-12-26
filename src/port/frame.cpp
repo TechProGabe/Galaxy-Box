@@ -44,6 +44,7 @@ struct Frames {
     int steps, last_steps;
     bool running, shown, marked;  // marked: the GPU has a mark after the last picture
     bool rested;                  // since this picture started, the other threads had the CPU
+    bool held;
 };
 Frames frames;
 uint32_t pictures;  // all of them
@@ -68,7 +69,7 @@ void write_report(uint64_t now) {
     gxb_log("frame: %u.%u s, %u pictures, %u steps (%u undrawn), %u late, %u ms lost, slowest %u.%u ms, waited %u ms for GPU, "
             "%u ms for blank, stood 1-4 blanks: %u %u %u %u",
             static_cast<unsigned>(tenths / 10), static_cast<unsigned>(tenths % 10), static_cast<unsigned>(r.pictures),
-            static_cast<unsigned>(r.steps), static_cast<unsigned>(r.steps - r.pictures), static_cast<unsigned>(r.many),
+            static_cast<unsigned>(r.steps), static_cast<unsigned>(r.steps > r.pictures ? r.steps - r.pictures : 0), static_cast<unsigned>(r.many),
             static_cast<unsigned>((lost - frames.lost_ns) / 1000000u), static_cast<unsigned>(r.slowest_us / 1000),
             static_cast<unsigned>(r.slowest_us / 100 % 10), static_cast<unsigned>(r.gpu_us / 1000), static_cast<unsigned>(r.blank_us / 1000),
             shown[0], shown[1], shown[2], shown[3]);
@@ -99,13 +100,16 @@ int gxb_frame_steps(void) {
         f.start_blank = blanks();
         f.steps = f.pacer.least();
     }
-    f.last_steps = f.steps;
-    f.report.steps += static_cast<uint32_t>(f.steps);
-    if (f.steps > f.pacer.least()) ++f.report.many;
-    return f.steps;
+    f.last_steps = f.held ? 0 : f.steps;
+    f.report.steps += static_cast<uint32_t>(f.last_steps);
+    if (f.last_steps > f.pacer.least()) ++f.report.many;
+    return f.last_steps;
 }
 
 int gxb_frame_last_steps(void) { return frames.last_steps; }
+int gxb_frame_due_steps(void) { return frames.steps; }
+void gxb_frame_hold(int on) { frames.held = on != 0; }
+int gxb_frame_held(void) { return frames.held; }
 unsigned gxb_frame_pictures(void) { return pictures; }
 
 void gxb_frame_show(void* xfb) {
@@ -137,7 +141,7 @@ void gxb_frame_between(void (*fn)(void)) { between = fn; }
 void gxb_frame_before_show(int place, void (*fn)(void)) { before_show[place] = fn; }
 
 void gxb_frame_wait(void) {
-    if (between) between();  // a long stay in there counts as a pause: the pacer starts no burst after it
+    if (between && !frames.held) between();  // a long stay in there counts as a pause: the pacer starts no burst after it
     Frames& f = frames;
     const uint64_t from = gxb_time_ns();
     uint64_t now = from;

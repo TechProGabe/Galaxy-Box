@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-OPTIONS = ["menu", "hold", "draw", "apply"]
+OPTIONS = ["menu", "hold", "draw", "words", "apply"]
 FLAGS = ["-std=c++17", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
          "-DGXB_SETTINGS_TEST=1", '-DGXB_TITLE_ID_TEXT="47580001"', f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}",
          f"-I{ROOT / 'tests' / 'nand'}"]

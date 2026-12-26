@@ -14,7 +14,7 @@ constexpr bool kAllRows = false;
 
 enum { kUp = 1, kDown, kLeft, kRight };
 constexpr uint32_t kRepeatFirstMs = 350, kRepeatMs = 100;
-constexpr float kPush = 0.5f;
+constexpr float kPush = 0.5f, kRest = 0.3f;  // well below, for a stick that is held at the edge of a push
 
 int direction(const OptionsInput& in) {
     if (in.held & GXB_PAD_UP) return kUp;
@@ -25,6 +25,10 @@ int direction(const OptionsInput& in) {
     if (ay >= kPush && ay >= ax) return in.y > 0 ? kUp : kDown;
     if (ax >= kPush) return in.x > 0 ? kRight : kLeft;
     return 0;
+}
+
+bool at_rest(const OptionsInput& in) {
+    return !(in.held & (GXB_PAD_UP | GXB_PAD_DOWN | GXB_PAD_LEFT | GXB_PAD_RIGHT)) && in.x * in.x + in.y * in.y < kRest * kRest;
 }
 
 }  // namespace
@@ -41,11 +45,13 @@ void Options::open(bool can_check_files, unsigned held) {
     changed_ = true;
 }
 
+int options_page(int row) { return static_cast<int>(row < GXB_SETTINGS ? setting_info(row).page : SettingPage::kSystem); }
+
 // Lines of the list from row `top` to row `last`, page names included.
 static int lines_to(const int* rows, int top, int last) {
     int lines = 0, page = -1;
     for (int i = top; i <= last; ++i) {
-        const int here = rows[i] < GXB_SETTINGS ? static_cast<int>(setting_info(rows[i]).page) : static_cast<int>(SettingPage::kSystem);
+        const int here = options_page(rows[i]);
         if (here != page) ++lines;
         page = here;
         ++lines;
@@ -59,6 +65,19 @@ void Options::move(int by) {
     while (lines_to(rows_, top_, cursor_) > kOptionsLines) ++top_;
     asking_ = false;
     changed_ = true;
+}
+
+// To the first row of the page before or after this one, and round at the ends.
+void Options::turn(int by) {
+    const auto page = [this](int at) { return options_page(rows_[(at + count_) % count_]); };
+    int at = cursor_;
+    if (by > 0) {
+        while (page(at) == page(cursor_)) ++at;
+    } else {
+        while (page(at) == page(cursor_)) --at;        // the last row of the page before
+        while (page(at - 1) == page(at)) --at;
+    }
+    move((at % count_ + count_) % count_ - cursor_);
 }
 
 // `across`: -1 left, 1 right, 0 the A button.
@@ -98,7 +117,8 @@ OptionsEvent Options::update(const OptionsInput& input, uint32_t now_ms) {
         // Not on the way to L + R + Back + Black.
         if (!(input.held & (GXB_PAD_L | GXB_PAD_R | GXB_PAD_BLACK))) return OptionsEvent::kClose;
     }
-    const int now = direction(input);
+    if (at_rest(input)) rested_ = true;
+    const int now = rested_ ? direction(input) : 0;  // Mario may have been running
     int step = 0;
     if (now != direction_) {
         direction_ = now;
@@ -113,6 +133,12 @@ OptionsEvent Options::update(const OptionsInput& input, uint32_t now_ms) {
         return OptionsEvent::kNone;
     }
     if (step) return press(0, step == kLeft ? -1 : 1);
+    // One alone: both, with Back and Black, are the way out of the game
+    const unsigned sides = input.held & (GXB_PAD_L | GXB_PAD_R | GXB_PAD_BACK | GXB_PAD_BLACK);
+    if ((pressed & sides) == GXB_PAD_L || (pressed & sides) == GXB_PAD_R) {
+        if (sides == (pressed & sides)) turn(pressed & GXB_PAD_L ? -1 : 1);
+        return OptionsEvent::kNone;
+    }
     if (pressed & GXB_PAD_A) return press(pressed, 0);
     return OptionsEvent::kNone;
 }

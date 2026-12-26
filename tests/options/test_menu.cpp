@@ -144,6 +144,7 @@ static void rows_and_values(bool can_check) {
     gxb_settings_defaults();
     Options o;
     o.open(can_check, 0);
+    frame(o, 0);  // nothing held
     std::set<int> rows;
     for (int i = 0; i < o.rows(); ++i) rows.insert(o.row(i));
 #ifdef GXB_OPTIONS_ALL_ROWS
@@ -212,6 +213,53 @@ static void rows_and_values(bool can_check) {
     for (const unsigned button : {GXB_PAD_B, GXB_PAD_BACK, GXB_PAD_START}) CHECK(frame(o, button) == OptionsEvent::kClose && frame(o, 0) == OptionsEvent::kNone);
     CHECK(frame(o, GXB_PAD_L | GXB_PAD_R | GXB_PAD_BLACK | GXB_PAD_BACK) == OptionsEvent::kNone);
     frame(o, 0);
+}
+
+// R goes to the first row of the next page, L to that of the page before, and round. Together they are on the way out of the game.
+static void pages() {
+    Options o;
+    o.open(true, 0);
+    frame(o, 0);
+    std::vector<int> firsts;
+    for (int i = 0; i < o.rows(); ++i) {
+        if (!i || gxb::options_page(o.row(i)) != gxb::options_page(o.row(i - 1))) firsts.push_back(i);
+    }
+    CHECK(firsts.size() == 4);
+    const int pages = static_cast<int>(firsts.size());
+    for (int page = 0; page < pages; ++page) {
+        for (int at = firsts[page]; at < (page + 1 < pages ? firsts[page + 1] : o.rows()); ++at) {
+            for (const auto& [button, by] : {std::pair{GXB_PAD_R, 1}, std::pair{GXB_PAD_L, pages - 1}}) {
+                go_to(o, o.row(at));
+                CHECK(tap(o, button) == OptionsEvent::kNone && o.cursor() == firsts[(page + by) % pages] && o.cursor() >= o.top());
+                draw_and_check(o);
+            }
+        }
+    }
+    const int before = o.cursor();
+    frame(o, GXB_PAD_BACK | GXB_PAD_L | GXB_PAD_R);
+    frame(o, 0);
+    frame(o, GXB_PAD_L | GXB_PAD_BLACK);
+    frame(o, 0);
+    CHECK(o.cursor() == before);
+}
+
+// Mario was running when Back was pressed: the stick, or the d-pad, moves nothing until it was at rest.
+static void held_at_the_start() {
+    for (const bool dpad : {false, true}) {
+        Options o;
+        o.open(false, dpad ? GXB_PAD_DOWN : 0);
+        const auto push = [&](float y) { return dpad ? frame(o, y ? GXB_PAD_DOWN : 0) : frame(o, 0, 0, y); };
+        for (int i = 0; i < 60; ++i) CHECK(push(-1) == OptionsEvent::kNone && o.cursor() == 0);
+        if (!dpad) {
+            for (int i = 0; i < 20; ++i) push(i & 1 ? -0.45f : -0.55f);  // still held, only less
+            CHECK(o.cursor() == 0);
+        }
+        CHECK(tap(o, GXB_PAD_R) == OptionsEvent::kNone && o.cursor() != 0);  // buttons do count
+        tap(o, GXB_PAD_L);
+        push(0);
+        push(-1);
+        CHECK(o.cursor() == 1);
+    }
 }
 
 static void repeats_and_stick() {
@@ -363,11 +411,14 @@ int main(int argc, char** argv) {
         ppm = argv[1];
         Options o;
         o.open(true, 0);
+        frame(o, 0);
         tap(o, GXB_PAD_DOWN);
         draw_and_check(o);
     }
     rows_and_values(false);
     rows_and_values(true);
+    pages();
+    held_at_the_start();
     repeats_and_stick();
 #ifndef GXB_OPTIONS_ALL_ROWS
     loop();

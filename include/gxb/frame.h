@@ -20,6 +20,14 @@ int gxb_frame_steps(void);
 /* The same number again, for the few things that count time while they draw. */
 int gxb_frame_last_steps(void);
 
+/* While on, the game draws its pictures as always and no step runs: the same picture again and again, with the options screen
+ * over it (U04). gxb_frame_steps() says 0, and nobody is called between two pictures. */
+void gxb_frame_hold(int on);
+int gxb_frame_held(void);
+
+/* While held: how many steps would have followed the last picture, for the one thing that goes on, which is the sound. */
+int gxb_frame_due_steps(void);
+
 /* How many pictures there were, for logs that count by the picture. */
 unsigned gxb_frame_pictures(void);
 
