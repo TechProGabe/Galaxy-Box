@@ -39,6 +39,13 @@ files::Texture* fresh(Machine& m, const char* name, int w, int h, int format, in
     files::convert(m.art.pixels, t, format, gx);
     return &t;
 }
+/* A texture for both uses as the converter stores it: the picture, and right behind its record the one that is read for offsets */
+files::Texture* twice(Machine& m, files::Texture* t, int format) {
+    files::Texture second = *t;
+    files::convert(m.art.pixels, second, format, t->record.gx_format);
+    t->behind = second.record, t->behind.flags |= GXB_TEX_OFFSETS, t->record.flags |= GXB_TEX_BOTH;
+    return t;
+}
 int wave(double v) { return (int)lround(128 + 120 * sin(v)); }
 /* Slow waves, all different in the four channels; intensity formats keep blue and alpha */
 uint32_t offsets(int x, int y, int n) {
@@ -105,25 +112,34 @@ void quad(float x, float y, float w, float h, float s = 1, float t = 1, float z 
 /* ---- the texels that can bend, one format at a time ---- */
 void formats() {
     Machine m;
-    struct Kind { const char* name; int format, gx; } const kinds[] = {{"ia8", files::A8Y8, GX_TF_IA8}, {"i8", files::AY8, GX_TF_I8}, {"rgba8", files::A8R8G8B8, GX_TF_RGBA8}, {"linear", files::LIN_A8R8G8B8, GX_TF_RGBA8}};
+    struct Kind { const char* name; int format, gx, behind; } const kinds[] = {{"ia8", files::A8Y8, GX_TF_IA8, 0}, {"i8", files::AY8, GX_TF_I8, 0}, {"rgba8", files::A8R8G8B8, GX_TF_RGBA8, 0},
+        {"linear", files::LIN_A8R8G8B8, GX_TF_RGBA8, 0}, {"twice", files::A8R8G8B8, GX_TF_RGBA8, files::A8R8G8B8}, {"twice, two channels", files::A8R8G8B8, GX_TF_RGBA8, files::G8B8}};
     files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
     Drawing d(m);
     flat();
     int n = 0;
+    std::vector<std::pair<size_t, std::vector<uint8_t>>> untouched;
     for (const Kind& k : kinds) {
+        const bool solid = k.behind == files::G8B8;             /* alpha isn't in it, so S is the same everywhere */
         const int size = k.format == files::LIN_A8R8G8B8 ? 48 : 32;
         /* S and T, then T and U: which ones are needed decides how texels of three numbers are kept */
         for (int pair = 0; pair < (k.format == files::AY8 ? 1 : 2); pair++, n++) {
-            const files::Texture* const map = fresh(m, k.name, size, size, k.format, k.gx, [&](int x, int y) { return offsets(x, y, size); });
+            files::Texture* const map = fresh(m, k.name, size, size, k.format, k.gx, [&](int x, int y) { return offsets(x, y, size) | (solid ? 0xFF000000 : 0); });
+            if (k.behind) {
+                twice(m, map, k.behind);
+                const size_t at = map->record.rt_gpu_address - m.art.pixels.gpu;
+                untouched.emplace_back(at, std::vector<uint8_t>(&m.art.pixels.memory[at], &m.art.pixels.memory[at] + map->record.pixel_size));
+            }
             texture(*under, 0), texture(*map, 1, k.format == files::LIN_A8R8G8B8 ? GX_CLAMP : GX_REPEAT);
             const float s_t[2][3] = {{0.03f, 0.01f, 0}, {-0.02f, 0.04f, 0}}, t_u[2][3] = {{0, 0.03f, 0.01f}, {0, -0.02f, 0.04f}};
             GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
             GXSetTevIndWarp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0), GXSetIndTexMtx(GX_ITM_0, pair ? t_u : s_t, 1);
-            quad((float)(n % 4) * 150 + 20, (float)(n / 4) * 150 + 20, 140, 140);
+            quad((float)(n % 4) * 150 + 20, (float)(n / 4) * 150 + 10, 140, 140);
         }
     }
     d.compare("formats", 6, 20);
     CHECK(real.most_bend > 5);
+    for (const auto& [at, was] : untouched) CHECK(!memcmp(was.data(), &m.art.pixels.memory[at], was.size()));      /* not written to */
 }
 
 /* ---- a map that archives share, read for offsets though the converter didn't mark it: its texels stay as they are, and the room has the offsets ---- */
@@ -165,7 +181,7 @@ uint32_t ring(int x, int y) {
 void ring_alone(const files::Texture& t, float x, float y) {
     flat(), texture(t, 0, GX_CLAMP);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-    quad(x, y, 100, 100);
+    quad(x, y, 75, 75);
 }
 void ring_bends(const files::Texture& t, const files::Texture& under, float x, float y) {
     flat(), texture(under, 0), texture(t, 1, GX_CLAMP), texture(t, 2, GX_CLAMP);
@@ -175,7 +191,7 @@ void ring_bends(const files::Texture& t, const files::Texture& under, float x, f
     GXSetNumTevStages(2), GXSetTevDirect(1), GXSetTevOrder(1, GX_TEXCOORD0, 2, GX_COLOR_NULL), GXSetTevOp(1, GX_MODULATE);
     GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_CPREV, GX_CC_ZERO), GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
     GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR), GXSetAlphaCompare(GX_GREATER, 41, GX_AOP_AND, GX_ALWAYS, 0);
-    quad(x, y, 100, 100);
+    quad(x, y, 75, 75);
     GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
 }
 void both() {
@@ -183,14 +199,15 @@ void both() {
     {
         Machine m;
         files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
-        files::Texture* rings[6];
-        static const int formats[6][2] = {{files::AY8, GX_TF_I8}, {files::AY8, GX_TF_I8}, {files::A8Y8, GX_TF_IA8}, {files::A8Y8, GX_TF_IA8}, {files::A8R8G8B8, GX_TF_RGBA8}, {files::A8R8G8B8, GX_TF_RGBA8}};
-        for (int i = 0; i < 6; i++) rings[i] = fresh(m, "ring", 32, 32, formats[i][0], formats[i][1], ring);
-        rings[5]->record.flags |= GXB_TEX_OFFSETS | GXB_TEX_BOTH;      /* its offsets couldn't be turned back: only the converter can say it in time */
+        files::Texture* rings[8];
+        static const int formats[8][2] = {{files::AY8, GX_TF_I8}, {files::AY8, GX_TF_I8}, {files::A8Y8, GX_TF_IA8}, {files::A8Y8, GX_TF_IA8}, {files::A8R8G8B8, GX_TF_RGBA8}, {files::A8R8G8B8, GX_TF_RGBA8}, {files::AY8, GX_TF_I8}, {files::AY8, GX_TF_I8}};
+        for (int i = 0; i < 8; i++) rings[i] = fresh(m, "ring", 32, 32, formats[i][0], formats[i][1], ring);
+        /* The offsets of the first couldn't be turned back into a picture: only the converter can say it in time */
+        twice(m, rings[5], files::A8R8G8B8), twice(m, rings[6], files::AY8), twice(m, rings[7], files::AY8);
         Drawing d(m);                                     /* it reads each texture once, before anything rewrites it */
         for (int again = 0; again < 2; again++)
-            for (int i = 0; i < 6; i++) {                 /* every other one bends before it is drawn */
-                const float x = (float)i * 105 + 5, y = (float)again * 220 + 10;
+            for (int i = 0; i < 8; i++) {                 /* every other one bends before it is drawn */
+                const float x = (float)i * 79 + 4, y = (float)again * 220 + 10;
                 if (i & 1) ring_bends(*rings[i], *under, x, y + 105), ring_alone(*rings[i], x, y);
                 else ring_alone(*rings[i], x, y), ring_bends(*rings[i], *under, x, y + 105);
             }

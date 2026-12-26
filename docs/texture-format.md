@@ -62,8 +62,8 @@ typedef struct GxbTexture {
 | `MIPS_MADE` | 5 | The levels were made by the tool. `nv_filter` and `nv_control0` already use them; the GX fields still say "no mipmaps" |
 | `HAS_ALPHA` | 6 | Some alpha is below 255 |
 | `BINARY_ALPHA` | 7 | Alpha is only ever 0 or 255. Also set for opaque textures |
-| `OFFSETS` | 8 | Converted with the rule `offsets`: the console may write to the texels, so archives never share them ([Archives](prep-tool.md#archives)) |
-| `BOTH` | 9 | With `OFFSETS`: the texture is also drawn as a picture. The console then leaves its texels alone and makes the offsets in a block of 64 KB (`frame.bends`). Without room it is wrong in one of the two, and the log says `ind_shared` |
+| `OFFSETS` | 8 | Offsets, not a picture: the console may write to the texels, so archives never share them ([Archives](prep-tool.md#archives)) |
+| `BOTH` | 9 | A picture that indirect stages read too. **The record right behind this one has its offsets**, made with `OFFSETS`. The file's own structs lead to the picture; the state layer takes the next record for an indirect stage |
 
 - **LOD.** The bias is GX's own: 1/32 steps, cut toward zero, -4 to 3.97. Limits are in 1/256 in the register and count from the stored top level, so `dropped` × 8 is
   already taken off. When the game sets limits itself, do the same. Edge LOD, bias clamp and anisotropy have no place here; they stay in the game's struct.
@@ -80,6 +80,7 @@ typedef struct GxbTexture {
 | AY8 | 01 / 1B | 1 | I | I, I, I, I |
 | A8 | 19 / 1F | 1 | A | 1, 1, 1, A |
 | A8Y8 | 1A / 20 | 2 | I, A | I, I, I, A |
+| G8B8 | 28 / 17 | 2 | B, G | B, G, B, G. Only for offsets |
 | R5G6B5 | 05 / 11 | 2 | 16-bit word | color, 1 |
 | A1R5G5B5 | 02 / 10 | 2 | 16-bit word | color and alpha |
 | A4R4G4B4 | 04 / 1D | 2 | 16-bit word | color and alpha |
@@ -172,8 +173,9 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 
 The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, or that a `.btp`
 in the model's archive puts on a map that one reads (`conv/j3d/pattern.rs`; the census counts them, and those in other archives), for the one that
-moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). It is `both`, which sets the flag of that name, if the same model, layout or file of effects
-also draws the texture; the census has their number and bytes. A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
+moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). It is `both` if the same model, layout or file of effects
+also draws the texture. Then it is stored twice: as a picture like any other, and as offsets. The census lists them by format. Normal maps stay
+one texture, because the game writes to them. As nobody draws the second one, its red can go: without alpha it is `G8B8` at most, half of `A8R8G8B8`. A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
 16,384 bytes, not 2,048.
 
 ### Odd sizes

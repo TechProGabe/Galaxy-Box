@@ -358,7 +358,8 @@ pub struct Census {
     textures: BTreeMap<(&'static str, &'static str, u32), Sum>,
     /// Those that move another one and are drawn too, by the kind of file on the disc, GX format and stored format; and the bytes of
     /// them by scene. The console keeps a second form of each while its scene lasts.
-    both: BTreeMap<(String, &'static str, &'static str), Sum>,
+    /// Textures stored as a picture and as offsets, by file type, GX format and the two formats: both sizes.
+    both: BTreeMap<(String, [&'static str; 3]), [Sum; 2]>,
     both_in_scenes: BTreeMap<u32, u64>,
     bad_records: u64,
     texture_list: String,
@@ -570,10 +571,14 @@ impl Census {
                     let key = (r.gx_format.name(), r.format.name(), side);
                     let sum = self.textures.entry(key).or_default();
                     sum.add(u64::from(r.pixel_size));
-                    if r.flags & BOTH != 0 {
-                        let key = (file_type(path), key.0, key.1);
-                        self.both.entry(key).or_default().add(r.pixel_size.into());
-                        *self.both_in_scenes.entry(scene).or_default() += u64::from(r.pixel_size);
+                    let second = data.get(at + RECORD_SIZE..).map(Record::parse);
+                    if let (true, Some(Ok(second))) = (r.flags & BOTH != 0, second) {
+                        let names = [key.0, key.1, second.format.name()];
+                        let sums = self.both.entry((file_type(path), names)).or_default();
+                        sums[0].add(r.pixel_size.into());
+                        sums[1].add(second.pixel_size.into());
+                        *self.both_in_scenes.entry(scene).or_default() +=
+                            u64::from(second.pixel_size);
                     }
                     let (w, h) = (r.src_width.into(), r.src_height.into());
                     let levels = u32::from(r.levels) + u32::from(r.dropped);

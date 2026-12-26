@@ -587,7 +587,7 @@ fn content_matches_texel_by_texel_checks() {
         }]);
         let want: Vec<_> = NvFormat::ALL
             .into_iter()
-            .filter(|f| !f.is_dxt() && nv::holds(*f, p))
+            .filter(|f| !f.is_dxt() && *f != NvFormat::G8b8 && nv::holds(*f, p))
             .collect();
         assert_eq!(content.exact, want, "{p:?}");
         assert_eq!(content.opaque, p[3] == 255);
@@ -1224,6 +1224,63 @@ fn sets_share_pixels() {
         .map(|r| Record::parse(r).unwrap().pixel_offset)
         .collect();
     assert_eq!(at, [0, 128, 0]);
+}
+
+/// A picture that also moves another: like any other, and right behind it the offsets, in pixels of their own even if they are the same.
+#[test]
+fn a_texture_for_both_is_stored_twice() {
+    let mut rng = Rng(16);
+    let grey = rng.bytes(64);
+    // Two colors to a block, the first one larger: no holes
+    let mut blocks = rng.bytes(GxFormat::Cmpr.level_size(16, 16));
+    for b in blocks.chunks_exact_mut(8) {
+        b[0] |= 0x80;
+        b[2] &= 0x7F;
+    }
+    let both = Options {
+        rule: Some(Rule::Both),
+        ..Options::default()
+    };
+    let mut set = TextureSet::new();
+    let greys = source(GxFormat::I8, 8, 8, &grey);
+    let colors = source(GxFormat::Cmpr, 16, 16, &blocks);
+    assert_eq!(set.convert(&greys, &both), Ok(0));
+    assert_eq!(set.convert(&colors, &both), Ok(2));
+    assert_eq!(set.convert(&greys, &both), Ok(0));
+    assert_eq!(set.convert(&greys, &Options::default()), Ok(4));
+    let (records, pixels) = set.finish();
+    let r: Vec<_> = records
+        .chunks(RECORD_SIZE)
+        .map(|r| Record::parse(r).unwrap())
+        .collect();
+    let uses = |r: &Record| r.flags & (record::OFFSETS | record::BOTH);
+    let (picture, offsets) = (record::BOTH, record::OFFSETS);
+    assert_eq!(
+        r.iter().map(uses).collect::<Vec<_>>(),
+        [picture, offsets, picture, offsets, 0]
+    );
+    assert_eq!(
+        [r[1], r[2], r[3]].map(|r| r.format),
+        [NvFormat::Ay8, NvFormat::Dxt1, NvFormat::G8b8]
+    );
+    assert_ne!(r[0].pixel_offset, r[1].pixel_offset);
+    assert_eq!(r[0].pixel_offset, r[4].pixel_offset);
+    let plain = convert(
+        &colors,
+        &Options {
+            rule: Some(Rule::Offsets),
+            ..both
+        },
+    )
+    .unwrap();
+    let texels = |r: &Record| {
+        let from = r.pixel_offset as usize;
+        nv::decode_level(r.format, &pixels[from..from + 512], 16, 16, false)
+    };
+    let green_blue = |t: Vec<Rgba>| t.iter().map(|p| [p[1], p[2]]).collect::<Vec<_>>();
+    let whole = nv::decode_level(NvFormat::A8r8g8b8, &plain.pixels, 16, 16, false);
+    assert!(whole.iter().all(|p| p[3] == 255));
+    assert_eq!(green_blue(texels(&r[3])), green_blue(whole));
 }
 
 #[test]

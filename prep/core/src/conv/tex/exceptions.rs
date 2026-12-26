@@ -10,14 +10,16 @@ pub enum Rule {
     /// [`Self::Exact`], and a format whose bytes the console can use to move another texture: not a compressed one, however
     /// exact, and none with fewer than 5 bits a channel (`resolve_offsets` in `src/sdk/gx/draw.cpp`).
     Offsets,
-    /// [`Self::Offsets`] for a texture that is also drawn as a picture. The console then keeps both forms of it.
+    /// Moves another texture and is drawn as a picture too: stored twice, as a picture like any other and by [`Self::OnlyOffsets`].
     Both,
+    /// [`Self::Offsets`] for what is never drawn: red, which GX doesn't read there, may be left out.
+    OnlyOffsets,
     KeepGx,
 }
 
 impl Rule {
     pub fn offsets(self) -> bool {
-        matches!(self, Rule::Offsets | Rule::Both)
+        matches!(self, Rule::Offsets | Rule::OnlyOffsets)
     }
 
     /// For a texture that indirect stages read, or not, and that is drawn itself, or not.

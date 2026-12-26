@@ -597,8 +597,8 @@ fn textures(path: &str, block: Block, uses: &[[bool; 2]]) -> Result<(Vec<u8>, Ve
         let normals = name.windows(5).any(|w| w == b"ormal");
         let [moves, drawn] = uses.get(i).copied().unwrap_or_default();
         let options = Options {
-            // The console changes normal maps itself, whatever draws them.
-            rule: Rule::for_uses(moves || normals, moves && drawn),
+            // The console changes normal maps itself, whatever draws them, and in one place only.
+            rule: Rule::for_uses(moves || normals, drawn && !normals),
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{}", printable(name)));

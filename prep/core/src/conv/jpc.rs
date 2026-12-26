@@ -658,9 +658,13 @@ mod tests {
             .all(|r| r.format == NvFormat::Dxt1 && uses(r) == 0));
         let offsets = formats(1);
         assert_eq!((offsets[0].format, uses(&offsets[0])), (NvFormat::Dxt1, 0));
-        // The sample draws it as well.
-        assert!(offsets[1].format.holds_offsets());
-        assert_eq!(uses(&offsets[1]), record::OFFSETS | record::BOTH);
+        // The sample draws it as well, so there are two. It has holes, or two channels would do for the second.
+        assert_eq!(
+            (offsets[1].format, uses(&offsets[1])),
+            (NvFormat::Dxt1, record::BOTH)
+        );
+        assert!(offsets[2].format.holds_offsets());
+        assert_eq!(uses(&offsets[2]), record::OFFSETS);
     }
 
     #[test]

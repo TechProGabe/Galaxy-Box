@@ -196,6 +196,7 @@ pub fn nv_texel(f: NvFormat, d: &[u8], w: u32, h: u32, pitch: u32, x: u32, y: u3
         NvFormat::A8 => [255, 255, 255, b(0)],
         NvFormat::A8y8 => [b(0), b(0), b(0), b(8)],
         NvFormat::A8r8g8b8 => [b(16), b(8), b(0), b(24)],
+        NvFormat::G8b8 => [b(0), b(8), b(0), b(8)],
         NvFormat::R5g6b5 => color16(PaletteFormat::Rgb565, v),
         NvFormat::A1r5g5b5 => [
             widen(v >> 10 & 31, 5),

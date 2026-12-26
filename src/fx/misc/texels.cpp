@@ -151,6 +151,7 @@ extern "C" void gxb_texels_copy(void* to, const void* image) {
     uint8_t* const texels = static_cast<uint8_t*>(to) + texels_at(to);
     memcpy(texels, gxb_gpu_cached(t.rt_gpu_address), t.pixel_size);
     t.rt_gpu_address = gxb_gpu_address(texels);
+    t.flags &= ~static_cast<uint32_t>(GXB_TEX_BOTH);      // the record behind it stays there
     memcpy(to, &t, sizeof t);
     gxb_mem_cpu_wrote(to, t.pixel_size + GXB_TEXELS_ROOM);
 }

@@ -543,7 +543,7 @@ fn textures_that_bend_and_are_drawn_are_marked() {
             Record::parse(&tex[at..]).unwrap().flags & (record::OFFSETS | record::BOTH)
         })
     };
-    assert_eq!(uses(1, 1), [0, record::OFFSETS | record::BOTH]);
+    assert_eq!(uses(1, 1), [0, record::BOTH]);
     assert_eq!(uses(0, 1), [0, record::OFFSETS]);
     assert_eq!(uses(0xFF, 1), [0, record::OFFSETS]);
     assert_eq!(uses(1, 0), [0, record::OFFSETS]);

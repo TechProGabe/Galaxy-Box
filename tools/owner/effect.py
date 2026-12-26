@@ -24,8 +24,9 @@ ALPHAS = ("tex * prim", "prim")                                                 
 SHAPES = ("point", "line", "billboard", "directed", "crossed", "rope", "crossed rope", "turned", "crossed turned", "directed board", "upright")
 GX = {0: "I4", 1: "I8", 2: "IA4", 3: "IA8", 4: "RGB565", 5: "RGB5A3", 6: "RGBA8", 8: "C4", 9: "C8", 10: "C14", 14: "CMPR"}
 NV = {0: "Y8", 1: "AY8", 2: "A1R5G5B5", 4: "A4R4G4B4", 5: "R5G6B5", 6: "A8R8G8B8", 0x0C: "DXT1", 0x0F: "DXT5", 0x19: "A8", 0x1A: "A8Y8", 0x10: "A1R5G5B5",
-      0x11: "R5G6B5", 0x12: "A8R8G8B8", 0x13: "Y8", 0x1B: "AY8", 0x1D: "A4R4G4B4", 0x1F: "A8", 0x20: "A8Y8"}
-FLAGS = ("linear", "padded", "resized", "alpha from blue", "black holes", "levels made", "has alpha", "one-bit alpha", "offsets", "both offsets and a picture")
+      0x11: "R5G6B5", 0x12: "A8R8G8B8", 0x13: "Y8", 0x1B: "AY8", 0x1D: "A4R4G4B4", 0x1F: "A8", 0x20: "A8Y8",
+      0x28: "G8B8", 0x17: "G8B8"}
+FLAGS = ("linear", "padded", "resized", "alpha from blue", "black holes", "levels made", "has alpha", "one-bit alpha", "offsets", "stored again as offsets")
 WRAPS = ("clamped", "repeated", "mirrored")
 
 
@@ -88,13 +89,15 @@ def texel(data, name, linear, w, h, x, y):
     v = int.from_bytes(data[at:at + unit], "little")
     return {"Y8": lambda: (v, v, v, 255), "AY8": lambda: (v, v, v, v), "A8": lambda: (255, 255, 255, v),
             "A8Y8": lambda: (v & 255, v & 255, v & 255, v >> 8), "A8R8G8B8": lambda: (v >> 16 & 255, v >> 8 & 255, v & 255, v >> 24),
-            "R5G6B5": lambda: (*five_six_five(v), 255), "A4R4G4B4": lambda: tuple((v >> n & 15) * 17 for n in (8, 4, 0, 12)),
+            "R5G6B5": lambda: (*five_six_five(v), 255), "G8B8": lambda: (v & 255, v >> 8, v & 255, v >> 8), "A4R4G4B4": lambda: tuple((v >> n & 15) * 17 for n in (8, 4, 0, 12)),
             "A1R5G5B5": lambda: (*((v >> n & 31) * 255 // 31 for n in (10, 5, 0)), 255 * (v >> 15))}[name]()
 
 
-def texture(data, pixels, at):
+def texture(data, pixels, at, bends=False):
     name = data[at + 0x0C:at + 0x20].split(b"\0")[0].decode("ascii", "replace")
     record = at + 0x20 + struct.unpack_from("<I", data, at + 0x20 + 0x1C)[0]
+    if bends and struct.unpack_from("<I", data, record + 8)[0] & 1 << 9:
+        record += 64
     levels, _, _ = data[record + 5:record + 8]
     flags, code = struct.unpack_from("<II", data, record + 8)
     offset, _, _, source_w, source_h, w, h = struct.unpack_from("<3I4H", data, record + 0x24)
@@ -178,9 +181,9 @@ def tell(data, pixels, blocks, textures):
                                       (27, "the parent isn't drawn"), (28, "the children aren't drawn")) if flags >> bit & 1]
     lines += ["    " + ", ".join(extra)] if extra else []
 
-    def show(what, n):
+    def show(what, n, bends=False):
         n = struct.unpack_from("<H", data, ids + 8 + 2 * n)[0] if ids else -1
-        lines.append(f"    {what} {n}, {texture(data, pixels, textures[n])}" if 0 <= n < len(textures) else f"    {what}: none")
+        lines.append(f"    {what} {n}, {texture(data, pixels, textures[n], bends)}" if 0 <= n < len(textures) else f"    {what}: none")
     if animated & 1:
         for i, n in enumerate(data[at + 0x34:at + 0x34 + frames]):
             show(f"picture {i}: texture", n)
@@ -194,7 +197,7 @@ def tell(data, pixels, blocks, textures):
         flags, *matrix = struct.unpack_from("<I6f", data, at + 8)
         if flags & 1:
             lines.append(f"    BENT by the matrix {[round(v, 4) for v in matrix]} * 2^{struct.unpack_from('<b', data, at + 0x24)[0]}")
-            show("bent by texture", data[at + 0x25])
+            show("bent by texture", data[at + 0x25], True)
         if flags & 0x100:
             show("times a second texture", data[at + 0x26])
     return lines

@@ -25,11 +25,13 @@ pub enum NvFormat {
     R5g6b5,
     A1r5g5b5,
     A4r4g4b4,
+    /// Green and blue, for offsets; red returns blue and alpha green. Never drawn as a picture.
+    G8b8,
     A8r8g8b8,
 }
 
 impl NvFormat {
-    pub const ALL: [NvFormat; 10] = [
+    pub const ALL: [NvFormat; 11] = [
         Self::Dxt1,
         Self::Dxt5,
         Self::Y8,
@@ -39,6 +41,7 @@ impl NvFormat {
         Self::R5g6b5,
         Self::A1r5g5b5,
         Self::A4r4g4b4,
+        Self::G8b8,
         Self::A8r8g8b8,
     ];
 
@@ -53,6 +56,7 @@ impl NvFormat {
             Self::R5g6b5 => "r5g6b5",
             Self::A1r5g5b5 => "a1r5g5b5",
             Self::A4r4g4b4 => "a4r4g4b4",
+            Self::G8b8 => "g8b8",
             Self::A8r8g8b8 => "a8r8g8b8",
         }
     }
@@ -74,9 +78,11 @@ impl NvFormat {
             (Self::Dxt5, false) => 0x0F,
             (Self::A8, false) => 0x19,
             (Self::A8y8, false) => 0x1A,
+            (Self::G8b8, false) => 0x28,
             (Self::A1r5g5b5, true) => 0x10,
             (Self::R5g6b5, true) => 0x11,
             (Self::A8r8g8b8, true) => 0x12,
+            (Self::G8b8, true) => 0x17,
             (Self::Y8, true) => 0x13,
             (Self::Ay8, true) => 0x1B,
             (Self::A4r4g4b4, true) => 0x1D,
@@ -112,7 +118,7 @@ impl NvFormat {
             Self::Dxt1 => 8,
             Self::Dxt5 => 16,
             Self::Y8 | Self::Ay8 | Self::A8 => 1,
-            Self::A8y8 | Self::R5g6b5 | Self::A1r5g5b5 | Self::A4r4g4b4 => 2,
+            Self::A8y8 | Self::R5g6b5 | Self::A1r5g5b5 | Self::A4r4g4b4 | Self::G8b8 => 2,
             Self::A8r8g8b8 => 4,
         }
     }
@@ -172,6 +178,7 @@ fn pack(format: NvFormat, p: Rgba) -> u32 {
         NvFormat::R5g6b5 => u32::from(to565(p)),
         NvFormat::A1r5g5b5 => s(3, 1) << 15 | s(0, 31) << 10 | s(1, 31) << 5 | s(2, 31),
         NvFormat::A4r4g4b4 => s(3, 15) << 12 | s(0, 15) << 8 | s(1, 15) << 4 | s(2, 15),
+        NvFormat::G8b8 => u32::from(p[1]) << 8 | u32::from(p[2]),
         NvFormat::A8r8g8b8 => u32::from_be_bytes([p[3], p[0], p[1], p[2]]),
         NvFormat::Dxt1 | NvFormat::Dxt5 => unreachable!("blocks, not texels"),
     }
@@ -195,6 +202,7 @@ pub(super) fn unpack(format: NvFormat, b: &[u8]) -> Rgba {
             let v = v();
             [n(v >> 8), n(v >> 4), n(v), n(v >> 12)]
         }
+        NvFormat::G8b8 => [b[0], b[1], b[0], b[1]],
         NvFormat::A8r8g8b8 => [b[2], b[1], b[0], b[3]],
         NvFormat::Dxt1 | NvFormat::Dxt5 => unreachable!("blocks, not texels"),
     }
