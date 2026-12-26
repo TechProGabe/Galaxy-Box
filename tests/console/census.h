@@ -33,6 +33,7 @@ class Census {
         u32 bytes;
         u64 number;
         bool file;
+        u32 chain;  // who asked for it: in chains_
     };
     struct Heap {
         std::string id;
@@ -47,10 +48,12 @@ class Census {
         u32 size, free, piece;
     };
     struct Asked {
-        u32 heap, bytes;
+        u32 heap, bytes, chain;
     };
     Room room(u32 heap) const;
-    void took(u32 heap, u32 at, u32 bytes);
+    void took(const Asked& asked, u32 at);
+    u32 chain(const Thread& t);
+    void print_callers(const std::string& scene, u32 at, const Heap& heap) const;
     void gave(u32 from, u32 to);  // every block that begins there
     void filled(u32 at);
     void look();
@@ -72,6 +75,7 @@ class Census {
     std::map<std::string, std::map<u32, Pool>> pools_;  // by kind and address, since the last print()
     std::map<Thread*, std::vector<Asked>> asked_;
     std::set<u32> returns_;
+    std::map<std::vector<u32>, u32> chains_;  // the functions that were running, the innermost first
     u64 number_ = 0;
     bool more_ = false;
     std::map<std::string, u32> budgets_;       // as the ledger has them

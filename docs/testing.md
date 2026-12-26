@@ -200,6 +200,9 @@ added for this, `tests/console/census.cpp` watches its heaps from outside.
 - **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
   sensors and draw buffers got; how it ended, and if early, the stack (the made-up CPU's own list of calls, so nothing old is in it), the files that the innermost functions have
   an address of, the last ones that were loaded and the program's own last `[mem]` lines.
+- **`<target>/callers.txt`**: who the objects in each heap belong to, by the names of the program's functions, in three tables: by what the scene was making (`StarPiece::init`), by the function that asked for
+  the memory (`J3DMtxBuffer::create`), and by every function that was running then, so there a block counts many times. The stationed heaps after the start, the others at the end of each scene and of the run.
+  The linker keeps one of several functions with the same code, and what the compiler put into its caller has the caller's name.
 - **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
 - **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
   negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
