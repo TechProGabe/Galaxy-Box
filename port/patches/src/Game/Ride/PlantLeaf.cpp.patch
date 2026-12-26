@@ -1,0 +1,19 @@
+diff --git a/src/Game/Ride/PlantLeaf.cpp b/src/Game/Ride/PlantLeaf.cpp
+--- a/src/Game/Ride/PlantLeaf.cpp
++++ b/src/Game/Ride/PlantLeaf.cpp
+@@ -4,6 +4,7 @@
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/ModelUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#include "gxb/model.h"
+ #include <JSystem/J3DGraphAnimator/J3DModelData.hpp>
+ #include <JSystem/J3DGraphBase/J3DMaterial.hpp>
+ #include <JSystem/J3DGraphBase/J3DShape.hpp>
+@@ -40,6 +41,7 @@ PlantLeafDrawInit::PlantLeafDrawInit(const char* pName) : LiveActor(pName), mMat
+     J3DModelData* pModelData = MR::getJ3DModelData(this);
+     mMaterial = MR::getMaterial(pModelData, 0);
+     mShape = mMaterial->mShape;
++    gxb::model::check_one_batch("PlantLeaf", mShape->getMtxGroupNum());
+     mShapeDraw = *mShape->mShapeDraw;
+ }
+ 

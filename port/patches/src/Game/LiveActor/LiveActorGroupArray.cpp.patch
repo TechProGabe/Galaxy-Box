@@ -1,0 +1,13 @@
+diff --git a/src/Game/LiveActor/LiveActorGroupArray.cpp b/src/Game/LiveActor/LiveActorGroupArray.cpp
+--- a/src/Game/LiveActor/LiveActorGroupArray.cpp
++++ b/src/Game/LiveActor/LiveActorGroupArray.cpp
+@@ -113,8 +113,8 @@ LiveActorGroup* LiveActorGroupArray::entry(LiveActor* pActor, const JMapInfoIter
+     s32 groupID = -1;
+     MR::getJMapInfoGroupID(rIter, &groupID);
+ 
++    char defaultName[32];  // pName points at it to the end
+     if (pName == nullptr) {
+-        char defaultName[32];
+         snprintf(defaultName, sizeof(defaultName), "group%02d", groupID);
+ 
+         pName = defaultName;

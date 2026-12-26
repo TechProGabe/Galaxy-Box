@@ -448,6 +448,10 @@ void check_animation(const void* data) {
         if (k.file == kind) return animation(file.must(k.block));
 }
 
+void check_one_batch(const char* model, unsigned batches) {
+    if (batches != 1) gxb_fatal("%s is drawn by hand and has %u batches (docs/mesh-format.md)", model, batches);
+}
+
 void check_texture(unsigned texture, unsigned count) {
     if (texture >= count) gxb_fatal("an animation gives a material texture %u and the model has %u", texture, count);
 }
