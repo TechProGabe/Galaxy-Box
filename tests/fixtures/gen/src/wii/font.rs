@@ -100,7 +100,7 @@ pub fn controls() -> Vec<u8> {
                     // A soft rim.
                     (true, false) if cx == 2 || cx == 31 => 0x3F5A,
                     (true, false) => {
-                        0x8000 | (16 + x * 5 % 16) << 10 | (y * 3 % 16) << 5 | (x + y) % 32
+                        0x8000 | (16 + x * 5 % 16) << 10 | (y * 3 % 16) << 5 | ((x + y) % 32)
                     }
                     (true, true) => 0xFFFF,
                 };
