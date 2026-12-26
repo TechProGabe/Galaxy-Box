@@ -22,6 +22,13 @@ pub mod tex;
 // P05
 
 // P06
+pub mod bmg;
+pub mod cam;
+pub mod font;
+pub mod jpc;
+pub mod kcl;
+pub mod lyt;
+pub mod thp;
 
 // P10
 
@@ -36,7 +43,15 @@ pub static CONVERTERS: &[&dyn Converter] = &[
     // P05
 
     // P06
-
+    &bmg::Messages,
+    &cam::Parameters,
+    &cam::Path,
+    &font::Font,
+    &jpc::Particles,
+    &kcl::Collision,
+    &lyt::Animation,
+    &lyt::Layout,
+    &thp::Movie,
     // P10
 ];
 
