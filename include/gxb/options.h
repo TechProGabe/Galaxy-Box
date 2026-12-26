@@ -71,6 +71,8 @@ constexpr int kOptionsLines = 10;
 
 // Into 640x480 XRGB pixels; `pitch` is in bytes.
 void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pitch, const Options& options);
+// gxb/skip.h's hint, bottom right, with a bar that is `part` percent full. It stands here for the font.
+void skip_hint_draw(uint32_t* pixels, uint32_t pitch, int part);
 
 }  // namespace gxb
 

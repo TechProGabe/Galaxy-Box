@@ -131,4 +131,16 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     centered(s, kHintY, "A, LEFT/RIGHT change    B back", text::kWhite);
 }
 
+void skip_hint_draw(uint32_t* pixels, uint32_t pitch, int part) {
+    const text::SplashTarget to = {pixels, 640, 480, pitch};
+    text::Screen s;
+    if (!text::open_screen(to, s)) return;
+    const char* const words = "Hold START to skip";
+    const int width = text::text_length(words) * kChar, x = kLeft + kWidth - width, y = 412;
+    text::fill(s, x - 6, y - 6, width + 12, 34, text::kBack);  // what is behind it can be bright
+    put(s, x, y, words, text::kWhite);
+    text::fill(s, x, y + 20, width, 4, text::kFrame);
+    text::fill(s, x, y + 20, width * part / 100, 4, text::kGreen);
+}
+
 }  // namespace gxb

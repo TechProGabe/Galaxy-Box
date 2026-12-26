@@ -3,10 +3,12 @@
 
 scene 3
 archives StageData/EggStarGalaxy EggStarGalaxyScenario
-  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
-    | 1 Test 1 - - 0 0 0
-    | 2 Test 2 - Red 0 0 0
-    | 3 Test 4 - Purple 0 0 0
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i EggStarGalaxy:i
+    | 1 Test 1 - - 0 0 0 0
+    | 2 Test 2 - Red 0 0 0 0
+    | 3 Test 4 - Purple 0 0 0 0
+    # Begins with a camera that flies around, and then Mario flies in: for skipping both (U10). 1: with LayerA
+    | 4 Test 8 - - 0 0 0 1
   table ZoneList.bcsv ZoneName:s
     | EggStarGalaxy
 archives StageData EggStarGalaxy
@@ -19,6 +21,10 @@ archives StageData EggStarGalaxy
     | PowerStar 3 2 -1 -1 -1 -1 -1 -1 -1 -1000 200 -1500 0 0 0 1 1 1 -1 ..
     | PowerStar 4 3 -1 -1 -1 -1 -1 -1 -1 1000 200 -1500 0 0 0 1 1 1 -1 ..
     | BrightObj 5 200 -1 -1 -1 -1 -1 -1 -1 3500 30 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/LayerA/ObjInfo @object
+    | PowerStar 7 4 -1 -1 -1 -1 -1 -1 -1 2000 200 -1500 0 0 0 1 1 1 -1 ..
+    # 240 steps along path 0
+    | ScenarioStarter 6 240 -1 -1 -1 -1 -1 -1 -1 0 3000 6000 0 0 0 1 1 1 0 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
     | LensFlareArea 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 8 8 8 -1 ..
     # The game makes this one's collision by itself, without a file (`DynamicCollisionObj`). On its side, so that the wall it
@@ -32,6 +38,11 @@ archives StageData EggStarGalaxy
   table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
   table jmp/List/ChangeSceneListInfo @object
   table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+    | Flight Linear OPEN 2 0 -1 -1 -1 -1 -1 -1 -1 -1 General 0 -1
+  table jmp/Path/CommonPathPointInfo.0 point_arg{0,1,2,3,4,5,6,7}:i id:i pnt{0,1,2}_{x,y,z}:f
+    | -1 -1 -1 -1 -1 -1 -1 -1 0 0 3000 6000 0 3000 6000 0 3000 6000
+    | -1 -1 -1 -1 -1 -1 -1 -1 1 0 300 300 0 300 300 0 300 300
+  shot StartScenario4 frames=300
   table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
     | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
 archives ObjectData TestPlanet

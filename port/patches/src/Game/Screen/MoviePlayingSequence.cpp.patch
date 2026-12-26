@@ -1,19 +1,52 @@
 diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePlayingSequence.cpp
 --- a/src/Game/Screen/MoviePlayingSequence.cpp
 +++ b/src/Game/Screen/MoviePlayingSequence.cpp
-@@ -290,6 +290,11 @@ void MoviePlayingSequence::exePlayWait() {
+@@ -1,3 +1,4 @@
++#include <gxb/skip.h>
+ #include "Game/Screen/MoviePlayingSequence.hpp"
+ #include "Game/Demo/DemoPadRumbler.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+@@ -290,6 +291,39 @@ void MoviePlayingSequence::exePlayWait() {
      }
  }
  
 +#ifdef GXB_PORT
 +// The last number of a picture that subtitles and rumble have seen. A late picture is left out, so numbers are missing.
 +static s32 sSeenFrame;
++
++// The player skips the movie (U10): it stops, whatever it was doing, and what follows it finds the wipe closed, as after its last picture.
++// The caller goes on with EndWait, where all of that is.
++static bool isSkipped(const MoviePlayingInfo* pInfo, MovieSubtitles** pSubtitles, MovieSubtitles** pSubtitlesEnd) {
++    if (!MR::isActiveMoviePlayer() || !gxb_skip()) {  // one that is over goes on by itself in this step
++        return false;
++    }
++
++    MR::stopMoviePlayer();
++
++    for (; pSubtitles != pSubtitlesEnd; pSubtitles++) {
++        if (!MR::isDead(*pSubtitles)) {
++            (*pSubtitles)->kill();
++        }
++    }
++
++    if (pInfo->mOpenWipeType == WipeType_SystemWipeWhiteFade) {  // of another holder than the wipe that closes, and closed until the movie has begun
++        MR::openSystemWipeWhiteFade(pInfo->mOpenWipeTime);
++    }
++
++    if (pInfo->mCloseWipeType == WipeType_WipeWhiteFade || pInfo->mCloseWipeType == WipeType_ForceWipeWhiteFade) {
++        MR::forceCloseWipeWhiteFade();
++    } else {
++        MR::forceCloseWipeFade();
++    }
++
++    return true;
++}
 +#endif
 +
  void MoviePlayingSequence::exePlayStart() {
      if (MR::isFirstStep(this)) {
          MR::startMoviePlayer(::getMovieName(mInfo));
-@@ -297,20 +302,37 @@ void MoviePlayingSequence::exePlayStart() {
+@@ -297,20 +331,39 @@ void MoviePlayingSequence::exePlayStart() {
      } else if (MR::isMoviePlayerPlaying()) {
          MR::setMovieVolume(0.0f, 0);
          setNerve(GET_NERVE(MoviePlayingSequence, HostTypePlay));
@@ -21,6 +54,8 @@ diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePla
 +    } else if (!MR::isActiveMoviePlayer()) {  // it couldn't be played: as if it had been, or the story would wait for it
 +        ::openWipe(WipeType(mInfo->mOpenWipeType), mInfo->mOpenWipeTime);
 +        ::closeWipe(WipeType(mInfo->mCloseWipeType), mInfo->mCloseWipeTime);
++        setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
++    } else if (::isSkipped(mInfo, mSubtitles.begin(), mSubtitles.end())) {  // the drive takes its time
 +        setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
 +#endif
      }
@@ -51,7 +86,7 @@ diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePla
  
      if (trySkip()) {
          return;
-@@ -325,7 +347,11 @@ bool MoviePlayingSequence::tryStartSubtitles() {
+@@ -325,7 +378,11 @@ bool MoviePlayingSequence::tryStartSubtitles() {
      for (MovieSubtitles** pSubtitles = mSubtitles.begin(); pSubtitles != mSubtitles.end(); pSubtitles++) {
          s32 index = pSubtitles - mSubtitles.begin();
  
@@ -63,3 +98,32 @@ diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePla
              continue;
          }
  
+@@ -362,6 +419,14 @@ bool MoviePlayingSequence::tryEnd() {
+ }
+ 
+ bool MoviePlayingSequence::trySkip() {
++#ifdef GXB_PORT
++    if (::isSkipped(mInfo, mSubtitles.begin(), mSubtitles.end())) {
++        setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
++
++        return true;
++    }
++#endif
++
+     if (!MR::isActiveMoviePlayer()) {
+         return false;
+     }
+@@ -390,6 +455,13 @@ void MoviePlayingSequence::exeCloseWipeOnPlaying() {
+         ::closeWipe(WipeType(mInfo->mCloseWipeType), -1);
+     }
+ 
++#ifdef GXB_PORT
++    if (::isSkipped(mInfo, mSubtitles.begin(), mSubtitles.end())) {
++        setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
++        return;
++    }
++#endif
++
+     if (!MR::isActiveMoviePlayer()) {
+         setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
+     }
