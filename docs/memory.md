@@ -24,7 +24,7 @@ software takes about 12 MB of MEM2.
 | XBE image | 7.5 | CI fails above this. Aim for 6.5 and give the rest to scenes |
 | Thread stacks, small system heap, HOME replacement | 1.5 | |
 | Front, back and depth buffers, 640x480x32 | 3.5 | two color buffers. Team Resurgent's ports use three so a late frame doesn't cost a whole refresh; buy the third (1.2 MB) only if S08 shows the GPU waiting on flips. 16-bit buffers would save 1.7 MB but have no stencil, which shadows need |
-| Screen-copy targets | 1.7 | one full, one half, several small, shared |
+| Screen-copy targets | 1.7 | one pool for all copies; the most counted is 1,767,488 bytes. The game's own buffers for them are gone |
 | Push buffer | 1.0 | |
 | Per-frame vertices and matrices | 1.0 | double buffered |
 | Sound samples and streams | 5.0 | was 14 + 1.9 |

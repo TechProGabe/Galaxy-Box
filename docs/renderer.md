@@ -296,8 +296,56 @@ and check again. If that fails too, drawing goes on without them and `nv2a::tile
 
 ### Screen copies
 
-`GXCopyTex` draws a quad from the back buffer into a 32-bit linear texture, whole or half size, found again by the game's
-pointer. The least recently used one makes room. For G08: depth copies and other formats' exact bits are missing (logged once).
+`src/nv2a/targets.cpp`. `GXCopyTex` draws a quad from the back buffer into a linear texture in the pool (`copies`, 1,781,760 bytes) and is
+found again by the game's pointer. All of it is push-buffer work in order with the draws, so the CPU never waits and a copy may come in the
+middle of a picture. Copies are made by drawing code, so two game steps for one picture don't make more of them.
+
+**Formats.** A copy takes no more bits than GX's own:
+
+| GX | kept as | bytes for 640x456 |
+|---|---|---|
+| RGB565 | R5G6B5 | 583,680 |
+| I4, I8, `CTF_A8`, `R8`, `G8`, `B8`, `R4` | 8 bits, read back in all four channels | 291,840 |
+| IA4, IA8, `RA4`, `RA8` | 8 bits and 8 bits of alpha | 583,680 |
+| RGBA8 and the rest | 32 bits. Over half the pool (a whole screen): R5G6B5 with dithering, alpha reads as 1, which no effect looks at | 583,680 |
+| Z8 and other depth | 16 texels of zero, "as near as can be", logged once. G10 and G14 decide what more it needs | 64 |
+
+Intensity is GX's `(66 r + 129 g + 25 b) / 256 + 16`. Half size averages 2x2. All are linear: clamped, no mipmaps, which is how the game reads
+every one of them. The screen is 640x456 at line 12 of 480; what a copy asks for beyond the target repeats the edge.
+
+**The pool.** Large copies fill it from the bottom, small ones from the top. When it is full, what the picture hasn't used goes first, oldest
+first; then what it has both made and read; last what it read from an earlier picture, because that can't be taken again. A copy nobody has read
+yet never goes: the new one is dropped and logged. A draw with a copy that is gone logs `tex_unknown`. Textures of the pool are asked
+for again after every copy and every picture, so one that stays bound counts as used.
+
+**What the game says** (`include/gxb/gpu.h`, in patches): `gxb_copy_done()` after an effect's last read, so its memory serves the next effect of
+the same picture. `gxb_copy_again()` shrinks an earlier copy. `JUTTexture(w, h, format, true)` has no memory for texels that only a copy would write.
+
+| who | copies | when | becomes |
+|---|---|---|---|
+| `CaptureScreenDirector`: water, indirect effects, mirrors, wipes, pause (`ScreenPreserver`) | 640x456 RGB565 | every picture, or once and then held | kept, exact as on GX |
+| `ScreenAlphaCapture` in `fillSilhouetteColor` | 640x456 alpha | every picture | kept, 8 bits, given back after its draw |
+| `WaterCameraFilter` | 640x456 RGB565 | camera under water | kept, given back |
+| `BloomEffect` | 640x456 RGBA8; 320x228, 3 of 160x114, 2 of 80x57 RGB565; 160x114 I8 | bloom areas | the first in 16 bits, all but it given back |
+| `BloomEffectSimple` | 320x228, 2 of 160x114, 2 of 80x57 RGB565; 160x114 I8, R, G or B | bloom areas | kept, given back |
+| `ScreenBlurEffect` | 640x456 RGBA8; 320x228 Z8 | blur areas, read in the next picture | 16 bits; depth is "near", so nothing is blurred until G10 |
+| `DepthOfFieldBlur` | 320x228, 2 of 160x114 RGB565; 128x2 R; 320x228 Z8 | areas and demos | kept, given back; sharp until G10 |
+| `MR::drawFullScreenBlur` (`CenterScreenBlur`, Mario) | 128x64 RGB565 | while it lasts, read in the next picture | shrunk from the screen's copy: the game draws it below the picture, where we have no lines |
+| `MarioActor` cold water, raster scroll | 115 strips of 640x4 RGB565 and two `GXDrawDone` | effect | one whole copy, no wait; each line samples its own middle |
+| `MarioActor::captureScreenBox` | a box around Mario, RGB565, clears alpha | two states | kept, given back |
+| `CollisionShadow` | 160x160 alpha | that kind of shadow | kept |
+| `NormalMapBase` | 128x128 RA8 | each draw | kept |
+| `GalaxyMapController` | 320x228 RGB565 | once, held | kept |
+
+**Cost**, counted on the model: silhouettes, both blooms, the screen's copy and both blurs in one picture are 20 copies, 1,485,648 pixels and
+1,482,944 bytes at one time; with the water filter in place of the blooms, 1,767,488 bytes at most. An ordinary picture has the first two rows: 583,680 pixels. The log's
+600-frame report has the most bytes, the most pixels in a picture, and how many copies went early.
+
+`tests/targets` runs random copies and draws against a slow reference, checks who goes when the pool is full, and draws the pause, the blur,
+`BloomEffectSimple` and the silhouettes through the game's own classes.
+
+**Only a console can show** whether it draws into 8-bit and 8+8-bit surfaces next to a 24-bit depth buffer, how it rounds to 16 bits, and what the
+pixels cost. The test program's page SCREEN COPIES has a cell for each. If a format fails, its surface and texture are one line in `targets.cpp`.
 
 ### When the GPU hangs
 
@@ -307,7 +355,7 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 ### The test program
 
 `GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with ten pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth and copies, a skinned mesh. It uses no game data.
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same.** The text below says what else to look for. The last line has frame time, CPU
