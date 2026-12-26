@@ -899,6 +899,7 @@ void put_units(const tev::Pass& p, const PassVp& v) {
         float fraction = 1;       /* of the source's integers */
         if (g.src == VP_TG_POS) fraction = as_float((127u - made.pos_frac) << 23);
         else if (g.src >= VP_TG_TEX0 && g.src <= VP_TG_TEX7) fraction = as_float((127u - made.tex_frac[g.src - VP_TG_TEX0]) << 23);
+        if (v.key.even == u + 1) put_rows(VPC_SIZE, 1, [&] { vp_put_size(rows, s, t); });
         put_unit_rows(u, [&] { vp_put_unit(rows, (int)u, v.key.unit[u], m, has_post ? post : nullptr, fraction); });
     }
 }

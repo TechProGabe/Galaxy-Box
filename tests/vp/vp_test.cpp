@@ -605,6 +605,7 @@ static void load_constants(Machine& m, Scene& sc, const VpKey& k, const VpUnits&
     vp_put_proj(m.c, sc.proj, sc.view[0], sc.view[1], sc.view[2], sc.view[3], sc.view[4], sc.view[5], ZMAX);
     vp_put_k(m.c, sc.pos_frac, sc.point_size);
     if (sc.s.shell) vp_put_shell(m.c, sc.shell_length);
+    if (k.even) vp_put_size(m.c, 3, 5);
     for (int i = 0; i < 2; i++) vp_put_color(m.c, VPC_CHAN + i * 2, sc.mat[i]), vp_put_color(m.c, VPC_CHAN + i * 2 + 1, sc.amb[i]);
     for (int i = 0; i < 8; i++) vp_put_light(m.c, i, sc.light[i]);
     if (sc.s.fog_type & 7)
@@ -710,14 +711,22 @@ static int check_scene(Scene& sc, int vertices, Stats& st, const char* what) {
             st.clipped++;
             continue;
         }
+        /* The unit whose s / q has to be even on the screen takes w along */
+        double by = 1;
+        bool behind = false;
+        if (k.even) {
+            const double q = e.tex[k.even - 1][2];
+            if (fabs(q) < 0.02) continue;
+            by = fabs(q), behind = q < 0;
+        }
         const double off = fmax(1, fmax(fabs(e.x), fabs(e.y)) / 1024);
         const double ex = fmax(fabs(m.o[0][0] - e.x), fabs(m.o[0][1] - e.y)) / off, ez = fabs(m.o[0][2] / ZMAX - e.z);
         /* Close to the near plane a depth step is a tiny distance, less than a float
          * can hold for a position thousands of units from its origin. So the limit is
          * a depth, plus what a view distance off by MAX_Z_VIEW units does to it */
         const double lim_z = MAX_Z + (sc.proj[3][2] != 0 ? MAX_Z_VIEW * sc.znear / (e.w * e.w) : 0);
-        note(st.xy, ex), note(st.z, ez), note(st.z_used, ez / lim_z), note(st.w, fabs(m.o[0][3] / e.w - 1));
-        CHECK(ex <= MAX_XY && ez <= lim_z && fabs(m.o[0][3] / e.w - 1) < 1e-5, "%s, state %ld: position off by %g px, %g depth", what,
+        note(st.xy, ex), note(st.z, ez), note(st.z_used, ez / lim_z), note(st.w, fabs(m.o[0][3] * by / e.w - 1));
+        CHECK(ex <= MAX_XY && ez <= lim_z && fabs(m.o[0][3] * by / e.w - 1) < 1e-5, "%s, state %ld: position off by %g px, %g depth", what,
               st.states, ex, ez);
         if (sc.s.point) {
             const double size = sc.s.point == VPP_WORLD ? sc.point_size / e.w : sc.point_size;
@@ -748,7 +757,7 @@ static int check_scene(Scene& sc, int vertices, Stats& st, const char* what) {
             const double q = e.tex[u][2];
             if (fabs(q) < 0.02) continue;   /* nothing sensible to sample */
             for (int j = 0; j < 2; j++) {
-                const double want_t = e.tex[u][j] / q, err = fabs(o[j] / (double)o[3] - want_t) / fmax(1, fabs(want_t));
+                const double want_t = behind && u + 1 == k.even ? e.tex[u][j] / -q + (j ? 5 : 3) : e.tex[u][j] / q, err = fabs(o[j] / (double)o[3] - want_t) / fmax(1, fabs(want_t));
                 note(st.tex, err);
                 CHECK(err <= MAX_TEX, "%s, state %ld: unit %d is %g, wanted %g", what, st.states, u, o[j] / o[3], want_t);
             }

@@ -158,6 +158,11 @@ VpError vp_resolve(const VpState& s, VpKey* k, VpUnits* units) {
     k->shell = s.shell && xform != VPM_SCREEN;
     k->nunits = err ? 0 : s.ncoords;
     for (int u = 0; u < k->nunits && !err; u++) err = resolve_unit(s, u, k, units);
+    /* Bent units aren't divided by the GPU, and s / q isn't even between vertices unless w goes with it. One can have that */
+    for (int u = 0; u < k->nunits && xform != VPM_SCREEN; u++)
+        if (k->unit[u].flags & VPU_DIVIDE && !k->even) k->even = (uint8_t)(u + 1);
+    for (int u = 0; u < k->nunits && k->even; u++)
+        if ((s.divide | s.fixed) >> u & 1) k->unit[u].flags |= VPU_AS_IS;
     if (err) {
         vp_stats.errors++;
         plain_key(k, xform);
@@ -285,6 +290,7 @@ struct Gen {
     void attenuation(int g, int ang, int dist, int x);
     void colors();
     void unit(int u);
+    template <class To> void coordinate(int u, To to);
     void program();
 };
 
@@ -314,7 +320,7 @@ void Gen::position() {
     ilu(ILU_RCC, T(tW, MX), R(tCLIP).s(WWWW));
     for (int i = 0; i < 3; i++) dph(T(tCLIP, 1 << i), P, C(VPC_PROJ + i));
     mul(O(O_POS, MXYZ), R(tCLIP), R(tW).s(XXXX));
-    mov(O(O_POS, MW), R(tCLIP));
+    if (!k.even) mov(O(O_POS, MW), R(tCLIP));
 }
 
 void Gen::normal() {
@@ -563,12 +569,22 @@ void Gen::colors() {
 
 void Gen::unit(int u) {
     const VpUnit& t = k.unit[u];
+    if (k.even && !(t.flags & VPU_AS_IS)) {      /* unit even has put 1 / |q| there */
+        coordinate(u, [&](uint8_t mask) { return T(tTC, mask); });
+        mul(O(O_T0 + u, MXYZW), R(tTC), R(tFOG).s(WWWW));
+    } else {
+        coordinate(u, [&](uint8_t mask) { return O(O_T0 + u, mask); });
+    }
+}
+
+template <class To> void Gen::coordinate(int u, To to) {
+    const VpUnit& t = k.unit[u];
     const int row = VPC_TEXGEN + u * 3, post = VPC_POST + u * 3;
-    const Dst xy = O(O_T0 + u, MXY), zw = O(O_T0 + u, MZW);
+    const Dst xy = to(MXY), zw = to(MZW);
 
     if (t.kind == VPT_COPY) {
         /* the row is (scale, scale, 0, 1): x * scale + 0, y * scale + 0, 0, 1 */
-        mad(O(O_T0 + u, MXYZW), V(t.slot).s(swz(0, 1, 1, 1)), C(row).s(swz(0, 1, 2, 2)), C(row).s(swz(2, 2, 2, 3)));
+        mad(to(MXYZW), V(t.slot).s(swz(0, 1, 1, 1)), C(row).s(swz(0, 1, 2, 2)), C(row).s(swz(2, 2, 2, 3)));
         return;
     }
     if (t.kind == VPT_COLOR) {
@@ -624,13 +640,23 @@ void Gen::unit(int u) {
             else mov(T(tTC, 1 << i), v);
         }
         ilu(ILU_RCC, T(tTW, MX), R(tTC).s(ZZZZ));
-        mul(xy, R(tTC), R(tTW).s(XXXX));
+        if (k.even == u + 1) {
+            /* Behind the camera s / q is on the wrong side. With |q| a line there from a vertex in front goes the right way; its
+             * start is right if that vertex is in the middle of the picture, and 1 more puts that at 1/2 */
+            max(T(tFOG, MW), R(tTW).s(XXXX), -R(tTW).s(XXXX));
+            mul(O(O_POS, MW), R(tCLIP), R(tFOG).s(WWWW));
+            sge(T(tTW, MY), K0(), R(tTW).s(XXXX));
+            mul(T(tTC, MXY), R(tTC), R(tFOG).s(WWWW));
+            mad(xy, R(tTW).s(YYYY), C(VPC_SIZE), R(tTC));
+        } else {
+            mul(xy, R(tTC), R(tTW).s(XXXX));
+        }
         mov(zw, K1());
         return;
     }
     if (last >= 0) {
-        apply(O(O_T0 + u, MX), last, 0);
-        apply(O(O_T0 + u, MY), last, 1);
+        apply(to(MX), last, 0);
+        apply(to(MY), last, 1);
         if (q) apply(zw, last, 2);
     } else {
         mov(xy, v);
@@ -649,7 +675,9 @@ void Gen::program() {
     fog();
     normal();
     colors();
-    for (int u = 0; u < k.nunits; u++) unit(u);
+    if (k.even) unit(k.even - 1);
+    for (int u = 0; u < k.nunits; u++)
+        if (u + 1 != k.even) unit(u);
 }
 
 } /* namespace */
