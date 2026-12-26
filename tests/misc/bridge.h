@@ -16,6 +16,13 @@ void g_fovy(float degrees);
 /* ---- textures of the CPU ---- */
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height);       /* TDDraw::tileConversion8, after the texels are written in rows */
 
+/* A MarioActor that has only its two masks of dots, made as initDrawAndModel makes them */
+void g_dots(void);
+/* updateRandomTexture, as near to a wall as `distance`, or with `dark` updateDarkMask. Returns the game's own 8 x 8 texels, IA4 in GX's
+ * order. The record of what the GPU reads is right behind them */
+const unsigned char* g_dots_step(int dark, float distance);
+void g_dots_draw(const float at[3], const float normal[3]);                  /* drawWallShade */
+
 /* ---- haze and mirrors ---- */
 /* The game's own CaptureScreenDirector takes the picture into a texture like this one, and puts it in place of a model's texture of
  * that name, as DisplayListMaker::checkTexture and MR::initMirrorReflection do */

@@ -118,6 +118,7 @@ Read and left for the card that owns the file:
 |---|---|---|
 | `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | not called any more: `FurCtrl` makes a stream instead (G13) |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | done: `gxb_texels_tiled`, `gxb_texels_swap_gb` (G13) |
+| `MarioActorSpecialDraw.cpp:477,866` | Write the dots of the shade on a wall and of the dark at a game over into 8 x 8 textures, IA4 in GX's tiles, and read them again in the next step | done: `gxb_texels_beside` keeps a copy for the GPU (G13) |
 | `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
