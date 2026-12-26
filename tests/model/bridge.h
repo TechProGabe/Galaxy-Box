@@ -39,6 +39,7 @@ void b_attach(void* data, void* animation, int kind);   /* BtkPlayer and its bro
 void b_frame(void* animation, float frame);
 void b_move(void* data, void* animation);               /* the joints of all models with this data */
 void b_moved(void* animation, int joint, float out[9]); /* scale, angles in GX's units, place */
+void b_read(void* animation);                           /* every track of it, of any kind, at the frame it is on */
 void b_hide(void* model, void* animation);              /* BvaPlayer::calc */
 
 int b_joint_count(void* data);

@@ -1,7 +1,15 @@
 diff --git a/src/JSystem/J3DGraphBase/J3DTevs.cpp b/src/JSystem/J3DGraphBase/J3DTevs.cpp
 --- a/src/JSystem/J3DGraphBase/J3DTevs.cpp
 +++ b/src/JSystem/J3DGraphBase/J3DTevs.cpp
-@@ -261,8 +261,8 @@ bool isTexNoReg(void* pDL) {
+@@ -5,6 +5,7 @@
+ #include "JSystem/J3DGraphBase/J3DSys.hpp"
+ #include "JSystem/J3DGraphBase/J3DTransform.hpp"
+ #include <revolution/gx/GXEnum.h>
++#include "gxb/model.h"
+ 
+ static void J3DGDLoadTexMtxImm(f32 (*)[4], u32, GXTexMtxType);
+ static void J3DGDLoadPostTexMtxImm(f32 (*)[4], u32);
+@@ -261,11 +262,12 @@ bool isTexNoReg(void* pDL) {
  }
  
  u16 getTexNoReg(void* pDL) {
@@ -12,3 +20,7 @@ diff --git a/src/JSystem/J3DGraphBase/J3DTevs.cpp b/src/JSystem/J3DGraphBase/J3D
  }
  
  void loadTexNo(u32 param_0, const u16& texNo) {
++    gxb::model::check_texture(texNo, j3dSys.getTexture()->getNum());
+     ResTIMG* resTIMG = j3dSys.getTexture()->getResTIMG(texNo);
+     J3DSys::sTexCoordScaleTable[param_0].field_0x00 = (u16)resTIMG->mWidth;
+     J3DSys::sTexCoordScaleTable[param_0].field_0x02 = (u16)resTIMG->mHeight;

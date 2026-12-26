@@ -184,6 +184,38 @@ void b_moved(void* animation, int joint, float out[9]) {
                              static_cast<f32>(t.mRotation.z), t.mTranslate.x, t.mTranslate.y, t.mTranslate.z};
     __builtin_memcpy(out, values, sizeof values);
 }
+void b_read(void* a) {
+    J3DAnmBase* const base = static_cast<J3DAnmBase*>(a);
+    J3DTransformInfo place;
+    J3DTextureSRTInfo move;
+    GXColorS10 wide;
+    GXColor color;
+    u16 number;
+    u8 seen;
+    switch (base->getKind()) {
+    case 8:
+    case 9:
+        for (u16 i = 0; i < static_cast<J3DAnmTransform*>(base)->field_0x1e; ++i) static_cast<J3DAnmTransform*>(base)->getTransform(i, &place);
+        break;
+    case 10:
+    case 11:
+        for (u16 i = 0; i < static_cast<J3DAnmColor*>(base)->getUpdateMaterialNum(); ++i) static_cast<J3DAnmColor*>(base)->getColor(i, &color);
+        break;
+    case 2:
+        for (u16 i = 0; i < static_cast<J3DAnmTexPattern*>(base)->getUpdateMaterialNum(); ++i) static_cast<J3DAnmTexPattern*>(base)->getTexNo(i, &number);
+        break;
+    case 4:
+        for (u16 i = 0; i < static_cast<J3DAnmTextureSRTKey*>(base)->getUpdateMaterialNum(); ++i) static_cast<J3DAnmTextureSRTKey*>(base)->getTransform(i, &move);
+        break;
+    case 5:
+        for (u16 i = 0; i < static_cast<J3DAnmTevRegKey*>(base)->getCRegUpdateMaterialNum(); ++i) static_cast<J3DAnmTevRegKey*>(base)->getTevColorReg(i, &wide);
+        for (u16 i = 0; i < static_cast<J3DAnmTevRegKey*>(base)->getKRegUpdateMaterialNum(); ++i) static_cast<J3DAnmTevRegKey*>(base)->getTevKonstReg(i, &color);
+        break;
+    case 6:
+        for (u16 i = 0; i < static_cast<J3DAnmVisibilityFull*>(base)->mUpdateMaterialNum; ++i) static_cast<J3DAnmVisibilityFull*>(base)->getVisibility(i, &seen);
+        break;
+    }
+}
 void b_hide(void* model, void* animation) {
     for (u16 i = 0; i < of(model)->getModelData()->getShapeNum(); ++i) {
         u8 seen = 0;

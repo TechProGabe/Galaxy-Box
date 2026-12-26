@@ -50,7 +50,7 @@ def replaced(folder):
         return match.group(0).replace("void* ", "u32 ")
 
     texts = {
-        J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\b[^{]*\{.*?\n\};", narrow, t, flags=re.S),
+        J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\w*[^{;]*\{.*?\n\};", narrow, t, flags=re.S),
         J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm(?!VtxColorIndex)\w*Data \{.*?\n\};", narrow, t, flags=re.S),
         # The game asks whether a pointer is one by its size.
         J3D / "J3DGraphBase/J3DMaterial.hpp": lambda t: t.replace("reinterpret_cast< uintptr_t >(mMaterialAnm) < 0xC0000000 ? mMaterialAnm : nullptr", "mMaterialAnm"),

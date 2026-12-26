@@ -1,0 +1,19 @@
+diff --git a/src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp b/src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp
+--- a/src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp
++++ b/src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp
+@@ -1,6 +1,7 @@
+ #include "JSystem/J3DGraphLoader/J3DAnmLoader.hpp"
+ #include "JSystem/J3DGraphAnimator/J3DAnimation.hpp"
+ #include "JSystem/JSupport/JSupport.hpp"
++#include "gxb/model.h"
+ 
+ J3DAnmBase* J3DAnmLoaderDataBase::load(const void* i_data, J3DAnmLoaderDataBaseFlag flag) {
+     if (!i_data) {
+@@ -8,6 +9,7 @@ J3DAnmBase* J3DAnmLoaderDataBase::load(const void* i_data, J3DAnmLoaderDataBaseF
+     }
+     const JUTDataFileHeader* header = (const JUTDataFileHeader*)i_data;
+     if (header->mMagic == 'J3D1') {
++        gxb::model::check_animation(i_data);
+         switch (header->mType) {
+         case 'bck1': {
+             J3DAnmKeyLoader_v15 loader;

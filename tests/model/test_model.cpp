@@ -2,7 +2,10 @@
  *
  * Loads, moves and draws made-up models through the game's J3D classes, the GX layer and the driver on tests/nv2a's chip, and
  * compares the picture with reference.h. run.py builds and runs this; tests can be named on the command line. */
+#include <dirent.h>
+#include <signal.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -22,13 +25,16 @@
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
 #include <sanitizer/asan_interface.h>
+#include <sanitizer/common_interface_defs.h>
 #define FORBID(p, n) ASAN_POISON_MEMORY_REGION(p, n)
 #define ALLOW(p, n) ASAN_UNPOISON_MEMORY_REGION(p, n)
+#define AT_DEATH(f) __sanitizer_set_death_callback(f)
 #endif
 #endif
 #ifndef FORBID
 #define FORBID(p, n) (void)0
 #define ALLOW(p, n) (void)0
+#define AT_DEATH(f) (void)(f)
 #endif
 
 extern "C" {
@@ -627,9 +633,155 @@ void hidden() {
     }
 }
 
+/* ---- models from the made-up packs, through the PC tool ---- */
+struct Converted { std::string name; std::vector<uint8_t> part[4]; };          /* the file, pixels, vertices, commands */
+std::vector<Converted> converted_files() {
+    std::vector<Converted> all;
+    DIR* const d = opendir(converted.c_str());
+    if (!d) rec::fail("run.py makes the converted files: --converted");
+    while (const dirent* e = readdir(d)) {
+        if (e->d_name[0] == '.') continue;
+        FILE* const f = fopen((converted + "/" + e->d_name).c_str(), "rb");
+        uint32_t head[5] = {};
+        CHECK(f && fread(head, 4, 5, f) == 5 && head[0] == 4);
+        Converted c;
+        c.name = e->d_name;
+        for (size_t i = 0; i < 4; i++) c.part[i].resize(head[1 + i]), CHECK(fread(c.part[i].data(), 1, head[1 + i], f) == head[1 + i]);
+        fclose(f), all.push_back(c);
+    }
+    closedir(d);
+    std::sort(all.begin(), all.end(), [](const Converted& a, const Converted& b) { return a.name < b.name; });
+    return all;
+}
+bool ends(const std::string& s, const char* with) { return s.size() > strlen(with) && s.compare(s.size() - strlen(with), std::string::npos, with) == 0; }
+bool is_model(const std::string& n) { return ends(n, ".bdl") || ends(n, ".bmd"); }
+/* Memory for the GPU's parts and the addresses in the file. NULL, with a reason in `stopped`: the file loader refuses it */
+uint8_t* open_file(const Converted& c, uint32_t& used) {
+    arc::GpuParts gpu = {};
+    const size_t from[3] = {1, 2, 3};
+    for (size_t i = 0; i < 3; i++) {
+        const auto& p = c.part[from[i]];
+        used = (used + 127) & ~127u;
+        CHECK(used + p.size() <= kShapeBytes);
+        if (!p.empty()) memcpy((uint8_t*)gxb_test_memory + kShapes + used, p.data(), p.size());
+        gpu.at[i] = kShapes + used, gpu.size[i] = (uint32_t)p.size(), used += (uint32_t)p.size();
+    }
+    uint8_t* const file = (uint8_t*)take(c.part[0].size(), 32);
+    memcpy(file, c.part[0].data(), c.part[0].size());
+    if (const char* wrong = arc::fill_file(file, (uint32_t)c.part[0].size(), gpu)) return stopped = wrong, nullptr;
+    return file;
+}
+void packs() {
+    Machine m(false);                               /* chip.h checks what is drawn; picture.h doesn't know all their textures */
+    int models = 0, moves = 0, tables = 0;
+    for (const Converted& c : converted_files()) {
+        uint8_t* const file = open_file(c, m.shapes_used);
+        if (!file) printf("%s: %s\n", c.name.c_str(), stopped.c_str()), rec::fail("the file loader refuses a converted file");
+        if (ends(c.name, ".bmt")) { CHECK(b_materials(file)), tables++; continue; }
+        if (!is_model(c.name)) { CHECK(b_animation(file)), moves++; continue; }
+        void* const data = b_load(file);
+        CHECK(data && b_shape_count(data) > 0);
+        void* const made = b_model(data, 0);
+        void* const buffer = b_buffer(made, 1);
+        b_add(buffer, made);
+        float place[3][4];
+        const float scale[3] = {1, 1, 1};
+        m.camera({{{1, 1, 1}}, {{1500, -3000, 0}}, {{0, 0, -5000}}});
+        matrix(Pose{}).floats(place), b_place(made, place, scale);
+        b_joints(made), b_look(made);
+        const unsigned before = gx::gx_stats.draws;
+        b_draw(buffer, 0), b_draw(buffer, 1), m.done();
+        CHECK(gx::gx_stats.draws > before && !gx::gx_stats.dropped);
+        models++;
+    }
+    printf("  %d models, %d tables of materials, %d animations, %u draws\n", models, tables, moves, Machine::draws());
+    CHECK(models > 5 && moves > 5);
+}
+
+/* ---- broken files: an error or a picture, never a read outside ---- */
+const gx::Driver* no_gpu() {
+    static uint32_t room[gx::kMaxRoom + 8];
+    static std::vector<uint8_t> ring(256 * 1024);
+    static gx::Driver none = {};
+    none.room = [](uint32_t) { return room; };
+    none.pushed = [](uint32_t*) {};
+    none.kick = [] {};
+    none.fence = [] { return 1u; };
+    none.passed = [](uint32_t) { return true; };
+    none.wait = [](uint32_t) {};
+    none.ring = ring.data(), none.ring_gpu = 0x02000000, none.ring_size = (uint32_t)ring.size();
+    none.texture = [](const gx::TexQuery&) { return (const GxbTexture*)nullptr; };
+    none.copy = [](const gx::Copy&) {};
+    return &none;
+}
+char doing[256];
+void last_words() { (void)!write(2, doing, strlen(doing)); }
+void broken() {
+    Machine m(false);
+    gx::gx_set_driver(no_gpu());
+    AT_DEATH(last_words);
+    signal(SIGALRM, [](int) { last_words(), _exit(3); });
+    std::vector<Converted> all = converted_files();
+    const auto own = [&](const std::string& name, const Written& w) { all.push_back({name, {w.file, {}, w.vertices, w.commands}}); };
+    own("toys.bdl", write(toys(m))), own("snake.bdl", write(snake(m, 10, false)));
+    Model old = toys(m);
+    old.kind = "bmd3", own("toys.bmd", write(old));
+    std::mt19937 random(seed);
+    may_stop = true;
+    struct Count { unsigned opened = 0, refused = 0; } counts[2];
+    std::map<std::string, int> reasons;
+    const uint32_t heap = heap_used;
+    /* True: opened, moved and drawn */
+    const auto run = [&](const Converted& c) {
+        for (auto it = pieces.lower_bound(gxb_test_memory + heap); it != pieces.end(); it = pieces.erase(it)) FORBID((void*)it->first, it->second);
+        heap_used = heap;
+        uint32_t used = 0;
+        uint8_t* const file = open_file(c, used);
+        if (!file) return false;
+        if (setjmp(back_to)) return false;
+        if (ends(c.name, ".bmt")) return b_materials(file) != nullptr;
+        if (!is_model(c.name)) {
+            void* const move = b_animation(file);
+            if (!move) return stopped = "not taken for an animation", false;
+            for (const float f : kFrames) b_frame(move, f), b_read(move);
+            return true;
+        }
+        void* const data = b_load(file);
+        if (!data) return stopped = "not taken for a model", false;
+        void* const made = b_model(data, 0);
+        void* const buffer = b_buffer(made, 1);
+        b_add(buffer, made), b_joints(made), b_look(made), b_draw(buffer, 0), b_draw(buffer, 1), GXFlush();
+        return true;
+    };
+    for (const Converted& c : all) if (!run(c)) printf("%s: %s\n", c.name.c_str(), stopped.c_str()), rec::fail("a good file is refused");
+    int rounds = 0;
+    for (int i = 0; i < 12000; i++, rounds++) {
+        Converted c = all[random() % all.size()];
+        std::vector<uint8_t>& b = c.part[0];
+        snprintf(doing, sizeof doing, "\nround %d with %s, seed %u\n", i, c.name.c_str(), seed);
+        alarm(20);
+        const int changes = 1 + (int)(random() % 3);
+        for (int k = 0; k < changes; k++) {
+            /* The size in the header is what the reader goes by, and the file loader knows the true one */
+            size_t at = random() % b.size();
+            if (random() % 2) at = random() % std::min<size_t>(b.size(), 512);
+            if (at >= 8 && at < 12) continue;
+            static const uint8_t kValues[] = {0, 1, 2, 0x10, 0x7F, 0x80, 0xFF};
+            b[at] = random() % 2 ? kValues[random() % 7] : (uint8_t)random();
+        }
+        Count& n = counts[is_model(c.name)];
+        if (run(c)) n.opened++;
+        else n.refused++, reasons[stopped]++;
+    }
+    alarm(0), may_stop = false, doing[0] = 0;
+    printf("  %d damaged files: of the models %u drew and %u were refused, of the rest %u and %u, for %zu reasons\n", rounds, counts[1].opened, counts[1].refused,
+           counts[0].opened, counts[0].refused, reasons.size());
+    CHECK(counts[1].refused > 100 && counts[0].refused > 100 && counts[1].opened > 100);
+}
+
 const struct { const char* name; void (*f)(); } kTests[] = {{"rigid", rigid}, {"skinned", skinned}, {"strips", strips}, {"billboards", billboards},
     {"materials", materials}, {"surroundings", surroundings}, {"joints", joints}, {"colors", colors},
-    {"moving_textures", moving_textures}, {"tev_registers", tev_registers}, {"patterns", patterns}, {"hidden", hidden}};
+    {"moving_textures", moving_textures}, {"tev_registers", tev_registers}, {"patterns", patterns}, {"hidden", hidden}, {"packs", packs}, {"broken", broken}};
 
 } /* namespace */
 
