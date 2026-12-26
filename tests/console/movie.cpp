@@ -24,6 +24,7 @@
 #include "../audio/on_console.h"
 #include "../thp/make_thp.h"
 #include "console.h"
+#include "gxb/pad.h"
 #include "gxb/watchdog_core.h"
 #include "painter.h"
 
@@ -95,6 +96,9 @@ make_thp::Bytes little(int frames, float rate) {
 
 enum { kFinalBattle = 2, kEpilogueA, kEndingA = 5, kEndingB };  // MoviePlayingSequence::MovieType
 
+// When Start has been held for long enough: at an exact moment, which a button can't be sure to hit
+enum When { kNever, kOpening, kFirstPicture, kLastPicture, kInWipe, kInSubtitle };
+
 struct Shown { double at; int number; };
 struct Part {                       // one movie
     const char* name;
@@ -106,12 +110,18 @@ struct Part {                       // one movie
     u32 slow = 1;                   // the graphics chip
     double silent_from = -1, silent_for = 0;  // seconds since its first picture, when the drive stops
     double press = -1;              // and when somebody presses A
+    When when = kNever;             // or it is skipped
+    double start = -1;              // or when somebody begins to hold Start, for two seconds
     bool numbers = make_thp::get32(data, 48 + 20) == 640;  // big()
     double from = 0, first = 0, to = 0, longest = 0, gone = 0;
     std::vector<Shown> shown = {};
     std::vector<std::string> log = {};
     std::vector<int> subtitles = {};
     std::vector<std::string> rumble = {};
+    int stops = 0, ends = 0, voices[2] = {};
+    double skipped = 0;
+    u32 free = 0;                   // of the movie's heap, afterwards
+    bool drive_has_it = false;      // a read is still under way into the memory, which stays taken until the next movie
 };
 
 // The color of a place in the movie as it is on the screen: 640 wide becomes 832, with 96 cut off on both sides
@@ -162,6 +172,13 @@ int main(int argc, char** argv) {
          little(560, 59.94f)},
         {"a file that isn't a movie", 0.1, {"it isn't a movie"}, kEndingA, "/MovieData/EndingA.thp", make_thp::Bytes(96, 0x55)},
         {"a white wipe before the end", 9.2, {"over after picture 209"}, kEpilogueA, "/MovieData/EpilogueA.thp", little(210, 29.97f)},
+        // Skipped with Start (U10). What a movie leaves behind is only certain after the next one, so none of them is the last
+        {"skipped while it opens, from a slow drive", 5.5, {}, kEndingB, "/MovieData/EndingB.thp", big(60), 1, -1, 0, -1, kOpening},
+        {"Start held, while the drive says nothing", 7.1, {"over after picture 5", "[skip] Start was held"}, kEndingB, "/MovieData/EndingB.thp", big(200), 1, 1.5, 4, -1, kNever, 1},
+        {"skipped at the first picture", 5.1, {"over after picture "}, kEndingB, "/MovieData/EndingB.thp", big(60), 1, -1, 0, -1, kFirstPicture},
+        {"skipped at the last picture", 7.1, {"over after picture 59"}, kEndingB, "/MovieData/EndingB.thp", big(60), 1, -1, 0, -1, kLastPicture},
+        {"skipped in the wipe before the end", 3.8, {"over after picture 5"}, kEpilogueA, "/MovieData/EpilogueA.thp", little(210, 29.97f), 1, -1, 0, -1, kInWipe},
+        {"skipped with a subtitle on the screen", 13.5, {"over after picture 5"}, kEndingB, "/MovieData/EndingB.thp", little(560, 59.94f), 1, -1, 0, -1, kInSubtitle},
         {"skipped while the drive says nothing", 4.1, {"over after picture 7"}, kFinalBattle, "/MovieData/FinalBattle.thp", little(600, 29.97f), 1, 2, 20, 3.5},
     };
 
@@ -181,11 +198,13 @@ int main(int argc, char** argv) {
     // The console's graphics chip may not see what is still in the processor's cache. So a picture must be written back between the end of
     // decode() and the draw that shows it.
     bool in_cache = false, decoding = false;
+    int decoded = -1;               // the movie's last picture
     u32 pictures_drawn = 0, drawn_too_early = 0, brightness[4] = {};  // of unit 0: place, format, -, is it on
     Cpu::written_back = [&] { in_cache = false; };
     std::set<u32> decode_ends;
     k.observe("gxb::thp::Player::decode(int)", [&](Thread& t) {  // it first waits until the chip is done with the last picture
         decoding = true;
+        decoded = static_cast<int>(k.arg(t, 0));
         const u32 back = k.load<u32>(t.cpu.r[ESP]);
         if (!decode_ends.insert(back).second) return;
         k.observe_at(back, [&](Thread&) {  // the program also comes by here when no new picture is due
@@ -201,7 +220,7 @@ int main(int argc, char** argv) {
 
     int now = -1;                   // the movie that runs
     size_t said = 0, saved = 0;
-    bool over = false, press = false;
+    bool over = false, press = false, start = false;
     double ready = -1, last_flip = 0;
     const auto part = [&]() -> Part* { return now >= 0 && !over ? &parts[static_cast<size_t>(now)] : nullptr; };
     k.pad_asked = [&] {
@@ -209,9 +228,37 @@ int main(int argc, char** argv) {
         k.buttons = 0;
         for (int i = 0; i < 8; ++i) k.pressure[i] = i < 2 && title ? 255 : 0;
         if (press) k.pressure[0] = 255;
+        if (start) k.buttons |= GXB_PAD_START;
     };
     k.observe("NrvFileSelector::FileSelectorNrvFileSelect::execute(Spine*) const", [&](Thread&) { if (ready < 0) ready = seconds() + 0.5; });
-    k.observe("MovieSubtitles::appear()", [&](Thread& t) { if (Part* const p = part()) p->subtitles.push_back(static_cast<int>(k.load<u32>(t.cpu.r[ECX] + 0x24))); });
+    std::set<u32> subtitles;
+    k.observe("MovieSubtitles::appear()", [&](Thread& t) {
+        if (Part* const p = part()) p->subtitles.push_back(static_cast<int>(k.load<u32>(t.cpu.r[ECX] + 0x24)));
+        subtitles.insert(t.cpu.r[ECX]);
+    });
+    const u32 player = k.symbol("gxb::thp::player"), due = k.symbol("gxb::skip_due");  // the player's state comes first; 1: it opens, 3: it plays
+    u32 simple = 0;  // the game's MoviePlayerSimple
+    k.observe("gxb::thp::Player::open(char const*)", [&](Thread&) { decoded = -1; });
+    k.observe("MoviePlayerSimple::startMovie(char const*, bool)", [&](Thread& t) { simple = t.cpu.r[ECX]; });
+    k.observe("gxb::thp::Player::stop()", [&](Thread&) { if (Part* const p = part()) ++p->stops; });
+    k.observe("MR::permitSE()", [&](Thread&) { if (Part* const p = part()) ++p->ends; });  // MoviePlayingSequence::exeEndWait()
+    k.observe("isSkipped(MoviePlayingInfo const*, MovieSubtitles**, MovieSubtitles**)", [&](Thread&) {
+        Part* const p = part();
+        if (!p || p->when == kNever || p->skipped) return;
+        const bool plays = k.load<u32>(player) == 3 && decoded >= 0;
+        const int last = static_cast<int>(make_thp::get32(p->data, 20)) - 1;
+        const bool now_is_it = p->when == kOpening ? seconds() - p->from > 4.4 : p->when == kFirstPicture ? plays : p->when == kLastPicture ? plays && decoded == last
+            : p->when == kInWipe ? decoded == 50 : p->subtitles.size() == 1;
+        if (!now_is_it) return;
+        p->skipped = seconds();
+        k.memory[due] = 1;
+    });
+    const auto free_bytes = [&k, &simple] {  // JKRExpHeap: the list of what is free
+        u32 bytes = 0;
+        for (u32 block = simple ? k.load<u32>(k.load<u32>(simple + 0x3C) + 0x78) : 0; block; block = k.load<u32>(block + 12)) bytes += k.load<u32>(block + 4);
+        return bytes;
+    };
+    const auto voices_on = [] { return static_cast<int>(std::count_if(std::begin(chip.voices), std::end(chip.voices), [](const auto& v) { return v.on; })); };
     k.replace_simple("WPadRumble::vibratePatternIfNotExist(void const*, char const*)", [&](Thread& t) {  // the pack's names are none that the game knows
         if (Part* const p = part()) p->rumble.push_back(k.string(k.arg(t, 1)));
         return 1u;
@@ -228,7 +275,7 @@ int main(int argc, char** argv) {
         const u32 table = k.symbol("(anonymous namespace)::sSubtitlesInfo") + kEndingB * 64;
         if (k.string(k.load<u32>(table)) != "/MovieData/EndingB.thp") throw Stopped("the table of subtitles is another");
         for (u32 i = 0; i < 2; ++i) k.store<u32>(table + 8 + i * 12, 500 + i);  // sooner, and in one picture of the screen
-        p.from = last_flip = seconds();
+        p.from = last_flip = seconds(), p.voices[0] = voices_on();
         s.call("MR::startMovie(int)", {static_cast<u32>(p.type)});
     };
 
@@ -258,13 +305,15 @@ int main(int argc, char** argv) {
         if (ready < 0 || seconds() < ready || over) return;
         if (now >= 0) {
             if (s.call("MR::isMoviePlayingOnSequence()") & 0xFF) return;
-            parts[static_cast<size_t>(now)].to = seconds();
+            Part& p = parts[static_cast<size_t>(now)];
+            p.to = seconds(), p.free = free_bytes(), p.voices[1] = voices_on();
+            p.drive_has_it = simple && k.load<u32>(k.load<u32>(simple + 0x38) + 0x10);  // Movie::mBuffer
+            if (p.when != kNever || p.start >= 0) for (u32 at : subtitles) check(k.memory[at + 0x1C], text("%s: a subtitle stays on the screen", p.name));  // LayoutActorFlag::mIsDead
         }
         if (now + 1 == static_cast<int>(parts.size())) over = true;
         else begin(s, parts[static_cast<size_t>(++now)]);
     });
 
-    const u32 player = k.symbol("gxb::thp::player");  // its state comes first; 3: it plays
     gxb::core::HangCheck watchdog;
     double looked = 0;
     gpu.flipped = [&](u32 surface) {
@@ -281,7 +330,9 @@ int main(int argc, char** argv) {
         }
         const double since = p->first ? seconds() - p->first : -1;
         k.seek_ns = p->silent_from >= 0 && since >= p->silent_from && since < p->silent_from + p->silent_for ? static_cast<u64>((p->silent_from + p->silent_for - since) * 1e9) : seek;
+        if (p->when == kOpening) k.seek_ns = 2000000000;  // the next movie begins while this one's first read is under way
         press = p->press >= 0 && since >= p->press;
+        start = p->start >= 0 && since >= p->start && since < p->start + 2;
         if (!out.empty() && p->shown.size() % 90 == 75) {
             std::ofstream image(out + "/" + std::to_string(++saved) + ".ppm", std::ios::binary);
             image << "P6 640 480 255\n";
@@ -330,17 +381,25 @@ int main(int argc, char** argv) {
     for (const Part& p : parts) {
         printf("%s: %.1f s, %zu pictures, at most %.0f ms without one\n", p.name, p.to - p.from, p.shown.size(), p.longest * 1000);
         std::string log;
-        for (const std::string& line : p.log) if (line.find("[movie]") != line.npos) log += "    " + line + "\n";
+        for (const std::string& line : p.log) if (line.starts_with("[movie]") || line.starts_with("[skip]")) log += "    " + line + "\n";
         printf("%s", log.c_str());
         check(std::fabs(p.to - p.from - p.takes) < 0.3, text("that should take %.1f s", p.takes));
         check(p.longest < 0.06, "the game stood still");
         for (const char* words : p.says) check(log.find(words) != log.npos, text("the log doesn't say '%s'", words));
-        if (p.type == kEndingB && !p.numbers) {
+        if (p.type == kEndingB && !p.numbers && p.when == kNever) {
             check(p.subtitles == std::vector<int>{134, 275}, text("%zu subtitles came, not each once", p.subtitles.size()));
             check(p.rumble == std::vector<std::string>{"Weak", "Middle", "Strong"}, text("it rumbled %zu times, not each once", p.rumble.size()));
         }
+        if (&p != &parts.back()) {
+            check(p.stops == 1 && p.ends == 1, text("the movie was stopped %d times, and what follows it came %d times", p.stops, p.ends));
+            check(p.voices[1] == p.voices[0], text("%d voices of the sound chip are on, %d before it", p.voices[1], p.voices[0]));
+            check(p.drive_has_it || p.free == parts[0].free, text("%u bytes of the movies' memory are free, not %u", p.free, parts[0].free));
+            check(!p.drive_has_it || p.silent_from >= 0, "its memory isn't given back");
+        }
+        if (p.when != kNever) check(p.skipped && (p.when == kOpening ? !p.first : p.gone && p.gone - p.skipped < 0.1), text("it ended %.2f s after it was skipped", p.gone - p.skipped));
+        if (p.start >= 0) check(p.gone && std::fabs(p.gone - p.first - p.start - 1) < 0.1, text("it ended %.2f s after Start went down", p.gone - p.first - p.start));
         if (p.press >= 0) check(p.gone && p.gone - p.first - p.press < 0.1, text("it was gone %.2f s after the button", p.gone - p.first - p.press));
-        if (!p.numbers) continue;
+        if (!p.numbers || p.when != kNever || p.start >= 0) continue;
         double worst = 0;
         int heard = 0;
         for (double b : beeps(p.from, p.to)) {

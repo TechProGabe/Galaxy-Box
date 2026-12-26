@@ -84,7 +84,7 @@ archives ObjectData MarioAnime
   bck for=@body RaceStartCrouch RaceStartGhost Rise Rolling Run RunDash RunEnd RunSlope SkateBackL SkateBackR
   bck for=@body SkateL SkateR SkateSwitchL SkateSwitchR SkateTurn Sleep SleepLie SlideHipBackward SlideHipEnd
   bck for=@body SlideHipForWard SlideHipLeft SlideHipRecover SlideHipRight SlideStmach SlideStmachEnd
-  bck for=@body SlideStomachRecover SlipUp SpaceFlyShort Spin Spin2nd SpinGround SpinLow SquatEnd SquatStart
+  bck for=@body SlideStomachRecover SlipUp SpaceFlyShort SpaceFlyStart SpaceFlyLoop SpaceFlyEnd Spin Spin2nd SpinGround SpinLow SquatEnd SquatStart
   bck for=@body SquatWait SquatWalk StageStartGround Stagger SurfFall SurfFallL SurfFallR SurfJump
   bck for=@body SurfJumpHigh SurfLand SurfRide SurfRideDash SurfRideDashL SurfRideDashLoop SurfRideDashLoopL
   bck for=@body SurfRideDashLoopR SurfRideDashR SurfRideL SurfRideLoop SurfRideLoopL SurfRideLoopR SurfRideR
@@ -399,6 +399,9 @@ archives LayoutData SelectButton
 archives LayoutData StageTitle
   layout $ texts=Galaxy,Scenario
   move Appear End
+archives LayoutData Welcome
+  layout $ pictures=Welcome
+  move Appear
 archives LayoutData StarPieceCounter
   layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
   move Appear End Flash Wait
@@ -585,6 +588,7 @@ archives StageData ObjNameTable
     | Coin Coin
     | FileSelector FileSelector
     | Mario Mario
+    | ScenarioStarter sjis:83568369838a83498358835e815b835e815b
     | StarPiece StarPiece
 archives UsEnglish/MessageData Message
   messages
@@ -629,6 +633,7 @@ archives UsEnglish/MessageData Message
     > GalaxyName_AstroGalaxy Test Observatory
     > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,AstroGalaxy,Unknown,New}
     > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy}{1,2,3} A Test
+    > ScenarioName_EggStarGalaxy4 A Test
     > ScenarioName_AstroGalaxy1 A Test
     > ScenarioName_AstroDome{1,2,3,4,5,6} A Dome
     > CometName_{Red,Purple} Comet

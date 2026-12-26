@@ -21,17 +21,21 @@ constexpr int kHold = 60, kHintStays = 120;  // steps
 constexpr unsigned kSticks = GXB_PAD_LSTICK | GXB_PAD_RSTICK;
 
 bool asked;         // by a scene, since the pad was read
-bool due;           // the scene that asks next is skipped
 bool spent;         // Start has skipped something and is still held
 int held_for, hint_left;
 unsigned before;
 
 }  // namespace
 
+namespace gxb {
+bool skip_due;  // the scene that asks next is skipped. Not hidden: tests/console/movie.cpp sets it, for a skip at an exact moment
+}
+using gxb::skip_due;
+
 unsigned gxb_skip_pad(unsigned held) {
     const unsigned pressed = held & ~before;
     before = held;
-    due = false;  // whoever it was for has gone by itself
+    skip_due = false;  // whoever it was for has gone by itself
     if (!(held & GXB_PAD_START)) spent = false;
     const bool open = asked;
     asked = false;
@@ -45,15 +49,15 @@ unsigned gxb_skip_pad(unsigned held) {
         held_for = 0;
     } else {
         hint_left = kHintStays;
-        if (++held_for >= kHold) due = spent = true, held_for = hint_left = 0;
+        if (++held_for >= kHold) skip_due = spent = true, held_for = hint_left = 0;
     }
     return GXB_PAD_START;
 }
 
 int gxb_skip(void) {
     asked = true;
-    if (!due) return 0;
-    due = asked = false;  // no hint any more
+    if (!skip_due) return 0;
+    skip_due = asked = false;  // no hint any more
     gxb_log("[skip] Start was held");
     return 1;
 }
