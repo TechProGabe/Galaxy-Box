@@ -795,7 +795,7 @@ void page_tev(float) {
     draw_texture(p, tint);
     tev_answer(p, [](Rgba c, int column) { return mix(c, Rgba{128, 200, 255, 255}, static_cast<float>(column * 36) / 255); });
     // 6 textures added up: more than the 4 there are, so it takes two passes
-    p = cell("6 TEX 2 PASS", 4);
+    p = cell("6 TEXTURES", 4);
     textured(GX_REPLACE), use(0, t);
     GXSetNumTevStages(6);
     for (int i = 1; i < 6; i++) {

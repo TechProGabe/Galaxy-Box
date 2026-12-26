@@ -1,0 +1,454 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The driver in src/nv2a against the chip model. run.py builds and runs this; each test can be named on the command line. */
+#include "../gx/generate.h"
+#include "chip.h"
+#include "nv2a/gfx_test.h"
+#include "picture.h"
+
+extern "C" void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
+
+using namespace gxb;
+using gen::Game;
+using gen::Memory;
+using gen::Options;
+
+namespace {
+
+uint32_t seed = 1, count_ = 1;
+std::string pictures;
+
+struct Setup {
+    chip::Chip c;
+    Memory mem{8u << 20};
+    ref::Checker check;
+    uint8_t* fifo;
+    explicit Setup(uint32_t push_bytes = 256 * 1024, uint32_t ring = 256 * 1024, uint32_t s = seed) : c(push_bytes / 4, ring) {
+        c.m.rng.seed(s);
+        fifo = (uint8_t*)mem.take(0x20000);
+        c.m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& d) { check.on_draw(nv, d); };
+        gx::gx_stats = gx::Stats{};
+        nv2a::start(chip::config(c));
+    }
+    ~Setup() { gx::gx_set_driver(nullptr); }
+    void end() {
+        GXFlush();
+        c.finish();
+        if (!check.want.empty()) rec::fail("draws that never came", (long)check.want.size());
+    }
+    Game game(Options o, uint32_t s) {
+        Game g(s, mem, check, o);
+        g.fifo = fifo;
+        /* the generator numbers its textures' formats as it likes; the decoder wants real ones */
+        static const uint8_t formats[] = {0x01, 0x02, 0x04, 0x05, 0x06, 0x0C, 0x0F, 0x1A};
+        for (size_t i = 0; i < g.textures.size(); i++) g.textures[i]->nv_format = (g.textures[i]->nv_format & ~0xFF00u) | (uint32_t)formats[i % 8] << 8;
+        /* The driver only knows its own copies, so what the generator calls plain images become records too, but one */
+        for (size_t i = 1; i < g.plain.size(); i++) memcpy(g.plain[i], g.textures[i], sizeof(GxbTexture));
+        g.made.clear();
+        g.begin();
+        return g;
+    }
+    uint64_t words_again() const {
+        uint64_t n = 0;
+        for (const auto& a : c.again) n += a.second;
+        return n;
+    }
+};
+
+struct Run {
+    std::vector<uint64_t> sums;
+    uint64_t words, again;
+    uint32_t rows, rows_again, wraps;
+};
+Run sequence(uint32_t s, int draws, bool resend, uint32_t push_bytes, uint32_t ring, double speed) {
+    Setup t(push_bytes, ring, s);
+    t.c.speed = speed;
+    Options o;
+    o.resend = resend;
+    Game g = t.game(o, s);
+    for (int i = 0; i < draws; i++) {
+        for (unsigned k = g.r(10); k; k--) g.call();
+        g.draw();
+        if (i % 50 == 49) GXFlush(), nv2a::present();
+    }
+    t.end();
+    return {t.check.sums, t.c.words_run, t.words_again(), t.c.rows, t.c.rows_again, t.c.wraps};
+}
+
+/* Every draw arrives with the state, constants and vertices the slow reference works out from the GX calls. Nothing is sent
+ * that the GPU has, and sending everything each time gives the same draws. */
+void random_draws() {
+    uint64_t passes = 0, words = 0, all = 0;
+    uint32_t wraps = 0, rows = 0, rows_again = 0;
+    for (uint32_t i = 0; i < 6 * count_; i++) {
+        const double speed = i % 3 == 0 ? 0.5 : i % 3 == 1 ? 20 : 2000;       /* a GPU that lags, keeps up, or waits */
+        const Run a = sequence(seed * 100 + i, 1400, false, 128 * 1024, 256 * 1024, speed);
+        const Run b = sequence(seed * 100 + i, 1400, true, 512 * 1024, 512 * 1024, 2000);
+        CHECK(a.sums == b.sums);
+        if (a.again) rec::fail("state words were sent that the GPU had", (long)a.again);
+        rows += a.rows, rows_again += a.rows_again;
+        CHECK(b.again > 0);                      /* so that this test can fail */
+        passes += a.sums.size(), words += a.words, all += b.words, wraps += a.wraps;
+    }
+    CHECK(wraps > 6);
+    /* The layer marks a constant row when it changes. One that changes and changes back before a draw reads it goes again */
+    printf("  no state word sent twice; %u of %u constant rows held what the GPU had\n", rows_again, rows);
+    CHECK(rows_again * 50 < rows);
+    printf("  %llu passes, %llu words each; %llu when everything is sent again; the push buffer wrapped %u times\n", (unsigned long long)passes,
+           (unsigned long long)(words / passes), (unsigned long long)(all / passes), wraps);
+}
+
+/* A slow GPU and a small ring: whatever is overwritten too early shows as wrong vertices. A fast one is never waited for. */
+void fences() {
+    for (const double speed : {0.1, 0.4, 5000.0}) {
+        Setup t(128 * 1024, 224 * 1024);
+        t.c.speed = speed;
+        Options o;
+        o.simple_tev = true;
+        Game g = t.game(o, seed);
+        for (int i = 0; i < 1500; i++) g.draw(GX_TRIANGLESTRIP, 40);
+        t.end();
+        CHECK(gx::gx_stats.ring_bytes > 3 * 224 * 1024);
+        if (speed < 1) CHECK(gx::gx_stats.ring_waits > 0);
+        else CHECK(gx::gx_stats.ring_waits == 0);
+        printf("  %.1f words a us: %u ring waits\n", speed, (unsigned)gx::gx_stats.ring_waits);
+    }
+    /* a fence that has passed isn't waited for, and one that hasn't is */
+    Setup t;
+    const nv2a::Gpu& g = nv2a::config.gpu;
+    const uint32_t a = g.fence();
+    t.c.finish();
+    CHECK(!g.pending(a));
+    t.c.stopped = true;
+    CHECK(g.pending(g.fence()));
+    t.c.stopped = false;
+    t.c.finish();
+}
+
+/* Frames: the GPU is never more than one behind, a GPU with little to do is paced by the display, and every wait is in the log */
+void frames() {
+    for (const double speed : {0.3, 1000.0}) {
+        Setup t;
+        t.c.speed = speed;
+        Options o;
+        Game g = t.game(o, seed);
+        uint32_t frames = 0, frame_waits = 0, fence_waits = 0, all = 0;
+        for (int f = 0; f < 60; f++) {
+            for (int i = 0; i < 30; i++) g.call(), g.draw();
+            GXFlush();
+            const uint32_t before = t.c.syncs;
+            nv2a::present();
+            CHECK(t.c.syncs == before);
+            CHECK(t.c.swaps - t.c.flips <= 2);
+            frames++;
+            CHECK(nv2a::last.number == frames && nv2a::last.draws + nv2a::last.joined > 0 && nv2a::last.push_bytes > 0);
+            uint32_t waited = 0;
+            for (uint32_t us : nv2a::last.wait_us) waited += us;
+            CHECK(nv2a::last.frame_us >= waited && nv2a::last.cpu_us <= nv2a::last.frame_us);
+            frame_waits += nv2a::last.wait_us[nv2a::WAIT_FRAME] > 0, fence_waits += nv2a::last.wait_us[nv2a::WAIT_FENCE] > 0, all += nv2a::last.waits;
+        }
+        t.end();
+        CHECK(t.c.syncs >= 60 && t.c.syncs <= 62);           /* the CPU's caches: once a frame */
+        CHECK(frame_waits > 40);
+        CHECK(all > 0);
+        t.c.log.clear();
+        nv2a::report();
+        uint32_t listed = 0;
+        for (const std::string& line : t.c.log)
+            if (!line.compare(0, 6, "wait: ")) listed += (uint32_t)std::count(line.begin(), line.end(), ',') + 1, CHECK(line.size() < 160);
+        if (all <= 96) CHECK(listed == all);
+        else CHECK(t.c.log.back().find("and " + std::to_string(all - 96) + " more") != std::string::npos);
+        CHECK(nv2a::most.push_bytes > 0 && nv2a::most.push_behind > 0 && nv2a::most.wait_us > 0);
+        printf("  %.1f words a us: %u waits, frame %u us, cpu %u us\n", speed, all, (unsigned)nv2a::last.frame_us, (unsigned)nv2a::last.cpu_us);
+    }
+    /* new data in the middle of a frame */
+    Setup t;
+    Game g = t.game({}, seed);
+    g.draw(GX_TRIANGLES, 6), GXFlush();
+    const uint32_t before = t.c.syncs;
+    g.draw(GX_TRIANGLES, 6), GXFlush();
+    CHECK(t.c.syncs == before);
+    nv2a::data_written();
+    g.draw(GX_TRIANGLES, 6), GXFlush();
+    CHECK(t.c.syncs == before + 1);
+    t.end();
+}
+
+/* Full push buffer: the wait is counted under its own name */
+void full() {
+    Setup t(64 * 1024, 1024 * 1024);
+    t.c.speed = 0.2;
+    Game g = t.game({}, seed);
+    for (int i = 0; i < 2500; i++) g.call(), g.draw(GX_TRIANGLES, 3);
+    GXFlush(), nv2a::present();
+    printf("  %u bytes in a frame, waited %u us for room and %u us at fences\n", (unsigned)nv2a::last.push_bytes,
+           (unsigned)nv2a::last.wait_us[nv2a::WAIT_PUSH], (unsigned)nv2a::last.wait_us[nv2a::WAIT_FENCE]);
+    CHECK(nv2a::last.wait_us[nv2a::WAIT_PUSH] > 0);
+    t.end();
+}
+
+/* The values of methods.inc do refuse things */
+void decoder() {
+    const auto wrong = [](uint32_t at, uint32_t v) {
+        const chip::Method* m = chip::methods().by_offset[at / 4];
+        CHECK(m);
+        return chip::Methods::wrong(*m, v) != nullptr;
+    };
+    CHECK(!wrong(0x0354, 0x203) && wrong(0x0354, 3));                    /* depth function: GL's numbers, not GX's */
+    CHECK(!wrong(0x0344, 0x302) && wrong(0x0344, 4));
+    CHECK(!wrong(0x030C, 1) && wrong(0x030C, 2));
+    CHECK(!wrong(0x0208, 0x128) && wrong(0x0208, 0x028) && wrong(0x0208, 0x12B));
+    CHECK(!wrong(0x1760, 0x1032) && wrong(0x1760, 0x1033));
+    CHECK(!wrong(0x1B04, 0x00011229) && wrong(0x1B44, 0x0001F229));
+    CHECK(wrong(0x0394, 0x7FC00000) && wrong(0x0110, 1));
+    CHECK(!chip::methods().by_offset[0x0440 / 4]);                       /* a fixed-function matrix: nobody sends one */
+    printf("  %zu methods\n", chip::methods().list.size());
+}
+
+std::vector<std::string> said;
+void say(const char* format, ...) {
+    char line[256];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    said.push_back(line);
+}
+
+/* A GPU that stops, and the report on it */
+void hang() {
+    gx::gx_set_driver(nullptr);
+    Setup t;
+    Game g = t.game({}, seed);
+    for (int i = 0; i < 100; i++) g.call(), g.draw();
+    GXFlush();
+    t.c.kicked = t.c.put, t.c.pass(3000);
+    t.c.stopped = true;
+    t.c.registers[0x400704] = 0x000817FC;
+    for (int i = 0; i < 5; i++) g.draw();
+    GXFlush();
+    said.clear();
+    nv2a::wait_began(nv2a::WAIT_FENCE);
+    const uint64_t get = t.c.get, before = t.c.ns;
+    nv2a::dump(say);
+    CHECK(t.c.get == get && t.c.ns == before);         /* it only looks */
+    CHECK(said.size() == 1 + 4 + 16);
+    CHECK(said[0].find("waiting for: fence") != std::string::npos);
+    bool trapped = false, marked = false;
+    for (const std::string& line : said) {
+        CHECK(line.size() < 120 && !line.compare(0, 5, "[gpu]"));
+        trapped |= line.find("trapped method 000817fc") != std::string::npos;
+        if (line.compare(0, 6, "[gpu]>")) continue;
+        marked = true;
+        char want[40];
+        snprintf(want, sizeof want, "%08x: %08x", chip::PUSH_GPU + (unsigned)(get % t.c.push.size()) * 4, t.c.push[get % t.c.push.size()]);
+        CHECK(line.find(want) != std::string::npos);   /* the first word the GPU hasn't read */
+    }
+    CHECK(trapped && marked);
+    if (getenv("GX_LOG")) for (const std::string& line : said) puts(line.c_str());
+    t.c.stopped = false;
+    t.end();
+    printf("  %zu lines\n", said.size());
+}
+
+/* What the chip's tile registers may say */
+void tiles() {
+    Setup t;
+    auto& r = t.c.registers;
+    nv2a::Surfaces s;
+    nv2a::config.gpu.surfaces(&s);
+    const auto put = [&](uint32_t i, uint32_t start, uint32_t bytes, uint32_t pitch, bool depth) {
+        for (uint32_t base : {0x100240u, 0x400900u}) {
+            r[base + i * 16] = start | 1 | (depth ? 2 : 0);
+            r[base + i * 16 + 4] = (start + bytes - 1) & ~0x3FFFu;       /* the low bits can read back as 0 */
+            r[base + i * 16 + 8] = pitch;
+        }
+        for (uint32_t base : {0x100300u, 0x400980u}) r[base + i * 4] = depth ? 0x84000000u : 0;
+    };
+    const auto check = [&] { return nv2a::check_tiles(nv2a::config.gpu.reg, s); };
+    CHECK(!check());                                                     /* none at all */
+    const uint32_t one = 640 * 480 * 4;
+    put(0, chip::COLOR_A, 2 * one, 2560, false), put(1, chip::DEPTH, one, 2560, true);
+    CHECK(check());
+    s.color = chip::COLOR_B;
+    CHECK(check());                                                      /* the second color buffer is in the same tile */
+    r[0x400980 + 4] = 0;
+    CHECK(!check());                                                     /* PGRAPH's copy differs */
+    r[0x100304] = 0;
+    CHECK(!check());                                                     /* depth without compression */
+    put(1, chip::DEPTH, one, 2560, true), r[0x100248] = r[0x400908] = 5120;
+    CHECK(!check());
+    put(0, chip::COLOR_A, one, 2560, false);
+    CHECK(!check());                                                     /* only the first color buffer */
+    CHECK(t.c.log.back().find("tile 1, compressed") != std::string::npos);
+    t.end();
+}
+
+uint8_t copy_memory[nv2a::kTestCopies];
+
+/* Copies of the picture: what they hold for each format, their memory, and that the layer's state survives them */
+void copies() {
+    Setup t;
+    picture::Screen screen;
+    screen.attach(t.c);
+    memset(copy_memory, 0xEE, sizeof copy_memory);
+    nv2a::start(chip::config(t.c, copy_memory, sizeof copy_memory));
+    GXInit(t.fifo, 0x20000);
+    t.c.check_twice = false;
+    for (uint32_t y = 0; y < 480; y++)
+        for (uint32_t x = 0; x < 640; x++) {
+            const uint32_t v = (x * 3 & 255) << 16 | (y * 5 & 255) << 8 | ((x + y) & 255) | (x * y & 255) << 24;
+            memcpy(&screen.color[t.c.back - chip::COLOR_A + (y * 640 + x) * 4], &v, 4);
+        }
+    char names[40];
+    const auto find = [](const void* p) {
+        gx::TexQuery q = {};
+        q.image = p;
+        return nv2a::copy_find(q);
+    };
+    const auto at = [&](const GxbTexture* r, uint32_t x, uint32_t y) {
+        return picture::Screen::load(copy_memory + (r->rt_gpu_address - chip::COPIES) + y * (r->nv_control1 >> 16) + x * 4);
+    };
+    for (int format = 0; format < 7; format++)
+        for (int half = 0; half < 2; half++) {
+            gx::Copy c = {};
+            c.dest = names, c.x = 101, c.y = 57, c.w = 90, c.h = 60, c.format = (uint8_t)format, c.half = (uint8_t)half;
+            nv2a::copy_texture(c);
+            t.c.finish();
+            const GxbTexture* r = find(names);
+            CHECK(r && r->magic == GXB_TEX_MAGIC && r->width == 90 >> half && r->height == 60 >> half && r->flags & GXB_TEX_LINEAR);
+            for (int y = 0; y < r->height; y++)
+                for (int x = 0; x < r->width; x++) {
+                    double sum[4] = {};
+                    const int n = half + 1;
+                    for (int k = 0; k < n * n; k++) {
+                        const picture::Rgba8 p = screen.look(t.c.back, 101 + x * n + k % n, 57 + y * n + k / n);
+                        sum[0] += p.r, sum[1] += p.g, sum[2] += p.b, sum[3] += p.a;
+                    }
+                    for (double& v : sum) v /= n * n;
+                    const double bright = 0.299 * sum[0] + 0.587 * sum[1] + 0.114 * sum[2];
+                    if (format <= 3) sum[0] = sum[1] = sum[2] = bright;
+                    if (format <= 1) sum[3] = bright;
+                    if (format == 4) sum[3] = 255;
+                    const uint32_t v = at(r, (uint32_t)x, (uint32_t)y);
+                    const double got[4] = {(double)(v >> 16 & 255), (double)(v >> 8 & 255), (double)(v & 255), (double)(v >> 24)};
+                    for (int i = 0; i < 4; i++)
+                        if (fabs(got[i] - sum[i]) > 1.6) printf("format %d half %d at %d %d: wanted %g, got %g\n", format, half, x, y, sum[i], got[i]), rec::fail("a copy is wrong", i);
+                }
+        }
+    CHECK(nv2a::most.copies_bytes == 384 * 60);          /* one place, used again and again */
+    CHECK(t.c.reg(0x0210) == t.c.back && t.c.reg(0x0214) == chip::DEPTH && t.c.reg(0x020C) == (2560 | 2560 << 16) && t.c.reg(0x0200) == 640u << 16);
+    /* many: old ones make room, and no two overlap */
+    for (int i = 0; i < 40; i++) {
+        gx::Copy c = {};
+        c.dest = names + i, c.w = (uint16_t)(20 + i * 7 % 90), c.h = (uint16_t)(20 + i * 5 % 60), c.format = 6;
+        nv2a::copy_texture(c);
+                std::vector<std::pair<uint32_t, uint32_t>> held;
+        for (int k = i / 4 * 4; k <= i; k++)             /* those of this frame: asking for one keeps it */
+            if (const GxbTexture* r = find(names + k)) held.emplace_back(r->rt_gpu_address, r->rt_gpu_address + r->pixel_size);
+        std::sort(held.begin(), held.end());
+        for (size_t k = 1; k < held.size(); k++) CHECK(held[k - 1].second <= held[k].first);
+        CHECK(held.size() == (size_t)(i % 4 + 1) && held.back().second <= chip::COPIES + sizeof copy_memory);
+        if (i % 4 == 3) nv2a::present();
+    }
+    gx::Copy big = {};
+    big.dest = names, big.w = 640, big.h = 480, big.format = 6;
+    nv2a::copy_texture(big), nv2a::copy_texture(big);
+    big.format = 0x16;
+    nv2a::copy_texture(big);
+    int memory = 0, depth = 0;
+    for (const std::string& line : t.c.log) memory += line.find("out of memory") != std::string::npos, depth += line.find("depth isn't copied") != std::string::npos;
+    CHECK(memory == 1 && depth == 1);
+    t.end();
+    /* and draws around copies are as right as without them */
+    Setup u;
+    nv2a::start(chip::config(u.c, copy_memory, sizeof copy_memory));
+    u.c.check_twice = false;
+    u.c.on_immediate = nullptr;
+    Game g = u.game({}, seed);
+    for (int i = 0; i < 150; i++) {
+        g.call(), g.draw();
+        if (i % 7) continue;
+        gx::Copy c = {};
+        c.dest = names, c.w = c.h = 64, c.format = 6;
+        GXFlush();
+        nv2a::copy_texture(c);
+    }
+    u.end();
+}
+
+/* The owner's test pages, drawn by the model: both halves of every cell must agree */
+void pages() {
+    static std::vector<uint8_t> memory(nv2a::kTestMemory);
+    static uint8_t fifo[gx::kFifoUsed + 64];
+    Setup t(1024 * 1024, gx::kRingSize);
+    picture::Screen screen;
+    screen.attach(t.c);
+    t.c.m.regions.push_back({chip::TEST_MEMORY, memory.data(), (uint32_t)memory.size()});
+    nv2a::start(chip::config(t.c, copy_memory, sizeof copy_memory));
+    CHECK(nv2a::test_load({memory.data(), chip::TEST_MEMORY, (uint32_t)memory.size()}, fifo, sizeof fifo));
+    t.c.check_twice = false;                             /* the copies send everything again */
+    const auto unknown = gx::gx_note_count("tex_unknown");
+    int bad = 0, halves = 0, fog = 0;
+    nv2a::test_draw(0, 0, "");                           /* its clear makes the first clean picture */
+    t.c.finish();
+    const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
+    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+        nv2a::test_draw(page, 1.3f, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
+        /* the picture is complete, and the clear after it went into the other buffer */
+        const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
+        t.c.finish();
+        if (!pictures.empty()) screen.save(shown, pictures + "/page" + std::to_string(page) + ".ppm");
+        unsigned n;
+        const nv2a::TestCell* cells = nv2a::test_cells(&n);
+        for (unsigned i = 0; i < n; i++) {
+            const nv2a::TestCell& c = cells[i];
+            int wrong = 0, worst = 0;
+            for (int y = 0; y < c.h; y++)
+                for (int x = 0; x < c.w; x++) {
+                    const picture::Rgba8 a = screen.look(shown, c.x + x, c.y + y), b = screen.look(shown, c.x + c.w + x, c.y + y);
+                    const int off = std::max({abs(a.r - b.r), abs(a.g - b.g), abs(a.b - b.b)});
+                    wrong += off > c.tolerance, worst = std::max(worst, off);
+                }
+            halves++;
+            /* a pixel on an edge may fall to either side */
+            if (wrong <= c.w * c.h / 500) continue;
+            if (upside_down && !strncmp(c.label, "FOG ", 4)) { fog++; continue; }
+            bad++;
+            printf("  %s, %s: %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, worst, c.tolerance);
+        }
+        printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
+    }
+    CHECK(gx::gx_note_count("tex_unknown") == unknown);
+    if (fog) printf("  KNOWN FAULT, not in src/nv2a: %d fog cells are wrong, because src/sdk/gx/draw.cpp sends FOG_PARAMS (1, 1, 0).\n"
+                    "  The vertex programs give the amount of fog and the combiners want 1 for none, so it has to be (2, -1, 0).\n", fog);
+    if (bad) rec::fail("cells whose halves differ", bad, halves);
+    gx::gx_set_driver(nullptr);
+}
+
+const struct { const char* name; void (*f)(); } kTests[] = {
+    {"decoder", decoder}, {"random", random_draws}, {"fences", fences}, {"frames", frames}, {"full", full}, {"hang", hang},
+    {"tiles", tiles}, {"copies", copies}, {"pages", pages}};
+
+} /* namespace */
+
+int main(int argc, char** argv) {
+    std::vector<std::string> only;
+    for (int i = 1; i < argc; i++) {
+        const std::string a = argv[i];
+        if (a == "--seed" && i + 1 < argc) seed = (uint32_t)atoi(argv[++i]);
+        else if (a == "--count" && i + 1 < argc) count_ = (uint32_t)atoi(argv[++i]);
+        else if (a == "--pictures" && i + 1 < argc) pictures = argv[++i];
+        else only.push_back(a);
+    }
+    for (const auto& t : kTests) {
+        bool run = only.empty();
+        for (const auto& o : only) run |= o == t.name;
+        if (!run) continue;
+        printf("%s\n", t.name);
+        fflush(stdout);
+        t.f();
+    }
+    printf("all passed\n");
+    return 0;
+}
