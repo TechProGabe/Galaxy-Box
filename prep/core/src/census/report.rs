@@ -111,6 +111,56 @@ fn sounds(out: &mut String, c: &Census) {
         rows,
     );
 
+    let _ = writeln!(out, "## Banks of instruments\n");
+    let bad: Vec<_> = s.banks.iter().filter(|b| !b.wrong.is_empty()).collect();
+    let _ = writeln!(
+        out,
+        "{} banks. {} say on the disc that they are shorter than they are; the converter put that right. {} have something behind their end, or not on a multiple of 4. The console's check goes by the same rules (src/sdk/ax/check.cpp). \
+         Places count from the bank's start. Room: up to the next thing in the archive. Used: the end of the last thing that the game reads.\n",
+        s.banks.len(),
+        s.corrected,
+        bad.len()
+    );
+    let rows = bad.iter().map(|b| {
+        let parts = b
+            .parts
+            .iter()
+            .map(|(name, at, size)| format!("{name} {at}+8+{size}"));
+        let parts: Vec<_> = parts.collect();
+        let mut row: Vec<_> = [b.number as usize, b.size, b.room, b.used, b.wrong.len()]
+            .map(|n| n.to_string())
+            .into();
+        row.push(parts.join(", "));
+        row
+    });
+    table(
+        out,
+        &["bank", "size", "room", "used", "wrong", "parts"],
+        rows,
+    );
+    let rows = bad.iter().flat_map(|b| {
+        b.wrong.iter().take(12).map(|w| {
+            let mut row = vec![b.number.to_string(), w.what.clone()];
+            let end = w.at + w.bytes;
+            row.extend(
+                [w.at, w.at % 4, w.bytes, end.saturating_sub(b.size)].map(|n| n.to_string()),
+            );
+            row
+        })
+    });
+    table(
+        out,
+        &[
+            "bank",
+            "what (the first 12)",
+            "place",
+            "of 4",
+            "bytes",
+            "behind the end",
+        ],
+        rows,
+    );
+
     let stages = Stages::read();
     let list = |banks: &mut dyn Iterator<Item = &u32>| {
         let names: Vec<_> = banks.map(u32::to_string).collect();

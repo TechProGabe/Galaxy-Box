@@ -28,13 +28,22 @@ impl Converter for Archive {
     }
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
-        let (data, _) = tables::archive(input.data).map_err(|e| input.bad(self.name(), e))?;
+        let archive = tables::archive(input.data).map_err(|e| input.bad(self.name(), e))?;
         emit(Output {
             path: input.path.into(),
             kind: Kind::SOUND_BANK,
             flags: 0,
-            data,
+            data: archive.data,
         })
+    }
+}
+
+/// How many banks of a sound archive say a wrong size on the disc. None: it isn't one.
+pub(crate) fn corrected_banks(data: &[u8]) -> Option<usize> {
+    let archive = |data: &[u8]| Some(tables::archive(data).ok()?.corrected);
+    match yaz0::is_compressed(data) {
+        true => archive(&yaz0::decompress(data).ok()?),
+        false => archive(data),
     }
 }
 
@@ -62,8 +71,8 @@ impl Converter for Waves {
                     }
                     false => data,
                 };
-                let (_, records) = tables::archive(data)?;
-                Ok(waves::layout(&records).write())
+                let archive = tables::archive(data)?;
+                Ok(waves::layout(&archive.waves).write())
             },
         })
     }

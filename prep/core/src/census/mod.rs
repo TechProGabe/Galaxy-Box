@@ -10,6 +10,7 @@
 //! It does not stop at the first file that fails: every error is collected with its path, also inside archives. One
 //! file is held at a time (an archive with everything in it), never the disc.
 
+mod bank;
 mod bend;
 mod colors;
 mod placed;
@@ -24,7 +25,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
-    convert_with, skip, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
+    convert_with, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
     LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
@@ -455,6 +456,9 @@ impl Census {
         if memory.cpu + memory.gpu > 0 {
             let line = [lock(log).whole.1, memory.cpu, memory.gpu];
             self.loaded.insert(input.path.into(), line);
+        }
+        if input.path.to_ascii_lowercase().ends_with("/smr.szs") {
+            self.sounds.corrected += snd::corrected_banks(input.data).unwrap_or(0);
         }
         // The watch turns every failure into a record of its own.
         if let Err(e) = result {
