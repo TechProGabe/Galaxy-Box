@@ -117,6 +117,8 @@ struct Log {
     bend_animations: BTreeSet<String>,
     /// Textures that indirect stages read: the kind of file, and how the disc stores them.
     movers: BTreeMap<(&'static str, bend::Mover), u64>,
+    /// Materials of layouts with a map that is drawn and bends in the same draw.
+    layouts_drawn_and_bent_by: u64,
     swapped: swapped::Swapped,
     placed: placed::Placed,
     /// The disc's file that is being converted, and its size once unpacked.
@@ -139,6 +141,8 @@ impl Log {
             "jpc" => bend::particle_movers(input.data).map(|m| ("effects", m)),
             "brlyt" => {
                 let [names, _] = lyt::texture_uses(input.data);
+                self.layouts_drawn_and_bent_by +=
+                    bend::layout_drawn_and_bent_by(input.data).unwrap_or(0);
                 Some(("layout", vec![("?", 0, 0); names.len()]))
             }
             _ => None,

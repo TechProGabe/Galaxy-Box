@@ -407,6 +407,12 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         ],
         rows,
     );
+    let _ = writeln!(
+        out,
+        "Materials with one map that is drawn and also bends in the same draw: {} of models, {} of layouts. Effects never have one: \
+         `src/sdk/particle/draw.cpp` gives the offsets a map of their own.\n",
+        c.materials.drawn_and_bent_by, c.log.layouts_drawn_and_bent_by
+    );
     let found = c.log.swapped.find();
     let _ = writeln!(
         out,
