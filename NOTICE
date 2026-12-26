@@ -1,0 +1,63 @@
+Galaxy-Box
+An unofficial port of Super Mario Galaxy to the original Xbox. Not affiliated with or endorsed by Nintendo or
+Microsoft. Game files come from the player's own disc.
+
+Galaxy-Box as a whole is licensed under the GNU General Public License, version 3 only (GPL-3.0-only); see LICENSE.
+Files that say GPL-3.0-or-later may also be used on their own under those terms.
+
+It includes or adapts work from these projects, each under its own terms:
+
+  Prime-X (TechProGabe), GPL-3.0-or-later: boot, GX and NV2A code. https://github.com/TechProGabe/Prime-X
+  Petari (SMGCommunity), CC0-1.0: the decompiled game, fetched when building and changed by port/patches/.
+    https://github.com/SMGCommunity/Petari
+  RXDK (Team Resurgent), GPL-3.0: compiler, headers and libraries, fetched when building.
+    https://github.com/Team-Resurgent
+  Nebula Engine (keepvaibin), GPL-3.0-only: parts are or will be adapted here. Files that hold its code say so.
+    https://github.com/keepvaibin/nebula
+
+The Nebula Engine asks that its notice be kept. It follows, unchanged.
+
+------------------------------------------------------------------------------
+
+Nebula Engine
+Copyright (C) 2026 keepvaibin
+
+All original source code in the Nebula Engine (including runtime/, native/host/,
+platform/, crates/, installer/, localization/, and tools/) is copyrighted by
+keepvaibin and licensed under the GNU General Public License v3.0 only
+(GPL-3.0-only). See LICENSE for the full license text.
+
+Pursuant to Section 7(b) of the GNU General Public License v3.0, any
+redistribution, fork, clone, or derivative work of the Nebula Engine in source
+or binary form must preserve this NOTICE file, all SPDX-FileCopyrightText
+copyright headers, and attribution to keepvaibin and the Nebula Engine in
+documentation and user-facing legal/About notices.
+
+Additional permission under GNU GPL version 3 section 7
+
+keepvaibin gives this additional permission for the original source code of the
+Nebula Engine, of which keepvaibin holds the copyright. The Nebula Engine, or a
+covered work based on it, may load these optional graphics libraries at run time
+and call them, and may be linked or combined with them for that, in their
+original form or modified:
+
+  - NVIDIA Streamline and the NVIDIA DLSS and Reflex libraries it loads,
+  - NVIDIA Real-Time Denoisers (NRD), also as the denoiser plug-in that
+    tools/nrd_plugin/ builds from it,
+  - Intel Xe Super Sampling (XeSS).
+
+You may convey the resulting work. The libraries remain under their own
+licenses: the GNU General Public License does not extend to them, and the
+Corresponding Source of the covered work does not include their source.
+
+This permission covers only code whose copyright keepvaibin holds. The work of
+others in the Nebula Engine (THIRD-PARTY-NOTICES.md) remains under its own terms.
+You may remove this additional permission from any copy you convey.
+
+Third-party components and the Petari decompilation (native/petari/, CC0-1.0)
+remain under their respective licenses and copyright notices; see
+THIRD-PARTY-NOTICES.md and native/petari/LICENSE.
+
+Nebula is an unofficial project and is not affiliated with or endorsed by
+Nintendo. Super Mario Galaxy and all related trademarks and assets belong to
+Nintendo; game files come from the user's own disc.

@@ -52,8 +52,12 @@ Neither was run by us; treat their claims as claims. A clone of Nebula at its pi
 
 - `native/petari/` is their edited copy of Petari, under CC0 like the original. Compare it with our tree when a file misbehaves. A fix taken from there
   goes in a normal patch, as small as possible, with "from Nebula" in the commit message.
-- Everything else is GPL-3.0-only. Read it for facts and methods, then write our own. **Don't copy it**: that would tie this project to version 3
-  only (against D-18) and to their notice. Gabe can decide otherwise.
+- Their own code (`runtime/`, `native/host/`, `native/math/`, `native/include/`, `platform/`, `crates/`, `installer/`, `tools/`) is GPL-3.0-only and **may be
+  copied or adapted** (D-25). A file that holds any of it starts with their SPDX and copyright lines, `Copyright (C) 2026 keepvaibin (Nebula Engine)`, then
+  a line saying which file and commit it came from and that it was changed. `NOTICE` keeps their notice, and the options menu or loading screen credits them.
+- **Not** covered: `third_party/` and anything `THIRD-PARTY-NOTICES.md` lists. Check that part's own license first; NVIDIA, Intel and Microsoft terms are out.
+  Their icons and artwork are out too (D-15).
+- Copy when it's quicker *and* fits: 32-bit, 64 MB, no exceptions, RTTI or heap in play. Most of its converters and logic fixes will; its renderer won't.
 - It targets 64-bit PCs with gigabytes of memory, so its renderer, loading and memory use are no model for ours.
 
 **smg-ps2** is a rewrite in C for a slower console with half our memory. No license, so take facts only, never code or tables; some of its files may

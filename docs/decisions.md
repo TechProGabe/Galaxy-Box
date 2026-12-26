@@ -21,13 +21,14 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-15 | Loading screen art is original | plan | Ours to ship, and drawable before any disc data is read |
 | D-16 | D3D8 for device setup and presentation; draws go straight into the push buffer | plan | D3D8's per-draw checks are too slow for this CPU load; its setup code is worth keeping |
 | D-17 | No encryption keys in the repo or the tool | plan | RVZ files hold decrypted data and need none; ISO input takes the user's own key file |
-| D-18 | Our code is GPL-3.0-or-later | plan | Melee-X and Prime-X's Xbox layer and RXDK already are |
+| D-18 | Our code is GPL-3.0-or-later. **Replaced by D-25** | plan | Melee-X and Prime-X's Xbox layer and RXDK already are |
 | D-19 | Development works on Mac and Windows; scripts are Python, not shell | Gabe | [toolchain.md](toolchain.md) |
 | D-20 | Memory is managed ruthlessly: every byte has an owner, a budget line and a measured peak | Gabe | Rules in [memory.md](memory.md) |
 | D-21 | No exceptions, RTTI or heap use in steady play | plan | Unwind tables reached 18.5 MB in a sister port; see [lessons](lessons-from-rxdk-ports.md) |
 | D-22 | ThinLTO import limit 10; PGO merged in Actions with `llvm-profdata` 22.1.8 | plan | Both tested, numbers in [performance.md](performance.md) |
 | D-23 | Built by Claude Code subagents under one lead session, merged into `dev`, no pull requests. `main` moves at milestones | Gabe chose subagents and `dev`; plan chose the rest | [swarm.md](swarm.md) |
 | D-24 | Title ID `47580001` ("GX", 1), defined once in `CMakeLists.txt` | lead | No retail title uses the `GX` publisher code. It names the save and log folder, so it can't change once people have saves |
+| D-25 | The project as a whole is GPL-3.0-**only**, so that Nebula's code can be used, with its notice and credit kept | Gabe: "whatever licence gets us the most code and ahead the fastest" | Nebula already solved many of the same problems. Rules in [sources.md](sources.md#other-galaxy-ports) |
 
 ## Note on D-02: using RXDK
 
