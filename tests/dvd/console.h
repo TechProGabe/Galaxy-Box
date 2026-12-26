@@ -7,8 +7,7 @@
 
 struct Console : Machine {
     std::string stopped;  // what gxb_fatal said
-    u32 retraces = 0;
-    u32 vi_queue = 0;
+    u32 blanks = 0, pictures = 0;
     std::function<u32(Script&)> game;  // null: gxbGameMain
     bool in_game = false;
 
@@ -42,11 +41,9 @@ struct Console : Machine {
         }
         // G07's: layouts still ask for the Wii's kind of picture file, and TPLGet is a stub that gives none.
         replace_simple("nw4r::lyt::TexMap::ReplaceImage(TPLPalette*, unsigned long)", [](Thread&) { return 0; }, 2);
-        // S08's: until then VIWaitForRetrace returns at once, and then no thread below the main one ever runs.
-        replace("VIWaitForRetrace", [this](Script& s) {
-            s.call("OSSleepThread", {vi_queue});
-            return 0;
-        });
+        // Direct3D's part of src/hw/video.cpp: pictures that nobody sees.
+        replace_simple("gxb_video_next", [this](Thread&) { return ++pictures; });
+        replace_simple("gxb_video_black", [](Thread&) { return 0; });
     }
 
     void power_on() {
@@ -73,21 +70,24 @@ struct Console : Machine {
         store<u32>(screen + 8, 1);
         if (!s.call("gxb_boot_check", {screen})) throw Stopped("the pack can't be used");
         say("the pack is open");
-        s.call("gxb_watchdog_loading", {1});
         s.call("gxb_os_init");
-        vi_queue = take_virtual(64);  // zeros: an empty OSThreadQueue
-        const u32 wake = function([this](Script& t) {
-            t.call("OSWakeupThread", {vi_queue});
-            return 0;
-        });
-        start("display", [this, wake](Script& t) {
+        const u32 mode = symbol("gxb::video::(anonymous namespace)::screen");
+        store<u32>(mode, 640);
+        store<u32>(mode + 4, 480);
+        store<u32>(mode + 8, 60);
+        store<u32>(mode + 12, 1);
+        start("display", [this](Script& t) {
+            const u32 data = t.room(12);  // D3DVBLANKDATA
             for (;;) {
-                t.sleep_ms(16);
-                ++retraces;
-                t.call("gxb_os_interrupt", {wake, 0});
+                t.sleep_ms(1000 / 60);
+                store<u32>(data, ++blanks);
+                store<u32>(data + 4, pictures);
+                store<u32>(data + 8, 0);
+                t.call("gxb::video::(anonymous namespace)::on_vertical_blank(_D3DVBLANKDATA*)", {data});
             }
             return 0;
-        }, 14);
+        }, 15);
+        s.call("gxb_frame_start");
         in_game = true;
         s.call("gxb_run_game_ctors");
         say("constructors done");
