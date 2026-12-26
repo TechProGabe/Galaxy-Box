@@ -940,6 +940,7 @@ static void test_garbage(int states) {
         const VpError e = vp_resolve(s, &k, &un);
         (e ? errors : fine)++;
         CHECK(!(i & 1) || !e, "state refused: %d", e);
+        CHECK(vp_key_ok(k), "garbage state %d: a key that a list of them would refuse", i);
         CHECK(vp_generate(k, &p, &work) == VP_OK, "generator failed");
         memset(&work, 0xA5, sizeof work);
         vp_resolve(s, &k2, &un);
@@ -956,6 +957,29 @@ static void test_garbage(int states) {
             for (int c = 0; c < 4; c++) CHECK(!(m.wrote[o] >> c & 1) || !isnan(m.o[o][c]), "garbage state %d: NaN in output %d", i, o);
     }
     printf("%s  any bytes as state: %ld refused with an error, %ld made programs, all sound\n", failures ? "FAIL" : "ok  ", errors, fine);
+}
+
+/* keys from a damaged or old list: refused, or good for a program of some kind */
+static void test_garbage_keys(int keys) {
+    static VpProgram p;
+    long passed = 0;
+    rng = 41;
+    for (int i = 0; i < keys; i++) {
+        static Scene sc;
+        VpKey k;
+        VpUnits un;
+        defaults(sc), coords(sc, below(5));
+        if (i & 1) skinned(sc);
+        lights(sc, (uint8_t)rnd(), (uint8_t)below(3), i & 2), sc.s.nchans = 2, sc.s.colors = 3;
+        vp_resolve(sc.s, &k, &un);
+        for (int n = 1 + below(4); n; n--) ((uint8_t*)&k)[below(sizeof k)] = (uint8_t)(i & 4 ? below(8) : rnd());
+        if (!vp_key_ok(k)) continue;
+        passed++;
+        vp_generate(k, &p, &work);
+        CHECK(p.n >= 1 && p.n <= VP_MAX_INSNS, "garbage key %d: %u instructions", i, (unsigned)p.n);
+    }
+    CHECK(passed > keys / 20, "only %ld keys passed", passed);
+    printf("%s  damaged keys: %ld of %d made a program\n", failures ? "FAIL" : "ok  ", passed, keys);
 }
 
 static void test_keys() {
@@ -1036,6 +1060,7 @@ int main(int argc, char** argv) {
     test_keys();
     test_random(50000 * scale);
     test_garbage(20000 * scale);
+    test_garbage_keys(20000 * scale);
     time_it();
     if (failures) printf("FAIL: %d checks\n", failures);
     return failures != 0;

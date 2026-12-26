@@ -47,6 +47,9 @@ def main():
         settings = ROOT / "src" / "port" / "settings.cpp"
         run([cxx, *FLAGS, HERE / "test_settings.cpp", settings, ROOT / "tests" / "nand" / "fatx.cpp", "-o", folder / "settings"])
         print(run([folder / "settings", *(["quick"] if args.quick else [])]), end="")
+        shaders = [ROOT / "src" / "port" / "shaders.cpp", ROOT / "src" / "sdk" / "gx" / "shader_list.cpp"]
+        run([cxx, *FLAGS, HERE / "test_shaders.cpp", *shaders, ROOT / "tests" / "nand" / "fatx.cpp", "-o", folder / "shaders"])
+        print(run([folder / "shaders", *(["quick"] if args.quick else [])]), end="")
         for name, extra in (("menu", []), ("menu_all", ["-DGXB_OPTIONS_ALL_ROWS"])):
             sources = [HERE / "test_menu.cpp", settings, *(ROOT / "src" / "port" / "options" / f"{n}.cpp" for n in OPTIONS)]
             run([cxx, *FLAGS, *extra, *sources, "-o", folder / name])

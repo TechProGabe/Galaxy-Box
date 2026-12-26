@@ -24,7 +24,9 @@ struct Entry {
     uint32_t count;           /* how often it was asked for */
     uint32_t next;            /* offset + 1 in the same bucket */
     const char* name;         /* of what was drawn when it was made */
-    uint16_t key_size, kind;
+    uint16_t key_size;
+    uint8_t kind;
+    uint8_t stage;            /* the last one it was found in: Cache::stage() */
 
     uint8_t* key() { return (uint8_t*)(this + 1); }
     uint8_t* data() { return key() + ((key_size + 7u) & ~7u); }
@@ -40,19 +42,31 @@ public:
     template <class F> void each(F f) {
         for (uint32_t at = 0; at < used_; at += entry(at)->size) f(entry(at));
     }
-    void touch(Entry* e) { e->used = ++clock_, e->count++; }     /* as find() does */
+    void touch(Entry* e) { e->used = ++clock_, e->count++, e->stage = stage_; }     /* as find() does */
+    /* What is found or added from here on is marked with this number */
+    void stage(uint8_t number) { stage_ = number; }
+    /* For programs made ahead of time: whether another one fits without those that were found or made since `clock` going again */
+    bool room_since(uint32_t clock) const {
+        if (used_ + size_ / 16 <= size_) return true;
+        uint32_t young = 0;
+        for (uint32_t at = 0; at < used_; at += entry(at)->size)
+            if (clock_ - entry(at)->used < clock_ - clock) young += entry(at)->size;
+        return young < size_ / 4 * 3;
+    }
+    uint32_t clock() const { return clock_; }
     /* Another number: entries may have moved or gone */
     uint32_t changes() const { return serial_; }
     bool ready() const { return mem_ != nullptr; }
     uint32_t used() const { return used_; }
 
 private:
-    enum { BUCKETS = 64 };
+    enum { BUCKETS = 256 };
     Entry* entry(uint32_t at) const { return (Entry*)(mem_ + at); }
     void make_room(uint32_t need);
     uint8_t* mem_;
     uint32_t size_, used_, clock_, serial_;
     uint32_t bucket_[BUCKETS];
+    uint8_t stage_;
     void (*evicted_)(Entry*);
 };
 

@@ -25,8 +25,8 @@ set matrices, draw indices".
 part of drawing in Majoras-X. Color and depth must be tiled; log it at boot. Opaque packets are already sorted by material in
 J3D; keep that order.
 
-**Shaders** are generated once per distinct state and cached. The list of states seen during play is saved
-in the title's save folder and prebuilt on the next loading screen, so there is no first-use hitch.
+**Shaders** are generated once per distinct state and cached. The list of states seen during play is kept
+on the hard drive and they are made during the next load, so only a first visit makes them while it plays.
 
 **Lighting and skinning** run on the GPU. The CPU still builds bone matrices.
 
@@ -225,17 +225,42 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 
 | what | bytes | where |
 |---|---|---|
-| TEV programs | 49,136 | start of the block the game gives `GXInit` for the FIFO |
+| List of programs | 47,104 | start of the block the game gives `GXInit` for the FIFO ("Programs made while a stage loads") |
+| TEV programs | 49,136 | the same |
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
 | Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`) |
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
-The FIFO block is 512 KB and 115,712 of it are used. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+The FIFO block is 512 KB and 162,816 of it are used, so it could be 0x28000 bytes. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
+
+### Programs made while a stage loads
+
+Card G16. A new state costs a moment when it is first drawn, so what a stage needed is noted, kept on the drive, and made during its next load.
+
+**What a new state costs**, x86 instructions on the made-up console: 7,700 to make the TEV state canonical, 9,400 to compile it, 27,500 for a usual vertex program. All of it is about 45,000, some 0.1 ms.
+Not every program is that cheap. On a Mac, over 1,500 random states each, the longest TEV state took 9 times the middle one and the longest vertex program 50 times: 6.7 million instructions, with
+more lights than fit. That is several milliseconds for a single program.
+
+**The made-up stage with 120 objects**, the same program started twice with the drive kept:
+
+| | first visit | second visit |
+|---|---|---|
+| made while the stage draws | 12 TEV, 3 vertex | 0 |
+| most in one picture | 11 | 0 |
+| made while loading | 0 | 13, up to 8 a picture |
+
+- **The first visit** makes programs as they come up, as before. They are in the list a minute later at the latest, or when the next stage loads.
+- **The list** (`shader_list.cpp`) has what programs are made from: raw TEV states and `VpKey`s, 52 to 292 bytes each, and which of the last 96 stages needed them. Never the programs, so a list from an older build
+  can't put a wrong one on the GPU. If those bytes get another meaning, `LIST_VERSION` has to change. It takes 46 KB. When it is full, the stage that wasn't visited for longest goes.
+- **The files**, `E:\TDATA\<title id>\shaders\0.bin` and `1.bin` (`src/port/shaders.cpp`): a save goes over the older one, with a number and a checksum. A power cut leaves the other. If both are gone, the list starts
+  again, and nothing else is lost. The settings' thread does the work, never while the game saves. In developer builds a script neither reads nor writes them, as with the settings.
+- **Main makes them** between two pictures, 8 at a time, fewer if they are long. It stops when a stage's programs would push each other out of the caches.
+- `gx_stats.made_early` counts them, `tev_misses` and `vp_misses` only what drawing had to wait for.
 
 ### Not as on GX
 

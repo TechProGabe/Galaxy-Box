@@ -556,6 +556,16 @@ int main(int argc, char** argv) {
             ok = false;
         }
     }
+    /* states from a damaged or old list (src/sdk/gx/shader_list.h): any bytes, as long as the stages can be there */
+    for (long i = 0; i < count * 4; i++) {
+        State s = i & 1 ? realistic(r, 1 + r.below(kMaxStages)) : State{};
+        for (int n = i & 1 ? 1 + r.below(6) : (int)sizeof s; n; n--) ((uint8_t*)&s)[i & 1 ? r.below(sizeof s) : n - 1] = (uint8_t)r.next();
+        s.nstages = (uint8_t)(s.nstages % (kMaxStages + 1));
+        canonicalize(&s);
+        Program p;
+        compile(s, &p);
+        if (p.npasses < 1 || p.npasses > 4) printf("  FAILED: %d passes from a damaged state\n", p.npasses), ok = false;
+    }
     printf("\n%s\n", ok ? "PASSED" : "FAILED");
     return ok ? 0 : 1;
 }

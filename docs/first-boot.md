@@ -242,6 +242,11 @@ Only when the game itself runs with the real files.
    time and the sampler's share.
 6. Play the same place once without `prof.txt` and compare the frame rate. The difference is what the profiler costs. Delete `prof.txt` afterwards.
 
+## Later: a stage twice (G16)
+
+Only when the game itself runs with the real files. Play a stage for more than a minute, start the console again and play the same stage.
+`boot.log` of the second time should say `[shaders] list N` with N above 0, and the first seconds should be as smooth as before or smoother. Send both logs.
+
 ## Later: sound (A01, A02)
 
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in

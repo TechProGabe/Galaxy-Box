@@ -622,7 +622,7 @@ struct Game {
 
     /* From nothing: the SDK's defaults, then everything the reference can't take from them */
     void begin() {
-        GXInit(fifo, 0x20000);
+        GXInit(fifo, 0x80000);
         s = State{};
         s.proj[0][0] = 1.0f, s.proj[1][1] = 1.0f, s.proj[2][2] = -1.0f, s.proj[2][3] = 0, s.proj[3][3] = 1;
         GXSetProjection(s.proj, GX_ORTHOGRAPHIC);

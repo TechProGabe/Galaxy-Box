@@ -64,7 +64,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
 | ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where. Starting sizes are in [memory.md](memory.md), from S03 | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
 | ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09. `stationed.gddr` has 2,081,280 bytes free: the Wii's three frame buffers are no longer allocated. Whatever frees converted textures or meshes one at a time must call `gxb_gpu_let_go` or `gxbBlockLetGo` first | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
-| ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x20000 gives back 384 KB: G05 uses 115,712 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
+| ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x28000 gives back 352 KB: the GX layer uses 162,816 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
@@ -90,7 +90,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
 | ☐ | **G14** | Depth and color reads through visibility tests. Answers arrive two pictures later, in the same step however fast the GPU is | `src/fx/query.cpp` | G03 | No GPU stall. *Built; waiting for the owner: graphics test, page VISIBILITY COUNTS, in [first-boot.md](first-boot.md)* |
 | ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
-| ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
+| ☐ | **G16** | A list on the drive of the programs each stage needed, made while it loads the next time. If first visits hitch: likely states from the materials in the owner's pack, worked out by the prep tool | `src/sdk/gx/shader_list.*`, `src/port/shaders.cpp` | G06 | No hitch over 5 ms on second visit. *Built, no program made on the second visit; waiting for the owner: play a stage twice, in [first-boot.md](first-boot.md)* |
 
 ## A. Audio
 

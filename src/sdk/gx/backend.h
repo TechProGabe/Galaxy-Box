@@ -88,7 +88,8 @@ enum {
     kRingSize = 512 * 1024,
     /* Program caches and scratch, taken from the start of the block the game passes to GXInit for the FIFO, which
      * has no other use here */
-    kFifoUsed = 48 * 1024 + 40 * 1024 + 25600,
+    kTevCache = 48 * 1024, kVpCache = 40 * 1024, kListSize = 46 * 1024, kWork = 25600,
+    kFifoUsed = kTevCache + kVpCache + kListSize + kWork,
     kCounts = 256
 };
 
@@ -158,6 +159,7 @@ struct Stats {
     uint32_t words;                                 /* pushed */
     uint32_t tev_hits, tev_misses, tev_evicted;
     uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
+    uint32_t made_early;                            /* programs of both kinds, by gx_list_make(). Not in the misses */
     uint32_t ring_waits, ring_bytes;
     uint32_t calls;                                 /* of commands where they lie, in place of copying them */
     uint32_t culled;                                /* meshes outside the picture */
@@ -175,6 +177,17 @@ void gx_name(const char* name);
  * cache go to the same function when that happens, so set it before drawing; gx_census_flush writes the rest. */
 void gx_set_census(void (*line)(const char* text));
 void gx_census_flush();
+
+/* --- programs made while a stage loads (G16) ---
+ * The layer remembers which programs each stage needed. The list is one block of memory; src/port/shaders.cpp keeps it in a file.
+ * All of this is for main, between two pictures. While the block is read or written, none of it may be called. */
+void* gx_list(uint32_t* bytes);            /* the block; null before GXInit */
+uint32_t gx_list_taken();                  /* the block was filled from a file. Its number, 0: no good, and the list is empty */
+void gx_list_seal();                       /* the block goes to a file next */
+/* Another stage, by a hash of its name: notes what the last one needed, and starts on what this one did. True: there is news to save */
+bool gx_list_stage(uint32_t name);
+bool gx_list_note();                       /* the first half of that, in the middle of a stage */
+bool gx_list_make(unsigned most);          /* makes up to that many of the stage's programs, fewer if they are long. False: all are there */
 
 /* How often a named note (notes.def, or a stubbed call) came up; only the first is logged. For tests. */
 uint32_t gx_note_count(const char* name);

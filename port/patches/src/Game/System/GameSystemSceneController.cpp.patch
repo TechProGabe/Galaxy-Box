@@ -1,7 +1,27 @@
 diff --git a/src/Game/System/GameSystemSceneController.cpp b/src/Game/System/GameSystemSceneController.cpp
 --- a/src/Game/System/GameSystemSceneController.cpp
 +++ b/src/Game/System/GameSystemSceneController.cpp
-@@ -324,6 +324,9 @@ void GameSystemSceneController::exeNormal() {
+@@ -24,6 +24,9 @@
+ #include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JKernel/JKRSolidHeap.hpp>
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/shaders.h"
++#endif
+ 
+ #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+ #include "Game/System/DrawSyncManager.hpp"
+@@ -120,6 +123,9 @@ void GameSystemSceneController::initializeScene() {
+     SingletonHolder< HeapMemoryWatcher >::get()->createSceneHeapOnGameHeap();
+     SingletonHolder< HeapMemoryWatcher >::get()->setCurrentHeapToSceneHeap();
+     updateSceneControlInfo();
++#ifdef GXB_PORT
++    gxb_shaders_stage(mCurrSceneControlInfo.mScene, mCurrSceneControlInfo.mStage);
++#endif
+     MR::setRandomSeedFromStageName();
+ 
+     if (mScenarioSelectScene->isActive()) {
+@@ -324,6 +330,9 @@ void GameSystemSceneController::exeNormal() {
  }
  
  void GameSystemSceneController::exeWaitDrawDoneScene() {

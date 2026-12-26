@@ -682,6 +682,19 @@ void Gen::program() {
 
 } /* namespace */
 
+bool vp_key_ok(const VpKey& k) {
+    bool ok = k.xform <= VPM_SCREEN && k.pos_scaled <= 1 && k.colors <= 15 && k.nunits <= 4 && k.fog <= (VPF_EXP2 | VPF_FLAT) &&
+              k.point <= VPP_WORLD && k.atten <= 15 && k.has_nrm <= 2 && k.shell <= 1 && k.even <= k.nunits;
+    for (uint8_t slot : k.col_slot) ok &= slot < 16 || slot == VP_NO_SLOT;
+    for (const VpHalf& h : k.half) ok &= h.flags <= 7 && h.diff <= VP_DF_CLAMP && h.attn <= VP_AF_NONE;
+    for (int u = 0; u < k.nunits; u++) {
+        const VpUnit& t = k.unit[u];
+        ok &= t.kind >= VPT_COPY && t.kind <= VPT_COLOR && t.flags < 64;
+        ok &= t.kind == VPT_COLOR ? t.slot <= 1 : t.slot < 16 || (t.slot == VP_NO_SLOT && t.kind == VPT_MTX);
+    }
+    return ok;
+}
+
 VpError vp_generate(const VpKey& key, VpProgram* out, VpWork* work) {
     Work* w = reinterpret_cast<Work*>(work);
     VpKey k = key;

@@ -199,6 +199,7 @@ extern VpStats vp_stats;
 VpError vp_resolve(const VpState& s, VpKey* key, VpUnits* units);
 VpError vp_generate(const VpKey& key, VpProgram* out, VpWork* work);
 uint32_t vp_hash(const VpKey& key);
+bool vp_key_ok(const VpKey& key);       /* for one from a file: vp_generate can be called with it */
 
 /* ---- constant rows from GX values ----
  * c is the caller's copy of the 192 rows; compare and send what changed. */
