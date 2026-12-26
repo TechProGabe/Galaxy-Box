@@ -379,6 +379,16 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         ]
     });
     table(out, &["in", "GX format", "size", "textures"], rows);
+    let found = c.log.swapped.find();
+    let _ = writeln!(
+        out,
+        "Animations of textures (.btp): {} tracks. {} of them put {} textures on a map that an indirect stage of a model in the same archive \
+         reads; those are marked. {} pairs of an animation and a model in another archive could do the same, and are not marked: the list of bends has them.\n",
+        found.tracks,
+        found.inside,
+        found.textures,
+        found.outside.len()
+    );
 
     let m = &c.models;
     let _ = writeln!(out, "## Models\n");

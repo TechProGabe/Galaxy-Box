@@ -13,6 +13,7 @@ pub mod anim;
 mod check;
 mod mesh;
 pub mod model;
+pub mod pattern;
 mod swap;
 #[cfg(test)]
 mod testkit;
@@ -40,7 +41,8 @@ impl Converter for Model {
     }
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
-        let m = model::convert(input.path, input.data).map_err(|e| input.bad(self.name(), e))?;
+        let m = model::convert_with(input.path, input.data, input.patterns)
+            .map_err(|e| input.bad(self.name(), e))?;
         emit(Output {
             path: input.path.into(),
             kind: Kind::MODEL,

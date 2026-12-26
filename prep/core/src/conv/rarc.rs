@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::j3d::pattern::{self, Pattern};
 use super::tex::record::{self, Record, MAGIC, RECORD_SIZE};
 use super::{be, convert, yaz0, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
@@ -83,6 +84,11 @@ impl Converter for Archive {
                 }
             })
             .collect();
+        let animations = source.entries.iter().filter(|e| ends_in(e.name, b".btp"));
+        let patterns: Vec<Pattern> = animations
+            .filter_map(|e| pattern::patterns(e.data))
+            .flatten()
+            .collect();
         for (entry, path) in source.entries.iter().zip(&paths) {
             stays.push(true);
             if entry.folder.is_some() {
@@ -93,7 +99,10 @@ impl Converter for Archive {
             let moves = offsets
                 .iter()
                 .any(|name| entry.name.eq_ignore_ascii_case(name.as_bytes()));
-            let file = input.nested(path, entry.data)?.moving_another(moves);
+            let file = input
+                .nested(path, entry.data)?
+                .moving_another(moves)
+                .animated_by(&patterns);
             convert(&file, &mut |o| {
                 if o.kind == LEFT_OUT {
                     // It may also be a file of an archive in here, whose list knows about it already.
@@ -673,7 +682,7 @@ pub fn escape(name: &[u8]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::yaz0::tests::{compress_yay0, compress_yaz0};
     use super::super::{bcsv, convert_with, yaz0, CopyAsIs};
     use super::*;
@@ -681,7 +690,7 @@ mod tests {
 
     // Archives, made here.
 
-    enum Node {
+    pub(crate) enum Node {
         File(&'static [u8], Vec<u8>),
         Folder(&'static [u8], Vec<Node>),
     }
@@ -761,7 +770,7 @@ mod tests {
         }
     }
 
-    fn rarc(nodes: &[Node]) -> Vec<u8> {
+    pub(crate) fn rarc(nodes: &[Node]) -> Vec<u8> {
         let mut b = Builder::default();
         b.folder(b"root", u32::MAX, nodes);
         let (folders, entries) = (b.folders.concat(), b.entries.concat());

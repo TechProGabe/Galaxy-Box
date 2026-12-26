@@ -98,6 +98,8 @@ int main(int argc, char** argv) {
     console.plug_in_pad();
     plug_in_sound(console);
     if (what == "broken") console.replace_simple("gxb_audio_open", [](Thread&) { return 0; });
+    // A developer build's hint draws over the title by itself, and there is no screen here
+    if (console.has("gxb_stage_list_install")) console.replace_simple("gxb_stage_list_install", [](Thread&) { return 0; });
     const auto press = [&console](u8 how_far) { console.pressure[0] = console.pressure[1] = how_far; };
     u64 selecting = 0;  // when the file select came up
     for (const char* step : steps) {

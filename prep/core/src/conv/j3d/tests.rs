@@ -1,8 +1,10 @@
 use super::check::check;
 use super::mesh::{self, Mesh};
+use super::pattern::{self, Pattern};
 use super::testkit::*;
 use super::{anim, model};
-use crate::conv::tex::{nv::NvFormat, record::Record};
+use crate::conv::tex::nv::NvFormat;
+use crate::conv::tex::record::{self, Record};
 use crate::conv::{convert, Input, Output};
 use crate::pack::format::{Kind, FLAG_GPU};
 use crate::pack::sha1::{hex, sha1};
@@ -520,6 +522,82 @@ fn textures_of_offsets_are_never_compressed() {
     };
     assert_eq!(format(0), NvFormat::Dxt1);
     assert!(format(1).holds_offsets());
+}
+
+/// One track: these textures of the model, on this map of this material.
+fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
+    let mut b = BlockMaker::new(b"TPT1", 0x20);
+    b.set(0xC, 2, 1);
+    b.table(0x10, &[0, textures.len() as u8, 0, 1, map, 0xFF, 0, 0]);
+    let list: Vec<u16> = [&[99], textures].concat();
+    b.table(
+        0x14,
+        &list
+            .iter()
+            .flat_map(|t| t.to_be_bytes())
+            .collect::<Vec<_>>(),
+    );
+    b.table(0x18, &[0, 0]);
+    b.table(0x1C, &name_table(&[material]));
+    file(b"J3D1btp1", &[b.finish()])
+}
+
+/// An animation in the same archive puts a texture on the map that the indirect stage reads.
+#[test]
+fn animated_offsets_are_marked() {
+    use crate::conv::rarc::tests::{rarc, Node::File};
+    let model = build(&mixed(attribute_sets()[1].1.clone(), 5));
+    let materials = pattern::materials(&model).unwrap();
+    let [(material, maps)] = &materials[..] else {
+        panic!("{materials:?}");
+    };
+    let (material, map) = (std::str::from_utf8(material).unwrap(), maps[0]);
+    let marked = |animation: Vec<u8>| {
+        let source = rarc(&[File(b"a.bdl", model.clone()), File(b"a.btp", animation)]);
+        let mut out = Vec::new();
+        convert(&Input::new("a.arc", &source), &mut |o| {
+            out.push(o);
+            Ok(())
+        })
+        .unwrap();
+        let model = out.iter().find(|o| o.path.ends_with("a.bdl")).unwrap();
+        let tex = block(&model.data, b"TEX1").unwrap();
+        let first = le(tex, 0xC, 4);
+        let is_marked = |i: usize| {
+            let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+            Record::parse(&tex[at..]).unwrap().flags & record::OFFSETS != 0
+        };
+        [0, 1, 2, 3].map(is_marked)
+    };
+    // The second one by the material itself, the fourth by its name. The third is the first under another name.
+    let still = [false, true, false, true];
+    assert_eq!(marked(texture_animation(material, map + 1, &[0])), still);
+    assert_eq!(marked(texture_animation("another", map, &[0])), still);
+    assert_eq!(marked(texture_animation(material, map, &[1])), still);
+    assert_eq!(
+        marked(texture_animation(material, map, &[1, 0])),
+        [true, true, false, true]
+    );
+
+    let track = pattern::patterns(&texture_animation("m", 3, &[7, 5, 7])).unwrap();
+    let want = Pattern {
+        material: b"m".to_vec(),
+        map: 3,
+        textures: vec![5, 7],
+    };
+    assert_eq!(track, [want]);
+    // Damage is the converters' to report. This only must not fall over it.
+    for file in [texture_animation(material, map, &[1, 0]), model.clone()] {
+        for at in (0x20..file.len().min(0x4000)).step_by(3) {
+            let mut bad = file.clone();
+            bad[at] = 0xFF;
+            let _ = (pattern::patterns(&bad), pattern::materials(&bad));
+            let _ = (
+                pattern::patterns(&file[..at]),
+                pattern::materials(&file[..at]),
+            );
+        }
+    }
 }
 
 #[test]

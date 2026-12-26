@@ -88,6 +88,7 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
                     const size_t end = line.find(": ");
                     if (line.compare(0, 7, "[load] ") || end == std::string::npos || line.find(" bytes in ", end) == std::string::npos) continue;
                     files_[s.cpu.r[EAX]] = line.substr(7, end - 7);
+                    note_tables(s.cpu.r[EAX], line.substr(7, end - 7));
                     return;
                 }
             });
@@ -199,7 +200,41 @@ void Census::print_callers(const std::string& scene, u32 at, const Heap& heap) c
     }
 }
 
+// The files that prep/core/src/conv/bcsv.rs makes, by their names in an archive.
+void Census::note_tables(u32 list, const std::string& path, int depth) {
+    if (depth > 4 || memcmp(k_.memory + list, "GXAR", 4)) return;
+    const u32 entries = list + 32 + k_.load<u16>(list + 6) * 12u, count = k_.load<u16>(list + 8), names = entries + (count + k_.load<u16>(list + 10)) * 20u;
+    for (u32 entry = entries; entry < entries + count * 20; entry += 20) {
+        const u32 flags = k_.load<u8>(entry + 19), at = k_.load<u32>(entry + 12), size = k_.load<u32>(entry + 8);
+        if (flags & 2) continue;  // a folder
+        std::string name = k_.string(names + k_.load<u32>(entry + 4));
+        if (flags & 4) {
+            note_tables(at, path + "/" + name, depth + 1);
+            continue;
+        }
+        for (char& c : name) c = static_cast<char>(tolower(c));
+        const size_t dot = name.rfind('.');
+        const std::string end = dot == std::string::npos ? "" : name.substr(dot);
+        if (!end.empty() && end != ".bcsv" && end != ".banmt" && end != ".tbl" && end != ".pa" && end != ".bcam" && name.compare(0, 20, "commonpathpointinfo.")) continue;
+        tables_[at] = {path + "/" + name, std::string(reinterpret_cast<const char*>(k_.memory + at), size)};
+    }
+}
+
+void Census::look_at_tables(u32 from, u32 to) {
+    for (auto one = tables_.lower_bound(from); one != tables_.end() && one->first < to; ++one) {
+        auto& [path, was] = one->second;
+        for (u32 i = 0; i < was.size(); ++i) {
+            if (k_.load<u8>(one->first + i) == static_cast<u8>(was[i])) continue;
+            printf("wrote %s, byte %u\n", path.c_str(), i);
+            was.assign(reinterpret_cast<const char*>(k_.memory + one->first), was.size());
+            break;
+        }
+    }
+}
+
 void Census::gave(u32 from, u32 to) {
+    look_at_tables(from, to);
+    tables_.erase(tables_.lower_bound(from), tables_.lower_bound(to));
     inner_.erase(inner_.lower_bound(from), inner_.lower_bound(to));
     for (auto block = blocks_.lower_bound(from); block != blocks_.end() && block->first < to; block = blocks_.erase(block)) {
         if (!block->second.file) continue;
@@ -232,6 +267,8 @@ void Census::filled(u32 at) {
 
 void Census::print(const std::string& scene) {
     look();
+    look_at_tables(0, ~0u);
+    printf("tables %zu\n", tables_.size());
     for (auto& [at, heap] : heaps_) {
         const Room now = room(at);
         const u32 used = in_use(at);

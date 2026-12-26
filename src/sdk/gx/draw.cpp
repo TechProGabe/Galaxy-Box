@@ -12,6 +12,8 @@
 #include "hw.h"
 #include "shader_list.h"
 
+bool (*gxb_picture_shared)(uint32_t gpu);
+
 namespace gxb {
 namespace gx {
 
@@ -407,7 +409,7 @@ void resolve_texture(unsigned m) {
         if (made.ind_maps >> m & 1) resolve_offsets(m, r);
         else if (changed.n)
             for (unsigned i = 0; i < changed.n; i++)
-                if (changed.list[i].gpu == t.offset) note(N_ind_shared, t.offset, changed.list[i].offsets, 0);
+                if (changed.list[i].gpu == t.offset && changed.list[i].offsets) note(N_ind_shared, t.offset, changed.list[i].offsets, 0);
         if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
         else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
     }
@@ -484,10 +486,16 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
         c = &changed.list[changed.n++];
+        /* The converter marks what it sees being read for offsets, and archives never share that. This one it couldn't see. */
+        if (!(r->flags & GXB_TEX_OFFSETS) && gxb_picture_shared && gxb_picture_shared(t.offset)) {
+            *c = Changed{t.offset, OFFSETS_NO, 0};
+            return note(N_ind_not_marked, t.offset, r->width, r->height);
+        }
         *c = Changed{t.offset, offsets, kept};
         done();                                                   /* the words that use them have to come after the driver's word on it */
         hw.drv->change_texels(t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
     }
+    if (c->offsets == OFFSETS_NO) return;
     if (kind == 0x06 && c->offsets == OFFSETS_SIGNED)
         from(c->kept & NEED_S ? (c->kept & NEED_T ? FROM_GREEN : FROM_BLUE) : FROM_NOWHERE, c->kept & NEED_T ? FROM_BLUE : FROM_NOWHERE,
              c->kept & NEED_U ? FROM_GREEN : FROM_NOWHERE);

@@ -40,6 +40,16 @@ const Pictures& list_of(const Picture* row) {
     return *p;
 }
 
+bool shared(uint32_t gpu) {
+    const Alone alone;
+    for (const Pictures* p = lists; p; p = reinterpret_cast<const Pictures*>(at_address(p->rt_next))) {
+        for (const Picture *row = rows(const_cast<Pictures*>(p)), *end = row + p->count; row != end; ++row) {
+            if ((row->id[0] | row->id[1]) && row->rt_at && gxb_gpu_address(at_address(row->rt_at)) == gpu) return true;
+        }
+    }
+    return false;
+}
+
 const Picture* find(const Picture& like, const JKRHeap* heap, Life life) {
     if (!(like.id[0] | like.id[1])) return nullptr;
     for (const Picture* p = at(chains[like.id[0] % kChains]); p; p = at(p->rt_next)) {
@@ -103,6 +113,7 @@ u32 borrow(Pictures* pictures, const JKRHeap* heap, u32& bytes) {
 
 void lend(Pictures* pictures, const JKRHeap* heap) {
     if (life_of(heap) == kOther) return;
+    gxb_picture_shared = shared;
     const Alone alone;
     for (Picture *row = rows(pictures), *end = row + pictures->count; row != end; ++row) {
         if (row->same || !(row->id[0] | row->id[1])) continue;

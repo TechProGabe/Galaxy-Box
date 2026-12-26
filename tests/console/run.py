@@ -502,7 +502,9 @@ def main():
                 seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
                 print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
                 asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
-                print(f"  {asked} of them with the function that asked for it")
+                print(f"  {asked} of them with the function that asked for it; {measured.tables} tables in memory at most, written to: {measured.wrote or 'none'}")
+                if measured.wrote or measured.tables < 20:
+                    problems.append("columns of a table can share their bytes, so nobody may write to one")
                 if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
                     problems.append("who asked for the memory in scene.napa isn't known for enough of it")
                 if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:

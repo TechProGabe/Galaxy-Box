@@ -5,6 +5,7 @@
 
 use super::check::check;
 use super::mesh::{self, Facts, Mesh};
+use super::pattern::Pattern;
 use super::swap::{assemble, blocks, layout_size, printable, Block, Layout, Swapper, SKIP};
 use super::vertex::{Shapes, Vertices};
 use crate::conv::tex::exceptions::Rule;
@@ -49,6 +50,11 @@ pub fn is_model(file: &[u8]) -> bool {
 
 /// `path` is for the texture exception list.
 pub fn convert(path: &str, file: &[u8]) -> Result<Model, String> {
+    convert_with(path, file, &[])
+}
+
+/// `patterns`: what animations of textures next to it can put on its maps.
+pub fn convert_with(path: &str, file: &[u8], patterns: &[Pattern]) -> Result<Model, String> {
     let kind = kind_of(file).ok_or("not a model")?;
     if u32::try_from(file.len()).is_err() {
         return Err("over 4 GB".into());
@@ -74,7 +80,7 @@ pub fn convert(path: &str, file: &[u8]) -> Result<Model, String> {
         return Err("materials only as GX display lists (MDL3)".into());
     }
     let materials = material_block
-        .map(|b| within(b, |s| self::materials(s, kind == Kind::Old)))
+        .map(|b| within(b, |s| self::materials(s, kind == Kind::Old, patterns)))
         .transpose()?;
     let texture_block = find(b"TEX1")?;
     let textures = texture_block
@@ -437,7 +443,7 @@ const INDIRECT: &Layout = &[
 ];
 
 /// `J3DMaterialBlock` or `J3DMaterialBlock_v21`.
-fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
+fn materials(s: &mut Swapper, old: bool, patterns: &[Pattern]) -> Result<Materials, String> {
     let version = usize::from(old);
     let init_size = layout_size(INIT[version]);
     s.numbers(0x08, 2, 1)?;
@@ -490,6 +496,12 @@ fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
         .any(|n| n.windows(3).any(|w| w == b"Fur"));
 
     let mut offset_textures = Vec::new();
+    let mut mark = |texture: usize| {
+        if texture >= offset_textures.len() {
+            offset_textures.resize(texture + 1, false);
+        }
+        offset_textures[texture] = true;
+    };
     // As in the loader: an offset right at the name table means there is no indirect data.
     let indirect = if old { 0 } else { s.place(0x18)? };
     if indirect != 0 && (indirect as u32).wrapping_sub(name_table as u32) > 4 {
@@ -509,12 +521,13 @@ fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
                 let link = &LINKS[TEX_NUMBERS];
                 if let Some(i) = index(s, link, entry, map)? {
                     let texture = s.u16(s.place(link.field[version])? + i * 2)?;
-                    let texture = usize::from(texture);
-                    if texture >= offset_textures.len() {
-                        offset_textures.resize(texture + 1, false);
-                    }
-                    offset_textures[texture] = true;
+                    mark(texture.into());
                 }
+                patterns
+                    .iter()
+                    .filter(|p| usize::from(p.map) == map && names.get(m) == Some(&&p.material[..]))
+                    .flat_map(|p| &p.textures)
+                    .for_each(|t| mark(usize::from(*t)));
             }
         }
     }

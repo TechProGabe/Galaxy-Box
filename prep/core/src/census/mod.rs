@@ -18,6 +18,7 @@ mod parts;
 mod placed;
 mod report;
 mod sound;
+mod swapped;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -116,6 +117,7 @@ struct Log {
     bend_animations: BTreeSet<String>,
     /// Textures that indirect stages read: the kind of file, and how the disc stores them.
     movers: BTreeMap<(&'static str, bend::Mover), u64>,
+    swapped: swapped::Swapped,
     placed: placed::Placed,
     /// The disc's file that is being converted, and its size once unpacked.
     whole: (String, u64),
@@ -129,6 +131,9 @@ impl Log {
 
     /// Looks into a file for the lists that aren't counts.
     fn look(&mut self, input: &Input, converter: &str) {
+        if matches!(converter, "model" | "animation") {
+            self.swapped.add(input.path, input.data);
+        }
         let movers = match converter {
             "model" => bend::model_movers(input.data).map(|m| ("model", m)),
             "jpc" => bend::particle_movers(input.data).map(|m| ("effects", m)),
@@ -658,7 +663,8 @@ impl Census {
 
     /// The materials that bend the screen's copy, and by how much. Unlike everything else this has names out of the files.
     pub fn bends(&self) -> String {
-        bend::write(&self.log.bends, self.log.unread_bends)
+        let bends = bend::write(&self.log.bends, self.log.unread_bends);
+        bends + "\n" + &swapped::write(&self.log.swapped.find())
     }
 
     /// Every texture record, a line each.

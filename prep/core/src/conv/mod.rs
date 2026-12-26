@@ -9,6 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::pack::format::Kind;
+use j3d::pattern::Pattern;
 
 // To add a converter, put one `mod` line here and one line in `CONVERTERS`, both directly under your card's marker.
 // The markers keep the lines of different cards apart, so branches merge without conflicts. Leave them all in place.
@@ -98,6 +99,8 @@ pub struct Input<'a> {
     companion: Option<&'a [u8]>,
     /// See [`Self::moving_another`].
     moves: bool,
+    /// What the animations of textures in the same archive do.
+    patterns: &'a [Pattern],
     depth: u8,
     /// What [`convert`] picks from, so that files inside this one get the same list.
     list: &'a [&'a dyn Converter],
@@ -110,6 +113,7 @@ impl<'a> Input<'a> {
             data,
             companion: None,
             moves: false,
+            patterns: &[],
             depth: 0,
             list: CONVERTERS,
         }
@@ -130,6 +134,11 @@ impl<'a> Input<'a> {
             // Unpacked, it is still the same file.
             companion: self.companion.filter(|_| path == self.path),
             moves: self.moves && path == self.path,
+            patterns: if path == self.path {
+                self.patterns
+            } else {
+                &[]
+            },
             depth: self.depth + 1,
             list: self.list,
         })
@@ -143,6 +152,11 @@ impl<'a> Input<'a> {
     /// The same file, of which another one in its archive says that it is a texture whose texels move a picture.
     pub fn moving_another(self, moves: bool) -> Self {
         Input { moves, ..self }
+    }
+
+    /// The same file, with the animations of textures in its archive.
+    pub fn animated_by(self, patterns: &'a [Pattern]) -> Self {
+        Input { patterns, ..self }
     }
 
     /// For converters: the short form of the file they need.
