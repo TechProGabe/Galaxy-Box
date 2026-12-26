@@ -1,0 +1,51 @@
+# gxb_link_xbe(<target> NAME <title name> TITLE_ID <8 hex digits> STACK <bytes>)
+#
+# Links an executable target the way RXDK needs and turns it into <build>/default.xbe with default.map.
+
+# libcppnothrow, never libcpp: that one carries about 200 KB of exception tables. What's missing is in cxxabi.cpp.
+set(GXB_LIBRARIES cppnothrow c xapi d3d8 xgraphics kernel)
+
+# Objects come before the libraries, so a function we define replaces the library's.
+set(CMAKE_CXX_LINK_EXECUTABLE
+  "<CMAKE_CXX_COMPILER> <FLAGS> <LINK_FLAGS> <OBJECTS> <LINK_LIBRARIES> -o <TARGET>")
+
+function(gxb_link_xbe target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "NAME;TITLE_ID;STACK" "")
+  set(out ${CMAKE_BINARY_DIR})
+  set(libs)
+  foreach(name IN LISTS GXB_LIBRARIES)
+    list(APPEND libs ${GXB_SDK}/lib/lib${name}.lib)
+  endforeach()
+
+  set_target_properties(${target} PROPERTIES OUTPUT_NAME default SUFFIX .exe RUNTIME_OUTPUT_DIRECTORY ${out}
+    LINK_DEPENDS "${libs}")
+  target_link_options(${target} PRIVATE
+    -nostdlib -nostartfiles "--ld-path=${GXB_LLVM}/bin/ld.lld${GXB_EXE}"
+    # Not `start`: that entry runs main() without XAPI, so without a heap, thread-local storage or drives.
+    -e XapiTitleStartup
+    -Wl,--image-base=0x10000 -Wl,--gc-sections
+    -Wl,-S                      # debug data would be loaded into RAM; this also drops .buildid
+    -Wl,--no-insert-timestamp   # the same input gives the same file
+    -Wl,-Map=${out}/default.map)
+  if(CMAKE_BUILD_TYPE STREQUAL Release)
+    target_link_options(${target} PRIVATE
+      # Without this, LTO silently uses a kind of thread-local storage the Xbox lacks.
+      -Wl,-mllvm,-emulated-tls
+      -Wl,-mllvm,-import-instr-limit=10  # D-22
+      -Wl,--thinlto-cache-dir=${out}/lto-cache)
+  endif()
+  target_link_libraries(${target} PRIVATE
+    -Wl,--whole-archive ${GXB_SDK}/lib/libcompat.lib -Wl,--no-whole-archive
+    -Wl,--start-group ${libs} ${GXB_CLANG_LIB}/lib/windows/libclang_rt.builtins-i386.a -Wl,--end-group)
+
+  # /LIMITMEM sets the 64 MB flag. /DONTMOUNTUD: we don't use the utility drive, and mounting it may format it.
+  add_custom_command(OUTPUT ${out}/default.xbe
+    COMMAND ${CMAKE_COMMAND} -E env DOTNET_ROOT=${GXB_DOTNET} ${GXB_RXDK}/tools/imagebld${GXB_EXE}
+            /in:${out}/default.exe /out:${out}/default.xbe /nologo /nolibwarn /LIMITMEM /DONTMOUNTUD
+            /STACK:${arg_STACK} /TESTID:0x${arg_TITLE_ID} /TESTNAME:${arg_NAME}
+    COMMAND ${CMAKE_COMMAND} -DXBE=${out}/default.xbe -DTITLE_ID=${arg_TITLE_ID} -DSTACK=${arg_STACK}
+            -P ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake
+    DEPENDS ${target} ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake
+    COMMENT "Making default.xbe" VERBATIM)
+  add_custom_target(xbe ALL DEPENDS ${out}/default.xbe)
+endfunction()

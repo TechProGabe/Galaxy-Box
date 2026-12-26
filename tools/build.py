@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Build build-xbox/default.xbe with the pinned tools. Run tools/setup.py first.
+"""Build the XBE with the pinned tools. Run tools/setup.py first.
 
-For now this builds the proven example in tests/toolchain/. F02 replaces the inside with CMake.
+    python3 tools/build.py            release, with ThinLTO (on Windows: py tools/build.py)
+    python3 tools/build.py --debug    less optimization, no LTO, quicker to rebuild
+    python3 tools/build.py --clean    throw away earlier results first
+
+Makes build-xbox/default.xbe and default.map. Only changed files are rebuilt; each kind has its own
+folder under build-xbox/. The build itself is described in CMakeLists.txt.
 """
 import argparse
 import hashlib
@@ -14,65 +19,67 @@ from pathlib import Path
 import setup
 
 REPO = Path(__file__).resolve().parent.parent
-TARGET = ["-target", "i686-pc-windows-gnu", "-march=pentium3", "-flto=thin"]
-COMPILE = [
-    *TARGET, "-std=c++17", "-O2", "-mlong-double-64", "-fdwarf-exceptions", "-fno-exceptions", "-fcheck-new",
-    "-fno-rtti", "-fno-stack-protector", "-fms-extensions", "-fms-compatibility", "-femulated-tls", "-nostdinc",
-    "-include", "picolibc.h", "-D_XBOX", "-DXBOX",
-]
-# Not libcpp.lib: it carries about 200 KB of exception tables. libcppnothrow.lib is the same library without them.
-LIBRARIES = ["cppnothrow", "c", "xapi", "d3d8", "xgraphics", "kernel"]
+OUT = REPO / "build-xbox"
+RESULTS = ("default.xbe", "default.map")
 
 
-def run(command, **options):
-    result = subprocess.run([str(c) for c in command], **options)
+def run(command):
+    result = subprocess.run([str(c) for c in command], cwd=REPO)
     if result.returncode:
-        sys.exit(f"build failed: {Path(command[0]).name} returned {result.returncode}")
+        sys.exit(f"build failed: {Path(command[0]).stem} returned {result.returncode}")
 
 
-def build(source, out):
+def build(kind, clean=False, jobs=None, verbose=False):
     pins = setup.load_pins()
-    tools = {name: setup.tool_dir(pins, name) for name in ("llvm", "rxdk", "dotnet", "sdk")}
+    tools = {name: setup.tool_dir(pins, name) for name in ("llvm", "rxdk", "dotnet", "sdk", "cmake", "ninja")}
     missing = [name for name, path in tools.items() if not path.exists()]
     if missing:
         sys.exit(f"missing tools: {', '.join(missing)}. Run tools/setup.py first.")
     exe = ".exe" if os.name == "nt" else ""
-    clang = tools["llvm"] / "bin" / f"clang++{exe}"
-    clang_lib = tools["llvm"] / "lib" / "clang" / "24"
-    lib = tools["sdk"] / "lib"
+    cmake = tools["cmake"] / "bin" / f"cmake{exe}"
+    folder = OUT / kind.lower()
 
-    # Start clean, so a failed build can't leave an old XBE that looks new.
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    # First, so a failed build can't leave an old XBE that looks new.
+    for name in RESULTS:
+        (OUT / name).unlink(missing_ok=True)
+    if clean:
+        setup.remove_tree(folder)
 
-    # Relative source path: absolute ones would make the XBE differ between computers.
-    run([clang, *COMPILE, "-isystem", tools["sdk"] / "include", "-isystem", clang_lib / "include",
-         "-c", source.relative_to(REPO).as_posix(), "-o", out / "main.o"], cwd=REPO)
-    run([clang, *TARGET, "-nostdlib", "-nostartfiles", out / "main.o",
-         "-Wl,--whole-archive", lib / "libcompat.lib", "-Wl,--no-whole-archive",
-         "-Wl,--start-group", *(lib / f"lib{name}.lib" for name in LIBRARIES),
-         clang_lib / "lib" / "windows" / "libclang_rt.builtins-i386.a", "-Wl,--end-group",
-         "-Wl,--image-base=0x10000", "-Wl,--gc-sections", "-Wl,--no-insert-timestamp", "-Wl,--build-id=none",
-         # Without this, ThinLTO silently uses a kind of thread-local storage the Xbox lacks.
-         "-Wl,-mllvm,-emulated-tls",
-         f"-Wl,-Map={out / 'default.map'}", f"--ld-path={tools['llvm'] / 'bin' / f'ld.lld{exe}'}",
-         "-e", "start", "-o", out / "main.exe"])
-    xbe = out / "default.xbe"
-    # /LIMITMEM sets the XBE's 64 MB flag. Never build without it.
-    run([tools["rxdk"] / "tools" / f"imagebld{exe}", f"/in:{out / 'main.exe'}", f"/out:{xbe}", "/LIMITMEM", "/nologo"],
-        env={**os.environ, "DOTNET_ROOT": str(tools["dotnet"])})
-    data = xbe.read_bytes()
-    if data[:4] != b"XBEH":
-        sys.exit("build failed: imagebld did not write an XBE")
-    if not int.from_bytes(data[0x124:0x128], "little") & 4:
-        sys.exit("build failed: the XBE's 64 MB flag is not set")
-    print(f"{xbe}: {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
+    # Configuring again is quick, and keeps the folder right when a pin or an option changes.
+    settings = {
+        "CMAKE_BUILD_TYPE": kind,
+        "CMAKE_TOOLCHAIN_FILE": (REPO / "cmake" / "rxdk.cmake").as_posix(),
+        "CMAKE_MAKE_PROGRAM": (tools["ninja"] / f"ninja{exe}").as_posix(),
+        **{f"GXB_{name.upper()}": tools[name].as_posix() for name in ("llvm", "rxdk", "dotnet", "sdk")},
+    }
+    configure = [cmake, "-S", REPO, "-B", folder, "-G", "Ninja", *(f"-D{k}={v}" for k, v in settings.items())]
+    # CMake can't change the compiler of an existing folder, so a new pin starts a new one.
+    stamp = folder / "tools.txt"
+    wanted = "\n".join(f"{k}={v}" for k, v in settings.items())
+    if folder.exists() and (not stamp.exists() or stamp.read_text(encoding="utf-8") != wanted):
+        setup.remove_tree(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(wanted, encoding="utf-8")
+    run([*configure, *([] if verbose else ["--log-level=WARNING"])])
+    run([cmake, "--build", folder, *(["--parallel", str(jobs)] if jobs else []), *(["--verbose"] if verbose else [])])
+
+    for name in RESULTS:
+        shutil.copyfile(folder / name, OUT / name)
+    data = (OUT / "default.xbe").read_bytes()
+    # Bytes of RAM the kernel loads the program into, from the XBE header.
+    image = int.from_bytes(data[0x10C:0x110], "little")
+    print(f"{OUT / 'default.xbe'} ({kind.lower()}): {len(data)} bytes, {image} in memory, "
+          f"SHA-256 {hashlib.sha256(data).hexdigest()}")
 
 
 if __name__ == "__main__":
-    argparse.ArgumentParser(description="Build build-xbox/default.xbe.").parse_args()
+    parser = argparse.ArgumentParser(description="Build build-xbox/default.xbe.")
+    parser.add_argument("--debug", action="store_true", help="less optimization, no LTO")
+    parser.add_argument("--clean", action="store_true", help="rebuild everything")
+    parser.add_argument("-j", "--jobs", type=int, help="how many compilers at once")
+    parser.add_argument("-v", "--verbose", action="store_true", help="show every command")
+    args = parser.parse_args()
     try:
-        build(REPO / "tests" / "toolchain" / "main.cpp", REPO / "build-xbox")
-    except setup.SetupError as error:
+        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose)
+    except (setup.SetupError, OSError) as error:
         sys.exit(f"build failed: {error}")

@@ -31,34 +31,34 @@ folder's contents as the new release before pushing.
 
 The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the newer repos above.
 
-## Proven on Linux and Apple Silicon
+## The build
 
-A C++ program with virtual calls, D3D8 device creation and ThinLTO built into a valid XBE on Ubuntu
-with these commands. It has not been run on a console yet; that is F02. `tools/build.py` does the same for
-`tests/toolchain/main.cpp`, and has been run on an Apple Silicon Mac, with these differences:
+`python3 tools/build.py` runs the pinned CMake and Ninja and writes `build-xbox/default.xbe` and `default.map`.
 
-- No `libcpp.lib`. The example links without it and has no `.eh_frame`.
-- `-Wl,-mllvm,-emulated-tls`, needed with LTO ([lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain)).
-- `-Wl,--no-insert-timestamp`, `-Wl,--build-id=none` and a relative source path, so the EXE is the same every time. The XBE is not:
-  `imagebld` writes the time at 0x114 and 0x17C and signs the header, and its help lists no option for that. Everything else
-  is identical between runs. F06 needs to deal with this.
-- SDK headers come in with `-isystem`, which hides their own warnings.
+| option | does |
+|---|---|
+| none | release: `-O2`, ThinLTO with import limit 10 (D-22) |
+| `--debug` | `-O1`, frame pointers, no LTO, `GXB_DEBUG=1` |
+| `--clean` | rebuild everything. Otherwise only changed files are rebuilt; each kind has its own folder in `build-xbox/` |
+| `-v`, `-j N` | show every command; limit how many run at once |
 
-```bash
-CF="-target i686-pc-windows-gnu -O2 -march=pentium3 -mlong-double-64 -fdwarf-exceptions \
- -fno-exceptions -fcheck-new -fno-rtti -fno-stack-protector -fms-extensions -fms-compatibility \
- -nostdinc -include picolibc.h -D_XBOX -DXBOX -femulated-tls -std=c++17 -flto=thin \
- -I$SDK/include -isystem $LLVM/lib/clang/24/include"
-$LLVM/bin/clang++ $CF -c main.cpp -o main.o
+| file | holds |
+|---|---|
+| `CMakeLists.txt` | flags, the title ID, the main thread's stack size, which files get no LTO |
+| `cmake/rxdk.cmake` | the toolchain file: which compiler, for which target |
+| `cmake/xbe.cmake`, `check_xbe.cmake` | link line and `imagebld`; then the header check: 64 MB flag, stack, title ID, no `.eh_frame` |
+| `cmake/cxxabi.cpp` | the few C++ runtime symbols that are only in `libcpp.lib` |
+| `cmake/build_id.cmake` | version, commit and build kind for the log and the loading screen. A `+` means uncommitted changes |
+| `cmake/opt.cmake`, `petari.cmake`, `host.cmake` | made by O02, D05 and H01; used as soon as they exist. What each may do is at the top of `CMakeLists.txt` |
 
-$LLVM/bin/clang++ -target i686-pc-windows-gnu -march=pentium3 -nostdlib -nostartfiles -flto=thin main.o \
-  -Wl,--whole-archive $SDK/lib/libcompat.lib -Wl,--no-whole-archive \
-  -Wl,--start-group $SDK/lib/{libcppnothrow,libcpp,libc,libxapi,libd3d8,libxgraphics,libkernel}.lib \
-  $LLVM/lib/clang/24/lib/windows/libclang_rt.builtins-i386.a -Wl,--end-group \
-  -Wl,--image-base=0x10000 -Wl,--gc-sections --ld-path=$LLVM/bin/ld.lld -e start -o main.exe
+**Adding a file** under `src/` needs no change anywhere: the build looks for new files each time. `src/host/` is skipped. `src/hw/string.c` and
+anything named `*.nolto.c` or `*.nolto.cpp` is built without LTO, for functions the compiler calls by itself. Objects are linked before the
+libraries, so ours win.
 
-DOTNET_ROOT=$DOTNET imagebld /in:$PWD/main.exe /out:$PWD/default.xbe /LIMITMEM /nologo
-```
+**Title ID**: `47580001` ("GX", 1). No retail title in MobCat's public list (2,179 entries) uses the `GX` publisher code. Code gets it as `GXB_TITLE_ID`
+and `GXB_TITLE_ID_TEXT`.
+
+Built on an Apple Silicon Mac. It has not been run on a console yet: [first-boot.md](first-boot.md).
 
 Things that cost time:
 
@@ -69,7 +69,18 @@ Things that cost time:
 - The LLVM zips have no execute bits. `setup.py` sets them on every program and script.
 - Python from python.org has no TLS certificates on a Mac until an extra step is run. `setup.py` uses the system's.
 - The `python3` that comes with Apple's tools is 3.9. `setup.py` says so and stops.
-- The entry point is `start`. The linker's two "Resolving xbox_start_main" warnings are harmless.
+- **The entry point is `XapiTitleStartup`, not `start`.** `start` also links, but runs `main()` without XAPI's setup: no process heap, no
+  thread-local storage and no drive letters. Our first example used it.
+- Without `/STACK`, the main thread gets 4 KB. We set 256 KB.
+- `/DONTMOUNTUD`: by default XAPI mounts the utility drive at boot and may format it. We don't use it.
+- **`imagebld` writes `.bss` into the XBE as zeros**, so a big empty array makes the file bigger and boot slower as well as costing RAM.
+  It is loaded with the program and can never be freed. Take big blocks at run time.
+- `libcppnothrow.lib` holds only `new` and `delete`. libxapi's USB code also wants two RTTI tables, which `cmake/cxxabi.cpp` supplies. Statics
+  inside functions are built without a lock (`-fno-threadsafe-statics`), as on the Wii.
+- `-Wl,-S` keeps debug sections out of the XBE, `.buildid` too. `--build-id=none` alone doesn't.
+- The EXE is the same every time and in any folder. The XBE isn't: `imagebld` writes the time at 0x114 and 0x17C, signs the header, and stores
+  the full path of the EXE, which can contain your user name. F06 needs to deal with all three.
+- SDK headers come in with `-isystem`, which hides their own warnings.
 - `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
   [performance.md](performance.md).
 - More traps, found by Team Resurgent's ports: [lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain).
