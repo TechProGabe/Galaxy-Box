@@ -1,0 +1,122 @@
+# Who owns every byte of the Xbox's 64 MB. How to use this file: docs/memory.md, "The ledger".
+#
+# Checked by `python3 tools/ledger.py check`. The limits (64.0 MB in all, 2.0 MB kept free) are in the script, not here.
+#
+#   id          a dot makes a child: "system.stack_main" is part of "system". A child's budget is inside its parent's
+#               and is not added to the total again.
+#   owner       the card that answers for it
+#   kind        system   the kernel and drivers. The console can't measure them; the report works them out
+#               image    the XBE in memory, .bss included. Measured from the XBE file
+#               static   an array over 16 KB inside the image. Needs `symbol`, the name in the map file
+#               stack    a thread's stack
+#               pool     any other block of memory
+#               group    only a budget for its children
+#               free     kept free
+#   budget_kib  whole KiB. 1 MB is 1024 KiB
+#   basis       estimate (a planning number), measured (peak plus 10%), fixed (follows from a format or a hardware size)
+#   peak_bytes, peak_where, low_bytes    written by `ledger.py peaks`. Absent means not measured yet
+version = 1
+
+[[line]]
+id = "kernel"
+owner = "S03"
+kind = "system"
+budget_kib = 3072
+basis = "estimate"
+what = "Kernel, drivers, XAPI"
+
+[[line]]
+id = "xbe"
+owner = "D05"
+kind = "image"
+budget_kib = 7680
+basis = "estimate"
+what = "XBE image. Aim for 6656 and give the rest to scenes"
+
+[[line]]
+id = "system"
+owner = "S04"
+kind = "group"
+budget_kib = 1520  # 16 went to video
+basis = "estimate"
+what = "Thread stacks, small system heap, HOME replacement"
+
+[[line]]
+id = "system.stack_main"
+owner = "F02"
+kind = "stack"
+budget_kib = 256
+basis = "estimate"
+what = "Main thread. Its size is set in the XBE header"
+
+[[line]]
+id = "video"
+owner = "S08"
+kind = "pool"
+budget_kib = 3600  # 3 x 640 x 480 x 4 bytes, exactly
+basis = "fixed"
+what = "Front, back and depth buffers, 640x480x32"
+
+[[line]]
+id = "copies"
+owner = "G08"
+kind = "pool"
+budget_kib = 1740
+basis = "estimate"
+what = "Screen-copy targets: one full, one half, several small"
+
+[[line]]
+id = "push"
+owner = "G03"
+kind = "pool"
+budget_kib = 1024
+basis = "estimate"
+what = "Push buffer"
+
+[[line]]
+id = "frame"
+owner = "G03"
+kind = "pool"
+budget_kib = 1024
+basis = "estimate"
+what = "Per-frame vertices and matrices, double buffered"
+
+[[line]]
+id = "audio"
+owner = "A04"
+kind = "pool"
+budget_kib = 5120
+basis = "estimate"
+what = "Sound samples and streams"
+
+[[line]]
+id = "files"
+owner = "S05"
+kind = "pool"
+budget_kib = 820
+basis = "estimate"
+what = "File reads and decompression"
+
+[[line]]
+id = "stationed"
+owner = "M03"
+kind = "pool"
+budget_kib = 14336
+basis = "estimate"
+what = "Always-loaded data"
+
+[[line]]
+id = "scene"
+owner = "M07"
+kind = "pool"
+budget_kib = 23552
+basis = "estimate"
+what = "Current scene"
+
+[[line]]
+id = "free"
+owner = "S03"
+kind = "free"
+budget_kib = 2048
+basis = "fixed"
+what = "Kept free. Never below 1536 on the console"

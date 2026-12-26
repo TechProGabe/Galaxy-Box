@@ -51,6 +51,66 @@ Ruthless by decision (D-20). A card that breaks one of these doesn't get merged.
 9. **Running out is a crash with a name**, never a silent fallback: pool, size asked, size free, scene.
 10. **No exceptions, RTTI, iostreams, JSON or `std::function`** in the XBE.
 
+## The ledger
+
+`port/ledger.toml` has one `[[line]]` for each row of the budget table, plus lines inside them: `system.stack_main` is inside `system`
+and counts once. The file's own comments explain each key. From now on the ledger is what counts and the table above is the plan it
+started from. Whole KiB make small differences: video is 3,600 KiB, because three 640x480x32 buffers need exactly that and 3.5 MB is
+16 KiB short. The 16 came from `system`.
+
+```bash
+python3 tools/ledger.py check              # after build.py. --no-build checks only the ledger and the source
+python3 tools/ledger.py show
+python3 tools/ledger.py report boot.log    # what the console logged against the ledger
+python3 tools/ledger.py peaks boot.log     # write its peaks into the ledger
+```
+
+`check` fails, and says what to do, when:
+
+- the budgets pass 64.0 MB, children don't fit in their parent, a line has no owner card, or kept free is under 2.0 MB
+- a measured peak plus 10% is over its budget. Lines with `basis = "fixed"` don't need the 10%
+- the XBE in memory, `.bss` included, or the main thread's stack is over its line
+- the map has a data symbol over 16 KB without a `static` line. `symbol` is the name in the map; ThinLTO's `.llvm.123` endings are ignored
+- code allocates memory or starts a thread without naming its line
+
+**Naming the line.** Every raw call in `src/`, `include/gxb/` and what we add in `port/patches/` names its line with `GXB_POOL`, which
+`include/gxb/mem.h` (S03) defines as `#define GXB_POOL(id, bytes) (bytes)`. It costs nothing at run time.
+
+```cpp
+void* samples = MmAllocateContiguousMemory(GXB_POOL("audio.samples", 4 * 1024 * 1024));
+CreateThread(nullptr, GXB_POOL("system.stack_loader", 16 * 1024), run, nullptr, 0, &id);
+
+// GXB_POOL("video", 3 * 640 * 480 * 4)
+d3d->CreateDevice(...);          // no size argument, so a comment on the row above does it
+
+// GXB_NOT_A_POOL: the caller names the line
+return VirtualAlloc(nullptr, bytes, MEM_COMMIT, PAGE_READWRITE);
+```
+
+The id is plain text. A size made of numbers is compared with the budget; other sizes are only checked by the console report. The raw calls
+are listed at the top of the source part of `ledger.py`. `std::thread` always fails: it can't state a stack size. The check doesn't see
+`malloc`, `new`, calls through a function pointer, or allocations in Petari's own unpatched code; the console report does, as memory in use
+that no line explains. `src/host/` is skipped.
+
+**The console's lines.** At each scene change `gxb_mem_report()` logs these, sizes in bytes, no spaces in names. Text before `[mem]` is fine.
+
+```
+[mem] id=audio size=5242880 used=4100000 peak=4400000 scene=AstroGalaxy
+[mem] id=free size=67108864 used=63000000 peak=63400000 scene=AstroGalaxy
+[mem] change=12 freed=23000000 kept=14680064 scene=AstroGalaxy
+```
+
+- One line per id. Blocks with the same id are added up. `peak` is the highest `used` since boot. `xbe` is logged too, with the image size in
+  all three. `kernel`, groups and `static` lines are not
+- `id=free` comes last and ends the report. It is the whole machine: 64 MB, bytes in use now, most ever in use
+- `change` counts scene changes since boot. `kept` is what is still in use after the old scene is freed and before the new one loads
+
+`report` fails on: over budget, over budget with the 10%, unknown ids, under 1.5 MB free, memory in use that no line explains, and `kept`
+growing (the first change is ignored; the lowest value of the later half must not be above that of the first half). It only mentions lines
+never seen, and pools that used less than half their budget.
+
+`peaks` keeps comments and order, only raises peaks, and refuses a log with unknown ids. After making something smaller, use `--replace`.
+
 ## How it is held
 
 - One block of physically contiguous memory is taken at boot for all GPU-visible data. Textures and vertex
