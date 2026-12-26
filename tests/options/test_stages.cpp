@@ -171,21 +171,25 @@ void looks() {
     uint32_t ms = 0;
     for (int i = 0; i < kCount; ++i) {
         std::vector<uint32_t> pixels(660 * 480, 0x123456);
-        gxb::StageListWords words = {"The Longest Name Of All Galaxies!", "A star with quite a long name, to", 9999, true};
+        gxb::StageListWords words = {"The Longest Name Of All Galaxies!", "A star with quite a long name, to", 9999, true, i % 2 != 0};
         gxb::stage_list_draw(pixels.data(), 660 * 4, list, words);
         inside(pixels, true);
         list.update({GXB_PAD_DOWN, 0, 0}, ms += 16);
         list.update({0, 0, 0}, ms += 16);
     }
-    std::vector<uint32_t> pixels(660 * 480, 0x123456);
-    gxb::stage_list_hint(pixels.data(), 660 * 4, true);
-    inside(pixels, false);
+    for (int i = 0; i < 4; ++i) {
+        std::vector<uint32_t> pixels(660 * 480, 0x123456);
+        gxb::stage_list_hint(pixels.data(), 660 * 4, i & 1, i & 2);
+        inside(pixels, false);
+    }
 }
 
 void visits() {
     // Not at the title, or without both buttons: nothing
     held = GXB_PAD_X | GXB_PAD_Y;
     gxb_stage_list_step(0);
+    picture();
+    gxb_stage_list_step(2);
     picture();
     gxb_stage_list_step(1);
     held = GXB_PAD_X;

@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -23,6 +23,7 @@
 // drive: a folder with what is on E: at the start; at the end it gets everything that is there then. A file's name is its path with % for \,
 // after "saves" for the game's (console.h) or "files" for the rest.
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
+// watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -63,6 +64,7 @@
 #include <unistd.h>
 
 #include "../audio/on_console.h"
+#include "gxb/watchdog_core.h"
 #include "census.h"
 #include "console.h"
 #define GXB_DEVELOPER 1  // for the layout of a record
@@ -117,7 +119,7 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
-    int heaps = 0, hand = 0, unguarded = 0;
+    int heaps = 0, hand = 0, unguarded = 0, watch = 0;
     std::string drive;
     double patience = 0, wall = 0;
     std::string less;
@@ -140,6 +142,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "hand=", 5)) hand = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "watch=", 6)) watch = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "drive=", 6)) drive = argv[i] + 6;
         if (!strncmp(argv[i], "unguarded=", 10)) unguarded = atoi(argv[i] + 10);
     }
@@ -352,7 +355,17 @@ int main(int argc, char** argv) {
     };
     // While the options screen is up the game stands still, and the processor draws on the picture that is shown.
     u32 blanks = 0;
+    gxb::core::HangCheck watchdog;
+    const auto told = [&k](const char* what) { return k.symbol(std::string("gxb::hw::(anonymous namespace)::") + what); };
+    const u32 frames = watch ? told("frames") : 0, progress = watch ? told("progress") : 0, loading = watch ? told("loading") : 0;
+    double looked = 0;
     gpu.blank = [&] {
+        if (watch && seconds() - looked >= 1) {
+            looked = seconds();
+            const u32 count = k.load<u32>(frames);
+            const bool loads = static_cast<int32_t>(k.load<u32>(loading)) > 0 || !count;
+            if (watchdog.step(k.now, count, k.load<u32>(progress), loads) != watchdog.kFine) throw Fault("the watchdog would report a hang");
+        }
         if (gpu.flips != flips_seen) flips_seen = gpu.flips, blanks = 0;
         if (++blanks < 6 || !gpu.flips) return;
         const u32 front = gpu.reg(0x600800) & 0x03FFFFFF;

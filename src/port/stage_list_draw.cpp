@@ -60,17 +60,18 @@ void stage_list_draw(uint32_t* pixels, uint32_t pitch, const StageList& list, co
         snprintf(line, sizeof line, "Needs more memory: %u KB", words.lacks_kb);
         put(s, kLeft, kWordsY + 2 * kLine, line, kColumns, kYellow);
     }
-    put(s, kLeft, kSavedY, "Nothing is saved from here until", kColumns, text::kGrey);
-    put(s, kLeft, kSavedY + kLine, "the game is started again.", kColumns, text::kGrey);
+    const uint32_t color = words.saves_off ? kYellow : text::kGrey;
+    put(s, kLeft, kSavedY, words.saves_off ? "Saving is off" : "Starting a stage turns saving off", kColumns, color);
+    put(s, kLeft, kSavedY + kLine, "until you restart the game.", kColumns, color);
     put(s, kLeft, kHintY, words.back ? "A start  LEFT/RIGHT star  B title" : "A start  LEFT/RIGHT star  B back", kColumns, text::kWhite);
 }
 
-void stage_list_hint(uint32_t* pixels, uint32_t pitch, bool saves_off) {
+void stage_list_hint(uint32_t* pixels, uint32_t pitch, bool title, bool saves_off) {
     text::Screen s;
     if (!text::open_screen({pixels, 640, 480, pitch}, s)) return;
-    const char* const words = saves_off ? "X+Y: stages. Nothing is saved" : "X+Y: stages";
+    const char* const words = !saves_off ? "X+Y: stages" : title ? "X+Y: stages. Saving is off until you restart the game." : "Saving is off until you restart the game.";
     text::fill(s, kLeft - 4, 427, text::text_length(words) * 8 + 8, 14, text::kBack);  // the title behind it can be bright
-    put(s, kLeft, 430, words, 60, text::kWhite, 1);
+    put(s, kLeft, 430, words, 60, saves_off ? kYellow : text::kWhite, 1);
 }
 
 }  // namespace gxb
