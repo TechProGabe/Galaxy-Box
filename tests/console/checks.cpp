@@ -19,7 +19,7 @@
 namespace {
 
 // In the order of CHECKS in check_pack.py
-enum Check : u32 { kList, kParts, kModel, kAnimation, kLayout, kMoves, kFont, kParticles, kPalette, kSound, kPacked, kTables };
+enum Check : u32 { kList, kParts, kModel, kAnimation, kLayout, kMoves, kFont, kParticles, kPalette, kSound, kPacked, kCollision, kTables };
 
 constexpr u32 kFile = 32 << 20, kUnpacked = 16 << 20;
 constexpr const char* kPartNames[] = {"pixels", "vertices", "commands"};
@@ -114,6 +114,7 @@ class Checks {
         }
         case kPacked: unpack(s, file, size); break;
         case kSound: sound(s, file, size); break;
+        case kCollision: collision(s, file); break;
         default: break;
         }
     }
@@ -123,6 +124,33 @@ class Checks {
         const u32 got = memcmp(m_.memory + file, "Yaz0", 4) || whole > kUnpacked ? 0 : s.call("gxb::arc::unpack(", {file, size, unpacked_, kUnpacked});
         if (!got || got != whole) keep("it can't be unpacked");
         return got;
+    }
+
+    // The game has no check for these; a bad one ends this program. So: lines through all of it, as the game looks for the ground.
+    void collision(Script& s, u32 file) {
+        const u32 server = s.room(16), line = s.room(24), found = s.room(16), distances = s.room(64 * 4), flags = s.room(64), prisms = s.room(64 * 4);
+        memset(m_.memory + server, 0, 16);
+        s.call("KCollisionServer::init(", {file, 0}, server);
+        float low[3], size[3];
+        for (u32 i = 0; i < 3; ++i) {
+            low[i] = m_.load<float>(file + 0x14 + i * 4), size[i] = static_cast<float>(u64{~m_.load<u32>(file + 0x20 + i * 4)} + 1);
+        }
+        const auto shoot = [&](const float from[3], const float to[3]) {
+            for (u32 i = 0; i < 3; ++i) m_.store<float>(line + i * 4, low[i] + from[i] * size[i]), m_.store<float>(line + 12 + i * 4, (to[i] - from[i]) * size[i]);
+            s.call("KCollisionServer::checkArrow(", {line, line + 12, distances, flags, found, prisms, 64}, server);
+        };
+        constexpr int kLines = 12;
+        for (u32 axis = 0; axis < 3; ++axis) {
+            for (int i = 0; i < kLines * kLines; ++i) {
+                float a[3], b[3];
+                a[axis] = -0.1f, b[axis] = 1.1f;
+                a[(axis + 1) % 3] = b[(axis + 1) % 3] = (static_cast<float>(i % kLines) + 0.5f) / kLines;
+                a[(axis + 2) % 3] = b[(axis + 2) % 3] = (static_cast<float>(i / kLines) + 0.5f) / kLines;
+                shoot(a, b), shoot(b, a);
+                b[(axis + 1) % 3] = 1 - b[(axis + 1) % 3], b[(axis + 2) % 3] = 1 - b[(axis + 2) % 3];
+                shoot(a, b);
+            }
+        }
     }
 
     // The sound archive: its banks and wave tables, wherever they are in it.
