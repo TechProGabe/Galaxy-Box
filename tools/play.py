@@ -88,6 +88,7 @@ class Played:
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.near = []  # files that a failed run was busy with, with the option heaps=
+        self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
         self.stacks = []  # of each thread: its name, the most it used, its size
@@ -143,6 +144,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "heap":
                     scene, name, *numbers = rest.split()
                     result.heaps.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
+                elif kind == "by":
+                    scene, heap, how, size, blocks, name = rest.split(" ", 5)
+                    result.callers.append((scene, heap, how, int(size), int(blocks), name))
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":

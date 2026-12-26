@@ -14,8 +14,10 @@ has every number. DIR/<target>/ has report.txt, boot.log (what the console's log
 picture that the game drew. If the game's memory was too small, there is a second run with much more room than a console has, so that one
 sees what it would need: its files are in DIR/<target>/more-room/, and the report says which numbers are from there.
 
-report.txt has names, sizes, counts and the program's own messages. The pictures and boot.log are of your game: DIR can't be inside this
-repository. The pack is only read.
+callers.txt says who the objects in each heap belong to, by the functions that asked for them.
+
+report.txt and callers.txt have names, sizes, counts and the program's own messages. The pictures and boot.log are of your game: DIR can't be
+inside this repository. The pack is only read.
 
 It needs clang++ and a developer build: GXB_DEVELOPER=1 python3 tools/build.py. docs/testing.md, "The game's memory with the real files",
 says what the numbers mean, and what they can't show. SPDX-License-Identifier: GPL-3.0-or-later
@@ -155,6 +157,27 @@ def last_block(log):
     return [line for line in log[start:rows[-1] + 1] if re.search(r"id=(stationed|scene|audio|free)", line)]
 
 
+CALLERS = {"made": "by what the scene was making", "asked": "by the function that asked for the memory",
+           "running": "by every function that was running then, so a block counts many times"}
+
+
+def callers_table(result):
+    """Who the objects belong to. The stationed heaps after the start, the others at the end of each scene and of the run."""
+    tables = {}
+    for scene, heap, how, size, blocks, name in result.callers:
+        if heap.startswith("stationed.") == (scene == "-"):
+            tables.setdefault((scene, heap, how), []).append((size, blocks, name))
+    lines = ["What is in the heaps, without files, in bytes. The names are those of the program's functions. Where the linker found several with the same",
+             "code it kept one, and what the compiler put into its caller has the caller's name."]
+    order = sorted(tables, key=lambda t: (t[0] != "-", t[0] == "now", t[0], HEAPS.index(t[1]) if t[1] in HEAPS else 99, list(CALLERS).index(t[2])))
+    for scene, heap, how in order:
+        rows = tables[scene, heap, how]
+        where = {"-": "after the start", "now": "at the end of the run"}.get(scene, f"at the end of {scene}")
+        lines += ["", f"== {heap}, {where}, {CALLERS[how]} ==", f"{'bytes':>12}{'blocks':>9}  function"]
+        lines += [f"{size:>12,}{blocks:>9,}  {name}" for size, blocks, name in rows]
+    return lines
+
+
 def details(result, ending, more):
     """The report of one run."""
     lines = [f"got to: {got_to(result)}", f"ended: {'it plays' if ending.kind == 'plays' else ending.words + ending.near}"]
@@ -188,7 +211,7 @@ class Runner:
     def once(self, target, out, more):
         out.mkdir(parents=True, exist_ok=True)
         for folder in (out, out / "more-room"):  # of the time before
-            for name in ("last.png", "last-not-plain.png", "boot.log", "report.txt"):
+            for name in ("last.png", "last-not-plain.png", "boot.log", "callers.txt", "report.txt"):
                 (folder / name).unlink(missing_ok=True)
         last, not_plain = None, None
 
@@ -207,6 +230,7 @@ class Runner:
             (out / "last.png").write_bytes(play.png(*last[1:]))
         if not_plain and not_plain is not last:
             (out / "last-not-plain.png").write_bytes(play.png(*not_plain[1:]))
+        (out / "callers.txt").write_text("\n".join(callers_table(result)) + "\n", encoding="utf-8", newline="\n")
         (out / "boot.log").write_text("\n".join(result.log + ([result.failed] if result.failed else [])) + "\n", encoding="utf-8", newline="\n")
         return result, Ending(result), took, not_plain[0] if not_plain and not_plain is not last else None
 
