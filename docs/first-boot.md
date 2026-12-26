@@ -71,8 +71,8 @@ With the FTP program, fetch this file:
 
 `E:\UDATA\47580001\boot.log`
 
-If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program twice, also send `boot_prev.log` from the same
-folder: that's the run before. The log has no personal data: build, kernel version, memory, video mode and button presses.
+If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program more than once, also send `boot_prev.log` from the
+same folder, the run before, and `boot_2.log` to `boot_8.log`, which are older and older. The log has no personal data: build, kernel version, memory, video mode and button presses.
 
 Send the log with these answers:
 
