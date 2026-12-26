@@ -18,6 +18,7 @@
 #ifndef GXB_HOST
 void gxbRemoteQuit();
 bool gxbRemoteInPlay();
+bool gxbRemoteInMenu();
 #endif
 
 namespace {
@@ -53,6 +54,7 @@ struct Channel {
     unsigned held = 0, ignored = 0;  // `ignored`: held since before this pad became the player's
     int plus = 0, minus = 0;
     bool b_spins = false;
+    bool left_points = false;   // the left stick moves the pointer
     f32 x = 0.0f, y = 0.0f;
     gxb::Shake remote{gxb::Shake::kRemote}, nunchuk{gxb::Shake::kNunchuk};
 };
@@ -246,6 +248,19 @@ void accelerate(const Channel& ch, const gxb::Vec& down, const gxb::Vec& shake, 
     speed = length(before.x - acc.x, before.y - acc.y, before.z - acc.z);
 }
 
+// In a menu both sticks move the pointer. A left stick that was steering Mario has to come back to the middle first, and the game gets
+// none of it, or it would turn pages as well: the D-pad does that.
+GxbPad for_menu(Channel& ch, GxbPad pad) {
+    if (pad.lx == 0.0f && pad.ly == 0.0f) ch.left_points = true;
+    if (ch.left_points) {
+        pad.rx += pad.lx, pad.ry += pad.ly;
+        const f32 push = length(pad.rx, pad.ry, 0.0f);
+        if (push > 1.0f) pad.rx /= push, pad.ry /= push;
+    }
+    pad.lx = pad.ly = 0.0f;
+    return pad;
+}
+
 void make_samples(s32 chan, Channel& ch, int count) {
     KPADStatus& now = ch.now;
     const bool connected = ch.port >= 0;
@@ -253,7 +268,9 @@ void make_samples(s32 chan, Channel& ch, int count) {
     if (!ch.count) return;
 
     static const GxbPad nobody = {};
-    const GxbPad& pad = connected ? *gxb_pad_get(ch.port) : nobody;
+    GxbPad pad = connected ? *gxb_pad_get(ch.port) : nobody;
+    if (chan == 0 && connected && gxb::remote_hooks.in_menu && gxb::remote_hooks.in_menu()) pad = for_menu(ch, pad);
+    else ch.left_points = false;
     if (!connected) {
         --ch.letting_go;
         ch.plus = ch.minus = 0;
@@ -319,6 +336,7 @@ void KPADInit() {
     gxb::pointer_feel.aspect = SCGetAspectRatio() ? 16.0f / 9.0f : 4.0f / 3.0f;
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
+    gxb::remote_hooks.in_menu = gxbRemoteInMenu;
 #endif
 }
 
