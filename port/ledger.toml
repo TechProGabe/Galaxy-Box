@@ -121,7 +121,7 @@ owner = "G03"
 kind = "pool"
 budget_kib = 1024
 basis = "estimate"
-what = "Push buffer"
+what = "Push buffer, allocated by Direct3D. The marks in the log are what to size it by"
 
 [[line]]
 id = "frame"
@@ -130,6 +130,14 @@ kind = "pool"
 budget_kib = 1024
 basis = "estimate"
 what = "Per-frame vertices and matrices, double buffered"
+
+[[line]]
+id = "frame.ring"
+owner = "G03"
+kind = "pool"
+budget_kib = 512
+basis = "estimate"
+what = "Vertices of the game's own drawing, in 8 fenced parts. Contiguous and write-combined"
 
 [[line]]
 id = "audio"

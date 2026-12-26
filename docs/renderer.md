@@ -225,7 +225,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | TEV programs | 49,136 | start of the block the game gives `GXInit` for the FIFO |
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
-| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame`) |
+| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`) |
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
@@ -247,6 +247,80 @@ worked back from the registers, which hold about 11 bits of it.
 NV2A, the same calls with everything sent again, evictions, a ring that wraps under a slow GPU, lists, and that every call in
 Petari's source is listed and has Petari's signature. The builds use Petari's headers directly; `libc.h` evens out its C headers, whose `uint32_t` is another
 type than in `src/gx/`. The model checks words, not pixels: nothing here has run on a console yet.
+
+## The driver
+
+`src/nv2a/` (card G03) puts the layer's words into Direct3D's push buffer. `driver.cpp`, `copy.cpp` and `tiles.cpp` don't know Direct3D
+and also build on a PC; `device.cpp` is the console's half. It runs only in `GXB_GFX_TEST` and `GXB_START_GAME` builds.
+Nothing of it has run on a console yet.
+
+### What Direct3D still does
+
+| when | calls |
+|---|---|
+| start | `Direct3D_SetPushBufferSize`, `CreateDevice`, `GetDesc` of the buffers, `SetWaitCallback`; `BlockUntilIdle` and `SetTile` only if the tile check fails |
+| every draw | `BeginPush`, `EndPush` |
+| now and then | `KickPushBuffer`, `InsertFence`, `IsFencePending` |
+| every frame | `Swap`, `GetBackBuffer2` |
+| G14 | `Begin`, `End`, `GetVisibilityTestResult` |
+
+No Direct3D state, draw or clear. None of these sends a method the layer keeps a copy of. Anything new that does must stand
+between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
+
+### Buffers and waits
+
+| what | bytes | ledger line |
+|---|---|---|
+| Push buffer, kicked every 32 KB | 1,048,576 | `push` |
+| Vertex ring | 524,288 | `frame.ring` |
+| Two color buffers and depth, 640 x 480 x 32 bits | 3,686,400 | `video` |
+| Screen copies | up to 1,781,760 | `copies` |
+
+All write-combined, taken once at the start. Nothing is allocated per draw.
+
+- The CPU is at most one frame ahead: `present()` waits for the frame before the one just sent.
+- Our own wait loop polls the fence. Direct3D's `BlockOnFence` forgets all but its newest 64 fences.
+- `gxb_mem_gpu_sync()` runs once a frame, before the first word. Data loaded in the middle of a frame needs `nv2a::data_written()`.
+- Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
+  wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.
+
+### Tiles
+
+Color and depth are 32-bit, linear, with a pitch of 2,560. Direct3D sets the tiles; we read them back from the memory
+controller and from the graphics unit's copy, for both color buffers and compressed depth. If they are wrong the log says so, we set them once ourselves
+and check again. If that fails too, drawing goes on without them and `nv2a::tiled` is false.
+
+### Screen copies
+
+`GXCopyTex` draws a quad from the back buffer into a 32-bit linear texture, whole or half size, found again by the game's
+pointer. The least recently used one makes room. For G08: depth copies and other formats' exact bits are missing (logged once).
+
+### When the GPU hangs
+
+The wait loop never gives up, so the watchdog sees that no frame comes. Its report and the crash report have `[gpu]` lines: what the driver waited for,
+the chip's status registers, and the push-buffer words around the place the GPU has reached (`[gpu]>` marks that line).
+
+### The test program
+
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with nine pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth and copies, a skinned mesh. It uses no game data.
+
+In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
+plain rectangles. **They must look the same.** The text below says what else to look for. The last line has frame time, CPU
+time, waits, push-buffer bytes and the tile check. A or right: next page. Left: back. L + R + Back + Black: dashboard. Pages turn
+by themselves until one is turned by hand.
+
+### Checks on a PC
+
+`python3 tests/nv2a/run.py` runs the real driver, layer and test pages against a model of the chip:
+
+- Every header, method and value is checked against `methods.inc`, made from xemu's `nv2a_regs.h`. Two methods missing there come from envytools and nxdk.
+- Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
+  No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
+- Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
+- All nine pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+
+The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
 ## Effects that need their own version
 
@@ -271,5 +345,6 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 
 - TEV to combiners: compare a software TEV with a software combiner model over random states and every state in the census.
 - GX state layer: `python3 tests/gx/run.py`, see above.
+- Driver and test pages: `python3 tests/nv2a/run.py`, see "The driver".
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.
