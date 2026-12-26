@@ -36,7 +36,7 @@ int gxb_bloom = -1;
 static int adjusted[4] = {-1, -1, -1, -1};
 void gxb_video_adjust(int width, int height, int across, int down) { adjusted[0] = width, adjusted[1] = height, adjusted[2] = across, adjusted[3] = down; }
 GxbVideoArea gxb_video_area(void) {
-    const auto a = gxb::core::picture_area(640, 456, {adjusted[0], adjusted[1], adjusted[2], adjusted[3]}, false, false);
+    const auto a = gxb::core::picture_area(640, 456, {adjusted[0], adjusted[1], adjusted[2], adjusted[3]}, false, false, false);
     return {a.x, a.y, a.width, a.height};
 }
 void gxb_pad_set_rumble_strength(int percent) { rumble_set = percent; }
