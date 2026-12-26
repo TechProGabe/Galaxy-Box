@@ -282,7 +282,7 @@ archives LayoutData AllStarList
   layout $ panes=PicBG,List1,List2,Belt,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
   move List1 List2 PicBG Belt Appear End2 End @button
 archives LayoutData PauseMenu
-  layout $ panes=BG,Counter,Stars,Coin,Piece pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
+  layout $ panes=BG,Counter,Stars,Coin,Piece,CPosition{1,2,3},PPosition{1,2,3,4} pictures=PicStagebase,PicStagebase1 buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
   move Appear BG PicStagebase PicStagebase1 Stars Counter End Star @button
 archives LayoutData MapGalaxyBG
   layout $ pictures=PicBg
@@ -368,7 +368,7 @@ archives LayoutData StageTitle
   layout $ texts=Galaxy,Scenario
   move Appear End
 archives LayoutData StarPieceCounter
-  layout $ panes=TSPieceCounter,StarPieceCounter pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
+  layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
   move Appear End Flash Wait
 archives LayoutData SysInfoWindow
   layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
@@ -506,7 +506,22 @@ archives UsEnglish/MessageData Message
     > System_Save00_{Yes,No}
     > System_Result{000,001,003,004,005,006,007,008,009}
     > RFL_{01,02}
+    > CONT_{01,10,10_2}
     > 2PGuidance{000,001,002}
+    > 2PGuidanceIcon
+    > AllStarList_Page
+    > AllStarList_Title
+    > AstroName_ChildRoom
+    > AstroName_LibraryRoom
+    > AstroName_ParkingLot
+    > AstroName_Trident
+    > GalaxyInfo_CometAppear
+    > GalaxyInfo_CometAppearR
+    > GalaxyInfo_Hatena
+    > GalaxyInfo_New
+    > GalaxyInfo_Unknown
+    > InformationObserverLifeUpLuigi
+    > PeachLetter_001
     > 2PGuidanceTitle{000,001,002}
     > Layout_System{Talk,Read,Next,Term,Decide,Turn}
     > PauseMenu_Button{EndGame,BackAstroDome}
