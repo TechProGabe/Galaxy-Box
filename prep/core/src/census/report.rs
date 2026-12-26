@@ -403,11 +403,16 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
     let _ = writeln!(
         out,
         "Animations of textures (.btp): {} tracks. {} of them put {} textures on a map that an indirect stage of a model in the same archive \
-         reads; those are marked. {} pairs of an animation and a model in another archive could do the same, and are not marked: the list of bends has them.\n",
+         reads; those are marked. {} pairs of an animation and a model in another archive could do the same, and are not marked: the list of bends has them. \
+         Looked at: {} materials, {} of them with an indirect stage; {} tracks have their material in the same archive; {} files could not be read.\n",
         found.tracks,
         found.inside,
         found.textures,
-        found.outside.len()
+        found.outside.len(),
+        found.materials,
+        found.bending,
+        found.known,
+        found.unread
     );
 
     let m = &c.models;
