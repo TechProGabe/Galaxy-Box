@@ -199,8 +199,7 @@ void gxb_log_fact(const char* format, ...) {
     if (!writer_runs) log_write(false);
 }
 
-// noinline: tests/crash calls it by its name in every kind of build
-__attribute__((noinline)) void gxb_log_start_writer(void) {
+void gxb_log_start_writer(void) {
     // GXB_POOL("system.stack_log", 16 * 1024)
     HANDLE thread = CreateThread(nullptr, 16 * 1024, writer_thread, nullptr, 0, nullptr);
     if (!thread) return gxb_log("no thread for the log: every line waits for the disk");

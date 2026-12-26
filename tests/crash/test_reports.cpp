@@ -104,6 +104,10 @@ struct Console : Machine {
         store<u32>(symbol(kWatchdog + "frames"), 1);  // gxb_watchdog_frame() is part of who calls it
         s.sleep_ms(10);                                         // the watchdog's thread begins
     }
+    // A build that starts the game has no thread for the log: there every line waits for the disk.
+    void log_writer(Script& s) {
+        if (has("gxb_log_start_writer")) s.call("gxb_log_start_writer");
+    }
     void guarded(const std::string& name, std::function<u32(Script&)> body) {
         start(name, [this, name, body](Script& s) { return s.call("gxb_crash_guard", {function(body), 0, s.string(name)}); });
     }
@@ -284,7 +288,7 @@ void refused(const std::string& build) {
     int at = 0;
     m.guarded("main", [&](Script& s) {
         m.boot(s);
-        s.call("gxb_log_start_writer");
+        m.log_writer(s);
         d.refuse(s, 0x1D94, 0xBAD);
         s.sleep_ms(200);
         ++at, s.sleep_ms(1);
@@ -324,7 +328,7 @@ void refused_in_test(const std::string& build) {
     Direct3D d(m);
     m.guarded("main", [&](Script& s) {
         m.boot(s);
-        s.call("gxb_log_start_writer");
+        m.log_writer(s);
         d.refuse(s, 0x1B00, 0x40);
         check(!(d.chip.reg(0x3220) & 1), "the chip gets more words");
         for (;;) s.sleep_ms(1);
@@ -342,7 +346,7 @@ void no_command(const std::string& build) {
     u32 loops = 0;
     m.guarded("main", [&](Script& s) {
         m.boot(s);
-        s.call("gxb_log_start_writer");
+        m.log_writer(s);
         s.sleep_ms(100);
         d.chip.reg(0x3240) = 0x03F02000, d.chip.reg(0x3244) = 0x03F01230;
         d.chip.reg(0x3228) = 0x80000000, d.chip.reg(0x32A4) = 0x03F00000, d.chip.reg(0x32A8) = 0x3F800003;
@@ -377,6 +381,7 @@ int main(int words_given, char** words) {
         try {
             const bool graphics_test = Machine(words[1]).has("gxb_gpu_error");
             if (test == (graphics_test ? refused : refused_in_test)) continue;
+            if (test == starved && !Machine(words[1]).has("gxb_log_start_writer")) continue;
             test(words[1]);
         } catch (const std::exception& error) {
             ++problems, printf("FAILED: %s\n", error.what());
