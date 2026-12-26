@@ -70,5 +70,7 @@ void gxb_draws_part(const char* part);
 class JKRHeap;
 void gxbBlockLetGo(void* block, JKRHeap* heap);
 void gxbHeapLetGo(JKRHeap* heap);      /* all of it, before freeAll() or destroy() */
+/* All files in it and in the other heap of its pair, before they are freed one by one: archives share pictures (src/sdk/dvd/shared.h) */
+void gxbFilesLetGo(JKRHeap* heap);
 #endif
 #endif

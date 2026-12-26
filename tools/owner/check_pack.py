@@ -5,6 +5,9 @@
   check_pack.py --pack FOLDER --only .bdl .bck  only names that end so
   check_pack.py ... --out FILE                  the list also into a file. It has names, numbers and the checks' messages, nothing else
 
+Last, the numbers by which archives share pictures: wherever two are equal, so must be the pictures, byte for byte, and their size, format
+and mipmaps. This reads all of them, and is left out with --only.
+
 The game stops at the first file that it refuses. This goes on, so one run shows them all. The checks are the program's own code, run on
 the made-up console as the game calls them: archive lists, textures and meshes as at the end of a load, models and animations, layouts,
 their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. Of
@@ -19,6 +22,7 @@ Exit code 1: something was refused. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
 import collections
+import hashlib
 import os
 import re
 import struct
@@ -33,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONSOLE = ROOT / "tests" / "console"
 SECTOR, HEADER = 2048, 4096  # docs/prep-tool.md, "The pack"
 ARCHIVE = 2                  # the kind of a list of files
+OFFSETS = 1 << 8             # GXB_TEX_OFFSETS in include/gxb/texture.h
 PARTS = ("pixels", "vertices", "commands")
 # As tests/console/checks.cpp numbers them
 LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, COLLISION, TABLES = range(13)
@@ -51,7 +56,7 @@ class Pack:
         self.folder = folder
         with open(self.part(0), "rb") as f:
             head = f.read(HEADER)
-        if head[:8] != b"GXBPACK\0" or struct.unpack_from("<I", head, 8)[0] != 2:
+        if head[:8] != b"GXBPACK\0" or struct.unpack_from("<I", head, 8)[0] != 3:
             raise ValueError(f"{self.part(0)} isn't a pack of this version")
         parts, self.per_part, sectors, toc_size, names_size = struct.unpack_from("<5I", head, 0x10)
         with open(self.part(parts - 1), "rb") as f:
@@ -202,6 +207,60 @@ def look_at(pack, exe, build, only=(), jobs=None):
     return refused, checked, unchecked, deep
 
 
+def pictures_of(pack, path):
+    """[(number, what it has to be equal in, bytes, message or None)] for the pictures that an archive's list names."""
+    _, sector, size = pack.files[path]
+    data = pack.read(sector, size)
+    folders, entries, parts, names = struct.unpack_from("<3HI", data, 6)
+    rows = [struct.unpack_from("<4IH2B", data, 32 + 12 * folders + 20 * i) for i in range(entries + parts)]
+    at = 32 + 12 * folders + 20 * (entries + parts) + names
+    if at == size:
+        return []
+    base, found, inside, files = sector + -(-size // SECTOR), [], collections.Counter(), {}
+    for i in range(struct.unpack_from("<I", data, at)[0]):
+        number, bytes_, _, _, part, same = struct.unpack_from("<Q3I2H", data, at + 16 + 24 * i)
+        offset = inside[part]
+        inside[part] += bytes_
+        if not number:
+            continue
+        *_, first, owner, _, _ = rows[entries + part]
+        if owner not in files:
+            files[owner] = pack.read(base + rows[owner][3], rows[owner][2])
+        # GxbTexture: flags 8, nv_format 0x0C, pixel_offset 0x24, width and height 0x34 (docs/texture-format.md)
+        records = [m.start() for m in re.finditer(b"GXBT", files[owner]) if m.start() % 4 == 0 and len(files[owner]) >= m.start() + 64]
+        records = [files[owner][r:r + 64] for r in records]
+        records = [r for r in records if struct.unpack_from("<2I", r, 0x24) == (offset, bytes_)]
+        looks = {(r[5], r[0x0C:0x10], r[0x34:0x38]) for r in records}
+        wrong = None
+        if len(looks) != 1:
+            wrong = f"picture {i} has a number and {len(looks)} kinds of records"
+        elif any(struct.unpack_from("<I", r, 8)[0] & OFFSETS for r in records):
+            wrong = f"picture {i} has a number, but its texels may be rewritten"
+        elif same and found[same - 1][0] != number:
+            wrong = f"picture {i} is said to be the same as {same - 1}, which has another number"
+        start, skip = divmod(offset, SECTOR)
+        pixels = pack.read(base + first + start, skip + bytes_)[skip:]
+        found += [(0, None, 0, None)] * (i - len(found))
+        found.append((number, (bytes_, min(looks, default=None), hashlib.sha256(pixels).digest()), bytes_, wrong))
+    return [one for one in found if one[0]]
+
+
+def look_at_pictures(pack, jobs=None):
+    """[(path, message)], and how many pictures have a number, how many different ones, and the bytes of both"""
+    wrong, known, count, total = [], {}, 0, 0
+    lists = [path for path in sorted(pack.files) if pack.files[path][0] == ARCHIVE]
+    with ThreadPoolExecutor(jobs or min(os.cpu_count() or 1, 8)) as pool:
+        for path, found in zip(lists, pool.map(lambda path: pictures_of(pack, path), lists)):
+            for number, content, bytes_, message in found:
+                count, total = count + 1, total + bytes_
+                first = known.setdefault(number, (content, path))
+                if first[0] != content:
+                    message = f"picture {number:016x} is another one than in {first[1]}"
+                if message:
+                    wrong.append((path, message))
+    return wrong, (count, len(known), total, sum(content[0] for content, _ in known.values()))
+
+
 def endings(unchecked):
     """The most frequent first. What an archive or a stream has many of, by number (.0, .1..), is one kind."""
     kinds = collections.Counter()
@@ -242,11 +301,16 @@ def main(argv=None):
     pack = Pack(options.pack)
     with tempfile.TemporaryDirectory(prefix="gxb-checks-") as folder:
         found = look_at(pack, program(Path(folder)), options.build, options.only, options.jobs)
-    text = "\n".join(report(*found)) + "\n"
+    lines, wrong = report(*found), []
+    if not options.only:
+        wrong, (count, different, total, once) = look_at_pictures(pack, options.jobs)
+        lines += ["", f"pictures with a number: {count}, {total} bytes; {different} different ones, {once} bytes; wrong: {len(wrong)}"]
+        lines += [f"  {path}: {message}" for path, message in wrong]
+    text = "\n".join(lines) + "\n"
     print(text, end="")
     if options.out:
         options.out.write_text(text, encoding="utf-8")
-    return 1 if found[0] else 0
+    return 1 if found[0] or wrong else 0
 
 
 if __name__ == "__main__":

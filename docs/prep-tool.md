@@ -154,7 +154,7 @@ The same in every part except `part_index` and `header_sha1`, so a part from ano
 | at | type | field | |
 |---|---|---|---|
 | 0x000 | u8[8] | `magic` | `GXBPACK` and a zero |
-| 0x008 | u32 | `format_version` | 2 |
+| 0x008 | u32 | `format_version` | 3 |
 | 0x00C | u32 | `part_index` | from 0 |
 | 0x010 | u32 | `part_count` | 1 to 1,000 |
 | 0x014 | u32 | `part_data_sectors` | multiple of 512, up to 991,232 |
@@ -178,7 +178,7 @@ Head, 64 bytes:
 
 | at | type | field | |
 |---|---|---|---|
-| 0x00 | u32 | `format_version` | 2 |
+| 0x00 | u32 | `format_version` | 3 |
 | 0x04 | u32 | `file_count` | |
 | 0x08 | u32 | `scene_count` | |
 | 0x0C | u32 | `chunk_count` | ceil(`data_sectors` / 512) |
@@ -199,7 +199,7 @@ File, 24 bytes, sorted by `path_hash` ascending, no two equal:
 | 0x10 | u32 | `loaded_size` | bytes in memory; equals `stored_size` when not compressed |
 | 0x14 | u16 | `kind` | `Kind` in `format.rs`; never 0 |
 | 0x16 | u8 | `flags` | bit 0: the GPU reads it, load into the contiguous block. Bit 1: it is inside an archive, see [Memory](#memory). Others are 0 |
-| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); version 2 readers refuse it |
+| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); version 3 readers refuse it |
 
 Scene, 16 bytes, sorted by `scene` ascending: u32 `scene`, `first_sector`, `sector_count`, `file_count`. A scene's files are next to each
 other, in load order, so one scene is one sequential read. Scene 0 is for files not tied to one scene.
@@ -394,15 +394,15 @@ digits; the second byte of a Shift-JIS character always does. Only pack paths ar
 | at | type | field | |
 |---|---|---|---|
 | 0x00 | u8[4] | `magic` | `GXAR` |
-| 0x04 | u16 | `version` | 1 |
+| 0x04 | u16 | `version` | 2 |
 | 0x06 | u16 | `folder_count` | at least 1 |
 | 0x08 | u16 | `entry_count` | files and folders |
 | 0x0A | u16 | `part_count` | |
-| 0x0C | u32 | `names_size` | bytes, at the end of the list |
+| 0x0C | u32 | `names_size` | bytes, after the parts |
 | 0x10 | u32 | `sectors` | of everything after the list, inner archives included |
 | 0x14 | u32 | `root_name` | offset in the names. The game uses it as the archive's name |
 | 0x18 | u32 | `cpu_size` | memory for all files that the GPU doesn't read, each rounded up to 32 bytes; inner lists and their files included |
-| 0x1C | u32 | `gpu_size` | the same for GPU files, each rounded up to 128 |
+| 0x1C | u32 | `gpu_size` | the same for GPU files, each rounded up to 128. A picture that is in the list twice counts once |
 
 Then the folders, 12 bytes each; number 0 is the root:
 
@@ -426,13 +426,29 @@ Then the entries and then the parts, 20 bytes each:
 | 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits (0x84). Only a file that stays Yaz0 has them, and `size` is its packed size: `Converter::stays_packed` |
 | 0x13 | u8 | `flags` | 1: GPU block. 2: folder. 4: the data is another list |
 
-Last the names, each once, ending in a zero byte. Within one archive no two different names share a hash; the tool fails if they would.
+Then the names, each once, ending in a zero byte. Within one archive no two different names share a hash; the tool fails if they would.
+
+Last, if there are pictures that another archive may have too, the names are filled up to a multiple of 4, and there is a table of them. It
+starts with 16 bytes: `count` (u32) and three words that are 0 and belong to the console. Then 24 bytes for each picture:
+
+| at | type | field | |
+|---|---|---|---|
+| 0x00 | u32[2] | `id` | the first 64 bits of a SHA-1. 0: these bytes are never shared |
+| 0x08 | u32 | `size` | a multiple of 128 |
+| 0x0C | u32[2] | | 0. The address, and a link of the console's |
+| 0x14 | u16 | `part` | the number of its `pixels` part. Never goes back |
+| 0x16 | u16 | `same` | 0, or 1 + the number of the first row in this list with the same picture |
+
+The rows of a part lie in it one after another and fill it, so their places aren't stored. The hash is over `nv_format`, width, height and number of
+levels, as stored, and then the bytes. It depends on nothing else, so each archive is converted by itself, and the page and the command line tool make the
+same pack. A picture under 1 KB has no `id`, nor has one with records that disagree, nor one whose texels the console rewrites (`GXB_TEX_OFFSETS`).
+Neighbors without one are a single row. If a part's textures don't fill it, the table leaves the part out, and it is loaded as before.
 
 **What S06 does with it**
 
 1. Hash `a.arc`'s path, find it in the table of contents, and read from its `first_sector`. The list comes with the first read.
 2. Allocate one block for list, `cpu_size` and `gpu_size` from the heap that the game chose. All its heaps are contiguous memory, which the GPU sees.
-   Nothing else is allocated. An empty file counts as one byte, so that every file has its own address.
+   Less the pictures that are in memory already, which are looked up before that ([shared.h](../src/sdk/dvd/shared.h)). Nothing else is allocated. An empty file counts as one byte, so that every file has its own address.
 3. Read on through `sectors`, putting each file on the next free 32- or 128-byte boundary and its address in `data`. At an entry with flag 4 the data is
    a list: do the same with it, then go on. Sector padding never reaches memory.
 4. The list's address is the archive. `mountFixed` takes it as it took the RARC, also for archives inside an archive, whose `getResource` gives

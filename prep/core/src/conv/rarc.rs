@@ -3,16 +3,23 @@
 //! The list answers everything the game asks a `JKRArchive`; `docs/prep-tool.md` has the layout and how the console
 //! uses it. It comes first and holds sizes after conversion, so one archive's outputs are held until all are known.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::tex::record::{Record, MAGIC, RECORD_SIZE};
 use super::{be, convert, yaz0, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
+use crate::pack::sha1::sha1;
 
 pub const LIST_MAGIC: [u8; 4] = *b"GXAR";
-pub const LIST_VERSION: u16 = 1;
+pub const LIST_VERSION: u16 = 2;
 pub const LIST_HEADER: usize = 32;
 pub const LIST_FOLDER: usize = 12;
 pub const LIST_ENTRY: usize = 20;
+/// What comes before the pictures, and each of them.
+pub const LIST_PICTURES: usize = 16;
+pub const LIST_PICTURE: usize = 24;
+/// Smaller pictures aren't worth their row.
+const SHARED_FROM: usize = 1024;
 
 /// `flags` of an entry.
 pub const ENTRY_GPU: u8 = 1 << 0;
@@ -84,7 +91,13 @@ impl Converter for Archive {
                 if held_bytes > MAX_HELD {
                     return Err(bad("holds over 128 MiB".into()));
                 }
-                outputs.push(Held::of(&o));
+                let mut now = Held::of(&o);
+                if let Some(of) = o.path.strip_suffix("/pixels") {
+                    if let Some(main) = held.iter().rev().find(|h| h.path == of) {
+                        now.pictures = pictures(&main.data, &o.data);
+                    }
+                }
+                outputs.push(now);
                 held.push(o);
                 Ok(())
             })?;
@@ -118,6 +131,75 @@ struct Held {
     packed: bool,
     /// Sectors, CPU bytes and GPU bytes of the files that follow a nested list, from its header.
     archive: Option<[u32; 3]>,
+    /// Of a file's pixels, one after another. Empty: nobody else can have them.
+    pictures: Vec<Picture>,
+}
+
+/// A picture that other archives may have too, or a part of the pixels that isn't shared: then `id` is 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Picture {
+    id: u64,
+    size: u32,
+}
+
+/// The pictures in a file's pixels, by the records in the file. They have to fill the pixels without lying over each other.
+fn pictures(file: &[u8], pixels: &[u8]) -> Vec<Picture> {
+    let mut found: BTreeMap<usize, (usize, Option<[u8; 9]>)> = BTreeMap::new();
+    let mut at = 0;
+    while at + RECORD_SIZE <= file.len() {
+        let record = (file[at..at + 4] == MAGIC).then(|| Record::parse(&file[at..]));
+        let Some(Ok(r)) = record else {
+            at += 4;
+            continue;
+        };
+        at += RECORD_SIZE;
+        // Size, format and mip levels: the same bytes can be another picture
+        let mut looks = [0; 9];
+        looks[..4].copy_from_slice(&r.to_bytes()[0x0C..0x10]);
+        looks[4..6].copy_from_slice(&r.width.to_le_bytes());
+        looks[6..8].copy_from_slice(&r.height.to_le_bytes());
+        looks[8] = r.levels;
+        let size = r.pixel_size as usize;
+        let known = found
+            .entry(r.pixel_offset as usize)
+            .or_insert((size, Some(looks)));
+        if known.0 != size {
+            return Vec::new();
+        }
+        if known.1 != Some(looks) {
+            known.1 = None;
+        }
+    }
+    let mut out: Vec<Picture> = Vec::new();
+    let mut end = 0;
+    for (from, (size, looks)) in found {
+        let Some(data) = pixels.get(from..from.saturating_add(size)) else {
+            return Vec::new();
+        };
+        if from != end {
+            return Vec::new();
+        }
+        end += size;
+        let id = match looks {
+            Some(looks) if size >= SHARED_FROM => {
+                let hash = sha1(&[&looks[..], data].concat());
+                let first = hash.first_chunk().copied().unwrap_or_default();
+                u64::from_le_bytes(first).max(1)
+            }
+            _ => 0,
+        };
+        match out.last_mut() {
+            Some(last) if id == 0 && last.id == 0 => last.size += size as u32,
+            _ => out.push(Picture {
+                id,
+                size: size as u32,
+            }),
+        }
+    }
+    if end != pixels.len() || out.iter().all(|p| p.id == 0) {
+        out.clear();
+    }
+    out
 }
 
 impl Held {
@@ -135,6 +217,7 @@ impl Held {
                 Kind::ARCHIVE => (|| Some([field(0x10)?, field(0x18)?, field(0x1C)?]))(),
                 _ => None,
             },
+            pictures: Vec::new(),
         }
     }
 
@@ -357,6 +440,10 @@ impl<'a> Source<'a> {
         let root_name = names.add(self.root_name)?;
         let mut entries = Vec::new();
         let mut parts = Vec::new();
+        // With the number of the part, and of the row before that has the same picture
+        let mut pictures: Vec<(Picture, u16, u16)> = Vec::new();
+        let mut known: HashMap<(u64, u32), u16> = HashMap::new();
+        let mut twice = 0;
         let (mut sector, mut cpu, mut gpu) = (0u32, 0u32, 0u32);
 
         for (i, ((entry, path), outputs)) in
@@ -415,6 +502,20 @@ impl<'a> Source<'a> {
                 let part = part.and_then(|p| p.strip_prefix('/'));
                 let part =
                     part.ok_or_else(|| format!("{path}: its converter also gave {}", o.path))?;
+                let number =
+                    u16::try_from(parts.len()).map_err(|_| "has over 65535 extra files")?;
+                for p in &o.pictures {
+                    let row = u16::try_from(pictures.len() + 1).unwrap_or(0);
+                    let mut same = 0;
+                    if p.id != 0 && row != u16::MAX {
+                        let first = *known.entry((p.id, p.size)).or_insert(row);
+                        if first != row && row != 0 {
+                            same = first;
+                            twice += p.size;
+                        }
+                    }
+                    pictures.push((*p, number, same));
+                }
                 parts.push(Row {
                     hash: name_hash(part.as_bytes()),
                     name: names.add(part.as_bytes())?,
@@ -429,10 +530,15 @@ impl<'a> Source<'a> {
         }
         let part_count = u16::try_from(parts.len()).map_err(|_| "has over 65535 extra files")?;
 
+        if !pictures.is_empty() {
+            names.text.resize(names.text.len().next_multiple_of(4), 0);
+        }
         let size = LIST_HEADER
             + self.folders.len() * LIST_FOLDER
             + (entries.len() + parts.len()) * LIST_ENTRY
-            + names.text.len();
+            + names.text.len()
+            + pictures.len() * LIST_PICTURE
+            + LIST_PICTURES;
         let mut out = Vec::with_capacity(size);
         out.extend(LIST_MAGIC);
         for v in [
@@ -443,7 +549,7 @@ impl<'a> Source<'a> {
         ] {
             out.extend(v.to_le_bytes());
         }
-        for v in [names.text.len() as u32, sector, root_name, cpu, gpu] {
+        for v in [names.text.len() as u32, sector, root_name, cpu, gpu - twice] {
             out.extend(v.to_le_bytes());
         }
         for f in &self.folders {
@@ -460,6 +566,17 @@ impl<'a> Source<'a> {
             out.extend([r.attr, r.flags]);
         }
         out.extend(names.text);
+        if !pictures.is_empty() {
+            out.extend((pictures.len() as u32).to_le_bytes());
+            out.resize(out.len() + LIST_PICTURES - 4, 0);
+        }
+        for (p, part, same) in pictures {
+            out.extend(p.id.to_le_bytes());
+            out.extend(p.size.to_le_bytes());
+            out.extend([0; 8]);
+            out.extend(part.to_le_bytes());
+            out.extend(same.to_le_bytes());
+        }
         Ok(out)
     }
 }
@@ -1162,7 +1279,7 @@ mod tests {
         let paths: Vec<_> = out.iter().map(|o| o.path.as_str()).collect();
         assert_eq!(paths, ["X.arc", "x.arc/a.bin", "x.arc/d/t.tex"]);
         let mut want = b"GXAR".to_vec();
-        for v in [1u16, 2, 3, 0] {
+        for v in [2u16, 2, 3, 0] {
             want.extend(v.to_le_bytes());
         }
         // Names, sectors, root name, CPU bytes, GPU bytes.
@@ -1186,6 +1303,78 @@ mod tests {
         want.extend(b"root\0A.bin\0d\0t.tex\0");
         assert_eq!(out[0].data, want);
         assert_eq!(want.len(), 32 + 2 * 12 + 3 * 20 + 19);
+    }
+
+    /// Grey, of one byte a texel.
+    fn bti(width: u16, height: u16, texel: u8) -> Vec<u8> {
+        let mut b = vec![0; 32];
+        b[0] = 1;
+        b[2..4].copy_from_slice(&width.to_be_bytes());
+        b[4..6].copy_from_slice(&height.to_be_bytes());
+        b[0x18] = 1;
+        b[0x1F] = 32;
+        b.resize(32 + usize::from(width) * usize::from(height), texel);
+        b
+    }
+
+    #[test]
+    fn pictures_have_numbers() {
+        let list_of = |files: &[Node]| {
+            let mut out = Vec::new();
+            let source = rarc(files);
+            convert(&Input::new("x.arc", &source), &mut |o| {
+                out.push(o);
+                Ok(())
+            })
+            .unwrap();
+            out.remove(0).data
+        };
+        let list = list_of(&[
+            File(b"a.bti", bti(64, 32, 7)),
+            File(b"b.bti", bti(64, 32, 7)),
+            File(b"c.bti", bti(32, 64, 7)),
+            File(b"d.bti", bti(64, 32, 200)),
+            File(b"e.bti", bti(8, 8, 7)),
+        ]);
+        let at = list.len() - 4 * LIST_PICTURE;
+        assert_eq!(at % 4, 0);
+        assert_eq!(
+            list[at - LIST_PICTURES..at],
+            [&[4, 0, 0, 0][..], &[0; 12]].concat()
+        );
+        assert_eq!(list[at - LIST_PICTURES - 1], 0);
+        // Three of a KB, the small one
+        assert_eq!(list[0x1C..0x20], (3 * 1024 + 128u32).to_le_bytes());
+        let rows: Vec<_> = list[at..].chunks_exact(LIST_PICTURE).collect();
+        let id = |i: usize| &rows[i][..8];
+        // The same bytes in another shape are another picture, and the small one has no number at all
+        assert_eq!(id(0), id(1));
+        assert!(id(0) != id(2) && id(0) != id(3) && id(2) != id(3));
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row[8..12], 1024u32.to_le_bytes());
+            let same = u8::from(i == 1); // as the first
+            assert_eq!(row[12..], [&[0; 8][..], &[i as u8, 0, same, 0]].concat());
+        }
+        let small = list_of(&[File(b"e.bti", bti(8, 8, 7))]);
+        assert_eq!(small.len(), 32 + 12 + 2 * 20 + 5 + 6 + 7);
+    }
+
+    #[test]
+    fn pixels_that_are_not_only_pictures_are_not_shared() {
+        let mut out = Vec::new();
+        convert(&Input::new("a.bti", &bti(64, 32, 7)), &mut |o| {
+            out.push(o.data);
+            Ok(())
+        })
+        .unwrap();
+        let (file, pixels) = (&out[0], &out[1]);
+        assert_eq!(pictures(file, pixels).len(), 1);
+        assert_eq!(pictures(file, &[&pixels[..], &[0; 128]].concat()), []);
+        assert_eq!(pictures(file, &pixels[..512]), []);
+        assert_eq!(pictures(&[], pixels), []);
+        // Two records of one picture: it has a number if both say the same about it
+        let twice = [&file[..], file].concat();
+        assert_eq!(pictures(&twice, pixels), pictures(file, pixels));
     }
 
     #[test]

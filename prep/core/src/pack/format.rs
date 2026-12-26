@@ -10,7 +10,7 @@ use super::sha1::{sha1, Digest, DIGEST_SIZE};
 
 pub const MAGIC: [u8; 8] = *b"GXBPACK\0";
 /// 2: [`FLAG_IN_ARCHIVE`] and [`TocHead::in_archive_count`]. No version 1 pack was ever given out.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 pub const HEADER_SIZE: usize = 4096;
 /// Bytes of a part header covered by its own SHA-1, which fills the rest.

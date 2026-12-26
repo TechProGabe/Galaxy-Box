@@ -192,7 +192,7 @@ void gxbSceneFilesFull(const JKRHeap* heap) {
 
 namespace gxb::dvd {
 
-u8* take_for_scene(const char* name, u32 bytes, int align, JKRHeap*& heap) {
+u8* take_for_scene(const char* name, u32 bytes, u32 bytes_in_scene, int align, JKRHeap*& heap) {
     HeapMemoryWatcher* heaps = SingletonHolder<HeapMemoryWatcher>::get();
     JKRHeap* files = heaps ? heaps->mFileCacheHeap : nullptr;
     if (!files) return nullptr;
@@ -211,9 +211,10 @@ u8* take_for_scene(const char* name, u32 bytes, int align, JKRHeap*& heap) {
     // The Wii's game kept 3%.
     const u32 keep = files->mSize / 9;
     if (in_files >= bytes && in_files - bytes >= keep) heap = files;
-    else if (in_scene >= bytes) heap = scene;
+    else if (in_scene >= bytes_in_scene) heap = scene;
     else if (in_files >= bytes) heap = files;
     else heap = nullptr;
+    if (heap == scene) bytes = bytes_in_scene;
     u8* block = heap ? static_cast<u8*>(JKRHeap::alloc(bytes, align, heap)) : nullptr;
     if (scene) scene->unlock();
     files->unlock();
