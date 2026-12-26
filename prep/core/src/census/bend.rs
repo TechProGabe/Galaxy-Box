@@ -447,6 +447,49 @@ fn layout_material(path: &str, m: &[u8], textures: &[String], found: &mut Vec<Be
     Some(())
 }
 
+/// The materials of a `.brlyt` with a map that one TEV stage draws and another, or the same, is bent by.
+pub(super) fn layout_drawn_and_bent_by(file: &[u8]) -> Option<u64> {
+    let mut found = 0;
+    let mut at = usize::from(be16(file, 12)?);
+    for _ in 0..be16(file, 14)? {
+        let size = be32(file, at + 4)?;
+        let block = file.get(at..at.checked_add(size)?)?;
+        if block.starts_with(b"mat1") {
+            for i in 0..usize::from(be16(block, 8)?) {
+                let m = block.get(be32(block, 12 + i * 4)?..)?;
+                found += u64::from(is_drawn_and_bent_by(m)?);
+            }
+        }
+        at += size.max(8);
+    }
+    Some(found)
+}
+
+fn is_drawn_and_bent_by(m: &[u8]) -> Option<bool> {
+    // As in `layout_material`.
+    let bits = be32(m, 0x3C)?;
+    let count = |shift: u32, length: u32| bits >> shift & ((1 << length) - 1);
+    let orders = 0x40
+        + count(0, 4) * 4
+        + (count(4, 4) + count(13, 2)) * 20
+        + (count(8, 4) + count(25, 1) + count(27, 1) + count(12, 1)) * 4;
+    let stages = orders + count(15, 3) * 4;
+    let (mut drawn, mut bent_by) = (0u8, 0u8);
+    for stage in 0..count(18, 5) {
+        let s = m.get(stages + stage * 16..)?.get(..16)?;
+        let inputs = |i: usize| [s[i] & 15, s[i] >> 4, s[i + 1] & 15, s[i + 1] >> 4];
+        let reads = inputs(4).iter().any(|v| matches!(v, 8 | 9)) || inputs(8).contains(&4);
+        if s[2] > 7 || s[3] & 1 != 0 || !reads {
+            continue;
+        }
+        drawn |= 1 << s[2];
+        if s[13] >> 3 & 15 != 0 && usize::from(s[12]) < count(15, 3) {
+            bent_by |= 1 << (m.get(orders + usize::from(s[12]) * 4 + 1)? & 7);
+        }
+    }
+    Some(drawn & bent_by != 0)
+}
+
 /// Largest first.
 pub(super) fn write(bends: &[Bend], unreadable: u64) -> String {
     let mut out = String::from(
@@ -681,15 +724,24 @@ mod tests {
             ("Glass", "IndDummy.tpl")
         );
         assert_eq!((b.offsets.as_str(), b.largest), ("Wave.tpl", 3.0));
+        // Its stage has no texture among its inputs, then map 0's color, then that of map 1, which bends it.
+        let inputs = file.len() - 16 + 4;
+        for (map, input, count) in [(1, 0, 0), (0, 8, 0), (1, 8, 1)] {
+            (file[inputs], file[inputs - 2]) = (input, map);
+            assert_eq!(layout_drawn_and_bent_by(&file), Some(count));
+        }
         b.look_for(&BTreeSet::from(["other.arc/anim".to_string()]));
         assert!(!b.animated);
         b.look_for(&BTreeSet::from(["l.arc/anim".to_string()]));
         assert!(b.animated);
         for at in 0..file.len() {
-            let _ = layout("l", &file[..at]);
+            let _ = (
+                layout("l", &file[..at]),
+                layout_drawn_and_bent_by(&file[..at]),
+            );
             let mut bad = file.clone();
             bad[at] = 0xFF;
-            let _ = layout("l", &bad);
+            let _ = (layout("l", &bad), layout_drawn_and_bent_by(&bad));
         }
     }
 }

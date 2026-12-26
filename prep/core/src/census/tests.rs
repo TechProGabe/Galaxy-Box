@@ -361,10 +361,29 @@ fn a_material_becomes_a_state() {
     materials.add(&model);
     assert_eq!((materials.count, materials.unreadable), (1, 0));
     let states = materials.states();
+    assert_eq!(materials.drawn_and_bent_by, 0);
     let line = states.lines().nth(1).unwrap();
     // "modulate" in tests/tev/materials.txt, written by the C++ side.
     let modulate = "010e77000000000003000000000000008ffa47750010100c1c0004e4e4000000";
     assert_eq!(line, format!("{modulate} 1 material"));
+
+    // Its one stage draws map 0. Now an indirect stage bends that by a map, too.
+    for (map, count) in [(1, 0), (0, 1)] {
+        let mut bending = model[0x20..].to_vec();
+        let at = bending.len() as u32;
+        put(&mut bending, 0x18, at);
+        let mut indirect = [0u8; 0x138];
+        (indirect[0], indirect[1], indirect[5], indirect[0x7B]) = (1, 1, map, 1);
+        bending.extend(indirect);
+        let size = bending.len() as u32;
+        put(&mut bending, 4, size);
+        let mut materials = tev::Materials::default();
+        materials.add(&[&model[..0x20], &bending[..]].concat());
+        assert_eq!(
+            (materials.unreadable, materials.drawn_and_bent_by),
+            (0, count)
+        );
+    }
 }
 
 /// The whole way from a disc to the report: textures that an animation puts on a map that an indirect stage reads.
