@@ -1,0 +1,73 @@
+diff --git a/src/Game/Map/OceanRingPipeOutside.cpp b/src/Game/Map/OceanRingPipeOutside.cpp
+--- a/src/Game/Map/OceanRingPipeOutside.cpp
++++ b/src/Game/Map/OceanRingPipeOutside.cpp
+@@ -9,6 +9,9 @@
+ #include "Game/Util/SchedulerUtil.hpp"
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ namespace {
+     const f32 sTexRateU = 0.08f;
+@@ -38,6 +41,24 @@ void OceanRingPipeOutside::movement() {
+     mTexU = MR::repeat(mTexU + ::sTexSpeedU, 0.0f, 1.0f);
+ }
+ 
++#ifdef GXB_PORT
++void OceanRingPipeOutside::initDisplayList() {
++    const u32 length = mRingPipe->_98, round = mRingPipe->_9C;
++    const u32 room = gxb_water_words(round - 1, (round - 1) * length * 2);
++    unsigned int* pWords = new unsigned int[room];
++    GxbWaterStrips strips;
++    gxb_water_strips(&strips, pWords, room);
++    for (u32 i = 0; i < round - 1; i++) {
++        gxb_water_strip(&strips);
++        for (u32 j = 0; j < length; j++) {
++            gxb_water_index(&strips, j * round + i + 1);
++            gxb_water_index(&strips, j * round + i);
++        }
++    }
++    mDispList = reinterpret_cast< u8* >(pWords);
++    mDispListLength = gxb_water_end(&strips);
++}
++#else
+ void OceanRingPipeOutside::initDisplayList() {
+     MR::ProhibitSchedulerAndInterrupts prohibit(false);
+ 
+@@ -53,13 +74,34 @@ void OceanRingPipeOutside::initDisplayList() {
+     mDispListLength = obj.ptr - obj.start;
+     DCStoreRange(mDispList, length);
+ }
++#endif
+ 
+ void OceanRingPipeOutside::draw() const {
+     if (!MR::isValidDraw(mRingPipe))
+         return;
+ 
+     loadMaterial();
++#ifdef GXB_PORT
++    gxb_water_coord(0, 0, ::sTexRateU, ::sTexRateV, mTexU, 0.0f);
++    gxb_water_unit_normals(1, 1);
++    GxbWaterPoint* pTo = gxb_water_points(mRingPipe->_94);
++    if (pTo != nullptr) {
++        const s32 round = mRingPipe->_9C;
++        for (s32 i = 0; i < static_cast< s32 >(mRingPipe->_94); i++, pTo++) {
++            const TVec3f& rPos = mRingPipe->_A0[i];
++            const TVec3s& rNormal = mRingPipe->_A4[i];
++            pTo->x = rPos.x;
++            pTo->y = rPos.y;
++            pTo->z = rPos.z;
++            pTo->more = gxb_water_normal(rNormal.x / 32768.0f, rNormal.y / 32768.0f, rNormal.z / 32768.0f);
++            pTo->s = i / round;
++            pTo->t = i % round;
++        }
++        gxb_water_draw(GXB_WATER_NORMAL, reinterpret_cast< const unsigned int* >(mDispList), mDispListLength);
++    }
++#else
+     GXCallDisplayList(mDispList, mDispListLength);
++#endif
+     GXSetTevDirect(GX_TEVSTAGE0);
+ }
+ 

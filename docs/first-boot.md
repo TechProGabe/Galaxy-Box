@@ -143,15 +143,18 @@ Only after the first boot worked. The pack is made by a script and has no game d
 
 ## Later: the graphics test (G03)
 
-Only after the first boot worked. It draws eleven test pages made by code and needs no game files.
+Only after the first boot worked. It draws thirteen test pages made by code and needs no game files.
 
 1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
    `Remove-Item Env:GXB_GFX_TEST`.
 2. Copy `default.xbe` over and start it. Page 1 shows a brick ring that should turn smoothly for 20 seconds, with no holes, flicker or
    tearing. Its last line should end in `TILES OK`.
 3. The other pages turn every 10 seconds. **A** or right is next, left is back; turning one by hand stops the automatic turning. Take a photo
-   of each page. In every cell the left and right half should look the same. On page 10, **DEPTH READ** may differ: either answer helps.
+   of each page. In every cell the left and right half should look the same. On the page DEPTH, STENCIL, ALPHA, **DEPTH READ** may differ: either answer helps.
    **PASS COUNTS** and **FAIL COUNTS** tell which way the chip counts shadows.
+   On the page BENT PICTURES, FUR, **BEND FAR** may be shifted a little: take a close photo of it.
+   On the page WATER, CONTOUR has one bright stripe, the squares behind the water sway, and nothing is torn or black. Write down the frame
+   time in its last line.
 4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
    real hang.
 5. If the picture freezes, wait 70 seconds, turn the console off and on, and send `hang.log` too.

@@ -1,17 +1,48 @@
 diff --git a/src/Game/Util/FurCtrl.cpp b/src/Game/Util/FurCtrl.cpp
 --- a/src/Game/Util/FurCtrl.cpp
 +++ b/src/Game/Util/FurCtrl.cpp
-@@ -18,6 +18,9 @@
+@@ -18,6 +18,14 @@
  #include <cmath>
  #include <cstdio>
  #include <cstring>
 +#ifdef GXB_PORT
 +#include "gxb/frame.h"
++#include "gxb/misc.h"
++#include <JSystem/J3DGraphBase/J3DMaterial.hpp>
++#include <JSystem/J3DGraphBase/J3DShapeDraw.hpp>
++#include <JSystem/JUtility/JUTNameTab.hpp>
++#include "Game/Util/CameraUtil.hpp"
 +#endif
  
  FurMulti* FurBank::check(J3DModelData* pModelData, u32 layer) {
      for (u32 i = 0; i < mCount; i++) {
-@@ -130,7 +133,12 @@ void FurCtrl::drawFur() {
+@@ -37,6 +45,9 @@ void FurDrawManager::add(FurCtrl* pCtrl, u8 index) {
+ }
+ 
+ void FurDrawManager::draw() const {
++#ifdef GXB_PORT
++    gxb_fur_begin();
++#endif
+     for (u32 i = 0; i < mCounts[1]; i++) {
+         if (!MR::isClipped(mFurCtrls[1][i]->mActor) && !MR::isDead(mFurCtrls[1][i]->mActor) && !MR::isHiddenModel(mFurCtrls[1][i]->mActor)) {
+             if (mFurCtrls[1][i]->mVisible == 1) {
+@@ -81,6 +92,7 @@ void FurCtrl::calcLayerForm() {
+     if (mDrawer->mNumLayers > mNumLayers) {
+         mDrawer->mNumLayers = mNumLayers;
+     }
++#ifndef GXB_PORT
+ 
+     for (s32 i = 0; i < mDrawer->mNumLayers; i++) {
+         const FurDrawer* pDrawer = mDrawer;
+@@ -90,6 +102,7 @@ void FurCtrl::calcLayerForm() {
+         mShader->_1C = length;
+         mShader->calc(mLayerModels[i]);
+     }
++#endif
+ }
+ 
+ void FurCtrl::drawFur() {
+@@ -130,13 +143,41 @@ void FurCtrl::drawFur() {
      mDrawer->setupMaterial(&mDynamicParam);
  
      if (mDrawer->mMixFog) {
@@ -24,3 +55,119 @@ diff --git a/src/Game/Util/FurCtrl.cpp b/src/Game/Util/FurCtrl.cpp
      }
  
      J3DShape* pShape = pModelData->getShapeNodePointer(mShapeIndex);
+     pShape->mCurrentMtx.mMtxIdxRegA = 0x3C921780;
+     pShape->mCurrentMtx.mMtxIdxRegB = 0x00F3CF3C;
+     J3DShape::sOldVcdVatCmd = nullptr;
++#ifdef GXB_PORT
++    // The model itself, once for each layer that this picture can pay for
++    if (mShells != nullptr) {
++        if (mRadius < 0.0f) {
++            MR::calcModelBoundingRadius(&mRadius, mActor);
++        }
++
++        const f32 focal = 228.0f / tan(MR::getFovy() * (3.14159265f / 360.0f));
++        const s32 count = gxb_fur_layers(mDrawer->mNumLayers, mRadius, mDrawer->mLength.mTip * mActor->mScale.x,
++                                             MR::calcCameraDistanceZ(mActor->mPosition), focal);
++        J3DShapePacket* pPacket = &mModel->mShapePacket[mShapeIndex];
++        pPacket->setModel(mModel);
++
++        for (s32 i = 0; i < count; i++) {
++            gxb_fur_shell(mShells, mDrawer->mLength.calcValue(gxb_fur_last(i), mDrawer->mNumLayers));
++            mDrawer->setupLayerMaterial(i);
++            pPacket->prepareDraw();
++            pPacket->getShape()->drawFast();
++        }
++
++        gxb_fur_shell(nullptr, 0.0f);
++    }
++#else
+     J3DShapePacket* pPacket;
+ 
+     for (s32 i = 0; i < mDrawer->mNumLayers; i++) {
+@@ -148,6 +189,7 @@ void FurCtrl::drawFur() {
+     }
+ 
+     mModel->mShapePacket[mShapeIndex].setModel(mModel);
++#endif
+     GXColor fogColor = {0, 0, 0, 0};
+     GXSetFog(GX_FOG_NONE, 0.0f, 0.0f, 0.0f, 0.0f, fogColor);
+     J3DShape::sOldVcdVatCmd = nullptr;
+@@ -184,6 +226,17 @@ FurDrawManager::FurDrawManager(u8 capacity) : NameObj("ファー描画マネー
+     MR::connectToScene(this, MR::MovementType_None, MR::CalcAnimType_None, MR::DrawBufferType_None, MR::DrawType_Fur);
+ }
+ 
++#ifdef GXB_PORT
++namespace {
++    // CShader::checkBorderVtx's rule for the vertices that stay
++    int isWithoutFur(const void* pData, unsigned shape) {
++        J3DModelData* pModelData = static_cast< J3DModelData* >(const_cast< void* >(pData));
++        J3DShape* pShape = pModelData->getShapeNodePointer(shape);
++        return strstr(pModelData->getMaterialName()->getName(pShape->mMaterial->mIndex), "Fur") == nullptr;
++    }
++};  // namespace
++#endif
++
+ void FurCtrl::setupFur(J3DModel* pModel, ResTIMG* pLength, ResTIMG* pIndirect, ResTIMG* pBody, u16 shape, u8 numLayers) {
+     J3DModelData* pData = pModel->getModelData();
+     mModel = pModel;
+@@ -191,6 +244,33 @@ void FurCtrl::setupFur(J3DModel* pModel, ResTIMG* pLength, ResTIMG* pIndirect, R
+     mBodyMap = pBody;
+     mIndirectMap = pIndirect;
+     mShapeIndex = shape;
++#ifdef GXB_PORT
++    // No copy of the positions for each layer, but one way for each vertex
++    mDrawer = new FurDrawer(numLayers, pBody, pIndirect);
++    mNumLayers = numLayers;
++    mShells = nullptr;
++    mRadius = -1.0f;
++    J3DShape* pShape = pData->getShapeNodePointer(shape);
++
++    if (pShape->getMtxGroupNum() != 0 && pShape->getShapeDraw(0) != nullptr) {
++        const GxbMesh* pMesh = pShape->getShapeDraw(0)->getMesh();
++
++        if (const u32 size = gxb_fur_bytes(pMesh, shape)) {
++            GxbFurMap map = {};
++
++            if (pLength != nullptr && pLength->mFormat == GX_TF_I8) {
++                map.texels = reinterpret_cast< const u8* >(pLength) + sizeof(ResTIMG);
++                map.width = pLength->mWidth;
++                map.height = pLength->mHeight;
++                map.wrap_s = pLength->mWrapS;
++                map.wrap_t = pLength->mWrapT;
++            }
++
++            mShells = new (32) u8[size];
++            gxb_fur_make(mShells, pMesh, shape, &map, isWithoutFur, pData);
++        }
++    }
++#else
+     mShader = new CShader(pData, pLength);
+     mShader->makeIndexData(pData->getShapeNodePointer(shape));
+     mShader->checkBorderVtx(pData, shape);
+@@ -216,6 +296,7 @@ void FurCtrl::setupFur(J3DModel* pModel, ResTIMG* pLength, ResTIMG* pIndirect, R
+         pLayer->setVtxShader(mShader, componentSize);
+         mLayerModels[i] = pLayer;
+     }
++#endif
+ 
+     mVisible = 1;
+ }
+@@ -230,6 +311,10 @@ void FurCtrl::setupFurClone(J3DModel* pModel, FurCtrl* pOther) {
+     mShader = nullptr;
+     mDrawer = pOther->mDrawer;
+     mNumLayers = pOther->mNumLayers;
++#ifdef GXB_PORT
++    mShells = pOther->mShells;
++    mRadius = -1.0f;
++#else
+     mLayerModels = new J3DModel*[mNumLayers];
+ 
+     for (u32 i = 0; i < mNumLayers; i++) {
+@@ -239,6 +324,7 @@ void FurCtrl::setupFurClone(J3DModel* pModel, FurCtrl* pOther) {
+         *pLayer->getVertexBuffer() = *pOther->mLayerModels[i]->getVertexBuffer();
+         mLayerModels[i] = pLayer;
+     }
++#endif
+ 
+     mVisible = 1;
+ }

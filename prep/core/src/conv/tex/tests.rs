@@ -857,6 +857,15 @@ fn psnr_matches_floating_point() {
 fn exceptions() {
     assert_eq!(rule_for("a/b/SomeFurLength.bti"), Some(Rule::KeepGx));
     assert_eq!(rule_for("x/FurIndirect.bti"), Some(Rule::Exact));
+    for name in [
+        "WaterCameraFilter",
+        "WaterPipeInside",
+        "Water",
+        "OceanSphere",
+    ] {
+        assert_eq!(rule_for(&format!("x/{name}.bti")), Some(Rule::Exact));
+    }
+    assert_eq!(rule_for("x/UnderWater.bti"), None);
     // Reaching the end proves that every line parses.
     assert_eq!(
         find(include_str!("exceptions.txt"), "x/other.bti"),

@@ -141,6 +141,9 @@ struct Texture {                  /* of a map */
     uint32_t offset, format, address, control0, control1, filter, rect;
     float s, t;                   /* what coordinates of 0..1 are multiplied by */
     bool blue, ok;
+    uint8_t role;                 /* 1: resolved as an indirect texture */
+    uint8_t offsets;              /* OFFSETS_*: what its texels are now */
+    uint8_t from[3];              /* FROM_*: where GX's S, T and U are in them */
 };
 struct PassVp {
     VpKey key;
@@ -150,10 +153,24 @@ struct PassVp {
 };
 struct Loaded { uint32_t serial; uint8_t start, n; };
 
+/* Indirect textures. GX reads offsets S, T and U from alpha, blue and green, 128 meaning none. The NV2A's bump units read two
+ * signed bytes, blue and green, its dot products three plain ones. */
+enum { OFFSETS_NO, OFFSETS_SIGNED, OFFSETS_THREE };
+enum { FROM_BLUE, FROM_GREEN, FROM_FULL, FROM_NOWHERE };    /* FULL: 255 in every texel */
+enum { NEED_S = 1, NEED_T = 2, NEED_U = 4, NEED_CONSTANT = 8 };
+struct Changed { uint32_t gpu; uint8_t offsets, kept; };    /* pixels that were rewritten; kept: NEED_* that are in them */
+struct {
+    Changed list[64];
+    unsigned n;
+} changed;
+
 struct Made {
     tev::State raw;               /* the registers as the compiler wants them, not canonical */
     uint8_t classes[4];           /* raw.reg before textures and canonical form; same thing, kept for comparing */
     uint8_t maps;                 /* textures raw reads */
+    uint8_t ind_maps;             /* those of them that are indirect ones */
+    uint8_t need[8];              /* NEED_*: what the matrices read of them; CONSTANT: and what they bend doesn't move */
+    bool three;                   /* some matrix reads all of S, T and U: depends on texture matrices */
     Texture tex[8];
     uint32_t state_hash;
     PassVp vp[tev::kMaxPasses];
@@ -302,6 +319,8 @@ void put_light(unsigned n) {
 
 /* ---- textures ---- */
 
+void resolve_offsets(unsigned m, const GxbTexture* r);
+
 unsigned map_reg(unsigned base, unsigned m) { return base + (m & 3) + (m >> 2) * 0x20; }
 
 void resolve_texture(unsigned m) {
@@ -309,6 +328,7 @@ void resolve_texture(unsigned m) {
     const float old_s = t.s, old_t = t.t;
     t = Texture{};
     t.s = t.t = 1;
+    t.role = made.ind_maps >> m & 1;
     const uint32_t mode0 = hw.bp[map_reg(0x80, m)], mode1 = hw.bp[map_reg(0x84, m)], size = hw.bp[map_reg(0x88, m)];
     const GxbTexture* r = (const GxbTexture*)hw.image[m];
     hw.tex_asked &= (uint8_t)~(1u << m);
@@ -351,10 +371,99 @@ void resolve_texture(unsigned m) {
         t.rect = r->nv_image_rect;
         t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
         t.ok = true;
+        if (made.ind_maps >> m & 1) resolve_offsets(m, r);
+        else if (changed.n)
+            for (unsigned i = 0; i < changed.n; i++)
+                if (changed.list[i].gpu == t.offset) note(N_ind_shared, t.offset, changed.list[i].offsets, 0);
         if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
         else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
     }
     if (t.s != old_s || t.t != old_t) hw.dirty |= D_TEXGEN;
+}
+
+/* ---- indirect textures ---- */
+
+/* GXSetIndTexMtx's matrix: [s or t][S, T, U], in texels per unit of offset */
+void bend_matrix(unsigned id, float m[2][3]) {
+    const uint32_t* const r = hw.bp + 6 + (id - 1) * 3;
+    const uint32_t e = bits(r[0], 22, 2) | bits(r[1], 22, 2) << 2 | bits(r[2], 22, 2) << 4;
+    const float scale = as_float((127u - 27u + e) << 23);         /* 11 bits with 10 after the point, times 2^(e - 17) */
+    for (unsigned c = 0; c < 3; c++) {
+        m[0][c] = (float)((int32_t)(r[c] << 21) >> 21) * scale;
+        m[1][c] = (float)((int32_t)(r[c] << 10) >> 21) * scale;
+    }
+}
+
+void change_texels(uint8_t* p, uint32_t bytes, unsigned how) {
+    switch (how & 0xFF) {
+    case 0x06:                                                    /* B G R A */
+        for (uint32_t i = 0; i + 3 < bytes; i += 4) {
+            if (how >> 8 == OFFSETS_THREE) {
+                p[i + 2] = p[i + 3];                              /* S, U, T for the dot products */
+                continue;
+            }
+            if (!(how >> 8 & NEED_U << 4)) p[i + 1] = p[i + 3];   /* S, T or U gives way to what is needed */
+            else if (!(how >> 8 & NEED_T << 4)) p[i] = p[i + 3];
+            p[i] ^= 0x80, p[i + 1] ^= 0x80;
+        }
+        break;
+    case 0x05:                                                    /* 5 6 5 bits, to blue and green in a byte each */
+        for (uint32_t i = 0; i + 1 < bytes; i += 2) {
+            const unsigned v = p[i] | (unsigned)p[i + 1] << 8, b = v & 31, g = v >> 5 & 63;
+            p[i] = (uint8_t)((b << 3 | b >> 2) ^ 0x80), p[i + 1] = (uint8_t)((g << 2 | g >> 4) ^ 0x80);
+        }
+        break;
+    default:                                                      /* a byte is a byte */
+        for (uint32_t i = 0; i < bytes; i++) p[i] ^= 0x80;
+    }
+}
+
+/* Makes a map's texture one that offsets can be read from. The pixels are changed once, where they are, the first time they are
+ * needed: a second copy would be memory, and nothing else draws them. */
+void resolve_offsets(unsigned m, const GxbTexture* r) {
+    Texture& t = made.tex[m];
+    if (!t.ok || !hw.drv->change_texels) return;
+    static const uint8_t swizzled[][2] = {{0x13, 0x00}, {0x1B, 0x01}, {0x1F, 0x19}, {0x20, 0x1A}, {0x11, 0x05}, {0x12, 0x06}};
+    const uint32_t format = t.format >> 8 & 0xFF;
+    uint32_t kind = format;
+    for (const auto& f : swizzled)
+        if (format == f[0]) kind = f[1];
+    const bool linear = kind != format;
+    const uint8_t need = made.need[m];
+    uint8_t kept = NEED_S | NEED_T | NEED_U, offsets = OFFSETS_SIGNED;
+    uint32_t to = format;
+    const auto from = [&](uint8_t S, uint8_t T, uint8_t U) { t.from[0] = S, t.from[1] = T, t.from[2] = U; };
+    switch (kind) {
+    case 0x00: from(FROM_FULL, FROM_BLUE, FROM_BLUE); break;                                         /* Y8: alpha is 1 */
+    case 0x01: from(FROM_BLUE, FROM_BLUE, FROM_BLUE); break;                                         /* AY8 */
+    case 0x19: from(FROM_BLUE, FROM_FULL, FROM_FULL), to = linear ? 0x1B : 0x01; break;              /* A8, which is white */
+    case 0x1A: from(FROM_GREEN, FROM_BLUE, FROM_BLUE), to = linear ? 0x17 : 0x28; break;             /* A8Y8 as G8B8 */
+    case 0x05: from(FROM_FULL, FROM_BLUE, FROM_GREEN), to = linear ? 0x17 : 0x28; break;             /* R5G6B5, the same */
+    case 0x06:
+        if (need == (NEED_S | NEED_T | NEED_U | NEED_CONSTANT)) offsets = OFFSETS_THREE;
+        else kept = !(need & NEED_S) || (need & 6) == 6 ? NEED_T | NEED_U : need & NEED_U ? NEED_S | NEED_U : NEED_S | NEED_T;
+        break;
+    default: return note(N_ind_format, format, r->width, r->height);
+    }
+    Changed* c = nullptr;
+    for (unsigned i = 0; i < changed.n; i++)
+        if (changed.list[i].gpu == t.offset) c = &changed.list[i];
+    if (!c) {
+        if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
+        c = &changed.list[changed.n++];
+        *c = Changed{t.offset, offsets, kept};
+        done();                                                   /* the words that use them have to come after the driver's word on it */
+        hw.drv->change_texels(t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
+    }
+    if (kind == 0x06 && c->offsets == OFFSETS_SIGNED)
+        from(c->kept & NEED_S ? (c->kept & NEED_T ? FROM_GREEN : FROM_BLUE) : FROM_NOWHERE, c->kept & NEED_T ? FROM_BLUE : FROM_NOWHERE,
+             c->kept & NEED_U ? FROM_GREEN : FROM_NOWHERE);
+    if (c->offsets != offsets) note(N_ind_shared, t.offset, c->offsets, offsets);
+    else if ((need & 7 & ~c->kept) == NEED_S && c->kept == (NEED_T | NEED_U)) note(N_ind_three, m);
+    else if (need & 7 & ~c->kept) note(N_ind_shared, t.offset, c->kept, need);
+    t.offsets = c->offsets;
+    t.format = (t.format & ~0xFF00u) | to << 8;
+    if (t.offsets == OFFSETS_SIGNED) t.filter |= 3u << 30;       /* green and blue have a sign, also between two texels */
 }
 
 /* ---- TEV ---- */
@@ -404,6 +513,46 @@ bool classes_changed() {
     return changed;
 }
 
+unsigned tex_matrix(unsigned coord) { return bits(hw.mtx_index[coord >> 2], coord < 4 ? 6 + coord * 6 : (coord - 4) * 6, 6); }
+
+enum { IDENTITY = 60 };
+
+/* Whether a coordinate is the same everywhere: its matrix multiplies by 0 and only adds */
+bool constant_coordinate(unsigned n) {
+    if (tex_matrix(n) == IDENTITY) return false;
+    const float* const m = xfm(XF_MTX + tex_matrix(n) * 4);
+    for (unsigned i = 0; i < 8; i++)
+        if ((i & 3) != 3 && m[i] != 0) return false;
+    return !(made.attrs >> (GX_VA_TEX0MTXIDX + n) & 1);
+}
+
+/* The indirect half of a stage that reads a texture. Nothing in the game wraps coordinates, uses offsets of fewer than 8 bits,
+ * a coordinate as the matrix, or the stage before (docs/renderer.md). Where a model does, its texture stays in place. */
+void read_bend(unsigned stage, uint32_t ind) {
+    tev::Stage& t = made.raw.st[stage];
+    const unsigned mtx = bits(ind, 9, 4), wrap = bits(ind, 13, 6), bias = bits(ind, 4, 3);
+    const bool add = bits(ind, 20, 1), replace = wrap == (6 | 6 << 3);
+    if (!mtx && !add && !wrap) return;
+    float m[2][3] = {};
+    if (mtx >= 1 && mtx <= 3) bend_matrix(mtx, m);
+    uint8_t need = 0;
+    for (unsigned c = 0; c < 3; c++)
+        if (m[0][c] != 0 || m[1][c] != 0) need |= (uint8_t)(1u << c);
+    if (mtx <= 3 && !need && !wrap && !add) return;       /* an effect that is at 0 costs nothing */
+    t.flags = tev::kStageIndirect;
+    if (mtx < 1 || mtx > 3 || add || bits(ind, 2, 2) || (wrap && !replace)) return note(N_ind_kind, stage, ind, mtx);
+    const unsigned at = bits(hw.bp[0x27], (ind & 3) * 6, 6), map = at & 7;
+    if (need == 7) {
+        made.three = true;
+        if (replace || constant_coordinate(t.tex >> 4 & 7)) need |= NEED_CONSTANT;
+    }
+    made.need[map] = made.ind_maps >> map & 1 ? (uint8_t)((made.need[map] | (need & 7)) & (need | 7)) : need;
+    made.ind_maps |= (uint8_t)(1u << map);
+    made.maps |= (uint8_t)(1u << map);
+    t.ind = (uint8_t)(map | (at >> 3) << 4);
+    t.bend = (uint8_t)(mtx | (~bias & 7) << 3 | (replace ? tev::kBendReplace : 0));
+}
+
 /* Registers -> tev::State. A stage that doesn't read its texture or color doesn't name it, so textures left over
  * from another material are never looked at. */
 void read_tev() {
@@ -441,10 +590,11 @@ void read_tev() {
     uint8_t swap[4];
     for (int i = 0; i < 4; i++)
         swap[i] = (uint8_t)((b[0xF6 + i * 2] & 15) | (b[0xF7 + i * 2] & 15) << 4);
-    made.maps = 0;
+    made.maps = made.ind_maps = 0;
+    made.three = false;
     if (only_alpha && !alpha_tested()) {       /* what the material does no longer matters: alpha 1 */
         s.nstages = 1;
-        s.st[0] = tev::Stage{0xFF, 0xFF, 0x77, 0x67, 0, 1 << 4, 1 << 4, 0, 0, tev::kNoTex, 6, tev::kSwapId, tev::kSwapId, 0, {0, 0}};
+        s.st[0] = tev::Stage{0xFF, 0xFF, 0x77, 0x67, 0, 1 << 4, 1 << 4, 0, 0, tev::kNoTex, 6, tev::kSwapId, tev::kSwapId, 0, 0, 0};
         return;
     }
     for (unsigned i = 0; i < s.nstages; i++) {
@@ -481,8 +631,7 @@ void read_tev() {
         t.ras_swz = swap[bits(a, 0, 2)];
         t.tex_swz = swap[bits(a, 2, 2)];
         /* an indirect stage moves this stage's coordinate if it has a matrix or adds the one before */
-        const uint32_t ind = b[0x10 + i];
-        if (bits(b[0], 16, 3) && (bits(ind, 9, 4) || bits(ind, 20, 1) || bits(ind, 7, 2))) t.flags = tev::kStageIndirect;
+        if (bits(b[0], 16, 3) && t.tex != tev::kNoTex) read_bend(i, b[0x10 + i]);
     }
 }
 
@@ -493,6 +642,11 @@ void apply_textures() {
         tev::Stage& t = s.st[i];
         if (t.tex == tev::kNoTex) continue;
         const Texture& x = made.tex[t.tex & 7];
+        if (t.bend) {
+            const Texture& o = made.tex[t.ind & 7];
+            if (!o.offsets) t.bend = 0;
+            else if (o.offsets == OFFSETS_THREE) t.bend |= tev::kBendDot;
+        }
         if (!x.ok) t.tex = tev::kNoTex;
         /* intensity in all four channels, but the unit returns alpha 1 */
         else if (x.blue) t.tex_swz = 0 | 1 << 2 | 2 << 4 | 2 << 6;
@@ -552,8 +706,7 @@ void read_channels() {
     made.vs.nchans = (uint8_t)(n > 2 ? 2 : n);
 }
 
-unsigned tex_matrix(unsigned coord) { return bits(hw.mtx_index[coord >> 2], coord < 4 ? 6 + coord * 6 : (coord - 4) * 6, 6); }
-enum { IDENTITY = 60, POST_IDENTITY = GX_PTIDENTITY - GX_PTTEXMTX0 };
+enum { POST_IDENTITY = GX_PTIDENTITY - GX_PTTEXMTX0 };
 
 const float (*post_matrix(unsigned coord))[4] {
     unsigned at = bits(hw.xf[0x50 + coord], 0, 6);
@@ -594,7 +747,17 @@ void unit_scale(unsigned coord, unsigned map, float* s, float* t) {
     const uint32_t w = bits(size, 0, 10) + 1, h = bits(size, 10, 10) + 1;
     const uint32_t cw = (hw.bp[0x30 + coord * 2] & 0xFFFF) + 1, ch = (hw.bp[0x31 + coord * 2] & 0xFFFF) + 1;
     *s = made.tex[map].s, *t = made.tex[map].t;
-    if (cw != w) note(N_tex_scale, coord, cw, w), *s *= (float)cw / (float)w;
+    if (made.ind_maps >> map & 1) {           /* often on the coordinate of what it bends, and smaller, with a scale to match */
+        for (unsigned i = 0; i < bits(hw.bp[0], 16, 3); i++)
+            if (bits(hw.bp[0x27], i * 6, 6) == (map | coord << 3)) {
+                const uint32_t by = hw.bp[0x25 + i / 2] >> (i & 1) * 8;
+                *s *= as_float((127u - (by & 15)) << 23), *t *= as_float((127u - (by >> 4 & 15)) << 23);
+                break;
+            }
+    } else if (cw != w) {
+        note(N_tex_scale, coord, cw, w);
+    }
+    if (cw != w) *s *= (float)cw / (float)w;
     if (ch != h) *t *= (float)ch / (float)h;
 }
 
@@ -611,6 +774,32 @@ unsigned unit_count(const tev::Pass& p) {
  * needs the matrix's result unscaled (normalizing) or has no single matrix. */
 bool scaled(const VpGenState& g, float s, float t) { return (s != 1 || t != 1) && g.type != VP_TG_SRTG; }
 
+/* What bends unit u of a pass, in the units of its coordinate: s, t = m[..][S, T, U] * offset */
+void bend_of(const tev::Pass& p, unsigned u, float m[2][3]) {
+    const unsigned map = p.unit[u] & 7;
+    const uint32_t size = hw.bp[map_reg(0x88, map)];
+    bend_matrix(p.bend[u] & tev::kBendMatrix, m);
+    for (unsigned c = 0; c < 3; c++) {
+        m[0][c] *= made.tex[map].s / (float)(bits(size, 0, 10) + 1);
+        m[1][c] *= made.tex[map].t / (float)(bits(size, 10, 10) + 1);
+    }
+}
+/* What a bent unit's own coordinate has to be moved by, for offsets that aren't in the texels: one that is the same everywhere,
+ * and the 128 that GX leaves in without a bias. False: by nothing, whatever the matrix */
+bool bend_shift(const tev::Pass& p, unsigned u, float by[2]) {
+    float k[3], m[2][3];
+    bool any = false;
+    const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
+    for (unsigned c = 0; c < 3; c++) {
+        k[c] = (from[c] == FROM_FULL ? 127.0f : 0.0f) + (p.bend[u] & tev::kBendOffS << c ? 128.0f : 0.0f);
+        any |= k[c] != 0;
+    }
+    if (!any) return false;
+    bend_of(p, u, m);
+    for (unsigned i = 0; i < 2; i++) by[i] = m[i][0] * k[0] + m[i][1] * k[1] + m[i][2] * k[2];
+    return true;
+}
+
 void resolve_vp() {
     VpState vs = made.vs;
     vs.attrs = made.attrs;
@@ -625,16 +814,23 @@ void resolve_vp() {
         vs.colors = p.ras_used & 3;
         v.nunits = vs.ncoords = (uint8_t)unit_count(p);
         memcpy(vs.gen, made.vs.gen, sizeof vs.gen);
+        vs.divide = vs.fixed = 0;
         /* Two units can use one coordinate with different scales. The program only has to know that there is one,
          * and scaling a coordinate that didn't need it is harmless. */
         for (unsigned u = 0; u < v.nunits; u++) {
             const uint8_t unit = p.unit[u];
             const unsigned c = unit == tev::kNoTex ? 0 : unit >> 4 & 7;
             vs.coord[u] = (uint8_t)c;
-            if (unit == tev::kNoTex) continue;
+            if (p.mode[u] == tev::kUnitDot || p.mode[u] == tev::kUnitDotEnd) vs.fixed |= (uint8_t)(1u << u);
+            if (unit == tev::kNoTex || vs.fixed >> u & 1) continue;
             float s, t;
             unit_scale(c, unit & 7, &s, &t);
             VpGenState& g = vs.gen[c];
+            if (p.mode[u] == tev::kUnitBent) {
+                float by[2];
+                vs.divide |= (uint8_t)(1u << u);
+                if ((p.bend[u] & tev::kBendReplace || bend_shift(p, u, by)) && g.type != VP_TG_SRTG) g.has_post = 1;
+            }
             if (!scaled(g, s, t)) {
                 if (g.type == VP_TG_SRTG && (s != 1 || t != 1)) note(N_tex_scale, c, as_word(s), 0);
                 continue;
@@ -662,6 +858,21 @@ void put_units(const tev::Pass& p, const PassVp& v) {
     static const float unity[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
     for (unsigned u = 0; u < v.nunits; u++) {
         const uint8_t unit = p.unit[u];
+        if (p.mode[u] == tev::kUnitDot) {       /* and the one after it: the matrix's two rows, over red, green, blue = S, U, T */
+            float m[2][3];
+            bend_of(p, u + 1, m);
+            for (unsigned i = 0; i < 2; i++, u++) {
+                const float row[3] = {m[i][0] * 127, m[i][2] * 127, m[i][1] * 127};
+                put_unit_rows(u, [&] {
+                    for (unsigned k = 0; k < 3; k++) {
+                        float* const at = rows[VPC_TEXGEN + u * 3 + k];
+                        at[0] = at[1] = at[2] = 0, at[3] = row[k];
+                    }
+                });
+            }
+            u--;
+            continue;
+        }
         if (unit == tev::kNoTex) continue;
         const unsigned n = v.units.gen[u];
         const VpGenState& g = made.vs.gen[n];
@@ -677,9 +888,18 @@ void put_units(const tev::Pass& p, const PassVp& v) {
             for (unsigned i = 0; i < 4; i++) at[0][i] *= s, at[1][i] *= t;
             has_post |= in_post;
         }
+        if (p.mode[u] == tev::kUnitBent && g.type != VP_TG_SRTG) {
+            float by[2];
+            const bool replace = p.bend[u] & tev::kBendReplace, moved = bend_shift(p, u, by);
+            if (replace) memset(post, 0, 32);
+            if (moved) for (unsigned i = 0; i < 2; i++)
+                for (unsigned k = 0; k < 4; k++) post[i][k] += by[i] * post[2][k];
+            has_post |= replace || moved;
+        }
         float fraction = 1;       /* of the source's integers */
         if (g.src == VP_TG_POS) fraction = as_float((127u - made.pos_frac) << 23);
         else if (g.src >= VP_TG_TEX0 && g.src <= VP_TG_TEX7) fraction = as_float((127u - made.tex_frac[g.src - VP_TG_TEX0]) << 23);
+        if (v.key.even == u + 1) put_rows(VPC_SIZE, 1, [&] { vp_put_size(rows, s, t); });
         put_unit_rows(u, [&] { vp_put_unit(rows, (int)u, v.key.unit[u], m, has_post ? post : nullptr, fraction); });
     }
 }
@@ -699,7 +919,6 @@ void setup() {                    /* once after somebody else used it; the drive
         {0x029C, 0x2601},         /* fog: the factor is oFog.x, through LINEAR with (2, -1, 0), 1 for no fog */
         {0x02A0, 0},
         {0x09C0, 0x40000000}, {0x09C4, 0xBF800000}, {0x09C8, 0},
-        {0x1E78, 0},              /* no unit reads another's result */
         {0x1E94, 6},              /* vertex programs, constants 0..191 */
         {0x1E98, 0},              /* which don't write constants */
     };
@@ -896,6 +1115,15 @@ void send_words(unsigned index) {
     /* textures */
     uint32_t stages = 0;
     for (unsigned u = 0; u < kMaxUnits; u++) {
+        stages |= (uint32_t)p.mode[u] << u * 5;
+        if (p.mode[u] == kUnitBent) {
+            float m[2][3], to[2][2] = {};                        /* to[s, t][blue, green] */
+            bend_of(p, u, m);
+            const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
+            for (unsigned c = 0; c < 3; c++)
+                if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 127, to[1][from[c]] += m[1][c] * 127;
+            for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[i & 1][i >> 1]));
+        }
         if (p.unit[u] == kNoTex) {
             set_n<0x1B0C>(u * 16, 0);
             continue;
@@ -907,9 +1135,10 @@ void send_words(unsigned index) {
         set_n<0x1B0C>(u * 16, t.control0);
         if (t.rect) set_n<0x1B10>(u * 16, t.control1), set_n<0x1B1C>(u * 16, t.rect);
         set_n<0x1B14>(u * 16, t.filter);
-        stages |= 1u << u * 5;                                   /* 2D, divided by q */
     }
     set<0x1E70>(stages);
+    set<0x1E78>((uint32_t)p.from[2] << 16 | (uint32_t)p.from[3] << 20);
+    if (p.mode[1] == kUnitDot) set<0x1E74>(1 | 1 << 4);          /* units 1 and 2 read (byte - 128) / 127 */
 
     if (made.units_dirty || program->npasses > 1) put_units(p, v);
 }
@@ -1008,10 +1237,12 @@ void send_vertices(const Source& s, uint32_t* first) {
     made.vb_base = base;
     made.vb_stride = s.stride;
     made.vb_valid = true;
+    const auto shell = [&](unsigned i) { return s.shell && i == GXB_SLOT_SHELL; };
     for (unsigned i = 0; i < 16; i++)
-        set_n<0x1760>(i, s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
+        set_n<0x1760>(i, shell(i) ? GXB_NV_S16X4 | 8u << 8 : s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
     for (unsigned i = 0; i < 16; i++)
-        if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
+        if (shell(i)) set_n<0x1720>(i, s.shell);
+        else if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
 }
 
 /* ---- everything a draw needs, worked out ---- */
@@ -1028,8 +1259,9 @@ void read_ztexture() {
         if (op == GX_ZT_REPLACE && (f5 & 3) == 2 && (size & 0xFFFFFF) == (3u | 3u << 10 | 6u << 20) && w && !((uintptr_t)w & 3)) {
             constant = (w[0] & 0xFFFF) == w[0] >> 16 && (w[8] & 0xFFFF) == w[8] >> 16;
             for (unsigned i = 1; i < 8; i++) constant &= w[i] == w[0] && w[8 + i] == w[8];
-            /* 16 pairs of (unused, high), then 16 of (middle, low), written as words by the game */
-            z = (float)(((w[0] & 0xFF) << 16 | (w[8] & 0xFFFF)) + (f4 & 0xFFFFFF)) * (1.0f / 16777215.0f);
+            /* 16 pairs of (unused, high), then 16 of (middle, low). JFWDisplay has them as words, MR::clearZBuffer as bytes, so
+             * high is on one side or the other; unused is 0 in both */
+            z = (float)((((w[0] | w[0] >> 8) & 0xFF) << 16 | (w[8] & 0xFFFF)) + (f4 & 0xFFFFFF)) * (1.0f / 16777215.0f);
         }
         if (!constant) z = -1, note(N_ztexture, op, f5 & 3, f4);
     }
@@ -1054,6 +1286,8 @@ bool resolve(const Source& s) {
         hw.dirty |= D_TEXGEN;
         made.k_dirty = passes = true;
     }
+    if ((s.shell != 0) != made.vs.shell) made.vs.shell = s.shell != 0, passes = true;
+    if (s.shell) put_rows(VPC_SHELL, 1, [&] { vp_put_shell(rows, s.shell_length); });
     made.slots = s.slots;
     if (hw.dirty & (D_TEV | D_REG | D_RASTER | D_FOG | D_ZTEX)) made.words_dirty = true;
 
@@ -1064,6 +1298,7 @@ bool resolve(const Source& s) {
         passes = true;            /* its curve and range adjustment are in the key */
     }
     if (hw.dirty & D_REG && classes_changed()) hw.dirty |= D_TEV;
+    if (hw.dirty & (D_TEXMTX | D_TEXGEN) && made.three) hw.dirty |= D_TEV;       /* constant_coordinate() */
 
     const bool textures = hw.dirty & D_TEX && hw.tex_dirty & made.maps;
     if (hw.dirty & D_TEV || textures || !program) {
@@ -1071,7 +1306,8 @@ bool resolve(const Source& s) {
         const tev::Program* const old = program;
         read_tev();
         for (unsigned m = 0; m < 8; m++)
-            if (made.maps & hw.tex_dirty & 1u << m) resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+            if (made.maps >> m & 1 && (hw.tex_dirty >> m & 1 || made.tex[m].role != (made.ind_maps >> m & 1)))
+                resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
         apply_textures();
         program = find_program();
         if (!program) return false;
@@ -1143,6 +1379,7 @@ void draw_part(const Source& s, Part part, bool last) {
     gx_stats.draws++;
     gx_stats.vertices += s.count;
     reading(s.gpu);
+    if (s.shell) reading(s.shell);
     for (unsigned m = 0; m < 8; m++)
         if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
@@ -1261,8 +1498,10 @@ uint32_t draw_fence() {
 bool gx_passed(uint32_t fence) { return !hw.drv || hw.drv->passed(fence); }
 
 LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence) {
-    if (!hw.drv || !reads.now || !bytes) return LET_GO_FREE;
     if (hw.inside) return LET_GO_BUSY;
+    for (unsigned i = changed.n; i--;)
+        if (changed.list[i].gpu - gpu < bytes) changed.list[i] = changed.list[--changed.n];
+    if (!hw.drv || !reads.now || !bytes) return LET_GO_FREE;
     uint32_t last = 0;
     for (uint32_t r = gpu >> REGION; r <= (gpu + bytes - 1) >> REGION && r < REGIONS; r++)
         if (reads.used[r] > last) last = reads.used[r];
@@ -1354,6 +1593,7 @@ void draw_reset() {
 }
 
 bool draw_setup(uint8_t* mem, uint32_t size) {
+    changed.n = 0;
     const uint32_t skip = (uint32_t)(-(uintptr_t)mem & 15);
     if (!mem || size < (uint32_t)kFifoUsed + skip) return false;
     mem += skip;

@@ -225,10 +225,14 @@ notes all the time, and the drive of the streams' simulation:
 
 | a stage has | notes that waited | at most | missed | the game waits for up to |
 |---|---|---|---|---|
-| 1.4 to 2.7 MB: all fits | 0 % | - | 0 | 1.4 s |
-| 3.5 to 6.9 MB | 16 % | 85 ms | 0 | 1.7 s |
-| 5.3 to 13.1 MB, all that a Wii could hold | 31 % | 100 ms | 0 | 2.8 s |
-| the same, while the game loads without a pause and every read is the worst that a disk can do | 33 % | 220 ms | 0 | 11.3 s |
+| 1.3 to 2.6 MB: all fits | 0 % | - | 0 | 0.7 s |
+| 1.5 to 3.2 MB: a few are too big | 0.6 % | 37 ms | 0 | 2.0 s |
+| 3.3 to 6.6 MB | 14 % | 60 ms | 0 | 1.6 s |
+| 6.0 to 13.8 MB, all that a Wii could hold | 29 % | 97 ms | 0 | 3.0 s |
+| the same, while the game loads without a pause and every read is the worst that a disk can do | 29 % | 355 ms | 0 | 11.8 s |
+
+In a stage that fits, no note waits once its waves have been read, whatever stage came before. There is one exception: a wave that a note of the last stage still plays can't be moved, and can leave no
+stretch that is long enough for a very long one. That one comes when it is played, and the log says so. The test checks this for each scene of five made-up discs; 500 discs were tried when it was written.
 
 So what is missing in memory costs time and not sounds: a sound comes later by a seek the first time it is heard in a while. If that turns out to be audible, the cure is room.
 

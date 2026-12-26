@@ -31,6 +31,7 @@ struct Screen {
     uint64_t written = 0;                      /* of those, the ones whose color or alpha changed hands */
     uint64_t reads = 0;                        /* of a texture, one a unit and pixel */
     uint64_t passes = 0;                       /* draws */
+    NvRounding rounding = NvRounding::kFloat;  /* kNearest: each combiner result in 8 bits, for a compare that needs one exact number */
 
     void attach(Chip& c) {
         c.m.regions.push_back({chip::COLOR_A, color.data(), (uint32_t)color.size()});
@@ -58,7 +59,7 @@ struct Screen {
         Chip* c;
         uint32_t offset, format, address, control0, control1, filter, rect;
         int kind() const { return format >> 8 & 0xFF; }
-        bool linear() const { return kind() == 0x11 || kind() == 0x12 || kind() == 0x1B || kind() == 0x20; }
+        bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1F || k == 0x20; }
         uint32_t w(int l) const { const uint32_t v = linear() ? rect >> 16 : 1u << (format >> 20 & 15) >> l; return v ? v : 1; }
         uint32_t h(int l) const { const uint32_t v = linear() ? rect & 0xFFFF : 1u << (format >> 24 & 15) >> l; return v ? v : 1; }
         int levels() const { return format >> 16 & 15; }
@@ -67,7 +68,7 @@ struct Screen {
             switch (kind()) {
             case 0x0C: return blocks * 8;
             case 0x0F: return blocks * 16;
-            case 0x01: return w(l) * h(l);
+            case 0x00: case 0x01: case 0x19: return w(l) * h(l);
             case 0x06: return w(l) * h(l) * 4;
             }
             return w(l) * h(l) * 2;
@@ -98,10 +99,13 @@ struct Screen {
                 r.c[3] = alpha;
                 return r;
             }
-            const uint32_t bytes = k == 0x01 || k == 0x1B ? 1 : k == 0x06 || k == 0x12 ? 4 : 2;
+            const uint32_t bytes = k == 0x01 || k == 0x1B || k == 0x00 || k == 0x13 || k == 0x19 || k == 0x1F ? 1 : k == 0x06 || k == 0x12 ? 4 : 2;
             const uint8_t* p = c->m.fetch(base + (linear() ? (uint32_t)y * (control1 >> 16) + (uint32_t)x * bytes : swizzle((uint32_t)x, (uint32_t)y, w(l), h(l)) * bytes), bytes);
             const uint32_t v = bytes == 1 ? p[0] : bytes == 2 ? p[0] | (uint32_t)p[1] << 8 : load(p);
             switch (k) {
+            case 0x00: case 0x13: return {{v / 255.0, v / 255.0, v / 255.0, 1}};
+            case 0x19: case 0x1F: return {{1, 1, 1, v / 255.0}};
+            case 0x28: case 0x17: return {{(v & 255) / 255.0, (v >> 8) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
             case 0x01: case 0x1B: return {{v / 255.0, v / 255.0, v / 255.0, v / 255.0}};
             case 0x02: return {{(v >> 10 & 31) / 31.0, (v >> 5 & 31) / 31.0, (v & 31) / 31.0, (double)(v >> 15)}};
             case 0x04: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
@@ -112,6 +116,8 @@ struct Screen {
             fail("a texture format the model doesn't know", k);
             return {};
         }
+        /* a byte as two's complement, 127 for 1 */
+        static double to_signed(double v) { const int b = (int)(v * 255 + 0.5); return (b < 128 ? b : b - 256) / 127.0; }
         static int wrap(int i, int n, uint32_t mode) {
             if (mode == 1) return ((i % n) + n) % n;
             if (mode == 2) { const int k = ((i % (2 * n)) + 2 * n) % (2 * n); return k < n ? k : 2 * n - 1 - k; }
@@ -120,7 +126,13 @@ struct Screen {
         }
         Texel at(int l, double u, double v, bool smooth) const {       /* u, v in texels of level 0 */
             const double x = u * w(l) / w(0), y = v * h(l) / h(0);
-            const auto get = [&](int i, int k) { return texel(l, wrap(i, (int)w(l), address & 15), wrap(k, (int)h(l), address >> 8 & 15)); };
+            const auto get = [&](int i, int k) {
+                Texel t = texel(l, wrap(i, (int)w(l), address & 15), wrap(k, (int)h(l), address >> 8 & 15));
+                static const int bit[4] = {29, 30, 31, 28};
+                for (int n = 0; n < 4; n++)
+                    if (filter >> bit[n] & 1) t.c[n] = to_signed(t.c[n]);
+                return t;
+            };
             if (!smooth) return get((int)std::floor(x + 1e-6), (int)std::floor(y + 1e-6));
             const double fx = std::floor(x - 0.5), fy = std::floor(y - 0.5), a = x - 0.5 - fx, b = y - 0.5 - fy;
             const Texel p[4] = {get((int)fx, (int)fy), get((int)fx + 1, (int)fy), get((int)fx, (int)fy + 1), get((int)fx + 1, (int)fy + 1)};
@@ -239,11 +251,45 @@ struct Screen {
         if (color == 3) v = ((v >> 16 & 255) * 31 + 127) / 255 << 11 | ((v >> 8 & 255) * 63 + 127) / 255 << 5 | ((v & 255) * 31 + 127) / 255;
         memcpy(p, &v, bytes_of(color));
     }
+    /* Where unit u reads its texture, for the coordinates given: its own, moved by another unit's texels, or two dot products.
+     * From xemu's psh.c; that coordinates of a bent unit aren't divided by q is what D3D8 says of its BUMPENVMAP too */
+    static Texel source(const Draw& d, int u, const double at[8][4]) {
+        if ((d.stages >> u * 5 & 31) != 1) fail("offsets from a unit that isn't a plain texture", u);
+        const double uv[2] = {at[T0 + u][0] / at[T0 + u][3], at[T0 + u][1] / at[T0 + u][3]}, none[2] = {0, 0};
+        return d.unit[u].sample(uv, none, none);
+    }
+    static void place(const Draw& d, int u, const double at[8][4], double uv[2]) {
+        const uint32_t stage = d.stages >> u * 5 & 31, other = opt(d.nv, 0x1E78);
+        const int from = u < 2 ? 0 : (int)(other >> (u == 2 ? 16 : 20) & 15);
+        const double* const own = at[T0 + u];
+        if (stage == 1) {
+            uv[0] = own[0] / own[3], uv[1] = own[1] / own[3];
+        } else if (stage == 6 && u) {
+            if (from >= u) fail("a unit bent by a later one", u, from);
+            const Texel t = source(d, from, at);
+            const uint32_t sign = d.unit[from].filter;
+            const double du = sign >> 31 & 1 ? t.c[2] : Unit::to_signed(t.c[2]), dv = sign >> 30 & 1 ? t.c[1] : Unit::to_signed(t.c[1]);
+            float m[4];
+            for (uint32_t i = 0; i < 4; i++) { const uint32_t v = d.nv.at(0x1B28 + (uint32_t)u * 64 + i * 4); memcpy(&m[i], &v, 4); }
+            uv[0] = own[0] + m[0] * du + m[2] * dv, uv[1] = own[1] + m[1] * du + m[3] * dv;
+        } else if (stage == 9 && u >= 2) {
+            if ((d.stages >> (u - 1) * 5 & 31) != 0x11) fail("the second dot product without the first", u);
+            for (int i = 0; i < 2; i++) {
+                const int n = u - 1 + i, src = n < 2 ? 0 : (int)(other >> (n == 2 ? 16 : 20) & 15);
+                if ((opt(d.nv, 0x1E74) >> (n - 1) * 4 & 7) != 1) fail("a dot product's mapping the model doesn't know", n);
+                const Texel t = source(d, src, at);
+                uv[i] = 0;
+                for (int k = 0; k < 3; k++) uv[i] += at[T0 + n][k] * (t.c[k] * 255 - 128) / 127;
+            }
+        } else {
+            fail("a texture stage the model doesn't know", stage);
+        }
+    }
     void pixel(const Draw& d, int x, int y, double z, const double at[8][4], const double ax[8][4], const double ay[8][4]) {
         const Nv& nv = d.nv;
         pixels++;
         NvCombiners k;
-        k.rounding = NvRounding::kFloat;
+        k.rounding = rounding;
         memset(k.r, 0, sizeof k.r);
         const auto sat = [](double v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
         const auto fog = argb(opt(nv, 0x02A8));      /* its order is A B G R */
@@ -255,13 +301,11 @@ struct Screen {
             double* const to = k.r[8 + u];
             to[0] = to[1] = to[2] = 0, to[3] = 1;
             if (!stage) continue;
-            if (stage != 1) fail("a texture stage the model doesn't know", stage);
+            if (stage == 0x11 && u && (d.stages >> (u + 1) * 5 & 31) == 9) continue;
             if (!(d.unit[u].control0 >> 30 & 1)) continue;
             double uv[2], dx[2], dy[2];
-            for (int i = 0; i < 2; i++) {
-                uv[i] = at[T0 + u][i] / at[T0 + u][3];
-                dx[i] = ax[T0 + u][i] / ax[T0 + u][3] - uv[i], dy[i] = ay[T0 + u][i] / ay[T0 + u][3] - uv[i];
-            }
+            place(d, u, at, uv), place(d, u, ax, dx), place(d, u, ay, dy);
+            for (int i = 0; i < 2; i++) dx[i] -= uv[i], dy[i] -= uv[i];
             reads++;
             const Texel t = d.unit[u].sample(uv, dx, dy);
             memcpy(to, t.c, sizeof t.c);
@@ -365,8 +409,8 @@ struct Screen {
         }
         const Vertex* v[3] = {&a, &b, &c};
         const double sign = area > 0 ? 1 : -1;
-        const int x0 = std::max(d.l, (int)std::floor(std::min({a.x, b.x, c.x}))), x1 = std::min(d.r, (int)std::ceil(std::max({a.x, b.x, c.x})) + 1);
-        const int y0 = std::max(d.t, (int)std::floor(std::min({a.y, b.y, c.y}))), y1 = std::min(d.b, (int)std::ceil(std::max({a.y, b.y, c.y})) + 1);
+        const int x0 = std::max(d.l, (int)std::floor(std::max(-1e6, std::min({a.x, b.x, c.x})))), x1 = std::min(d.r, (int)std::ceil(std::min(1e6, std::max({a.x, b.x, c.x}))) + 1);
+        const int y0 = std::max(d.t, (int)std::floor(std::max(-1e6, std::min({a.y, b.y, c.y})))), y1 = std::min(d.b, (int)std::ceil(std::min(1e6, std::max({a.y, b.y, c.y}))) + 1);
         const auto weights = [&](double px, double py, double e[3]) {
             for (int i = 0; i < 3; i++) {
                 const Vertex &p = *v[(i + 1) % 3], &q = *v[(i + 2) % 3];

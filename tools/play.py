@@ -5,14 +5,16 @@
   play.py --out DIR --pack GALAXY.GXP     your own pack, with its other parts beside it. It is only read
   play.py --out DIR --until title+3       a number of seconds since the start, or a place in the game, or seconds after one
   play.py --out DIR --press pad.txt       what the controller does
+  play.py --out DIR --stage EggStarGalaxy:2   starts in a stage, 2 is the scenario. For ten seconds, or --until stage+30
   play.py --out DIR --every 1             every picture; 0 for none
   play.py --out DIR --quiet               a made-up pack without sound files
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
-DIR/pictures.txt (a line for each picture).
+DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py.
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
-It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. The places, the format of pad
+It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. For --stage it has to be a
+developer build: GXB_DEVELOPER=1 python3 tools/build.py. The places, the format of pad
 scripts and what this doesn't show are in docs/testing.md, "Pictures without a console". SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
@@ -63,14 +65,26 @@ def made_up_pack(folder, size="stage"):
 
 
 def check_build(build):
-    names = build / "default.map"
-    if not names.exists() or "gxb::nv2a::device_start(" not in names.read_text(encoding="utf-8", errors="replace"):
+    """Is it a developer build? Ends if it doesn't start the game."""
+    path = build / "default.map"
+    names = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    if "gxb::nv2a::device_start(" not in names:
         sys.exit("there's no program that starts the game. Build it with: GXB_START_GAME=1 python3 tools/build.py")
+    return "_gxb_autopad_start" in names
+
+
+def stage_line(text):
+    """The script's line for --stage NAME or NAME:SCENARIO."""
+    name, _, scenario = text.partition(":")
+    if not name.isalnum() or len(name) > 31 or scenario not in ("", *"123456789"):
+        sys.exit(f"--stage {text}: it's a stage's name, such as EggStarGalaxy, and a scenario from 1 to 9, such as EggStarGalaxy:2")
+    return f"title stage {name} {scenario or 1}\n"
 
 
 class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
+        self.states, self.details = b"", b""  # of a developer build: tools/statehash.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
@@ -104,6 +118,10 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "sound":
                     rate, frames = map(int, rest.split())
                     result.sound = rate, process.stdout.read(frames * 4)
+                elif kind == "states":
+                    result.states = process.stdout.read(int(rest))
+                elif kind == "details":
+                    result.details = process.stdout.read(int(rest))
                 elif kind == "voices":
                     result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":
@@ -162,14 +180,21 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="the folder for the pictures; made if it isn't there")
     parser.add_argument("--pack", type=Path, help="GALAXY.GXP, or the folder with it. Without: a made-up one")
     parser.add_argument("--quiet", action="store_true", help="the made-up pack without sound files")
-    parser.add_argument("--until", default="file-select+2")
-    parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, and with --pack also B at the start")
+    parser.add_argument("--stage", metavar="NAME[:N]", help="starts there, in scenario N (1), right from the title. Needs a developer build")
+    parser.add_argument("--until", help="without: file-select+2, and with --stage stage+10")
+    parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, or nothing with --stage; and with --pack also B at the start")
     parser.add_argument("--every", type=int, default=30, metavar="N")
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     options = parser.parse_args()
     out = outside(options.out)
-    check_build(options.build)
-    script = options.press.read_text(encoding="utf-8") if options.press else (SKIP_CHECK if options.pack else "") + TO_FILE_SELECT
+    if not check_build(options.build) and options.stage:
+        sys.exit("only a developer build can start in a stage. Build it with: GXB_DEVELOPER=1 python3 tools/build.py")
+    if options.press:
+        script = options.press.read_text(encoding="utf-8")
+    else:
+        script = (SKIP_CHECK if options.pack else "") + ("" if options.stage else TO_FILE_SELECT)
+    script = (stage_line(options.stage) if options.stage else "") + script
+    until = options.until or ("stage+10" if options.stage else "file-select+2")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="gxb-play-") as folder, ThreadPoolExecutor() as pool:
         exe = program(folder)
@@ -183,12 +208,16 @@ def main():
             jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
-        result = play(exe, options.build, pack, options.until, options.every, script, image)
+        result = play(exe, options.build, pack, until, options.every, script, image)
         for job in jobs:
             job.result()
         took = time.monotonic() - started
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
+    for name, data in (("state.bin", result.states), ("state.txt", result.details)):
+        (out / name).unlink(missing_ok=True)
+        if data:
+            (out / name).write_bytes(data)
     lines = ["# " + COLUMNS]
     for number, seconds, steps, size, draws, pixels, copies, drawn in result.pictures:
         notes = " ".join(([] if drawn else ["not-drawn"]) + ([f"sha256:{hashes[number]}"] if number in hashes else []))

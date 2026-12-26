@@ -6,6 +6,7 @@
 #define GXB_TESTS_MODEL_MODELS_H
 #include <math.h>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 
@@ -69,7 +70,8 @@ struct Shape {
     std::vector<Vertex> v;
     std::vector<Batch> batches;
     bool skinned = false, floats = false, colors = true, uv = true;
-    int type = GXB_MTX_SINGLE, frac = 2;
+    int type = GXB_MTX_SINGLE, frac = 2, uv_frac = 12;
+    std::vector<uint16_t> source;                   /* which position of the source each vertex had, for fur. All shapes or none */
     int attributes() const { return (skinned ? GXB_GX_PNMTXIDX : 0) | GXB_GX_POS | GXB_GX_NRM | (colors ? GXB_GX_CLR(0) : 0) | (uv ? GXB_GX_TEX(0) : 0); }
 };
 struct Move { float sx = 1, sy = 1, tx = 0, ty = 0; int turn = 0; };       /* of a texture, around its middle */
@@ -78,12 +80,16 @@ struct Material {
     int mode = 1, cull = 2;                         /* 1: solid, 2: holes, 4: see-through */
     Color8 color = {{255, 255, 255, 255}}, ambient = {{50, 50, 50, 255}};
     bool vertex_color = true, light = false;
-    int texture = 0;                                /* -1: none */
+    int texture = 0, second = -1;                   /* -1: none. The second has a number and nothing else: NormalMapBase draws with it */
     int source = 4, mapping = 0;                    /* GXTexGenSrc: 0 position, 1 normal, 4 the vertex's; J3DTexMtxInfo's kind */
     Move move;
     bool registers = false;                         /* times register 0, times constant 0 */
     std::array<int, 4> c0 = {{255, 255, 255, 255}};
     Color8 k0 = {{255, 255, 255, 255}};
+    bool projected = false;                         /* its matrix has three rows, and the texture is found by dividing */
+    std::array<float, 6> bend = {};                 /* the texture is moved by the second one, which is where the vertices say; */
+    int bend_power = 0;                             /* the matrix times 2 to this. No bend: all 0 */
+    bool bends() const { return second >= 0 && std::any_of(bend.begin(), bend.end(), [](float v) { return v != 0; }); }
 };
 struct Joint { std::string name; int parent; Pose pose; std::vector<int> shapes; };   /* a shape's number is its material's */
 struct Envelope { std::vector<std::pair<int, float>> parts; };
@@ -172,7 +178,7 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
         l.pos_frac = (uint8_t)(s.floats ? 0 : s.frac);
         slot(GXB_SLOT_NRM, GXB_NV_CMP, 4);
         if (s.colors) slot(GXB_SLOT_COL0, GXB_NV_RGBA8, 4);
-        if (s.uv) slot(GXB_SLOT_TEX(0), GXB_NV_S16X2, 4), l.tex_frac[0] = 12;
+        if (s.uv) slot(GXB_SLOT_TEX(0), GXB_NV_S16X2, 4), l.tex_frac[0] = (uint8_t)s.uv_frac;
         GxbMeshShape r = {};
         gpu.align(32);
         r.vtx_off = (uint32_t)gpu.size(), r.first_vertex = head.vertex_count, r.vertex_count = (uint16_t)s.v.size();
@@ -190,7 +196,7 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
             }
             gpu.u32(packed(v.n));
             if (s.colors) gpu.raw(v.c.data(), 4);
-            if (s.uv) gpu.u16((int)lround(v.u * 4096)), gpu.u16((int)lround(v.v * 4096));
+            if (s.uv) gpu.u16((int)lround(v.u * (1 << s.uv_frac))), gpu.u16((int)lround(v.v * (1 << s.uv_frac)));
         }
         for (const Batch& b : s.batches) {
             GxbMeshBatch w = {};
@@ -221,10 +227,17 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
     head.batches_off = head.layouts_off + (uint32_t)(layouts.size() * sizeof layouts[0]), head.batch_count = (uint16_t)batches.size();
     head.palette_off = head.batches_off + (uint32_t)(batches.size() * sizeof batches[0]), head.palette_count = (uint32_t)palette.size();
     head.draw_mtx_count = (uint16_t)(m.joints.size() + m.envelopes.size()), head.src_pos_count = head.vertex_count;
+    std::vector<uint16_t> source;
+    for (const Shape& s : m.shapes) source.insert(source.end(), s.source.begin(), s.source.end());
+    if (!source.empty()) {
+        head.flags = GXB_MESH_HAS_SRC_POS, head.src_pos_off = head.palette_off + (uint32_t)palette.size() * 2;
+        head.src_pos_count = *std::max_element(source.begin(), source.end()) + 1u;
+    }
     memcpy(head.first_pos, m.shapes[0].v[0].p.data(), 12), memcpy(head.first_nrm, m.shapes[0].v[0].n.data(), 12);
     out.put(head);
     out.raw(shapes.data(), shapes.size() * sizeof shapes[0]), out.raw(layouts.data(), layouts.size() * sizeof layouts[0]);
     out.raw(batches.data(), batches.size() * sizeof batches[0]), out.raw(palette.data(), palette.size() * 2);
+    out.raw(source.data(), source.size() * 2);
     out.align(32);
     head.cpu_size = (uint32_t)(out.size() - start), out.set(start, head);
     vertices = gpu.b, commands = cmd.b;
@@ -242,10 +255,12 @@ inline void write_materials(const Model& m, Bytes& f) {
             const size_t at = f.size();
             for (int k = 0; k < 0x14C; k++) f.u8(0xFF);
             const auto one = [&](size_t offset, size_t value) { f.set(at + offset, (uint16_t)value); };
-            const uint8_t first[8] = {(uint8_t)x.mode, (uint8_t)i, 0, (uint8_t)(x.texture >= 0), (uint8_t)x.registers, 0, (uint8_t)(x.mode == 4), 0};
+            const uint8_t first[8] = {(uint8_t)x.mode, (uint8_t)i, 0, (uint8_t)(x.bends() ? 2 : x.texture >= 0), (uint8_t)x.registers, 0, (uint8_t)(x.mode == 4), 0};
             memcpy(&f.b[at], first, 8);
             one(0x08, i), one(0x0C, i * 2), one(0x0E, i * 2 + 1), one(0x14, i);
             if (x.texture >= 0) one(0x28, i), one(0x48, i), one(0x84, i);
+            if (x.second >= 0) one(0x86, n + i);
+            if (x.bends()) one(0x2A, n);
             one(0xBC, x.texture >= 0 ? 0 : 1), one(0xE4, x.texture >= 0 ? 0 : 1), one(0x104, 0);
             if (x.registers) one(0xBE, 2), one(0xC0, 2), one(0xE6, 2), one(0xE8, 3), one(0x106, 0), one(0x108, 0);
             for (size_t k = 0; k < 4; k++) one(0x94 + k * 2, i), one(0xDC + k * 2, i), one(0x124 + k * 2, 0);
@@ -254,6 +269,18 @@ inline void write_materials(const Model& m, Bytes& f) {
     });
     table(f, b, 0x10, [&] { for (size_t i = 0; i < n; i++) f.u16((int)i); });
     table(f, b, 0x14, [&] { std::vector<std::string> l; for (const auto& x : m.materials) l.push_back(x.name); names(f, l); });
+    if (std::any_of(m.materials.begin(), m.materials.end(), [](const Material& x) { return x.bends(); })) each(0x18, [&](const Material& x) {
+        const size_t at = f.size();
+        for (int v : {(int)x.bends(), (int)x.bends(), 255, 255, 1, 1, 255, 255}) f.u8(v);      /* one of coordinate 1 and map 1 */
+        for (int k = 0; k < 12; k++) f.u8(255);
+        for (int k = 0; k < 3; k++) {
+            for (float v : x.bend) f.f32(v);
+            for (int v : {x.bend_power, 255, 255, 255}) f.u8(v);
+        }
+        for (int k = 0; k < 4; k++) for (int v : {0, 0, 255, 255}) f.u8(v);
+        for (int k = 0; k < 16; k++) for (int v : {0, 0, k || !x.bends() ? 0 : 7, k || !x.bends() ? 0 : 1, 0, 0, 0, 0, 0, 255, 255, 255}) f.u8(v);
+        while (f.size() < at + 0x138) f.u8(0);
+    });
     each(0x1C, [&](const Material& x) { f.u32((uint32_t)x.cull); });
     each(0x20, [&](const Material& x) { f.raw(x.color.data(), 4); });
     table(f, b, 0x24, [&] { f.u8(1); });
@@ -265,15 +292,21 @@ inline void write_materials(const Model& m, Bytes& f) {
         }
     });
     each(0x2C, [&](const Material& x) { f.raw(x.ambient.data(), 4); });
-    table(f, b, 0x34, [&] { f.u8(0), f.u8(1); });
-    each(0x38, [&](const Material& x) { f.u8(1), f.u8(x.source), f.u8(30), f.u8(255); });
+    table(f, b, 0x34, [&] { f.u8(0), f.u8(1), f.u8(2); });
+    table(f, b, 0x38, [&] {
+        for (const Material& x : m.materials) f.u8(!x.projected), f.u8(x.source), f.u8(30), f.u8(255);
+        for (int v : {1, 4, 60, 255}) f.u8(v);
+    });
     each(0x40, [&](const Material& x) {
-        f.u8(1), f.u8(x.mapping), f.u16(0xFFFF);
+        f.u8(!x.projected), f.u8(x.mapping), f.u16(0xFFFF);
         f.f32(0.5f), f.f32(0.5f), f.f32(0.5f), f.f32(x.move.sx), f.f32(x.move.sy);
         f.u16(x.move.turn), f.u16(0xFFFF), f.f32(x.move.tx), f.f32(x.move.ty);
         for (int k = 0; k < 16; k++) f.f32(k % 5 ? 0.0f : 1.0f);
     });
-    each(0x48, [&](const Material& x) { f.u16(x.texture < 0 ? 0 : x.texture); });
+    table(f, b, 0x48, [&] {
+        for (const Material& x : m.materials) f.u16(x.texture < 0 ? 0 : x.texture);
+        for (const Material& x : m.materials) f.u16(x.second < 0 ? 0 : x.second);
+    });
     table(f, b, 0x4C, [&] { for (int v : {0, 0, 4, 255, 255, 255, 4, 255, 255, 255, 255, 255}) f.u8(v); });
     each(0x50, [&](const Material& x) { for (int v : x.c0) f.u16(v); });
     each(0x54, [&](const Material& x) { f.raw(x.k0.data(), 4); });

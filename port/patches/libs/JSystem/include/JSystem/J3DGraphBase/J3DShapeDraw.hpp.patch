@@ -1,7 +1,7 @@
 diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
 --- a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
 +++ b/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp
-@@ -1,27 +1,27 @@
+@@ -1,27 +1,30 @@
  #pragma once
  
 +#include "gxb/mesh.h"
@@ -25,10 +25,12 @@ diff --git a/libs/JSystem/include/JSystem/J3DGraphBase/J3DShapeDraw.hpp b/libs/J
      }
      u32 getDisplayListSize() const {
 -        return mDisplayListSize;
--    }
++        return 0;
+     }
 -    void setDisplayListSize(u32 size) {
 -        mDisplayListSize = size;
-+        return 0;
++    const GxbMesh* getMesh() const {
++        return mMesh;
      }
  
  private:

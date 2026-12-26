@@ -1,0 +1,99 @@
+diff --git a/src/Game/Map/WhirlPoolAccelerator.cpp b/src/Game/Map/WhirlPoolAccelerator.cpp
+--- a/src/Game/Map/WhirlPoolAccelerator.cpp
++++ b/src/Game/Map/WhirlPoolAccelerator.cpp
+@@ -4,6 +4,9 @@
+ #include "Game/Util.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ GXColor sWhirlPoolAcceleratorTevReg1 = {0x00, 0x34, 0x52, 0xFF};
+ GXColor sWhirlPoolAcceleratorTevReg2 = {0x7C, 0xA9, 0xBD, 0xFF};
+@@ -23,6 +26,59 @@ WhirlPoolPoint::WhirlPoolPoint(const TVec3f& rPosition, const TVec3f& rDirection
+     MR::normalize(&mNormal);
+ }
+ 
++#ifdef GXB_PORT
++// Six corners for each point, and the first one again, where the texture ends
++unsigned int* WhirlPoolPoint::strips(s32 num, unsigned int* pWords) {
++    const u32 room = gxb_water_words(6, 6 * num * 2);
++    unsigned int* pStrips = new unsigned int[room];
++    GxbWaterStrips list;
++    gxb_water_strips(&list, pStrips, room);
++    for (s32 side = 0; side < 6; side++) {
++        gxb_water_strip(&list);
++        for (s32 i = 0; i < num; i++) {
++            gxb_water_index(&list, i * 7 + side);
++            gxb_water_index(&list, i * 7 + side + 1);
++        }
++    }
++    *pWords = gxb_water_end(&list);
++    return pStrips;
++}
++
++void WhirlPoolPoint::draw(WhirlPoolPoint* const* pPoints, s32 num, f32 rotation, f32 sway, const unsigned int* pStrips, unsigned int stripsNum) {
++    static const f32 sCorner[7][2] = {{0.5f, 0.70710677f},   {-0.5f, 0.70710677f}, {-1.0f, 0.0f},       {-0.5f, -0.70710677f},
++                                      {0.5f, -0.70710677f}, {1.0f, 0.0f},         {0.5f, 0.70710677f}};
++    GxbWaterPoint* pTo = gxb_water_points(num * 7);
++    if (pTo == nullptr) {
++        return;
++    }
++
++    TVec3f offset(0.0f, 0.0f, sway);
++    TPos3f turn;
++    turn.identity();
++    MR::makeMtxRotate(turn, 0.0f, rotation, 0.0f);
++    turn.mult(offset, offset);
++    MR::makeMtxRotate(turn, 0.0f, 25.0f, 0.0f);
++
++    for (s32 i = 0; i < num; i++) {
++        const WhirlPoolPoint* pPoint = pPoints[i];
++        TVec3f middle(pPoint->mPosition);
++        middle.add(offset);
++        turn.mult(offset, offset);
++
++        for (s32 k = 0; k < 7; k++, pTo++) {
++            const f32 side = sCorner[k][0] * pPoint->mRadius, normal = sCorner[k][1] * pPoint->mRadius;
++            pTo->x = middle.x + pPoint->mSide.x * side + pPoint->mNormal.x * normal;
++            pTo->y = middle.y + pPoint->mSide.y * side + pPoint->mNormal.y * normal;
++            pTo->z = middle.z + pPoint->mSide.z * side + pPoint->mNormal.z * normal;
++            pTo->more = gxb_water_white(pPoint->mAlpha);
++            pTo->s = pPoint->mTexCoord + k / 6.0f;
++            pTo->t = i;
++        }
++    }
++    gxb_water_draw(GXB_WATER_COLOR, pStrips, stripsNum);
++}
++#endif
++
+ WhirlPoolAccelerator::WhirlPoolAccelerator(const char* pName)
+     : LiveActor(pName), mRadius(100.0f), mHeight(100.0f), mAxis(0.0f, 1.0f, 0.0f), mPointCount(), mPoints(), mRotation(),
+       mTexOffsetU0(MR::getRandom()), mTexOffsetV0(MR::getRandom()), mTexture(), mClippingCenter(0.0f, 0.0f, 0.0f) {
+@@ -101,10 +157,17 @@ void WhirlPoolAccelerator::initPoints() {
+         rotation.mult(normal, normal);
+         angle -= 10.0f;
+     }
++#ifdef GXB_PORT
++    mStrips = WhirlPoolPoint::strips(mPointCount, &mStripsNum);
++#endif
+ }
+ 
+ void WhirlPoolAccelerator::draw() const {
+     loadMaterial();
++#ifdef GXB_PORT
++    gxb_water_coord(0, 1, 1.0f, 0.02f, mTexOffsetU0, mTexOffsetV0);
++    WhirlPoolPoint::draw(mPoints, mPointCount, mRotation, 30.0f, mStrips, mStripsNum);
++#else
+     f32 u0 = mTexOffsetU0;
+     f32 nextU0 = 1.0f / 6.0f + u0;
+ 
+@@ -129,6 +192,7 @@ void WhirlPoolAccelerator::draw() const {
+     nextU0 += 1.0f / 6.0f;
+ 
+     drawPlane(1.0f, 0.0f, 0.5f, 0.70710677f, u0, nextU0);
++#endif
+ }
+ 
+ void WhirlPoolAccelerator::drawPlane(f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 u1) const {

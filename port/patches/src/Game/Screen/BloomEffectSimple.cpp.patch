@@ -13,18 +13,21 @@ diff --git a/src/Game/Screen/BloomEffectSimple.cpp b/src/Game/Screen/BloomEffect
  
  namespace {
      // static const s32 sLen = _;
-@@ -45,6 +50,10 @@ void BloomEffectSimple::draw() const {
+@@ -45,6 +50,13 @@ void BloomEffectSimple::draw() const {
          return;
      }
  
 +#ifdef GXB_PORT
++    if (gxb_bloom == 2) {
++        return;
++    }
 +    gxb_fx_bloom_simple(mMaskFilter, mThreshold, u8(255.0f * mIntensity * getFadeIntensity()), MR::isScreen16Per9());
 +    ImageEffectLocalUtil::setupDrawTexture();
 +#else
      CopyFilterNegater copyFilterNegator;
  
      ::TexSpec texSpec;
-@@ -89,6 +98,7 @@ void BloomEffectSimple::draw() const {
+@@ -89,6 +101,7 @@ void BloomEffectSimple::draw() const {
      ImageEffectLocalUtil::drawTexture(_20, 4, 0, 255, ImageEffectLocalUtil::TexDrawType_0);
      const u8 alpha = 255.0f * mIntensity * getFadeIntensity();
      ImageEffectLocalUtil::drawTexture(_28, 1, 0, alpha, ImageEffectLocalUtil::TexDrawType_1);

@@ -612,7 +612,9 @@ void tempo() {
     double early = 0.0, late = 0.0, base = -1.0;
     log_lines.clear();
     while (test_now - begin < 600000000000ull) {
-        test_now += 2497777 + random() % 200000 + (random() % 5 == 0 ? random() % 6000000 : 0) + (random() % 2000 == 0 ? 60000000 : 0);
+        test_now += 2497777 + random() % 200000;
+        if (random() % 5 == 0) test_now += random() % 6000000;
+        if (random() % 2000 == 0) test_now += 60000000;
         const unsigned before = game_steps();
         game_round();
         most = std::max(most, game_steps() - before);

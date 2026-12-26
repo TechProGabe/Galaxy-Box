@@ -16,7 +16,6 @@
 namespace {
 
 constexpr u32 kRam = 64 * 1024 * 1024, kPage = 4096;
-constexpr u64 kInstruction = 2;  // ns. 733 MHz, and memory that is slow
 constexpr u64 kQuantum = 20'000'000;
 constexpr u32 kCachedView = 0x80000000, kCombinedView = 0xF0000000;
 
@@ -217,7 +216,7 @@ Machine::Machine(const std::string& build) : pages_(kRam / kPage) {
         }
     }
     close(ram);
-    memset(memory + kCachedView, 0xCD, kRam);
+    memset(memory + kCachedView, dirt, kRam);
 
     struct sigaction action = {};
     action.sa_sigaction = on_signal;
@@ -500,7 +499,7 @@ Thread& Machine::new_thread(u32 stack_bytes, u32 tls_bytes) {
     t.stack_low = next_system_;
     t.stack_high = t.stack_low + stack_bytes;
     commit(t.stack_low, stack_bytes);
-    memset(memory + t.stack_low, 0xCD, stack_bytes);
+    memset(memory + t.stack_low, dirt, stack_bytes);
     t.object = (t.stack_high + 0xFFFF) & ~0xFFFFu;
     commit(t.object, 0x2000);
     next_system_ = t.object + 0x10000;
@@ -646,12 +645,12 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
                         t->cpu.step();
                         memory[ip] = 0xF1;
                     }
-                    now += kInstruction;
+                    now += instruction_ns;
                     continue;
                 }
                 for (int i = 0; i < 64 && memory[t->cpu.ip] != 0xF1; ++i) {
                     t->cpu.step();
-                    now += kInstruction;
+                    now += instruction_ns;
                 }
             }
             running = 0;

@@ -1,0 +1,23 @@
+diff --git a/src/Game/Util/DirectDraw.cpp b/src/Game/Util/DirectDraw.cpp
+--- a/src/Game/Util/DirectDraw.cpp
++++ b/src/Game/Util/DirectDraw.cpp
+@@ -12,6 +12,9 @@
+ #include <revolution/gx/GXEnum.h>
+ #include <revolution/gx/GXGeometry.h>
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/misc.h"
++#endif
+ 
+ namespace {
+     static Mtx mViewMtx;
+@@ -576,6 +579,9 @@ namespace TDDraw {
+ 
+     void tileConversion8(u8* pTexture, u32 width, u32 height) {
+         tileConversion8Impl(pTexture, width, height, tileBuffer);
++#ifdef GXB_PORT
++        gxb_texels_tiled(pTexture, width, height, GX_TF_I8, 0);
++#endif
+     }
+ 
+     inline void tileConversion16Impl(u16* pTexture, u32 width, u32 height, u8* pBuffer) {

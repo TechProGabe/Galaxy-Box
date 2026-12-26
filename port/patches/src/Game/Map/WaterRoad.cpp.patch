@@ -1,0 +1,100 @@
+diff --git a/src/Game/Map/WaterRoad.cpp b/src/Game/Map/WaterRoad.cpp
+--- a/src/Game/Map/WaterRoad.cpp
++++ b/src/Game/Map/WaterRoad.cpp
+@@ -30,6 +30,9 @@
+ #include <revolution/gx/GXTransform.h>
+ #include <revolution/gx/GXVert.h>
+ #include <revolution/wpad.h>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ void WaterRoad_DUMMY() {
+     TVec3f a, b;
+@@ -174,6 +177,57 @@ void WaterRoadModelInfo::initPoints(WaterRoad* pRoad) {
+     }
+ }
+ 
++#ifdef GXB_PORT
++// A line of points has its first one again at the end, with the texture once around
++void WaterRoadModelInfo::initDisplayList() {
++    const u32 room = gxb_water_words(mNumLoopPoints, mNumLoopPoints * mNumLinePoints * 2);
++    unsigned int* pWords = new unsigned int[room];
++    GxbWaterStrips strips;
++    gxb_water_strips(&strips, pWords, room);
++    for (s32 loopIdx = 0; loopIdx < mNumLoopPoints; loopIdx++) {
++        gxb_water_strip(&strips);
++        for (s32 lineIdx = 0; lineIdx < mNumLinePoints; lineIdx++) {
++            gxb_water_index(&strips, lineIdx * (mNumLoopPoints + 1) + loopIdx);
++            gxb_water_index(&strips, lineIdx * (mNumLoopPoints + 1) + loopIdx + 1);
++        }
++    }
++    mDispList = reinterpret_cast< u8* >(pWords);
++    mDispListLength = gxb_water_end(&strips);
++}
++
++void WaterRoadModelInfo::drawPoints(const WaterRoad* pRoad) const {
++    if (mIsLow) {
++        loadMaterialLow();
++        gxb_water_unit_normals(3, 0);
++    } else {
++        loadMaterialHigh(nullptr);
++        gxb_water_coord(2, 2, ::sTexRateU2, ::sTexRateV2, pRoad->mTexUV2.x, pRoad->mTexUV2.y);
++        gxb_water_unit_normals(4, 0);
++    }
++    gxb_water_coord(0, 0, ::sTexRateU0, ::sTexRateV0, pRoad->mTexUV0.x, pRoad->mTexUV0.y);
++    gxb_water_coord(1, 1, ::sTexRateU1, ::sTexRateV1, pRoad->mTexUV1.x, pRoad->mTexUV1.y);
++
++    GxbWaterPoint* pTo = gxb_water_points(mNumLinePoints * (mNumLoopPoints + 1));
++    if (pTo == nullptr) {
++        return;
++    }
++
++    for (s32 lineIdx = 0; lineIdx < mNumLinePoints; lineIdx++) {
++        for (s32 loopIdx = 0; loopIdx <= mNumLoopPoints; loopIdx++, pTo++) {
++            const s32 idx = calcPointIndex(lineIdx, loopIdx == mNumLoopPoints ? 0 : loopIdx);
++            const TVec3f& rPos = mPoints[idx];
++            const TVec3s& rNormal = mNormals[idx];
++            pTo->x = rPos.x;
++            pTo->y = rPos.y;
++            pTo->z = rPos.z;
++            pTo->more = gxb_water_normal(rNormal.x / 32768.0f, rNormal.y / 32768.0f, rNormal.z / 32768.0f);
++            pTo->s = loopIdx;
++            pTo->t = mRailCoords[lineIdx];
++        }
++    }
++    gxb_water_draw(GXB_WATER_NORMAL, reinterpret_cast< const unsigned int* >(mDispList), mDispListLength);
++}
++#else
+ void WaterRoadModelInfo::initDisplayList() {
+     MR::ProhibitSchedulerAndInterrupts scheduler(false);
+ 
+@@ -191,6 +245,7 @@ void WaterRoadModelInfo::initDisplayList() {
+     mDispListLength = GDGetGDLObjOffset(&obj);
+     DCStoreRange(mDispList, length);
+ }
++#endif
+ 
+ void WaterRoadModelInfo::sendGD() const {
+     f32 texU0A = 0.0f;
+@@ -864,12 +919,20 @@ void WaterRoad::draw() const {
+     boundedPos.z = MR::clamp(MR::getPlayerPos()->z, mBoundingBox.i.z, mBoundingBox.f.z);
+ 
+     if (MR::getPlayerPos()->distance(boundedPos) > ::sDistanceToLow) {
++#ifdef GXB_PORT
++        mModelInfoLow->drawPoints(this);
++#else
+         mModelInfoLow->drawGD();
++#endif
+     } else {
+         mIndirect->load(GX_TEXMAP1);
+         mtx[0][2] = mTexUV2.x;
+         mtx[1][2] = mTexUV2.y;
+         GXLoadTexMtxImm(mtx, 0x24, GX_MTX2x4);
++#ifdef GXB_PORT
++        mModelInfoHigh->drawPoints(this);
++#else
+         mModelInfoHigh->drawGD();
++#endif
+     }
+ }

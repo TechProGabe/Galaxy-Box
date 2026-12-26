@@ -23,10 +23,12 @@ struct Console : Machine {
 
     std::unique_ptr<Gpu> gpu;                      // with `draws`
 
-    explicit Console(const std::string& build, bool draws = false) : Machine(build) {
+    // own_saves: src/sdk/nand's functions run as they are. Only for a script that the game plays: then they don't touch the drive
+    explicit Console(const std::string& build, bool draws = false, bool own_saves = false) : Machine(build) {
         if (draws) gpu = std::make_unique<Gpu>(*this);
         replace_simple("gxb_log", [this](Thread& t) {
             say(format(arg(t, 0), t.cpu.r[ESP] + 8));
+            if (logged) logged(log.back());
             return 0;
         });
         replace_simple("gxb_fatal", [this](Thread& t) -> u32 {
@@ -64,8 +66,9 @@ struct Console : Machine {
                 observe(name, [this](Thread& t) { gpu->asked(arg(t, 0)); });
             }
         }
-        drive();
+        if (!own_saves) drive();
     }
+    std::function<void(const std::string& line)> logged;  // by the game
 
     // A controller in port 1 that holds `buttons` (GXB_PAD_ bits, include/gxb/pad.h) and presses `pressure` (A first). Before power_on().
     u32 buttons = 0;
@@ -144,6 +147,7 @@ struct Console : Machine {
         s.t.cpu.fcw = 0x027F;  // gxb_float_mode_set
         s.call("gxb_mem_hold");
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
+        if (files.count("script.txt")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
         s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);

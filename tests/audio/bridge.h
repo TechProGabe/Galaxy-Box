@@ -72,7 +72,7 @@ void game_scene(const char* stage, int scenario, int luigi);
 int game_scene_loading(void);
 int game_bank_loaded(int number);  // or any of its files
 struct GameWaves {
-    unsigned notes, late, missed, read_kb, broken, worst_ms, there, waves, used;
+    unsigned notes, late, missed, read_kb, broken, worst_ms, there, waves, used, no_place;
 };
 void game_waves_stats(GameWaves* out);
 

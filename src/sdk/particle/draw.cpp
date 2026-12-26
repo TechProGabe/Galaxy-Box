@@ -559,10 +559,15 @@ void stages(const Job& j, const JPAExTexShape* more) {
         GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD1, GX_TEXMAP2);
         GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
         GXSetIndTexMtx(GX_ITM_0, reinterpret_cast<const f32(*)[3]>(more->getIndTexMtx()), more->getExpScale());
-        GXSetTevIndirect(GX_TEVSTAGE0, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_STU, GX_ITM_0, GX_ITW_OFF, GX_ITW_OFF, 0, 0, GX_ITBA_OFF);
+        const auto bend = [](GXTevStageID id) {
+            GXSetTevIndirect(id, GX_INDTEXSTAGE0, GX_ITF_8, GX_ITB_STU, GX_ITM_0, GX_ITW_OFF, GX_ITW_OFF, 0, 0, GX_ITBA_OFF);
+        };
+        bend(GX_TEVSTAGE0);
+        if (j.second_c1) bend(GX_TEVSTAGE1);  // the other half of the first
         indirect++, gens++;
     }
     if (!indirect) GXSetTevDirect(GX_TEVSTAGE0);  // for children: setGX() came before their parents
+    if (!indirect || !j.second_c1) GXSetTevDirect(GX_TEVSTAGE1);
     if (more && more->isUseSecTex()) {
         const GXTexCoordID uv = static_cast<GXTexCoordID>(gens++);
         GXSetTexCoordGen2(uv, GX_TG_MTX2x4, raw, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);

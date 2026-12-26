@@ -16,6 +16,7 @@
 namespace {
 
 constexpr uint32_t kRoomBytes = 3200u * 1024 - 0x4000 - 2 * 20 * kStreamBlock;
+constexpr uint32_t kAllFits = kRoomBytes - kRoomBytes / 32;  // up to here waves.cpp reads everything ahead: a little is lost between the waves
 const int kStatic[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 11};
 const char* const kStages[] = {
     "HellProminenceGalaxy", "OceanRingGalaxy", "OceanFloaterLandGalaxy", "OceanPhantomCaveGalaxy", "EggStarGalaxy", "StarDustGalaxy", "BattleShipGalaxy",
@@ -37,12 +38,23 @@ std::deque<std::map<int, MadeBank>> all_banks;  // each with its own files: what
 std::deque<std::string> names;
 std::vector<TestFile> files;
 
+// The library's own distributions and std::shuffle differ from one computer to the next, and so does the order in which the arguments of a
+// call are worked out. So: these, and never two random numbers in one call.
+double bell(std::mt19937& random) {
+    double sum = -6.0;
+    for (int i = 0; i < 12; ++i) sum += random() / 4294967296.0;
+    return sum;
+}
+template <class T> void shuffle(std::vector<T>& list, std::mt19937& random) {
+    for (size_t i = list.size(); i > 1; --i) std::swap(list[i - 1], list[random() % i]);
+}
+
 // A block: file, wave, place.
 uint32_t mark(int file, uint32_t wave) { return static_cast<uint32_t>(file) << 16 | wave | 0x80000000u; }
 
 // `each`: bytes in one file of a bank. Most sounds are short and a few are long, as in any such collection.
-void make_banks(uint32_t each_static, uint32_t each_scene) {
-    std::mt19937 random(77);
+void make_banks(uint32_t each_static, uint32_t each_scene, uint32_t seed = 77) {
+    std::mt19937 random(seed);
     for (int number = 0; number < 48; ++number) game_no_bank(number);
     all_banks.emplace_back();
     for (int number = 0; number < 48; ++number) {
@@ -58,9 +70,8 @@ void make_banks(uint32_t each_static, uint32_t each_scene) {
             names.push_back("set" + std::to_string(all_banks.size()) + "bank" + std::to_string(number) + "_" + std::to_string(file) + ".aw");
             group.file = names.back();
             made.files.emplace_back();
-            std::normal_distribution<double> size(log(9000.0), 1.1);
             for (uint32_t bytes = 0; bytes < most && id < 230;) {
-                const uint32_t blocks = static_cast<uint32_t>(std::min(std::max(exp(size(random)), 400.0), 400000.0)) / 36;
+                const uint32_t blocks = static_cast<uint32_t>(std::min(std::max(exp(log(9000.0) + 1.1 * bell(random)), 400.0), 400000.0)) / 36;
                 Wave wave = {id, 24000.0f, blocks, random() % 6 ? 0xFFFFFFFF : 0, 0, 60, nullptr};
                 group.waves.push_back(wave);
                 made.files.back().push_back({blocks * 36, wave.loop_block == 0, static_cast<int>(files.size()) + file});
@@ -181,11 +192,33 @@ void go(const char* stage, int scenario, int luigi, unsigned& most_ms) {
     most_ms = std::max(most_ms, static_cast<unsigned>(count * kStep * 1000.0));
 }
 
+// The bytes of a scene, and how many of the `held` waves aren't in it.
+uint32_t scene_bytes(const std::vector<int>& loaded, int luigi, const std::set<uint32_t>& held, int& others) {
+    std::set<int> there;
+    uint32_t bytes = 0;
+    const auto add = [&](const std::vector<MadeWave>& waves) {
+        for (const MadeWave& wave : waves) bytes += wave.bytes, there.insert(wave.file);
+    };
+    for (int number : kStatic) add(banks[number].files[0]);
+    for (int number : loaded) add(banks[number].files[number == 34 ? static_cast<size_t>(1 + luigi) : 0]);
+    others = 0;
+    for (uint32_t who : held) others += !there.count(static_cast<int>(who >> 16 & 0x7FFF));
+    return bytes;
+}
+bool reading() {
+    for (int number = 0; number < 48; ++number) {
+        if (game_waves_busy(number)) return true;
+    }
+    return false;
+}
+
+// What is promised, for each scene and whatever came before it: once a scene that fits has been read, no note waits for the disk. With one
+// exception: a wave that notes of the scene before still play can't be moved, and may leave no stretch that is long enough for another.
 // `busy`: the game loads files of 4 MB from all over the disk the whole time, and every read is the worst that a disk can do.
-void scenes(const char* what, uint32_t each_static, uint32_t each_scene, bool fits, double s, bool busy = false) {
+void scenes(const char* what, uint32_t each_static, uint32_t each_scene, bool fit, double s, bool busy = false, uint32_t seed = 31) {
     game_reset();
     chip.keep = false;
-    make_banks(each_static, each_scene);
+    make_banks(each_static, each_scene, seed + 46);  // another disc each time
     asked.clear();
     std::unique_ptr<Loads> loads(busy ? new Loads(2, 4 << 20) : nullptr);
     drive.worst = busy;
@@ -193,29 +226,47 @@ void scenes(const char* what, uint32_t each_static, uint32_t each_scene, bool fi
     unsigned loading = 0;
     while (game_scene_loading()) steps(1);
     Player player;
-    std::mt19937 random(31);
+    std::mt19937 random(seed);
+    player.random.seed(seed + 1000);
     add_up();
     sum = {};
     uint32_t most = 0, least = 0xFFFFFFFF;
-    int full = 0, all = 0;
+    int full = 0, all = 0, cut = 0;
     const char* largest = "";
     std::vector<const char*> stages(std::begin(kStages), std::end(kStages));
-    std::shuffle(stages.begin(), stages.end(), random);
+    shuffle(stages, random);
     int last = 0;
     for (const char* stage : stages) {
         const int luigi = random() % 5 == 0;
         // Notes go on playing while the files under them are dropped.
         player.play(scene_banks(), last, 0.2, 40.0);
         last = luigi;
+        std::set<uint32_t> held;
+        for (const Playing& p : playing) {
+            if (p.who) held.insert(p.who);
+        }
         go(stage, 1 + static_cast<int>(random() % 6), luigi, loading);
         std::vector<int> loaded = scene_banks();
-        uint32_t bytes = 0;
-        for (int number : kStatic) bytes += banks[number].bytes;
-        for (int number : loaded) bytes += number == 34 ? banks[34].bytes / 3 : banks[number].bytes;
+        int others;
+        const uint32_t bytes = scene_bytes(loaded, luigi, held, others);
         if (bytes > most) most = bytes, largest = stage;
         least = std::min(least, bytes);
-        full += bytes <= kRoomBytes, ++all;
+        full += bytes <= kAllFits, ++all;
+        // The game doesn't wait for banks that it has all the time, though they may have to be read again. And notes of the last scene
+        // that still wait give up after half a second.
+        for (int i = 0; i < 20000 && reading(); ++i) steps(1);
+        CHECK(!reading(), "%s is read forever", stage);
+        steps(250);
+        add_up();
+        const unsigned late = sum.late;
         player.play(loaded, luigi, s, 10.0);
+        add_up();
+        if (bytes > kAllFits) continue;
+        GameWaves w;
+        game_waves_stats(&w);
+        cut += w.no_place > 0;
+        CHECK(!w.no_place || others, "seed %u, %s: %u waves without a place, and nothing in the way", seed, stage, w.no_place);
+        CHECK(w.no_place || sum.late == late, "seed %u, %s: %u notes late in a scene that fits, %u bytes", seed, stage, sum.late - late, bytes);
     }
     player.end();
     loads.reset();
@@ -225,8 +276,8 @@ void scenes(const char* what, uint32_t each_static, uint32_t each_scene, bool fi
     CHECK(!sum.used, "%u waves are still held", sum.used);
     CHECK(right_blocks > 0 && !wrong_blocks, "%lld wrong blocks of %lld", wrong_blocks, right_blocks);
     CHECK(!sum.missed, "%u notes missed", sum.missed);
-    if (fits) CHECK(full == all && !sum.late, "%u notes late", sum.late);
-    printf("%s: a scene has %.1f to %.1f MB (%s), %d of %d fit; loading takes up to %.1f s\n", what, least / 1e6, most / 1e6, largest, full, all, loading / 1000.0);
+    if (fit) CHECK(full * 2 >= all, "only %d of %d scenes fit", full, all);
+    printf("%s: a scene has %.1f to %.1f MB (%s), %d of %d fit, %d of them had no place for a long wave; loading takes up to %.1f s\n", what, least / 1e6, most / 1e6, largest, full, all, cut, loading / 1000.0);
     printf("    %u notes: %.1f %% waited for the disk, %u ms at most, none missed; %.1f MB read in %.0f minutes\n", sum.notes,
            100.0 * sum.late / std::max(1u, sum.notes), sum.worst_ms, sum.read_kb / 1000.0, all * s / 60.0);
 }
@@ -242,7 +293,8 @@ void hurry(int changes) {
     const long long wrong_before = wrong_blocks;
     for (int i = 0; i < changes; ++i) {
         const int luigi = random() % 2;
-        game_scene(kStages[random() % std::size(kStages)], 1 + static_cast<int>(random() % 6), luigi);
+        const char* const stage = kStages[random() % std::size(kStages)];
+        game_scene(stage, 1 + static_cast<int>(random() % 6), luigi);
         player.play(scene_banks(), luigi, random() % 200 / 1000.0, 100.0);
     }
     player.end();
@@ -295,8 +347,13 @@ void trouble() {
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     game_open();
+    if (argc > 2) {  // looking for something: many seeds, only what fits
+        for (uint32_t seed = 0; seed < static_cast<uint32_t>(atoi(argv[2])); ++seed) scenes("small files", 90 << 10, 240 << 10, true, 4.0, false, seed);
+        return result();
+    }
     const double s = argc > 1 && !strcmp(argv[1], "long") ? 60.0 : 4.0;
-    scenes("small files", 90 << 10, 240 << 10, true, s);
+    // Each seed is another disc and another order. In some a scene is a little too big, and leaves the next one without waves that it needs.
+    for (uint32_t seed : {31, 2, 29, 43, 60}) scenes("small files", 90 << 10, 240 << 10, true, s, false, seed);
     scenes("middling ones", 250 << 10, 600 << 10, false, s);
     scenes("as much as a Wii could hold", 400 << 10, 1500 << 10, false, s);
     scenes("the same with a busy drive", 400 << 10, 1500 << 10, false, s / 4.0, true);

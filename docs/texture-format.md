@@ -164,6 +164,8 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 |---|---|---|
 | `*length.bti` | `gx` | Fur reads it texel by texel on the CPU (`CShader::CLengthMap`) |
 | `*indirect.bti` | `exact` | Offsets, not a picture |
+| `*watercamerafilter.bti`, `*waterpipeinside.bti` | `exact` | The same, for the camera under water and for a pipe that bends itself |
+| `*/water.bti`, `*oceansphere.bti` | `exact` | The water's outline is where the sum of two of them is one exact number |
 
 P05 has to pass `exact` as well for every model texture that a material uses in an indirect stage or as a normal map: a pattern can't know that.
 
