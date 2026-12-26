@@ -1,12 +1,9 @@
 // C library functions that Metrowerks' version and RXDK's understand differently. The game gets the ones here instead of
-// RXDK's through -D flags in tools/parse_petari.py; everything else comes straight from RXDK.
+// RXDK's through -D flags in tools/parse_petari.py and cmake/petari.cmake; everything else comes straight from RXDK.
 #include <cstdarg>
 #include <cstddef>
 #include <stdint.h>
 
-#undef snprintf
-#undef sprintf
-#undef vsnprintf
 extern "C" int vsnprintf(char*, size_t, const char*, va_list);
 extern "C" int vsprintf(char*, const char*, va_list);
 
