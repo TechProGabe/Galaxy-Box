@@ -102,6 +102,11 @@ void copy(const gx::Copy& c) {
     else copy_texture(c);
 }
 
+void change_texels(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
+    config.gpu.change(gpu, bytes, f, how);
+    s.synced = false;   // once more, before the next words
+}
+
 gx::Driver driver;
 
 // How far the GPU is behind. Both registers hold addresses inside the push buffer.
@@ -161,6 +166,7 @@ void start(const Config& c) {
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
     driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.into = copy_into;
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
+    driver.change_texels = c.gpu.change ? change_texels : nullptr;
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};

@@ -65,6 +65,12 @@ static void resolve_channel(const VpState& s, int c, VpKey* k, uint8_t* approx) 
 }
 
 static VpError resolve_unit(const VpState& s, int u, VpKey* k, VpUnits* units) {
+    if (s.fixed >> u & 1) {
+        k->unit[u].kind = VPT_MTX;
+        k->unit[u].slot = VP_NO_SLOT;
+        k->unit[u].flags = VPU_Q;
+        return VP_OK;
+    }
     int n = s.coord[u];
     if (n > 7) return VP_E_COORD;
     const VpGenState* g = &s.gen[n];

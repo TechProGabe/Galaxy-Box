@@ -87,6 +87,7 @@ struct VpState {
     uint8_t ncoords;         /* texture units this pass feeds, 0..4 (card G01's splitter) */
     uint8_t coord[4];        /* the GX coordinate of each */
     uint8_t divide;          /* bit u: divide s and t by q here (bump-offset units don't) */
+    uint8_t fixed;           /* bit u: the unit gets three constants, the fourth numbers of its rows, whatever coord says */
     uint8_t fog_type;        /* GXFogType */
     uint8_t fog_flat;        /* vp_put_fog's answer */
     uint8_t fog_range;       /* GXSetFogRangeAdj is on: approximated */

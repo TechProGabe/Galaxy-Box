@@ -132,8 +132,11 @@ uint32_t bp_dirt(unsigned r) {
     if (r >= 0x28 && r < 0x30) return D_TEV;              /* stage order */
     if (r >= 0x30 && r < 0x40) return D_TEXGEN;           /* coordinate scales */
     if (r >= 0x10 && r < 0x20) return D_TEV;              /* indirect stages */
+    if (r >= 0x06 && r < 0x0F) return bits(hw.bp[0], 16, 3) ? D_TEV : 0;       /* indirect matrices */
     switch (r) {
     case 0x00: return D_TEV | D_RASTER;
+    case 0x25: case 0x26: return D_TEXGEN;                /* scales of indirect coordinates */
+    case 0x27: return D_TEV;                              /* their maps and coordinates */
     case 0x20: case 0x21: case 0x22: return D_RASTER;
     case 0x40: case 0x41: case 0x43: return D_TEV;
     case 0x42: return D_TEV;                              /* destination alpha */

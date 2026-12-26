@@ -70,6 +70,9 @@ struct Driver {
     /* --- may be NULL --- */
     void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
+    /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
+     * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
+    void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
 };
 

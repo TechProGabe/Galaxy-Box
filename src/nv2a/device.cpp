@@ -100,6 +100,12 @@ void set_tiles(const Surfaces& s) {
     D3DDevice_SetTile(1, &depth);
 }
 
+void change(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned), unsigned how) {
+    uint8_t* const p = static_cast<uint8_t*>(gxb_gpu_cached(gpu));
+    f(p, bytes, how);
+    gxb_mem_cpu_wrote(p, bytes);
+}
+
 }  // namespace
 
 void device_wanted(D3DPRESENT_PARAMETERS* want) {
@@ -146,7 +152,7 @@ bool device_start(uint32_t copies_bytes) {
     D3DDevice_BeginVisibilityTest();
     D3DDevice_EndVisibilityTest(0);
     D3DDevice_SetWaitCallback(reinterpret_cast<D3DWAITCALLBACK>(on_wait));
-    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0};
+    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0, change};
     find_push_buffer(&c.gpu);
     start(c);
     return true;
