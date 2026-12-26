@@ -107,7 +107,8 @@ stage of the disc's own table, by name, with the disc's title and star names for
   title is loaded in between. A way from one stage into another works as in the game. When the lives are gone or the stage is left, the game may still
   ask whether to save; the answer doesn't matter.
 - **The game's saves are not written** from the first stage on, until the program is started again. The game is told that they were, and
-  reading goes on. That holds for the title too, so for playing in earnest restart first. The options are saved as always.
+  reading goes on. That holds for the title and the player's own save too, so for playing in earnest restart first. The list, the title and the file
+  select say so in yellow. The options are saved as always.
 - **"Needs more memory"** and a size: when measured, the stage needed that much more than a console has, and will probably end in the crash screen. The table is
   `src/port/stage_needs.inc`, made by `tools/owner/stage_needs.py` from the `numbers.csv` of `tools/owner/measure.py` and the sizes in `port/ledger.toml`. Run it again when either changes. The peaks are from
   the made-up console, not from a real one. A stage that isn't marked fits, or was never measured.
