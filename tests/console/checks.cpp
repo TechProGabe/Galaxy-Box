@@ -175,8 +175,11 @@ class Checks {
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     try {
-        Checks checks(argv[1]);
-        while (checks.next()) {}
+        // A thread for each file, and a console has addresses for some 2,700 (Machine::new_thread).
+        for (bool more = true; more;) {
+            Checks checks(argv[1]);
+            for (int i = 0; i < 2000 && more; ++i) more = checks.next();
+        }
     } catch (const std::exception& e) {  // the console is lost with it; the front starts a new one behind this file
         std::string words = e.what();
         for (char& c : words) c = c == '\n' ? '|' : c;
