@@ -9,7 +9,8 @@
 // An archive is one read for each file, in the order of the pack. The next one is started on the pack's thread when one ends, so
 // the game's thread sleeps until everything is there, and the disk never waits for it.
 //
-// Nothing in the pack is compressed, so what Yaz0 and Yay0 files were on the disc are plain reads here.
+// What Yaz0 and Yay0 files were on the disc are plain reads here. Only the sequences in JaiSeq.arc are still Yaz0, and stay so in memory:
+// gxbUnpackFile, which JKRArchive::readResource calls, unpacks the one that is going to play.
 //
 // Memory: about 400 bytes of the calling thread's stack.
 #include <JSystem/JKernel/JKRArchive.hpp>
@@ -264,6 +265,14 @@ void* gxbLoadArchive(s32 entry, JKRHeap* heap, bool from_front) {
     for (int i = 0; i < n; ++i) name[8 + i] = digits[n - 1 - i];
     if (!file.archive) damaged(name, "it isn't an archive");
     return load_file(name, file, nullptr, nullptr, heap, from_front);
+}
+
+// A file that lies packed in an archive in memory, on the calling thread: for a sequence JAudio2's DVD thread. The bytes written, at most
+// `room`, or 0 if it is damaged; JAudio2 then plays nothing.
+u32 gxbUnpackFile(const void* packed, u32 size, void* to, u32 room) {
+    const u32 written = gxb::arc::unpack(static_cast<const u8*>(packed), size, static_cast<u8*>(to), room);
+    if (!written) gxb_log("[load] a packed file of %lu bytes at %p is damaged", static_cast<unsigned long>(size), packed);
+    return written;
 }
 
 // Ends the loads that go into a heap, soon; gxbLoadFile then returns null. The scene they were for is about to go.

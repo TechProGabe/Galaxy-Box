@@ -281,6 +281,8 @@ Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_ST
 - **Folders**: the game lists only `/StageData`. The names are read from the pack once, at the first `DVDOpenDir`. They are lowercase, unlike the disc's.
 - **Loads**: `gxbLoadArchive` and `gxbLoadFile` read each file straight to where it stays, at most 1 MiB at a time. There is no second copy and nothing
   to unpack, so `JKRDecomp` and the unpacking half of `FileRipper` have no work. Every way to mount an archive ends in `JKRMemArchive`.
+- **Sequences stay packed** in memory, as on the Wii. `JKRArchive::readResource`, with which JAudio2 copies the one that is going to play into its own block, unpacks it on the way:
+  `gxbUnpackFile`, on JAudio2's DVD thread. Damaged data gives 0 bytes, and then nothing plays.
 - **Addresses for the GPU** (`rt_gpu_address`, `rt_gpu_base`, `rt_cmd_base`) are filled once, at the end of the load, in textures, layouts, fonts,
   particles and models. Only the loader writes them. `TPLBind` turns a texture file's offsets into pointers and leaves the addresses alone.
 - **A scene that ends** while its files are loading: `FileLoader` gives those loads up, waits until the disk is done with their memory, and only then
@@ -316,7 +318,7 @@ developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`
 
 | Wii data | becomes |
 |---|---|
-| Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it |
+| Archives (RARC), Yaz0, Yay0 | unpacked: one [file list](#archives) and the files after it. A sequence that is Yaz0 inside an archive stays so |
 | Models (BMD, BDL) | little-endian J3D header data; shapes as NV2A vertex and index buffers |
 | Animation (BCK, BTK, BRK, BTP, BVA, BPK, others) | little-endian, same layout |
 | Textures (exact format: [texture-format.md](texture-format.md)) | |
@@ -413,7 +415,7 @@ Then the entries and then the parts, 20 bytes each:
 | 0x08 | u32 | `size` | bytes after conversion. For a folder, its number |
 | 0x0C | u32 | `data` | first sector, counted from the end of the list's last sector. **Once loaded, S06 puts the address here** |
 | 0x10 | u16 | `id` | file ID; 0xFFFF for folders. For a part, the number of the entry it belongs to |
-| 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits |
+| 0x12 | u8 | `attr` | the disc's, without the two "compressed" bits (0x84). Only a file that stays Yaz0 has them, and `size` is its packed size: `Converter::stays_packed` |
 | 0x13 | u8 | `flags` | 1: GPU block. 2: folder. 4: the data is another list |
 
 Last the names, each once, ending in a zero byte. Within one archive no two different names share a hash; the tool fails if they would.
@@ -438,8 +440,8 @@ Last the names, each once, ending in a zero byte. Within one archive no two diff
 | `countFile` | `wii_count`. The game subtracts 2 |
 | `getFirstFile`, `findNextFile` | the folder's entries, then stop. The game never needs the dots: it skips them or stops 2 before the end |
 | `countResource` | entries that aren't folders |
-| `getResSize`, `getExpandedResSize`, `findPtrResource` | the entry whose `data` is that address. Both sizes are `size` |
-| `decompressFileFromArchive` | a plain copy: nothing in the pack is Yaz0 |
+| `getResSize`, `getExpandedResSize`, `findPtrResource` | the entry whose `data` is that address. Both sizes are `size`; for a packed file the expanded one is read from its Yaz0 header |
+| `decompressFileFromArchive` | a plain copy: nothing that it is asked for is Yaz0 |
 
 Names are only asked for by the code that lists folders: `ResourceHolder`, `LayoutHolder`, `StageDataHolder` and `StageFileLoader`. They are at the end
 so that any other archive (messages, particles, fonts, scenarios, sound) can be loaded without them: allocate `names_size` less.

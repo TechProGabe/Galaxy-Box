@@ -32,6 +32,7 @@ struct Item {
     u32 at, size, id, attr;
     bool list, gpu;
     std::vector<Part> parts;
+    std::vector<u8> unpacked;  // only of a file that lies packed in its archive
     std::vector<Item> inside;  // of an archive in an archive, in the order of its list
 };
 struct Archive {
@@ -43,7 +44,7 @@ std::vector<Archive> archives;
 std::vector<Item> loose;
 std::vector<std::string> folders;
 std::vector<u8> pack;
-u32 files_checked;
+u32 files_checked, files_unpacked;
 
 void need(bool good, const std::string& what) {
     if (!good) throw std::runtime_error(what);
@@ -66,6 +67,10 @@ void read_expected(const char* path) {
             Item i;
             words >> i.path >> i.at >> i.size >> i.id >> i.attr >> i.list >> i.gpu;
             open.back()->push_back(i);
+        } else if (kind == "U") {
+            std::string hex;
+            words >> hex;
+            for (size_t i = 0; i < hex.size(); i += 2) open.back()->back().unpacked.push_back(static_cast<u8>(std::stoul(hex.substr(i, 2), nullptr, 16)));
         } else if (kind == "P") {
             Part p;
             words >> p.name >> p.at >> p.size;
@@ -165,7 +170,8 @@ struct Game {
             same(m, at, item, full);
             ++count;
             need(s.call("JKRArchive::getResSize(void const*) const", {at}, archive) == item.size, full + ": wrong size");
-            need(s.call("JKRMemArchive::getExpandedResSize(void const*) const", {at}, archive) == item.size, full + ": wrong expanded size");
+            const u32 whole = item.unpacked.empty() ? item.size : static_cast<u32>(item.unpacked.size());
+            need(s.call("JKRMemArchive::getExpandedResSize(void const*) const", {at}, archive) == whole, full + ": wrong expanded size");
             if (item.id != 0xFFFF) need(s.call("JKRArchive::getResource(unsigned short)", {item.id}, archive) == at, full + ": wrong by ID");
             if (count > 3) continue;
             need(s.call("JKRMemArchive::removeResource(void*)", {at}, archive) & 0xFF, full + " can't be removed");
@@ -174,11 +180,23 @@ struct Game {
             const u32 any = s.call("JKRArchive::getResource(unsigned long, char const*)", {0x3F3F3F3F, s.string(base)}, archive);
             need(any, full + " isn't found by its name alone");
             if (item.list || !item.parts.empty() || item.size > 8192) continue;
-            const u32 copy = s.room(item.size + 32);
-            memset(m.memory + copy, 0xEE, item.size + 32);
-            const u32 read = s.call("JKRArchive::readResource(void*, unsigned long, char const*)", {copy, item.size + 32, name}, archive);
-            need(read == item.size && !memcmp(m.memory + copy, pack.data() + item.at, item.size) && m.memory[copy + item.size] == 0xEE,
-                 full + ": wrong copy");
+            const u8* const right = item.unpacked.empty() ? pack.data() + item.at : item.unpacked.data();
+            const u32 copy = s.room(whole + 32);
+            // All of it, then into a place that is too small. A sequence is asked for by its ID.
+            for (const u32 room : {whole + 32, whole / 2}) {
+                const u32 get = room < whole ? room : whole;
+                memset(m.memory + copy, 0xEE, whole + 32);
+                const u32 read = item.unpacked.empty() ? s.call("JKRArchive::readResource(void*, unsigned long, char const*)", {copy, room, name}, archive)
+                                                       : s.call("JKRArchive::readResource(void*, unsigned long, unsigned short)", {copy, room, item.id}, archive);
+                need(read == get && !memcmp(m.memory + copy, right, get) && m.memory[copy + get] == 0xEE, full + ": wrong copy");
+            }
+            if (!item.unpacked.empty()) {
+                ++files_unpacked;
+                const u8 before = m.memory[at];
+                m.memory[at] = 'X';
+                need(s.call("JKRArchive::readResource(void*, unsigned long, unsigned short)", {copy, whole, item.id}, archive) == 0, full + ": damage isn't noticed");
+                m.memory[at] = before;
+            }
         }
         need(s.call("JKRArchive::getResource(char const*)", {s.string("/there/is/no.such")}, archive) == 0, a.path + " has a file that isn't there");
         (void)out;
@@ -400,7 +418,7 @@ int main(int argc, char** argv) {
     try {
         console.power_on();
         console.run([&] { return done; });
-        printf("%s: %u files checked in %zu archives, %u disk reads\n", what.c_str(), files_checked, archives.size(), console.disk_reads);
+        printf("%s: %u files checked in %zu archives, %u unpacked, %u disk reads\n", what.c_str(), files_checked, archives.size(), files_unpacked, console.disk_reads);
         code = getenv("GXB_LOG") ? 4 : 0;
     } catch (const Stopped& e) {
         printf("stopped: %s\n", console.stopped.empty() ? e.what() : console.stopped.c_str());

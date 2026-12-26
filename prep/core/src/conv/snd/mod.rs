@@ -118,6 +118,11 @@ impl Converter for Sequence {
             || (input.has_extension(&["szs"]) && starts_with(input.path, "AudioRes/Seqs/"))
     }
 
+    /// All 105 lie in the sound heap from start to end, and few of them ever play. Packed they take 142 KB, else 913.
+    fn stays_packed(&self) -> bool {
+        true
+    }
+
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
         emit(Output {
             path: input.path.into(),
