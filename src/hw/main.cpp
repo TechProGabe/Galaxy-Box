@@ -242,6 +242,7 @@ void test_show(const char* text, int progress) {
 void gxbGameMain();
 extern "C" void gxb_run_game_ctors();
 extern "C" void gxb_options_install_game();  // src/port/options/game.cpp
+extern "C" void gxb_string_test();  // src/hw/string_test.cpp
 extern "C" void gxb_os_init();  // src/sdk/os/: this becomes the game's main thread
 
 static void run(void*) {
@@ -299,6 +300,7 @@ static void run(void*) {
     if (GXB_CACHE_TEST) {
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
         gxb_mem_cache_test(device, gxb_time_ns);
+        gxb_string_test();
         gxb_watchdog_loading(0);
     }
     if (GXB_GFX_TEST) {  // after the cache test, which borrows the memory of the vertex ring

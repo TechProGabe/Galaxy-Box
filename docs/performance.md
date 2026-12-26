@@ -68,7 +68,7 @@ Release builds use all of this. Each step lands as its own commit with size and 
 | **Alignment** | 16-byte stacks and matrices; loops aligned in hot files only | SSE faults on unaligned data |
 | **Dead code** | `-ffunction-sections -fdata-sections`, `--gc-sections` | |
 | **No exceptions, no RTTI** | `-fno-exceptions -fno-rtti` everywhere, libraries included | no unwind tables in RAM; CI fails if `.eh_frame` appears |
-| **Fast string routines** | our own `memcmp`, `memmove`, `memset`, built without LTO | RXDK's run a byte at a time (O12) |
+| **Fast string routines** | our own `memcpy`, `memmove`, `memset`, `memcmp`, built without LTO | RXDK's run a byte at a time. [Copies and fills](#copies-and-fills) |
 
 ### PGO
 
@@ -168,6 +168,43 @@ Left, and not as clear:
 - `JUTNameTab::getIndex`, 10,600 for 56 calls, and `nw4r::lyt::Pane::FindPaneByName`, 11,300 for 152: joints and panes by name, in short lists.
 - `MarioActor`'s shadow makes all joints of the simple model visible in each picture, 8,100.
 - `HitSensorKeeper::getSensor` and `EffectKeeper::getEmitter` compare hashes in lists of a few entries. With real bosses these may grow; a profile will say.
+
+## Copies and fills
+
+Card O12: `src/hw/string.c` has `memcpy`, `memmove`, `memset` and `memcmp` for the whole program, Direct3D and DirectSound included. RXDK's take one byte at a time, ours
+four. **How much faster they are is not measured yet**: only a console can tell.
+
+- No SSE, MMX or FPU: the libraries call these where they don't expect those registers to change. Nothing beyond either end is read or written.
+- `memcpy` is `memmove`. The Wii's copies from the end when the destination is the higher address, so blocks that overlap came out right there. With RXDK's they
+  didn't. Whether the game has such a call is not known: none in a second of the made-up stage.
+- From 128 bytes on, `rep movsl` and `rep stosl` do the work, below it a loop. 128 is a guess (`kLong`).
+- `strcmp`, `strstr` and `strcasecmp` stay RXDK's: together under 10,000 instructions a picture since O14.
+
+What one picture of the made-up stage with 120 objects asks for, on the made-up console: 60 KB in all, nearly every block aligned.
+
+| | calls | bytes | typical |
+|---|---|---|---|
+| `memcpy` | 612 | 23,000 | 4, 48 and 72 bytes; 13 calls above 128 |
+| `memset` | 168 | 25,300 | 129 and 260 bytes |
+| `memcmp` | 261 | 11,500 | 20 to 112 bytes |
+
+`python3 tests/string/run.py` runs what is in `default.xbe` in the made-up console's interpreter: every length to 80 and some to 4,101, all alignments, both edges of
+memory, overlaps, and a difference at every place. It also reads the map: nobody else's version may be in the program.
+
+**The times**: `GXB_CACHE_TEST=1 python3 tools/build.py` makes a program that logs them after the cache-mode test, in ns a call:
+
+```
+[string] copy bytes=64 off=0 rxdk=? ours=? loop=? rep=?
+[string] copy-to-combined bytes=64 rxdk=? ours=? loop=? rep=?
+[string] fill bytes=64 rxdk=? ours=? loop=? rep=?
+[string] compare bytes=64 rxdk=? ours=?
+```
+
+| result | then |
+|---|---|
+| `rep` is lower than `loop` from another size on than 128 | that size is `kLong` in `string.c` |
+| `ours` is above `rxdk` at 4 to 16 bytes | the short way needs work: most calls of `memcpy` are short |
+| `ours` is above `rxdk` in `copy-to-combined` | the renderer's copies to the GPU need their own |
 
 ## Doing less
 
