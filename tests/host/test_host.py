@@ -3,7 +3,7 @@
 
     python3 tests/host/test_host.py
 
-Needs tools/setup.py. Only x86 Linux can run the program. Elsewhere it is built, the tests that run it are skipped, and
+Needs tools/setup.py and tools/petari.py sync. Only x86 Linux can run the program. Elsewhere it is built, the tests that run it are skipped, and
 the end says so. GXB_HOST_RUNNER is put in front of the program, for a machine that has an emulator.
 """
 import os
@@ -88,7 +88,7 @@ class Program(unittest.TestCase):
 class Release(Program):
     def test_starts_and_logs(self):
         output = self.expect(0)
-        for text in ("Galaxy-Box 0.1.0 ", "title 47580001", "fpu: x87 027f, mxcsr 1f80", "16-bit text works",
+        for text in ("Galaxy-Box 0.1.0 ", "title 47580001", "fpu: x87 027f, mxcsr 1f80", "16-bit text works", "math works",
                      "307200 of 307200 pixels drawn", "quit: 0"):
             self.assertIn(text, output)
         log = (self.root / LOG).read_bytes()

@@ -2,7 +2,9 @@
 # tools, the Linux libraries and the flags. Included by CMakeLists.txt, which has already listed src/ in GXB_SOURCES.
 #
 # Adding a file:
-#   src/<anything but host, hw, nv2a>/   is in both builds, unchanged. It may include only C headers, gxb/ and its own
+#   src/<any folder not below>/          is in both builds, unchanged. It may include only C headers, gxb/ and its own
+#   src/sdk/                             is in both. Here it gets the game's flags and Petari's headers, and no Linux ones
+#   src/math/                            is in both. Here Petari's mtx.h comes first, so a prototype that differs is an error
 #   src/host/                            is only in this one: H02's gx_record.cpp and stand-ins for hardware
 #   src/hw/, src/nv2a/                   is only in the Xbox build. Name it in one of the two lists below
 if(NOT GXB_HOST_SYSROOT)
@@ -62,7 +64,18 @@ target_compile_definitions(gxb_abi INTERFACE GXB_HOST=1 GXB_TITLE_ID=0x${GXB_TIT
 add_library(gxb_port INTERFACE)
 target_link_libraries(gxb_port INTERFACE gxb_abi gxb_linux)
 # -fms-compatibility hides __GNUC__, and then Linux's headers don't parse. This is clang's usual value.
-target_compile_options(gxb_port INTERFACE -fgnuc-version=4.2.1)
+target_compile_options(gxb_port INTERFACE -fgnuc-version=4.2.1 $<$<COMPILE_LANGUAGE:C>:-D__STDC__=1>)
+
+# For src/sdk/. "SHELL:" keeps CMake from dropping the second of two equal words, such as -isystem.
+add_library(gxb_sdk INTERFACE)
+foreach(language C CXX)
+  list(TRANSFORM GXB_HOST_SDK_FLAGS_${language} REPLACE "(.+)" "\"\\1\"" OUTPUT_VARIABLE flags)  # a path may have a space
+  list(JOIN flags " " flags)
+  target_compile_options(gxb_sdk INTERFACE "$<$<COMPILE_LANGUAGE:${language}>:SHELL:${flags}>")
+endforeach()
+target_compile_options(gxb_sdk INTERFACE ${GXB_HOST_SANITIZE} "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+target_compile_definitions(gxb_sdk INTERFACE GXB_HOST=1 GXB_DEBUG=0)
+target_include_directories(gxb_sdk INTERFACE src)
 
 # --- program ---------------------------------------------------------------------------------------
 # The one file that shares structs with Linux, so it is built with Linux's own layout. See src/host/linux.h.
@@ -72,8 +85,28 @@ add_library(gxb_host_linux OBJECT ${linux_layout})
 target_link_libraries(gxb_host_linux PRIVATE gxb_linux)
 target_compile_options(gxb_host_linux PRIVATE -march=pentium3 -nostdinc -fno-pic -fno-exceptions -fno-rtti -D_FILE_OFFSET_BITS=64)
 
+set(host_objects gxb_host_linux)
+foreach(folder sdk math)
+  set(sources_${folder} ${GXB_SOURCES})
+  list(FILTER sources_${folder} INCLUDE REGEX "^src/${folder}/")
+  if(sources_${folder})
+    list(REMOVE_ITEM GXB_SOURCES ${sources_${folder}})
+    add_library(gxb_host_${folder} OBJECT ${sources_${folder}})
+    list(APPEND host_objects gxb_host_${folder})
+  endif()
+endforeach()
+if(TARGET gxb_host_sdk)
+  target_link_libraries(gxb_host_sdk PRIVATE gxb_sdk)
+endif()
+if(TARGET gxb_host_math)
+  target_link_libraries(gxb_host_math PRIVATE gxb_port)
+  target_compile_options(gxb_host_math PRIVATE
+    "SHELL:-isystem ${GXB_PETARI}/libs/RVL_SDK/include" "SHELL:-include revolution/mtx.h")
+endif()
+
 add_executable(galaxybox ${GXB_SOURCES} ${GXB_HOST_SHARED} ${host_sources})
-target_link_libraries(galaxybox PRIVATE gxb_port gxb_host_linux)
+target_link_libraries(galaxybox PRIVATE gxb_port ${host_objects})
+
 set_source_files_properties(src/host/wide.cpp PROPERTIES COMPILE_OPTIONS -fno-builtin)
 set_target_properties(galaxybox PROPERTIES OUTPUT_NAME galaxybox-host)
 

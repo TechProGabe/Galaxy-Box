@@ -47,4 +47,6 @@ extern "C" const unsigned offset_Two_e = __builtin_offsetof(Two, e);
 
 extern "C" const unsigned signed_char = (char)-1 < 0;
 extern "C" const unsigned signed_wchar = (wchar_t)-1 < 0;
-extern "C" const unsigned signed_enum = (Kind)-1 < 0;
+// Stored as unsigned, but C++ turns it into an int in comparisons and arithmetic, because every value fits.
+extern "C" const unsigned enum_is_unsigned = __is_same(__underlying_type(Kind), unsigned);
+extern "C" const unsigned enum_compares_as_int = (Kind)-1 < 0;

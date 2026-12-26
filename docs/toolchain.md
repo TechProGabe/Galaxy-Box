@@ -156,7 +156,8 @@ clang's built-in ones. RXDK's headers are not on the path, so including one by m
   `include/gxb/` are `extern "C"`.
 - `FILE` and `errno` differ between the two. Game code must not use them for real; `__files` shows up at link if it does.
 
-**What patches change.** `__MWERKS__` is not defined, and neither is `_XBOX`. `GXB_PORT` is, for the places where Petari's `#else` was only good enough for an editor:
+**What patches change.** `__MWERKS__` is not defined. RXDK's clang defines `_XBOX` and `XBOX` by
+itself, but nothing in Petari tests them. `GXB_PORT` is ours, for the places where Petari's `#else` was only good enough for an editor:
 
 - List offsets (`ut::LinkList<Pane, 0>`) were 0. They now use the real offset.
 - `ATTRIBUTE_ALIGN`, `ATTRIBUTE_PACKED` and `ATTRIBUTE_WEAK` were empty. Weak matters: `Overwrite.cpp` replaces JAudio2 functions.
@@ -175,7 +176,7 @@ clang's built-in ones. RXDK's headers are not on the path, so including one by m
 | `f32` to `s32` too large: the Wii gives `0x7FFFFFFF`, x86 `0x80000000`. NaN: both `0x80000000`. `f32` to `u32` below zero: the Wii gives 0 | D08 |
 | `__frsqrte` returns the exact value, not the Wii's 12-bit estimate, so results after the refining step can differ in the last bits | D04, O06 |
 | Multiply-add rounds twice instead of once. `double` math runs on the x87 unit: set it to 53-bit precision at boot | D04, S02 |
-| An enum with no negative value is unsigned; Metrowerks used `int`. No comparison in the game depends on it (checked with `-Wsign-compare`) | - |
+| An enum with no negative value is stored as `unsigned`; Metrowerks used `int`. In C++, comparisons and arithmetic still turn it into `int`, unless one of its values is `0x80000000` or more. In C, and read from a bit-field, it stays unsigned. No comparison in the game depends on it (checked with `-Wsign-compare`) | - |
 | Function arguments may be evaluated in another order. Only matters where two of them have side effects, such as two random numbers | D08 |
 | 47 files have constructors that run before `main`, and the order between files is the link order. Keep Petari's | D05 |
 
@@ -228,14 +229,16 @@ python3 tests/host/test_layout.py [--all]     # struct layouts, Xbox against hos
 
 **Where it works.** Linux x64 builds and runs it. A Mac builds it and compares layouts, but can't run it: the run tests are skipped and say
 `NOT RUN`. The program loads its libraries from the cache folder by full path, so build it on the machine that runs it. Needs a kernel that
-runs 32-bit programs; nothing has to be installed.
+runs 32-bit programs; nothing has to be installed. Run `tools/setup.py` and `tools/petari.py sync` first.
 
-**Libraries** come from five Debian 13 i386 packages (14 MB: glibc 2.41, kernel headers, libgcc, clang 22's sanitizer runtime), pinned by
-SHA-256 in `src/host/sysroot.json`. They are looked for like the other tools: our mirror, then `snapshot.debian.org`, which `--mirror-only`
-skips.
+**Libraries** come from five Debian 13 i386 packages (11 MB: glibc 2.41, kernel headers, libgcc, clang 22's sanitizer runtime), pinned by
+SHA-256 in `src/host/sysroot.json`. They are on a release of their own, `sysroot-1`. Like the other tools they are looked for in
+`mirror-sysroot-1/` in the cache folder, then on that release, then at `snapshot.debian.org`, which `--mirror-only` skips. To change one, edit
+the file, raise `mirror_tag`, run `python3 tools/build_host.py --make-mirror` and upload the folder it names: packages, their copyright files,
+`SOURCES.txt` with the Debian source packages, and `SHA256SUMS`.
 
 **Data layout.** Flags come from `cmake/abi_flags.txt` with another target, plus what Windows does by itself (`HOST_FLAGS` in
-`tools/build_host.py`): `-malign-double`, `-fshort-wchar`, `-mms-bitfields`, `-fno-sized-deallocation`. `test_layout.py` has clang print size,
+`tools/build_host.py`): `-malign-double`, `-fshort-wchar`, `-mms-bitfields`, `-fno-sized-deallocation`. `-ffp-contract=off` is there too. `test_layout.py` has clang print size,
 alignment and offsets of every type for both targets: all 7,759 types in the game's 1,807 files are equal. Two consequences:
 
 - Linux's own structs have the wrong shape under these flags. Only `src/host/linux.cpp` is built with Linux's layout, and no struct with
@@ -243,8 +246,16 @@ alignment and offsets of every type for both targets: all 7,759 types in the gam
 - glibc's wide-character functions expect 32 bits. `src/host/wide.cpp` has 16-bit ones; the build fails if the program imports any other.
 
 **Which files.** `src/` except `src/hw/` and `src/nv2a/` is in both builds, unchanged. `src/host/` is only here. Xbox-only files and what
-replaces them are listed at the top of `cmake/host.cmake`; one that isn't listed gives a notice, not an error. H02 adds
-`src/host/gx_record.cpp`; it is picked up by itself. For the game, D05 gets flags from `build_host.py --print-flags`.
+replaces them are listed at the top of `cmake/host.cmake`; one that isn't listed gives a notice, not an error. Which headers a file gets
+goes by folder:
+
+| folder | headers |
+|---|---|
+| `src/sdk/` | the game's flags and Petari's headers, no Linux ones |
+| `src/math/` | Linux's C headers, with Petari's `revolution/mtx.h` before them: a prototype that differs from the SDK's is an error |
+| the rest | Linux's C headers, `include/`, `src/` |
+
+H02 adds `src/host/gx_record.cpp`; it is picked up by itself. For the game, D05 gets flags from `build_host.py --print-flags`.
 
 **Memory.** `pool_take("audio", bytes)` takes from a line of `port/ledger.toml`, in whole 4 KB pages. Over budget logs the pool, size asked
 and size free, and ends with code 70. The main stack has its ledger size too, except with `--asan`. Blocks start filled with `0xCD`.

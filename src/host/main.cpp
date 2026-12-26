@@ -10,6 +10,7 @@
 #include "gxb_build_id.h"
 #include "host/host.h"
 #include "host/linux.h"
+#include "math/gxb_math.h"
 #include "port/splash_simple.h"
 
 #if !defined(__SSE_MATH__) || defined(__SSE2__)
@@ -54,6 +55,18 @@ void set_float_mode() {
         quit(kFailed);
     }
     log_line("fpu: x87 %04x, mxcsr %04x", x87, static_cast<unsigned>(sse));
+}
+
+// src/math, built with Petari's own header here, called through ours.
+void check_math() {
+    const Vec v = {3.0f, 4.0f, 12.0f};
+    Mtx m, inverse;
+    PSMTXScale(m, 2.0f, 4.0f, 8.0f);
+    if (PSVECMag(&v) != 13.0f || !PSMTXInverse(m, inverse) || inverse[0][0] != 0.5f || inverse[2][2] != 0.125f) {
+        log_line("src/math is broken");
+        quit(kFailed);
+    }
+    log_line("math works");
 }
 
 // One formatted text against what it must be, in 12 characters of room.
@@ -135,6 +148,7 @@ void run() {
     log_open();
     set_float_mode();
     check_wide_text();
+    check_math();
     draw_loading_screen();
     for (int i = 1; i < arg_count; ++i) {
         const char* option = arg_values[i];

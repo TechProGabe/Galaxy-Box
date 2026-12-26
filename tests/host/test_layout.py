@@ -27,7 +27,7 @@ KNOWN = {
     "size_pointer": 4, "size_long": 4, "size_wchar": 2, "size_long_double": 8, "size_LongLong": 16, "offset_LongLong_b": 8,
     "size_Double": 24, "offset_LongDouble_b": 8, "offset_Wide_c": 4, "size_Nested": 48, "size_Array": 40, "size_Enum": 12,
     "size_Bits": 12, "size_Packed": 17, "size_Aligned": 32, "offset_VirtualChild_d": 24, "signed_char": 1, "signed_wchar": 0,
-    "signed_enum": 1,
+    "enum_is_unsigned": 1, "enum_compares_as_int": 1,
 }
 
 
