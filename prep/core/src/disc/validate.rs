@@ -18,14 +18,15 @@ pub struct Target {
     pub disc_id: String,
     /// `None` takes any program, for test discs.
     pub main_dol: Option<Digest>,
-    /// Size and SHA-1 of the whole image. A difference is only noted, as long as nobody has confirmed the value.
+    /// Size and SHA-1 of the whole image. A difference is only noted: an image can have unused parts erased, and
+    /// the files are checked one by one.
     pub image: Option<(u64, Digest)>,
     /// Paths, sizes and hashes of all files, and the revision they are from.
     pub manifest: Option<Manifest>,
 }
 
 impl Target {
-    /// The USA disc. Its manifest is missing until the owner has made it.
+    /// The USA disc.
     pub fn rmge01() -> Result<Self, DiscError> {
         Ok(Target {
             disc_id: "RMGE01".into(),
@@ -34,7 +35,7 @@ impl Target {
                 0x9a, 0x71, 0x00, 0x8a, 0xe1, 0xee, 0x90, 0x10, 0xe2, 0x67, 0xfa, 0x67, 0xd1, 0xf0,
                 0xb0, 0xd4, 0xf0, 0xe8, 0x95, 0xdd,
             ]),
-            // Every one-layer Wii disc has this size. The hash is from two public databases, unconfirmed.
+            // Every one-layer Wii disc has this size. The hash is from two public databases, and the owner's disc has it.
             image: Some((
                 4_699_979_776,
                 [
@@ -112,7 +113,7 @@ impl fmt::Display for Note {
             Self::ImageMatches => write!(f, "The whole image matches the known hash of the original disc."),
             Self::ImageDiffers(found) => write!(
                 f,
-                "The hash of the whole image ({}) isn't the one we expected. That value isn't confirmed yet, so this doesn't stop you.",
+                "The hash of the whole image ({}) isn't the original disc's. The game's files were checked one by one, so this doesn't stop you.",
                 hex(found)
             ),
         }

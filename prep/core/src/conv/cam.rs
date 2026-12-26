@@ -50,6 +50,8 @@ impl Converter for Parameters {
 }
 
 const HEADER: usize = 0x20;
+/// Bytes behind the values. A tool's mark and padding fit; more would be something that isn't understood.
+const MOST_BEHIND: usize = 64;
 const CURVES: [&str; 8] = [
     "position x",
     "position y",
@@ -64,7 +66,10 @@ const CURVES: [&str; 8] = [
 /// Same layout. The two signatures are compared byte by byte, so they stay.
 ///
 /// Three zero floats are added at the end: at a curve's last key, the game also reads the key after it and multiplies
-/// it by zero. For the last curve that is outside the file, where on the Xbox a NaN could be.
+/// it by zero. For the last curve that is outside the values, where on the Xbox a NaN could be.
+///
+/// The files of the disc have a few bytes behind the values. The game can't get there: it only follows the curves, all of
+/// which have to lie inside the values here, and it uses the size of the values for nothing. So those bytes are dropped.
 fn path_to_little_endian(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut s = Swap::new(data);
     let magic = s.bytes(0, 8)?;
@@ -124,7 +129,11 @@ fn path_to_little_endian(data: &[u8]) -> Result<Vec<u8>, String> {
     }
     s.enter("values", values, data.len());
     s.u32s(values, count)?;
-    s.unread_is_zero(HEADER, data.len())?;
+    s.unread_is_zero(HEADER, values + size)?;
+    let behind = data.len() - (values + size);
+    if behind > MOST_BEHIND {
+        return s.fail(format!("{behind} bytes behind them"));
+    }
     let mut new = s.finish();
     new.truncate(values + size);
     new.extend([0; 12]);
@@ -274,11 +283,23 @@ mod tests {
         error(with(&frames(), 0x20, 0), "position x: is empty");
         error(with(&frames(), 0x5C, 999), "field of view: 1 keys from 999");
         error(with(&keys(), 0x28, 2), "position x: unknown key type 2");
-        let mut long = frames();
-        long.extend([0, 0, 1]);
-        error(path_to_little_endian(&long), "unknown data");
-        long.pop();
-        assert!(path_to_little_endian(&long).is_ok());
+        // Something between the curves and the values.
+        let mut gap = frames();
+        gap.splice(0x60..0x60, [0, 0, 0, 7]);
+        gap[0x1C..0x20].copy_from_slice(&68u32.to_be_bytes());
+        error(path_to_little_endian(&gap), "unknown data at 0x63");
+    }
+
+    #[test]
+    fn what_is_behind_the_values_is_dropped() {
+        for old in [frames(), keys()] {
+            let new = path_to_little_endian(&old).unwrap();
+            let mut long = old;
+            long.extend([0x7F; 12]);
+            assert_eq!(path_to_little_endian(&long).as_ref(), Ok(&new));
+            long.extend([0; MOST_BEHIND - 11]);
+            error(path_to_little_endian(&long), "values: 65 bytes behind them");
+        }
     }
 
     #[test]

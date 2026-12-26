@@ -8,7 +8,7 @@ use crate::wii::model::{Material, Model};
 use crate::wii::motion::{animation, sounds, KINDS};
 use crate::wii::program::dol;
 use crate::wii::texture::{tpl, Picture, FORMATS};
-use crate::wii::{camera, collision, font, message, movie, particle, sound, table};
+use crate::wii::{camera, collision, font, ghost, message, movie, particle, sound, table};
 use gxprep_core::conv::dol::{FOLDER, ITEMS};
 use gxprep_core::pack::format::canonical_path;
 
@@ -185,6 +185,24 @@ impl Folder {
                         camera::path(keys, frames),
                         format!("camera animation with {how}"),
                     );
+                }
+            }
+            "ghost" => {
+                let frames = u32::from(i.number("frames", 30)?);
+                for n in &i.names {
+                    let about = format!("race of {frames} frames for the ghost");
+                    self.add(format!("{n}.gst"), ghost::race(frames), about);
+                }
+            }
+            "settings" => {
+                for n in &i.names {
+                    let text = b"\t4\tmLayerNum\r\n\t2\tmGradTexMode\r\n";
+                    self.add(n, text.to_vec(), "settings as text");
+                }
+            }
+            "leftover" => {
+                for n in &i.names {
+                    self.add(n, b"1".to_vec(), "a tool's file that no code asks for");
                 }
             }
             "movie" => {

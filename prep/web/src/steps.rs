@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::Arc;
 
-use gxprep_core::conv::{self, skip, Companions, Emit};
+use gxprep_core::conv::{self, skip, Companions, Emit, LEFT_OUT};
 use gxprep_core::disc::{Disc, DiscError, Folder, Note, ReadAt, Report, Target};
 use gxprep_core::pack::format::canonical_path;
 use gxprep_core::pack::sha1::Digest;
@@ -174,5 +174,10 @@ pub fn convert(
     emit: &mut Emit,
 ) -> Result<(), String> {
     let input = conv::Input::new(path, data).with(companion);
-    conv::convert(&input, emit).map_err(|e| e.to_string())
+    let mut store = |o: conv::Output| match o.kind {
+        // Tools' leftovers inside archives, hundreds of them. The page only names whole files of the disc.
+        LEFT_OUT => Ok(()),
+        _ => emit(o),
+    };
+    conv::convert(&input, &mut store).map_err(|e| e.to_string())
 }

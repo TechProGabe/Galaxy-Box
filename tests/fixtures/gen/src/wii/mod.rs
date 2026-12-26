@@ -7,6 +7,7 @@ pub mod camera;
 pub mod collision;
 pub mod disc;
 pub mod font;
+pub mod ghost;
 pub mod layout;
 pub mod message;
 pub mod model;

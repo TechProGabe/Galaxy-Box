@@ -666,7 +666,10 @@ fn notes_and_progress() {
     t.image = Some((made.iso().len() as u64, [0; 20]));
     let report = check(image(made.iso()), Some(&key()), &t).unwrap();
     let hash = hex(&sha1(&made.iso()));
-    has(report.notes[1].to_string(), &[&hash, "isn't confirmed yet"]);
+    has(
+        report.notes[1].to_string(),
+        &[&hash, "were checked one by one"],
+    );
     for (note, part) in [
         (Note::Unproven, "changed before it was converted"),
         (Note::Scrubbed, "own files are all there"),

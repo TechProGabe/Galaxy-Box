@@ -20,6 +20,7 @@ use std::sync::{Mutex, MutexGuard};
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
     convert_with, skip, Companions, ConvertError, Converter, Emit, Input, Output, CONVERTERS,
+    LEFT_OUT,
 };
 use crate::disc::{Disc, DiscError};
 use crate::pack::format::{canonical_path, path_hash, Kind, FLAG_GPU};
@@ -27,8 +28,8 @@ use crate::pack::{SceneList, SceneListError};
 
 pub use report::SCENE_BUDGET;
 
-/// A placeholder for a file that failed, so that the archive around it still converts. No real output has kind 0.
-const FAILED: Kind = Kind(0);
+/// A placeholder for a file that failed, so that the archive around it still converts. No real output has this kind.
+const FAILED: Kind = Kind(u16::MAX);
 /// Archives listed as the largest.
 const LARGEST: usize = 25;
 
@@ -36,12 +37,14 @@ const LARGEST: usize = 25;
 struct Sum {
     files: u64,
     bytes: u64,
+    largest: u64,
 }
 
 impl Sum {
     fn add(&mut self, bytes: u64) {
         self.files += 1;
         self.bytes += bytes;
+        self.largest = self.largest.max(bytes);
     }
 }
 
@@ -97,6 +100,10 @@ struct Log {
     folders: BTreeMap<String, Sum>,
     /// File type, converter and message to the paths.
     errors: BTreeMap<(String, String, String), Vec<String>>,
+    /// Files left out of their archives: the rule and why, to the paths and their bytes.
+    unused: BTreeMap<(&'static str, &'static str), (Vec<String>, u64)>,
+    /// The disc's file that is being converted, and its size once unpacked.
+    whole: (String, u64),
 }
 
 impl Log {
@@ -105,9 +112,26 @@ impl Log {
         self.errors.entry(key).or_default().push(path.into());
     }
 
+    fn unused(&mut self, path: &str, bytes: u64) {
+        let Some(rule) = skip::find_unused(path) else {
+            self.error(
+                path,
+                "unused",
+                "left out without a rule, a bug in this tool",
+            );
+            return;
+        };
+        let line = self.unused.entry((rule.path, rule.reason)).or_default();
+        line.0.push(path.into());
+        line.1 += bytes;
+    }
+
     fn source(&mut self, path: &str, bytes: u64) {
         self.types.entry(file_type(path)).or_default().add(bytes);
         self.folders.entry(top_folder(path)).or_default().add(bytes);
+        if self.whole.0 == path {
+            self.whole.1 = bytes;
+        }
     }
 }
 
@@ -219,6 +243,11 @@ impl Converter for Watch<'_> {
                 Some(format!("claimed by two converters, and {}", second.name())),
             ),
         };
+        if matches!(outputs.as_slice(), [o] if o.kind == LEFT_OUT && o.path == input.path)
+            && converter != "yaz0"
+        {
+            lock(self.log).unused(input.path, input.data.len() as u64);
+        }
         if let Some(message) = failed {
             lock(self.log).error(input.path, converter, &message);
             outputs = vec![Output {
@@ -274,6 +303,8 @@ pub struct Census {
     /// The largest archives: bytes in memory, path, CPU and GPU bytes.
     archives: BTreeSet<(u64, String, u64, u64)>,
     archive_count: u64,
+    /// Every file of the disc that is loaded whole: its size on the Wii once unpacked, then CPU and GPU bytes here.
+    loaded: BTreeMap<String, [u64; 3]>,
     /// Path hash of every output, for what the pack writer would refuse.
     hashes: HashMap<u64, String>,
 }
@@ -358,6 +389,9 @@ impl Census {
         for paths in census.log.errors.values_mut() {
             paths.sort();
         }
+        for (paths, _) in census.log.unused.values_mut() {
+            paths.sort();
+        }
         Ok(census)
     }
 
@@ -367,10 +401,19 @@ impl Census {
             log,
         };
         let list: [&dyn Converter; 1] = [&watch];
+        lock(log).whole = (input.path.into(), 0);
+        let mut memory = Split::default();
         let result = convert_with(&list, input, &mut |o| {
+            if o.kind != FAILED && o.kind != LEFT_OUT {
+                memory.add(&o, true);
+            }
             self.output(log, o, scene);
             Ok(())
         });
+        if memory.cpu + memory.gpu > 0 {
+            let line = [lock(log).whole.1, memory.cpu, memory.gpu];
+            self.loaded.insert(input.path.into(), line);
+        }
         // The watch turns every failure into a record of its own.
         if let Err(e) = result {
             lock(log).error(input.path, "census", &e.to_string());
@@ -378,7 +421,7 @@ impl Census {
     }
 
     fn output(&mut self, log: &Mutex<Log>, o: Output, scene: u32) {
-        if o.kind == FAILED {
+        if o.kind == FAILED || o.kind == LEFT_OUT {
             return;
         }
         self.check_path(log, &o.path);
@@ -500,9 +543,24 @@ impl Census {
         self.skipped.len()
     }
 
+    /// Files left out of their archives.
+    pub fn unused(&self) -> usize {
+        self.log.unused.values().map(|(paths, _)| paths.len()).sum()
+    }
+
     /// The report, as Markdown.
     pub fn report(&self, checked: Checked) -> String {
         report::write(self, checked)
+    }
+
+    /// Every file of the disc that is loaded whole, a line each: what it takes on the Wii once unpacked, then here for the
+    /// CPU and for the GPU, all in bytes, and its path. Archives with everything in them.
+    pub fn loaded(&self) -> String {
+        let mut out = String::from("# From gxprep census. Bytes on the Wii, CPU, GPU, path\n");
+        for (path, [wii, cpu, gpu]) in &self.loaded {
+            out += &format!("{wii} {cpu} {gpu} {path}\n");
+        }
+        out
     }
 
     /// The TEV states of all materials: hex of `gxb::tev::State`, times seen, a fixed word.

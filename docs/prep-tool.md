@@ -97,20 +97,20 @@ The readers are in `prep/core/src/disc/` and never open files: the caller gives 
 In order, stopping at the first failure with the reason and what to do next:
 
 1. Disc ID is `RMGE01`. Another region or game is named in the message. This needs no key, so a wrong disc is named before a key is asked for.
-   Once there is a manifest, the disc's revision has to be the manifest's.
+   The disc's revision has to be the manifest's, which is 0.
 2. `main.dol` SHA-1 is `9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd` (from Petari's config).
-3. Every file's path, size and SHA-1 matches `prep/manifest/rmge01.json`. Without a manifest this step is skipped, and the tool says so.
+3. Every file's path, size and SHA-1 matches `prep/manifest/rmge01.json`.
 4. For a full `.iso`, the whole-image SHA-1 is also checked. Two public databases list
-   `a36105c9fbfff6041dc5babf4318c6a216ad470a` (MD5 `f99a97f9ae4dccd1db45e9aaab9cebd8`). Treat it as unconfirmed until
-   the owner's dump matches it: a difference is a note, not a failure.
+   `a36105c9fbfff6041dc5babf4318c6a216ad470a` (MD5 `f99a97f9ae4dccd1db45e9aaab9cebd8`). **Confirmed in December 2026: the image of the owner's own
+   disc has this SHA-1.** A difference is still a note and not a failure, because an image can have unused parts erased. The files count.
 
 A scrubbed image (unused parts erased) passes with a note if everything the game needs is there, and fails if not.
 
 It is one pass: the whole image is hashed while its files are read, and `Report` has the hash of every file, so nothing needs reading twice for
 the manifest. `gxprep check <dump>` runs all of it on the command line.
 
-The manifest doesn't exist yet: the owner makes it once with `gxprep manifest <dump> <out.json>`, from a dump that passes step 2 and the disc's own
-hashes; [prep/manifest/README.md](../prep/manifest/README.md) has the steps. It holds paths, sizes and hashes only.
+The manifest is from the owner's disc, made with `gxprep manifest <dump> <out.json>` from a dump that passed step 2 and the disc's own hashes:
+2,371 files, 3,385,058,837 bytes. [prep/manifest/README.md](../prep/manifest/README.md) has the steps. It holds paths, sizes and hashes only.
 
 ## Pack format: `GALAXY.GXP`
 
@@ -349,10 +349,23 @@ name alone. The tools keep nothing between runs, so there is no old result that 
 
 ### Skipped files
 
-Some files serve only Wii features that the port removes (card D09): the HOME menu, Mii faces and the Wii Menu banner. They are listed, each with its reason, in
+Some files serve only Wii features that the port removes (card D09): the HOME menu, Mii faces, the letter to the Wii message board and the Wii Menu banner. They are listed, each with its reason, in
 `prep/core/src/conv/skip.rs`. Whoever goes over a disc asks `conv::skip::find` before converting, and counts and names what it skips:
-`gxprep pack` and `census`, the page on its last screen, and `gxfixture`. `conv::convert` refuses a listed file. `pack --raw` stores everything. Nothing else is left out:
+`gxprep pack` and `census`, the page on its last screen, and `gxfixture`. `conv::convert` refuses a listed file. `pack --raw` stores everything. Nothing else on the disc is left out:
 a file that isn't on the list and has no converter is an error. The update partition is never read.
+
+**Inside archives** lie files that Nintendo's own tools left there and no code of the game asks for. The second list in `skip.rs`, `UNUSED`, has a rule for each, by place and name,
+with the reason. `skip::Unused` claims them like a converter and gives an output of the kind `LEFT_OUT`. The archive takes the file off its list as if it had never been there (IDs stay,
+`wii_count` goes down), and passes the output on. Whoever converts must not store it: `gxprep pack`, `census` and `gxfixture` name it, the page drops it, and the pack writer refuses it.
+
+| in `ObjectData/` | what it is |
+|---|---|
+| `*.arc/CollisionVersion`, `*.arc/GroupInfo` | versions and lists of the tools that made the collision. The game reads `.kcl` and `.pa` |
+| `DemoSheet.arc/*ProgressInfo.txt`, `*Version.txt`, `*LockFile.txt`, `LightData.arc/LightVersionFile.txt` | notes of the people who worked on it. The game reads the `.bcsv` files |
+| one file each of `.dvw`, `.dck`, `.dtp`, `.xnim`, `.prj`, `.bgrv`, `jmap.ini`, `#SandstormParam.csv#`, and two of `.dvmat` | sources, projects and backups of tools. No code has these names |
+
+A file may only get a rule if the code can't come to it: no name leads there, and nothing goes over its folder and reads what it finds. `StageDataHolder` does that with `jmp`, and
+`StageFileLoader` with `arc`, so nothing may ever be left out there.
 
 ### Archives
 
@@ -446,8 +459,8 @@ An unknown column type, a column or string outside the file, a shift of 32 or mo
 bits whatever the column's type, so on a short or byte column the Wii tested neighboring bytes. The console must not copy that; test the
 column's own width.
 
-Tables have no signature. Converted as such: `.bcsv`, `.banmt`, `.tbl`, `.pa`, and files without an extension under a `jmp` folder. `.bcam` is
-one too but belongs to the camera converter, which can call `bcsv::to_little_endian`.
+Tables have no signature. Converted as such: `.bcsv`, `.banmt`, `.tbl`, `.pa`, and under a `jmp` folder files without an extension and `CommonPathPointInfo.<number>`, the points
+of a rail. `.bcam` is one too but belongs to the camera converter, which can call `bcsv::to_little_endian`.
 
 ### Collision, particles, text, layouts, fonts, cameras, movies
 
@@ -462,7 +475,9 @@ as numbers (`'lyt1'`, `'FLD1'`) are swapped too; `ANDOCANM`, `MESGbmg1` and `THP
 | `.bmg` | `FLI1` (never read), text that no message uses | see below |
 | `.brlyt`, `.brlan` | `usd1`, `pat1`, `pah1`: the game skips them | no |
 | `.brfnt` | `GLGR` (skipped), texels. `sheetImage` leads to one texture record per sheet, `sheetSize` is 64 | no |
-| `.canm` | 12 zero bytes added | no |
+| `.canm` | what lies behind the values, which nothing reaches (up to 64 bytes, else an error); 12 zero bytes added | no |
+| `.gst` | the ghost's race, packet by packet (`conv/ghost.rs`); 4 zero bytes added, so that it ends | no |
+| `.fur.txt`, `.nrm.txt` | nothing: the game reads them as text. Any other `.txt` is an error, or left out by a rule | no |
 | `.bcam` | a [table](#tables) | no |
 | `.thp` | nothing: checked, then copied, still big-endian | the player, G15 |
 
@@ -527,7 +542,9 @@ tests themselves, never game files.
 `gxprep census [--key <file>] [--scenes <file>] <dump> <report.md>` checks the dump as `check` does, then converts every file and counts (`prep/core/src/census/`).
 It doesn't stop at a failed file: every error is listed with its path, also inside archives. The report has counts, sizes and histograms, and the paths and names
 of files; no text, pixels, table contents, hashes of content or other game data, so it can be committed. Error messages lose what is in brackets or quotes, and their numbers.
-A second file, `<report>.tev-states.txt`, has the materials' TEV states for `tests/tev/run.py --states FILE --list`. A dump that fails the checks gives no report.
+A second file, `<report>.tev-states.txt`, has the materials' TEV states for `tests/tev/run.py --states FILE --list`. A third,
+`<report>.loaded.txt`, has a line for every file of the disc that is loaded whole: its bytes on the Wii once unpacked, then here for the CPU and for the GPU. With the game's own lists of
+files that gives what each heap needs. A dump that fails the checks gives no report.
 `--unchecked` takes a test disc.
 
 Scenes are those of `--scenes`, the same file `pack` takes. Without one, everything is scene 0.
