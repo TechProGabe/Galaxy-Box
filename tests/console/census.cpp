@@ -232,9 +232,13 @@ void Census::look_at_tables(u32 from, u32 to) {
     }
 }
 
-void Census::gave(u32 from, u32 to) {
+void Census::forget_tables(u32 from, u32 to) {
     look_at_tables(from, to);
     tables_.erase(tables_.lower_bound(from), tables_.lower_bound(to));
+}
+
+void Census::gave(u32 from, u32 to) {
+    forget_tables(from, to);
     inner_.erase(inner_.lower_bound(from), inner_.lower_bound(to));
     for (auto block = blocks_.lower_bound(from); block != blocks_.end() && block->first < to; block = blocks_.erase(block)) {
         if (!block->second.file) continue;

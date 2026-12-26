@@ -27,6 +27,8 @@ class Census {
     void print_stages() const;
     // Files that the running thread had to do with: its registers and the innermost part of its stack lead into them.
     void print_near() const;
+    // Nobody may use these bytes from now on. For who fills them before the heap hears of it.
+    void forget_tables(u32 from, u32 to);
 
   private:
     struct Block {
