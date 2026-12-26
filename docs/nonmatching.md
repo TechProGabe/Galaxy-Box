@@ -272,6 +272,16 @@ arena as it is.
 | 285 | Proven. Yaz0 length read as big-endian | Garbage size | Swap, or ship files unpacked |
 | 84-88 | Suspicion. Goes on with a null buffer if a temporary allocation fails and the caller owns the target | Crash when memory is short | Return null |
 
+**File loading**, read and changed by S06. All proven, from the source alone:
+
+| place | what | done |
+|---|---|---|
+| `FileHolder.cpp`, `waitReadDone` | One message for each file. A second thread that waits for the same file waits for ever | The first one sends it on |
+| `FileLoader.cpp`, `addRequest` | No limit on the list of 320 requests | Stops with a message |
+| `FileLoader.cpp`, `removeHolderIfIsEqualHeap` | A scene's heap could go while a file was still being read into it | Gives the loads up and waits for them first |
+| `JKRArchivePri.cpp`, `findIdResource` | Uses the ID as an index without looking at the number of entries | Checks it |
+| `LayoutHolder.cpp:160`, `ResourceHolder.cpp:133` | `sprintf` with a null pointer for `%s`. Metrowerks prints nothing, RXDK `(null)`, so no file is found | **Open.** Stops the start on the console |
+
 **System/GameSystemSceneController.cpp** (5,372 bytes)
 
 | line | what | why it matters | fix or test |

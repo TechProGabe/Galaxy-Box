@@ -268,6 +268,24 @@ What the drive writes is in memory, where the GPU sees it. What the reader copie
 **Alignment.** RXDK's own code says that such reads need a buffer aligned like a sector (RXDK-Libs `1c4b97e1`, `libs/libxact/engine/engine.cpp`), 512 bytes on the hard drive and 2,048
 on a disc. The game's heaps give 32. If the kernel refuses such memory, the reader notices it at the first read, copies into anything less aligned from then on, and logs that.
 
+### What the game sees
+
+`src/sdk/dvd/` (card S06). `archive.h` knows the format and nothing about the console, `load.cpp` loads, `dvd.cpp` is the Wii's `DVD*`.
+Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_START_GAME=1`.
+
+- **Entry numbers** are places in a small table that is filled as the game asks. A path keeps its number until the program ends.
+- **Reads**: the game's thread sleeps in `OSSleepThread` until the pack's thread wakes it. Requests with a better priority go first. The pack
+  handles failed reads, so the game never sees a disc error.
+- **Folders**: the game lists only `/StageData`. The names are read from the pack once, at the first `DVDOpenDir`. They are lowercase, unlike the disc's.
+- **Loads**: `gxbLoadArchive` and `gxbLoadFile` read each file straight to where it stays, at most 1 MiB at a time. There is no second copy and nothing
+  to unpack, so `JKRDecomp` and the unpacking half of `FileRipper` have no work. Every way to mount an archive ends in `JKRMemArchive`.
+- **Addresses for the GPU** (`rt_gpu_address`, `rt_gpu_base`, `rt_cmd_base`) are filled once, at the end of the load, in textures, layouts, fonts,
+  particles and models. Only the loader writes them. `TPLBind` turns a texture file's offsets into pointers and leaves the addresses alone.
+- **A scene that ends** while its files are loading: `FileLoader` gives those loads up, waits until the disk is done with their memory, and only then
+  lets the heap go.
+- **Damage** in a list stops the program with the archive's name. No number in a list is used before it was checked.
+- `boot.log` has a line for each load: `[load] name: bytes, files, disk reads, ms`.
+
 ### Later
 
 - **Compression**: LZ4 blocks where it saves over 15%, with the decompressed form usable in place. Test the speed
@@ -381,8 +399,8 @@ Last the names, each once, ending in a zero byte. Within one archive no two diff
 **What S06 does with it**
 
 1. Hash `a.arc`'s path, find it in the table of contents, and read from its `first_sector`. The list comes with the first read.
-2. Allocate list + `cpu_size` from the archive's heap and `gpu_size` from the contiguous block. Nothing else is allocated. An empty file counts as
-   one byte, so that every file has its own address.
+2. Allocate one block for list, `cpu_size` and `gpu_size` from the heap that the game chose. All its heaps are contiguous memory, which the GPU sees.
+   Nothing else is allocated. An empty file counts as one byte, so that every file has its own address.
 3. Read on through `sectors`, putting each file on the next free 32- or 128-byte boundary and its address in `data`. At an entry with flag 4 the data is
    a list: do the same with it, then go on. Sector padding never reaches memory.
 4. The list's address is the archive. `mountFixed` takes it as it took the RARC, also for archives inside an archive, whose `getResource` gives
