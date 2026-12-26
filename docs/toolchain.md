@@ -159,6 +159,44 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 packaging steps on Prime-X's `build.yml`. Pages from a private repo needs a paid GitHub plan; until the
 repo is public, the page ships in the release zip, which works the same.
 
-Checks that fail the build: game data or keys in the tree, patches that don't round-trip, banned timing
-calls, SSE2 or newer instructions in the XBE, undefined or stubbed functions not on the allow list, XBE
-image over its memory budget, an `.eh_frame` section, a ledger over 64.0 MB, missing 64 MB flag, a `latest` URL anywhere in the workflows.
+## Checks
+
+`python3 tools/checks/run.py` runs everything below. `source` or `binary` runs one group, a name runs one check, `--list` lists them.
+Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 MB (M09) and patches that don't round-trip
+(`tools/petari.py check`) also fail the build, but are separate tools.
+
+| check | looks at | fails on |
+|---|---|---|
+| `data` | files staged or committed in git | game, disc and console formats by content or extension; any binary outside `assets/`; art over 1 MB, text over 512 KB; long encoded runs |
+| `keys` | same | 16 bytes of hex near words about a key, private keys. No known key is stored here, not even its hash |
+| `petari` | same | Petari's paths, whole files, or 6 lines in a row, outside `port/patches/`. Needs the clone `petari.py` makes |
+| `timing` | C, C++, assembly, CMake, added lines of patches | `rdtsc`, `QueryPerformance*`, 733 MHz constants |
+| `pins` | workflows, `pins.json` | `latest` or branch URLs, actions not pinned to a commit, `setup.py` without `--mirror-only`, missing hashes |
+| `files` | names and modes | shell scripts, makefiles, CRLF, symlinks, names Windows can't hold or that differ by case, paths over 120 |
+| `linkflags` | build files | flags that let missing functions through |
+| `cpu` | the EXE, with the pinned `llvm-objdump` | any instruction a Pentium III lacks, ours or a library's |
+| `clock` | EXE and map | cycle counters; RXDK's `QueryPerformanceCounter` or `Frequency` linked |
+| `unwind` | EXE, XBE, map | `.eh_frame` |
+| `size` | XBE | over 7,864,320 bytes (7.5 MB) in memory: the header and all preloaded sections, in whole pages |
+| `limit64` | XBE | missing 64 MB flag, or code that differs from the EXE next to it |
+| `stubs` | map, EXE | a stub not in `tools/checks/stubs.txt`; a call to a missing function |
+
+- **Exceptions** go in `tools/checks/allow.txt`, one per line with a reason. `until=<path>` ends one by itself when that file appears.
+  RXDK's clock is allowed that way until S02 adds `src/hw/clock.cpp`. Game data can't be allowed.
+- **Not run is not passed.** A check with nothing to look at says `NOT RUN`, and fails in CI or when asked for by name.
+- **Ours or theirs** comes from the map: an object that isn't in the pinned SDK or compiler libraries counts as ours. The build must
+  keep the EXE and `default.map` next to `default.xbe`.
+- **Data between code** isn't decoded: library sections marked as data, and the jump tables clang puts behind inline functions.
+- `tzcnt` is allowed: clang writes `bsf` as `rep bsf`, which a Pentium III runs as `bsf`.
+- `run.py --libraries` searches all of RXDK's libraries, linked or not. Release versions: no instruction is too new; `rdtsc` is in
+  `libxapi` (`QueryPerformanceCounter`), `libd3d8` (two places, only for swap callback times), `libgl`, `libxnet` and `libxneto`.
+  Clang's own `libclang_rt.builtins` has `xgetbv` in its CPU detection, which we don't link.
+
+**Marking a stub.** Put each one in a section named after it, so the map shows exactly the stubs that were linked, also after LTO:
+
+```cpp
+extern "C" __attribute__((noinline, section(".text$gxbstub$DVDOpen"))) int DVDOpen(...) { ... }
+```
+
+`stubs.txt` has one name per line, the part after `gxbstub$`; `#` starts a comment. For C++ functions use the mangled name.
+Without LTO the linker also keeps stubs nobody calls.
