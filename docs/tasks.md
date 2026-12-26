@@ -79,14 +79,14 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G03** | Push-buffer back end on RXDK: state and constant cache, draws, fences, buffers, tiling check, wait-time log. Implement `src/sdk/gx/backend.h`: `gx_set_driver` and `gx_set_target` before the game's `GXInit`, `gx_poll()` every frame, `GXFlush()` before and `gx_state_lost()` after other GPU use | `src/nv2a/` | F02 | Spinning textured model at 480 on a console. *Built; waiting for the owner: the graphics test in [first-boot.md](first-boot.md)* |
 | ☑ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
 | ☑ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
-| ☐ | **G06** | J3D packets on converted meshes; **title screen**. Its part of [model-format.md](model-format.md): `calcCurrentMtx()` once per new material, `vertices` and `commands` loaded apart. `J3DModelLoader::loadBinaryDisplayList` needs a case for `MSH1` | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
+| ☐ | **G06** | J3D packets on converted meshes; **title screen**. Its part of [model-format.md](model-format.md): `calcCurrentMtx()` once per new material, `vertices` and `commands` loaded apart | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right. *Built and tested on made-up models; the title screen needs the real files and a console* |
 | ☐ | **G07** | 2D: J2D, nw4r layouts, text. | `port/patches/src/{nw4r,JSystem/J2D*}`, `src/sdk/layout/` | G05, P06 | All menus readable in 4:3 and 16:9. *Built and tested on made-up menus; real menus need S06 and G06* |
 | ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works |
 | ☐ | **G09** | Particles (`JParticle`) in batches. `JPABaseShape::makeColorTable` reads one key past the end: test the index first ([prep-tool.md](prep-tool.md)) | `port/patches/src/JSystem/JParticle/` | G05, P06 | 1,000 particles under 2 ms on a console |
 | ☐ | **G10** | Bloom, blur, depth of field | `src/fx/post/` | G08 | Under 4 ms of GPU time |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha isn't drawn yet: check if the shadows need it | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
-| ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have. Indirect stages in 2D materials (G07) are drawn without the bending | `src/fx/misc/` | G08 | As in the renderer doc |
+| ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have. Indirect stages in 2D materials (G07) are drawn without the bending. `FurShader` and `FurCtrl` read display lists and vertex arrays that converted models no longer have. `NormalMapBase::drawShape` loads matrices with `gxb::model::load_slot`; `KirairaChain.cpp:103` calls `mModelDrawer->mShapeDraw->draw()` | `src/fx/misc/` | G08 | As in the renderer doc |
 | ☐ | **G14** | Depth and color reads through visibility tests. Draw-sync answers arrive one picture later (S08) | `src/fx/query.cpp` | G03 | No GPU stall |
 | ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
 | ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
@@ -146,7 +146,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
 | ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
 | ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |
-| ☐ | **O09** | Draw cost: merged shapes, recorded push buffers | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
+| ☐ | **O09** | Draw cost: merged shapes, recorded push buffers. First: let the GPU call each batch's commands where they lie (they end in a return): copying indices is about 522 of 664 KB a picture in G06's test scene. Then cull with `cull_center` and `cull_radius` | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
 | ☐ | **O11** | 60 fps mode | `src/port/frame.cpp` | Q04 | Stretch |
 | ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |

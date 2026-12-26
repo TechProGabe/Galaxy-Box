@@ -55,7 +55,6 @@ KNOWN = {
     "src/Game/Util/PlayerUtil.cpp": 8,
     "src/JSystem/J3DGraphBase/J3DGD.cpp": 2,
     "src/JSystem/J3DGraphBase/J3DMaterial.cpp": 2,
-    "src/JSystem/J3DGraphBase/J3DShape.cpp": 1,
     "src/JSystem/J3DGraphBase/J3DSys.cpp": 1,
     "src/JSystem/J3DGraphLoader/J3DAnmLoader.cpp": 4,
     "src/JSystem/J3DGraphLoader/J3DModelLoader.cpp": 2,

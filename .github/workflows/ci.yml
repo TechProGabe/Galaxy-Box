@@ -125,6 +125,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/layout2d/run.py
 
+      - name: 3D models
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/model/run.py
+
       - name: Saves and power cuts
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/nand/run.py
