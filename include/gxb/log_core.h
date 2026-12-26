@@ -1,10 +1,10 @@
 // The parts of the log that need no console: text formatting, the line buffer, where a byte lands in the file, and the black
-// box's sector. Shared by src/hw/log.cpp, src/hw/watchdog.cpp, src/host/log.cpp and tests/crash/. Everyone else uses gxb/log.h.
+// box's sector. Shared by src/hw/log.cpp, src/hw/watchdog.cpp, src/host/log.cpp and tests/crash/. The formatting is
+// used by src/sdk/os/report.cpp too, so no C library header here: the game has none. Everyone else uses gxb/log.h.
 #pragma once
 
 #include <stdarg.h>
 #include <stdint.h>
-#include <string.h>
 
 // Lines may be logged from an interrupt, where the FPU and SSE registers still belong to the thread that was interrupted.
 #if defined(__i386__)
@@ -32,7 +32,7 @@ struct Spec {
 };
 
 inline void put_padded(Text& text, const Spec& spec, const char* sign, const char* body, int length, bool number) {
-    int signs = static_cast<int>(strlen(sign));
+    int signs = static_cast<int>(__builtin_strlen(sign));
     int zeros = number && spec.precision > length ? spec.precision - length : 0;
     int pad = spec.width - signs - zeros - length;
     if (number && spec.zero && !spec.left && spec.precision < 0 && pad > 0) {
@@ -134,7 +134,7 @@ inline uint32_t format_text(char* out, uint32_t size, bool* cut, const char* for
         for (;; ++format) {
             if (*format == 'l') ++longs;
             else if (*format == 'h') ++shorts;
-            else if (*format == 'z') longs = sizeof(size_t) == 8 ? 2 : 0;
+            else if (*format == 'z') longs = sizeof(__SIZE_TYPE__) == 8 ? 2 : 0;
             else break;
         }
         if (longs == 1 && sizeof(long) == 8) longs = 2;
@@ -174,7 +174,7 @@ inline uint32_t format_text(char* out, uint32_t size, bool* cut, const char* for
 #else
             double value = va_arg(args, double);
             uint64_t bits;
-            memcpy(&bits, &value, sizeof bits);
+            __builtin_memcpy(&bits, &value, sizeof bits);
 #endif
             put_double(text, spec, bits);
         } else if (kind == '%') {
@@ -202,7 +202,7 @@ inline uint32_t make_line(char (&line)[kLine], uint32_t ms, const char* format, 
     *--at = '.';
     at = digits(ms, 10, false, at);
     while (at > line + 1) *--at = ' ';  // "%6u.%03u ", and never wider: 32-bit milliseconds have 7 digits of seconds
-    if (at > line) memmove(line, at, static_cast<size_t>(end - at)), end -= at - line;
+    if (at > line) __builtin_memmove(line, at, static_cast<__SIZE_TYPE__>(end - at)), end -= at - line;
     uint32_t used = static_cast<uint32_t>(end - line);
     bool cut;
     uint32_t text = format_text(line + used, kLine - used - 2, &cut, format, args);
@@ -210,7 +210,7 @@ inline uint32_t make_line(char (&line)[kLine], uint32_t ms, const char* format, 
         if (static_cast<unsigned char>(line[used + i]) < ' ') line[used + i] = ' ';
     }
     used += text;
-    if (cut) memcpy(line + used - 3, "...", 3);
+    if (cut) __builtin_memcpy(line + used - 3, "...", 3);
     line[used++] = '\r';
     line[used++] = '\n';
     return used;
@@ -249,9 +249,9 @@ struct Ring {
         if (lost) {
             char* end = note + 18;
             char* at = digits(lost, 10, false, end);
-            memmove(note + 8, at, static_cast<size_t>(end - at));
+            __builtin_memmove(note + 8, at, static_cast<__SIZE_TYPE__>(end - at));
             extra = 8 + static_cast<uint32_t>(end - at);
-            memcpy(note + extra, " lines lost)\r\n", 14);
+            __builtin_memcpy(note + extra, " lines lost)\r\n", 14);
             extra += 14;
         }
         if (length + extra > Size - (head - written)) {
@@ -344,7 +344,7 @@ inline void box_seal(char (&sector)[kSector], uint32_t used) {
     for (uint32_t i = kBoxText + used; i < kSector - 1; ++i) sector[i] = ' ';
     sector[kSector - 1] = '\n';
     uint32_t sum = checksum(sector + kBoxText, kSector - kBoxText);
-    memcpy(sector, "GXBBOX1 00000000\n", kBoxText);
+    __builtin_memcpy(sector, "GXBBOX1 00000000\n", kBoxText);
     for (int i = 15; i > 7; --i, sum >>= 4) sector[i] = "0123456789abcdef"[sum & 15];
 }
 
@@ -354,7 +354,7 @@ inline bool box_good(const char (&sector)[kSector]) {
         char c = sector[i];
         sum = sum << 4 | static_cast<uint32_t>(c >= 'a' ? c - 'a' + 10 : c - '0');
     }
-    return !memcmp(sector, "GXBBOX1 ", 8) && sum == checksum(sector + kBoxText, kSector - kBoxText);
+    return !__builtin_memcmp(sector, "GXBBOX1 ", 8) && sum == checksum(sector + kBoxText, kSector - kBoxText);
 }
 
 }  // namespace gxb::core

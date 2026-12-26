@@ -47,6 +47,7 @@ void writer(void*) {
 }
 
 DWORD WINAPI writer_thread(void*) {
+    gxb_float_mode_set();
     gxb_crash_guard(writer, nullptr, "log");
     return 0;
 }

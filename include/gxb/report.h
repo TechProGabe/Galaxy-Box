@@ -2,15 +2,14 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 
 #include <xtl.h>
 #include <xboxkrnl/xboxkrnl.h>
 
+#include "gxb/clock.h"
 #include "gxb/crash_core.h"
 #include "gxb/log_core.h"
-
-// The kernel's ACPI timer, not the CPU's cycles. src/hw/main.cpp until S02.
-uint64_t gxb_time_ns();
 
 namespace gxb::hw {
 

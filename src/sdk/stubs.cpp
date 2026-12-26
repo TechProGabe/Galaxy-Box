@@ -44,16 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- S01: log and crash handler (6) ---
-
-GXB_STUB(OSFillFPUContext) void OSFillFPUContext(OSContext*) { said_OSFillFPUContext(); }
-GXB_STUB(OSPanic) void OSPanic(const char*, int, const char*, ...) { said_OSPanic(); __builtin_trap(); }  // never returns on the Wii
-GXB_STUB(OSReport) void OSReport(const char*, ...) { said_OSReport(); }
-GXB_STUB(OSSetErrorHandler) OSErrorHandler OSSetErrorHandler(OSError, OSErrorHandler) { said_OSSetErrorHandler(); return nullptr; }
-GXB_STUB(OSVReport) void OSVReport(const char*, va_list) { said_OSVReport(); }
-GXB_STUB(PPCHalt) void PPCHalt() { said_PPCHalt(); __builtin_trap(); }  // never returns on the Wii
-GXB_DATA u32 __OSFpscrEnableBits;
-
 // --- S03: memory and caches (18) ---
 
 GXB_STUB(DCFlushRange) void DCFlushRange(void*, u32) { said_DCFlushRange(); }

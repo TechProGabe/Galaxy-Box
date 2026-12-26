@@ -43,20 +43,18 @@ Then:
 - Unplug the controller and plug it in again. The text changes to **PLUG IN A CONTROLLER** and back.
 - Hold **L + R + Back + Black** together. The console returns to its dashboard.
 
-If the screen stays black, freezes or shows an error, wait 70 seconds: the program notices by itself and writes a report. The light on the
-front then blinks orange, or red after a crash. Hold **L + R + Back + Black** to get back to the dashboard, or turn the console off and on. Then
-start the program once more, so the log also says how the last run ended.
+If the screen stays black, freezes or shows an error, wait 30 seconds, then turn the console off and on. The log is still useful.
 
 ## 4. Send back
 
-With the FTP program, fetch everything in this folder:
+With the FTP program, fetch this file:
 
-`E:\UDATA\47580001\`
+`E:\UDATA\47580001\boot.log`
 
-That is `boot.log`, `boot_prev.log` (the run before), `blackbox.txt`, and after a problem `crash.log` or `hang.log`. If the folder isn't there,
-look for `boot.log` beside `default.xbe`. The log has no personal data: build, kernel version, memory, video mode and button presses.
+If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program twice, also send `boot_prev.log` from the same
+folder: that's the run before. The log has no personal data: build, kernel version, memory, video mode and button presses.
 
-Send the files with these answers:
+Send the log with these answers:
 
 1. Did you see **IT WORKS**? If not, what was the last thing on screen? A photo is fine.
 2. How long did ten fills take?
@@ -74,3 +72,37 @@ with **L + R + Back + Black**, and send back `boot.log`.
    should show two "TEST, changed" lines, both undone, then a clock at about 120%, "follows the display" and "right after the correction".
 3. **A console with a faster CPU, normal build.** As in 1, or "right after the correction". If its BIOS can patch games for the CPU (Cerbios:
    `AdvCPUSupport`), run once with that on and once with it off.
+
+## Later: crashes and hangs (S01)
+
+Only after the clock tests worked. This build crashes on purpose, to see that the console then writes down why. It doesn't touch anything outside
+its folders, but don't give it to anyone.
+
+1. Build it with `python3 tools/build.py --crash-test` (Windows: `py tools/build.py --crash-test`). Keep `default.map` from `build-xbox`: the
+   reports can't be read without exactly this one.
+2. Copy `default.xbe` over and start it. At **IT WORKS**, hold **White** and press one button from the table.
+3. Wait 15 seconds. The light on the front should blink red, or orange for **Up** and **Down**.
+4. Hold **L + R + Back + Black**. The console should go to its dashboard. If it doesn't, turn it off and on.
+5. Start the program once more and quit with the same four buttons. Then fetch the whole folder `E:\UDATA\47580001\`, before the next test
+   overwrites it.
+
+| button | does | first line of the report |
+|---|---|---|
+| A | writes to a bad address | `access violation (c0000005) at ...: write to 00000004` |
+| B | illegal instruction | `illegal instruction (c000001d)` |
+| X | divides by zero | `integer divide by zero (c0000094)` |
+| Y | uses up the stack | `stack overflow (c00000fd)` |
+| Black | `gxb_fatal` | `stopped at ...: test: pool scene is full` |
+| Start | calls a bad address | `access violation ... at 00000010` |
+| Up | endless loop | after 10 s `[hang] no frame for 10 s`, and `running at` in `test_inner` |
+| Down | waits forever | after 10 s the same, without `running at` |
+| Left | writes to a bad address with thread switching off | as A, `level 2` |
+| Right | the same with the heap destroyed | as A |
+| Back | `RtlAssert` | `stopped at ...: assert` |
+
+**A**, **Up** and **Y** matter most. **Y** is the least certain: if the console just freezes, that's an answer too.
+
+Send back one folder of files per button, `default.map`, and what the light did. To look yourself:
+
+`python3 tools/sym.py crash.log --map default.map`, or `hang.log` for **Up** and **Down**. It should name `test_inner`, `test_middle` and
+`test_outer`; for **Y**, `test_deep` again and again.

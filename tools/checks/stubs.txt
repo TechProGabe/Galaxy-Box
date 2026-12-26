@@ -1,14 +1,6 @@
 # Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
 # Written by tools/stubs.py with src/sdk/stubs.cpp. docs/toolchain.md says how the check finds them in a build.
 
-# S01: log and crash handler
-OSFillFPUContext
-OSPanic
-OSReport
-OSSetErrorHandler
-OSVReport
-PPCHalt
-
 # S03: memory and caches
 DCFlushRange
 DCInvalidateRange

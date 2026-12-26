@@ -77,31 +77,7 @@ answers; the power button always works.
 only the black box. A stack overflow is reported in crash-test builds only, until a console has shown that it works; otherwise it freezes, and
 the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written, but the LED is set first.
 
-### Crash-test build (owner)
-
-It crashes on purpose, and is never released. None of this has been tried on a console yet.
-
-```bash
-CXXFLAGS=-DGXB_CRASH_TEST=1 python3 tools/build.py --clean      # Windows: set CXXFLAGS=-DGXB_CRASH_TEST=1, then py tools/build.py --clean
-```
-
-Build again with `--clean` and without the variable afterwards. Keep this build's `default.map`. On **IT WORKS**, hold **White** and press:
-
-| button | does | first line of the report |
-|---|---|---|
-| A | writes to a bad address | `access violation (c0000005) at ...: write to 00000004` |
-| B | illegal instruction | `illegal instruction (c000001d)` |
-| X | divides by zero | `integer divide by zero (c0000094)` |
-| Y | uses up the stack | `stack overflow (c00000fd)` |
-| Black | `gxb_fatal` | `stopped at ...: test: pool scene is full` |
-| Start | calls a bad address | `access violation ... at 00000010` |
-| Up | endless loop | after 10 s `[hang] no frame for 10 s`, and `running at` in `test_inner` |
-| Down | waits forever | after 10 s the same, without `running at` |
-| Left | writes to a bad address with thread switching off | as A, `level 2` |
-| Right | the same with the heap destroyed | as A |
-| Back | `RtlAssert` | `stopped at ...: assert` |
-
-After each: the LED blinks (red, or orange for Up and Down), the four buttons lead to the dashboard, `boot.log` has the report, and `sym.py` lists
-`test_inner`, `test_middle` and `test_outer` in that order. Only for Y the list is `test_deep` again and again.
+`python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
+report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
 
 Tests without a console: `python3 tests/crash/test_crash.py`.

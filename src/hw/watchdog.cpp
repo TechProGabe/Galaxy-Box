@@ -151,6 +151,7 @@ void watch(void*) {
 }
 
 DWORD WINAPI watchdog_thread(void*) {
+    gxb_float_mode_set();
     self = KeGetCurrentThread();
     gxb_crash_guard(watch, nullptr, "watchdog");
     return 0;

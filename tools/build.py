@@ -4,6 +4,7 @@
     python3 tools/build.py            release, with ThinLTO (on Windows: py tools/build.py)
     python3 tools/build.py --debug    less optimization, no LTO, quicker to rebuild
     python3 tools/build.py --clean    throw away earlier results first
+    python3 tools/build.py --crash-test    can crash on purpose, for docs/first-boot.md. Never release it
 
 Makes build-xbox/default.xbe, default.map and default.exe. Only changed files are rebuilt; each kind has its own
 folder under build-xbox/. The build itself is described in CMakeLists.txt.
@@ -29,7 +30,7 @@ def run(command):
         sys.exit(f"build failed: {Path(command[0]).stem} returned {result.returncode}")
 
 
-def build(kind, clean=False, jobs=None, verbose=False):
+def build(kind, clean=False, jobs=None, verbose=False, crash_test=False):
     pins = setup.load_pins()
     tools = {name: setup.tool_dir(pins, name) for name in ("llvm", "rxdk", "dotnet", "sdk", "cmake", "ninja")}
     missing = [name for name, path in tools.items() if not path.exists()]
@@ -37,7 +38,9 @@ def build(kind, clean=False, jobs=None, verbose=False):
         sys.exit(f"missing tools: {', '.join(missing)}. Run tools/setup.py first.")
     exe = ".exe" if os.name == "nt" else ""
     cmake = tools["cmake"] / "bin" / f"cmake{exe}"
-    folder = OUT / kind.lower()
+    folder = OUT / (kind.lower() + ("-crash-test" if crash_test else ""))
+    if crash_test:  # CMake takes this in when it makes the folder, and this folder is for nothing else
+        os.environ["CXXFLAGS"] = "-DGXB_CRASH_TEST=1"
 
     # First, so a failed build can't leave an old XBE that looks new.
     for name in RESULTS:
@@ -68,7 +71,7 @@ def build(kind, clean=False, jobs=None, verbose=False):
     data = (OUT / "default.xbe").read_bytes()
     # Bytes of RAM the kernel loads the program into, from the XBE header.
     image = int.from_bytes(data[0x10C:0x110], "little")
-    print(f"{OUT / 'default.xbe'} ({kind.lower()}): {len(data)} bytes, {image} in memory, "
+    print(f"{OUT / 'default.xbe'} ({folder.name}): {len(data)} bytes, {image} in memory, "
           f"SHA-256 {hashlib.sha256(data).hexdigest()}")
 
 
@@ -76,10 +79,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build build-xbox/default.xbe.")
     parser.add_argument("--debug", action="store_true", help="less optimization, no LTO")
     parser.add_argument("--clean", action="store_true", help="rebuild everything")
+    parser.add_argument("--crash-test", action="store_true", help="buttons that crash on purpose; never release it")
     parser.add_argument("-j", "--jobs", type=int, help="how many compilers at once")
     parser.add_argument("-v", "--verbose", action="store_true", help="show every command")
     args = parser.parse_args()
     try:
-        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose)
+        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose, args.crash_test)
     except (setup.SetupError, OSError) as error:
         sys.exit(f"build failed: {error}")
