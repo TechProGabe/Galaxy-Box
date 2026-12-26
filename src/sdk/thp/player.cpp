@@ -225,6 +225,7 @@ void Player::decode(int frame) {
     const char* const wrong = decode_picture(from, bytes, opened.width, opened.height, to, work_);
     if (wrong && !bad_++) gxb_log("[movie] picture %d: %s; logged once", frame, wrong);
     DCStoreRange(planes_, pixel_bytes());
+    gxb::gx::gx_data_written();  // the game has drawn in this picture already, and shows the movie's in the same one
     picture_ = frame;
     const int on = OSDisableInterrupts();
     movie.shown(frame);

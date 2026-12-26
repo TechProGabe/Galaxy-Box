@@ -339,7 +339,10 @@ All write-combined, taken once at the start. Nothing is allocated per draw.
 - A picture is shown by `gxb_frame_show()` after its game steps, not when it is drawn, because the game may copy the screen until then.
   It is 640x456, in the middle of the 480 lines (`gxb_video_place`).
 - Our own wait loop polls the fence, and in the game sleeps through the OS layer in between, so that other threads run. Direct3D's `BlockOnFence` forgets all but its newest 64 fences.
-- `gxb_mem_gpu_sync()` runs once a frame, before the first word. Data loaded in the middle of a frame needs `nv2a::data_written()`.
+- `gxb_mem_gpu_sync()` runs once a frame, before the first word. Textures and meshes that are written in the middle of a frame need `gx_data_written()` before the draw that shows them. Movies
+  didn't have it: on the owner's console they had flashing dark dashes, more where something moved, and more in the lower part of the picture. That is what lines of 32 bytes look like that are still in
+  the processor's cache: the chip shows the picture before in those places, and what was decoded last is what the cache still holds. So the chip doesn't seem to see that cache.
+  nxdk's `pbkit.c` fits: a word for the chip that it writes through the cache only works with a `wbinvd` after it. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
 - Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
   wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.
 

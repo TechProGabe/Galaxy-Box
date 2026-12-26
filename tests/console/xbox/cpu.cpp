@@ -665,7 +665,9 @@ void Cpu::escape_0f(u8 prefix) {
     };
     switch (op) {
         case 0x08:
-        case 0x09: return;  // wbinvd
+        case 0x09:  // wbinvd
+            if (written_back) written_back();
+            return;
         case 0x18:
         case 0x1F: return modrm();
         case 0xA2:  // cpuid: a Pentium III without a name
