@@ -4,6 +4,9 @@
 #ifndef GXB_TESTS_FX_SCENE_H
 #define GXB_TESTS_FX_SCENE_H
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <string>
 #include <vector>

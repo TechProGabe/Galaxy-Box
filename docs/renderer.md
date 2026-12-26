@@ -402,7 +402,7 @@ as a blend with the constant color's alpha or, for 0, with nothing. The last par
 goes primitive by primitive, or, if it is the kind that adds nothing where alpha is 0, lets only the first fragment of each pixel through by a mark in
 the stencil. Nearly everything solid is drawn with 0 over alpha that is 0 already: the layer knows when all of it is and draws
 once. `FallOutFieldDraw` says so itself, since only it knows. With an alpha test the alpha part takes two draws, or one for 255. Who needs this in the game:
-`FallOutFieldDraw`, `CollisionShadow`, `MarioSearchLight`, clip areas and `VolumeModelDrawer`; ordinary objects and the shadows need none.
+`FallOutFieldDraw`, `CollisionShadow`, `MarioSearchLight`, `VolumeModelDrawer`, `MarioActor`'s special draws; ordinary objects and the shadows need none.
 
 **Cost** by `tests/fx`'s count (see above), 640x456: the quad is 291,840 pixels, 0.8 ms, and nothing without shadows; on GX it was a copy more. The volumes: 13 on hills
 383,370 pixels, 1.0 ms; 160 at once 3,042,588 pixels, 7.6 ms, 640 draws. That counts every pixel as 8 bytes of depth and stencil, which compression and the
