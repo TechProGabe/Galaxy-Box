@@ -58,7 +58,7 @@ def main():
 
         # A copy of the sources somewhere else has to give the same page: no path and no leftover gets in.
         copy = temp / "a copy"
-        for name in ["prep", "assets"]:
+        for name in ["prep", "assets", "tests/fixtures/gen"]:  # the last is in the workspace
             shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("target"))
         run(sys.executable, copy / "prep" / "web" / "build.py", "--out", again)
         if page.read_bytes() != again.read_bytes():

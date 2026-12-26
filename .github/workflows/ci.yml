@@ -43,7 +43,8 @@ jobs:
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
               tools/setup.py tools/build.py tools/pins.json tests/tools/test_setup.py tools/checks \
               CMakeLists.txt cmake .github/workflows/ci.yml && changed=false
-            git diff --quiet "$BEFORE" "$GITHUB_SHA" -- prep .github/workflows/ci.yml && prep=false
+            git diff --quiet "$BEFORE" "$GITHUB_SHA" -- prep tests/web tests/mesh tests/fixtures include/gxb/mesh.h assets \
+              .github/workflows/ci.yml && prep=false
           fi
           echo "build_files_changed=$changed" | tee -a "$GITHUB_OUTPUT"
           echo "prep_changed=$prep" | tee -a "$GITHUB_OUTPUT"
@@ -199,9 +200,19 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo clippy --locked -p gxprep-web --lib --target wasm32-unknown-unknown -- -D warnings
       - run: cargo build --locked --release -p gxprep-core --target wasm32-unknown-unknown
 
       - name: Converted models against the console's header
         if: matrix.os == 'ubuntu-24.04'
         working-directory: .
         run: python3 tests/mesh/test_model.py
+
+      # Chromium comes from Playwright's servers; the pinned package fixes its revision. It only tests, nothing from it ships.
+      - name: Prep page in Chromium
+        if: matrix.os == 'ubuntu-24.04'
+        working-directory: .
+        run: |
+          npm ci --prefix tests/web
+          npx --prefix tests/web playwright-core install --with-deps chromium
+          python3 tests/web/run.py
