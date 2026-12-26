@@ -322,6 +322,63 @@ by themselves until one is turned by hand.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
+## 2D: layouts, text, J2D
+
+The game's own nw4r and J2D code runs on the GX layer. The port adds `src/sdk/layout/`, called by small patches through `gxb/layout2d.h`.
+
+| part | what it does |
+|---|---|
+| `tpl.cpp` | `TPLBind`, `TPLGet`. Binding twice does nothing, so `TexMap::ReplaceImage` always calls it. A missing texture or one without a record is fatal |
+| `check.cpp` | Walks a `.brlyt`, `.brlan` or `.brfnt` once when it is opened. A broken file is fatal, with the reason and the byte |
+| `glyphs.cpp` | Gathers a string's glyphs, up to 32 to a `GXBegin`. Written out when the sheet changes, when `CharWriter::SetupGX` runs and at the end of `Print` |
+
+The checks cover what the game would follow, index or loop on, not whether a picture makes sense: a position that isn't a number still opens. An infinite texture
+rotation is refused, because the game's sine never returns from it.
+
+### Text
+
+- A glyph's four coordinates are floats, not 16-bit fractions. For sheets with power-of-two sizes the values are the same, and the GX layer has a fast path for floats.
+- No state is set per glyph. One sheet is one draw however long the text; a change of sheet costs one draw.
+- UTF-16 and the game's tags need no patch: the tool leaves a tag's bytes in place and the code reads them as bytes.
+
+### TEV setups
+
+What `lyt::Material` makes when a file has no stages of its own, and some made-up stages. All go through the TEV cache, all in one pass:
+
+| material | result |
+|---|---|
+| 0 or 1 texture, with or without two colors and vertex colors | exact |
+| 2 textures, with two colors | exact; with vertex colors too, close (off by 3 of 255 at most) |
+| 3 or 4 textures | close: off by 3 to 6 |
+| mask, highlight, doubled detail, alpha test, added to the screen, compare | exact; three textures and a mask, close (3) |
+| **5 to 8 textures** | **falls back**: the NV2A has 4, and a sum that is then blended can't be cut in passes |
+| indirect stages | drawn without the bending: G13 |
+
+Whether the game's files hold any of the last two rows shows in the census, once S06 can open them.
+
+### 4:3 and 16:9
+
+The game does all of it. A layout is 608 units wide in both. With the widescreen flag the game narrows panes marked for it to 0.75, picks archives ending in `16x9`, and uses 832
+for the 3D view's width. What the port must add: set the flag before the game starts, never change it while it runs, and pick the matching video mode (S08).
+
+### Sharpness
+
+- **Down:** the game draws 456 lines. Show them one to one, 12 black lines above and below in 480. Then integer positions hit texel centers and no row of a glyph
+  is a mix of two. Stretching 456 to 480 would blur every line of text.
+- **Across:** 608 units become 640 pixels, as on the Wii, so columns do mix. Filtering stays on, and panes are not moved to whole pixels: slow movements would jerk.
+- **Offset: none.** The NV2A samples at pixel centers, as GX does. Direct3D 8's half pixel is Direct3D's, and the driver doesn't use it.
+
+The chip cuts positions to 1/16 pixel. If a console shows seams or uneven rows, try 1/32 in `gx_set_target` first.
+
+### Cost and memory
+
+A made-up menu of 100 panes and 500 glyphs, from the chip model: 130 `GXBegin`, 100 draws, 2,400 vertices, 11,552 bytes of push buffer, 56,320 bytes of vertex ring. No
+program is made after the first frame. A pane needs at least one draw, because each loads its own matrix.
+
+On a Mac, not a console: 500 glyphs through GX take 46 us one by one as the Wii's code sends them, 30 us with floats, 13 us gathered.
+
+The glyph buffer is 1,664 bytes, static. The checks and `TPLBind` keep nothing. The code is about 13 KB, nearly all of it the checks.
+
 ## Effects that need their own version
 
 | effect | files | approach |
@@ -346,5 +403,7 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - TEV to combiners: compare a software TEV with a software combiner model over random states and every state in the census.
 - GX state layer: `python3 tests/gx/run.py`, see above.
 - Driver and test pages: `python3 tests/nv2a/run.py`, see "The driver".
+- 2D: `python3 tests/layout2d/run.py` draws made-up layouts, animations, fonts and tags with the game's nw4r and J2D code on the chip model, in 4:3 and 16:9, and
+  compares with a renderer of its own. Then it opens about 7,800 broken files under the address sanitizer. `--seed` picks others, `--pictures` keeps the images.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.
