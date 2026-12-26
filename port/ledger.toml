@@ -68,6 +68,22 @@ basis = "estimate"
 what = "Main thread. Its size is set in the XBE header"
 
 [[line]]
+id = "system.stack_log"
+owner = "S01"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Writes boot.log at low priority"
+
+[[line]]
+id = "system.stack_watchdog"
+owner = "S01"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Watchdog. Also writes crash and hang reports"
+
+[[line]]
 id = "video"
 owner = "S08"
 kind = "pool"

@@ -1,8 +1,11 @@
 #include "host/host.h"
 
 #include <stdarg.h>
-#include <stdio.h>
 
+#include "gxb/crash.h"
+#include "gxb/log.h"
+#include "gxb/log_core.h"
+#include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "host/linux.h"
 
@@ -13,6 +16,15 @@ namespace {
 
 int log_file = -1;
 uint64_t log_start;
+
+// A line is written at once: a program that dies here loses nothing, and there are no frames to hold up.
+void add(const char* format, va_list args) {
+    char line[core::kLine];
+    uint32_t used = core::make_line(line, static_cast<uint32_t>((gxb_time_ns() - log_start) / 1000000u), format, args);
+    if (log_file >= 0) linux_write(log_file, line, used);
+    line[used - 2] = '\n';
+    linux_write(1, line, used - 1);
+}
 
 }  // namespace
 
@@ -36,21 +48,10 @@ void log_open() {
 }
 
 void log_line(const char* format, ...) {
-    char line[256];
-    uint32_t ms = static_cast<uint32_t>((gxb_time_ns() - log_start) / 1000000u);
-    int used = snprintf(line, sizeof line, "%6u.%03u ", ms / 1000, ms % 1000);
     va_list args;
     va_start(args, format);
-    int text = vsnprintf(line + used, sizeof line - static_cast<unsigned>(used) - 2, format, args);
+    add(format, args);
     va_end(args);
-    int room = static_cast<int>(sizeof line) - used - 3;
-    used += text < 0 ? 0 : text > room ? room : text;
-    line[used] = '\n';
-    linux_write(1, line, static_cast<uint32_t>(used) + 1);
-    if (log_file < 0) return;
-    line[used] = '\r';
-    line[used + 1] = '\n';
-    linux_write(log_file, line, static_cast<uint32_t>(used) + 2);
 }
 
 void quit(int code) {
@@ -59,3 +60,49 @@ void quit(int code) {
 }
 
 }  // namespace gxb::host
+
+// The shared interface. Linux shows a crash by itself, --asan with names, and whoever starts the program ends a hang, so
+// there is no crash report, watchdog or black box here.
+using namespace gxb::host;
+
+extern "C" {
+
+int gxb_log_open(void) {
+    log_open();
+    return log_file >= 0;
+}
+void gxb_log(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    add(format, args);
+    va_end(args);
+}
+void gxb_log_fact(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    add(format, args);
+    va_end(args);
+}
+void gxb_log_start_writer(void) {}
+void gxb_log_flush(void) {}
+void gxb_log_once(unsigned char* seen, const char* text) {
+    if (!__atomic_exchange_n(seen, 1, __ATOMIC_RELAXED)) gxb_log("%s", text);
+}
+
+void gxb_crash_guard(void (*fn)(void*), void* arg, const char*) { fn(arg); }
+void gxb_fatal(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    add(format, args);
+    va_end(args);
+    quit(kFailed);
+}
+
+void gxb_watchdog_start(void) {}
+void gxb_watchdog_frame(void) {}
+void gxb_watchdog_progress(void) {}
+void gxb_watchdog_loading(int) {}
+void gxb_watchdog_reset_buttons(int (*)(void)) {}
+void gxb_watchdog_stop(void) {}
+
+}

@@ -137,6 +137,9 @@ jobs:
       - name: Clock tests
         run: python3 tests/clock/test_clock.py --need-build
 
+      - name: Crash report tests
+        run: python3 tests/crash/test_crash.py
+
       - name: Memory ledger
         run: python3 tools/ledger.py check
 
