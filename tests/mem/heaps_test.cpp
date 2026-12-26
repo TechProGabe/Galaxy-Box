@@ -170,7 +170,7 @@ void test_unit_heap(JKRHeap* parent) {
     for (int i = 0; i < units; ++i) CHECK(heap->alloc(0x34, 4) == heap->mUnits + i * 0x34);
     CHECK(!heap->alloc(0x34, 4) && !heap->alloc(0x34, -4));  // full
     heap->do_destroy();
-    log_line("unit heap: %d pieces, none given out twice", units);
+    log_line("unit heap: %d pieces", units);
 }
 
 void test_solid_heap(JKRSolidHeap* heap) {
