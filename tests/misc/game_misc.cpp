@@ -2,8 +2,9 @@
 //
 // The game's own classes that G13 changed, and stand-ins for the few functions they call from the rest of the game. Compiled with
 // the game's flags.
-#define private public  // the one GameSystem, which nothing but its own code can make
+#define private public  // the one GameSystem and the one JUTVideo, which nothing but their own code can make
 #include <Game/Util/SingletonHolder.hpp>
+#include <JSystem/JUtility/JUTVideo.hpp>
 #undef private
 #include <Game/LiveActor/LiveActor.hpp>
 #include <Game/Animation/AnmPlayer.hpp>
@@ -34,7 +35,6 @@
 #include <JSystem/J3DGraphAnimator/J3DModelData.hpp>
 #include <JSystem/J3DGraphBase/J3DSys.hpp>
 #include <JSystem/JUtility/JUTTexture.hpp>
-#include <JSystem/JUtility/JUTVideo.hpp>
 #include <revolution/gx.h>
 
 #include "../model/bridge.h"

@@ -260,15 +260,19 @@ void mirror() {
         g_mirror(s.data, view, normal, position);
         CHECK(normal[1] == 1 && !normal[0] && !normal[2] && position[1] == -100);
         Drawing d(m);
+        real.on = false;
         b_view(view), projection(wide), t.look(), t.draw();
         g_capture();
-        /* what our own screen has now, so that the rest can start from it */
         g_mirror_end();
         m.done();
+        uint32_t depth;
+        memcpy(&depth, &m.screen.depth[(100 * 640 + 100) * 4], 4);
+        CHECK(depth >> 8 == 0xFFFFFF);
         const picture::Rgba8 corner = m.screen.look(m.c.back, 3, 20);
         CHECK(corner.r == 0 && corner.g == 0 && corner.b == 255);
         matrix(camera).floats(own), b_view(own), projection(wide);
-        real.clear({{0, 0, 255, 255}});
+        real.on = true, real.clear({{0, 0, 255, 255}});
+        for (int y = 0; y < 480; y++) if (y < 12 || y >= 468) for (int i = 0; i < 640; i++) real.color[(size_t)(y * 640 + i)] = {{0x20, 0x30, 0x48, 255}};
         g_update(setter), t.look(), t.draw(), s.look(), s.draw();
         d.compare(wide ? "mirror_wide" : "mirror", 6, 1200, 8);
         /* A ball's middle, mirrored by hand: what the camera sees there is the ball */
@@ -279,6 +283,7 @@ void mirror() {
         const int px = (int)(320 + 320 * eye[0] / -eye[2] / r.wide * (wide ? 0.75 : 1)), py = (int)(12 + 228 - 228 * eye[1] / -eye[2] / r.tall);
         const picture::Rgba8 seen = m.screen.look(m.c.back, px, py), beside = m.screen.look(m.c.back, px, std::min(470, py + 90));
         printf("  the ball's image at %d, %d: %d %d %d, below it %d %d %d\n", px, py, seen.r, seen.g, seen.b, beside.r, beside.g, beside.b);
+        CHECK(abs(seen.g - beside.g) > 20 && beside.b > beside.g);
     }
 }
 
