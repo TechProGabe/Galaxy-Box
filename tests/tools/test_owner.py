@@ -374,6 +374,45 @@ class CheckPack(unittest.TestCase):
         self.assertIn("3 numbered, 2 .kcl", text)
         self.assertLess(text.index("7 b.bdl"), text.index("3 a.bdl"))
 
+    def test_pictures(self):
+        """Lists of one texture file and its pixels. Equal numbers have to mean equal pictures."""
+        class Pack:
+            def __init__(self):
+                self.files, self.sectors = {}, [b""] * 0
+
+            def add(self, name, pictures):
+                """[(number, texel, nv_format, flags, same)], of 1 KB each"""
+                texture = b"".join(struct.pack("<4s4B2I", b"GXBT", 1, 1, 0, 0, flags, form) + bytes(20) + struct.pack("<3I4H", 1024 * i, 1024, 0, 32, 32, 32, 32) + bytes(8)
+                                   for i, (_, _, form, flags, _) in enumerate(pictures))
+                pixels = b"".join(bytes([texel]) * 1024 for _, texel, *_ in pictures)
+                names = b"\0a\0\0"
+                row = struct.pack("<4IH2B", 1, 1, len(texture), 0, 0, 0, 0) + struct.pack("<4IH2B", 2, 1, len(pixels), 1, 0, 0, 1)
+                data = struct.pack("<4s4H5I", b"GXAR", 2, 1, 1, 1, len(names), 0, 0, 0, 0) + bytes(12) + row + names + struct.pack("<4I", len(pictures), 0, 0, 0)
+                data += b"".join(struct.pack("<Q3I2H", number, 1024, 0, 0, 0, same) for number, *_, same in pictures)
+                self.files[name] = (check_pack.ARCHIVE, len(self.sectors), len(data))
+                for one in (data, texture, pixels):
+                    one += bytes(-len(one) % 2048)
+                    self.sectors += [one[i:i + 2048] for i in range(0, len(one), 2048)]
+
+            def read(self, sector, size):
+                return b"".join(self.sectors[sector:sector + -(-size // 2048)])[:size]
+
+        def look(*lists):
+            pack = Pack()
+            for i, pictures in enumerate(lists):
+                pack.add(f"{i}.arc", pictures)
+            return check_pack.look_at_pictures(pack, 1)
+
+        one, two = (5, 1, 7, 0, 0), (6, 2, 7, 0, 0)
+        self.assertEqual(look([one, two], [two, one]), ([], (4, 2, 4096, 2048)))
+        self.assertEqual(look([one, one[:4] + (1,)])[0], [])
+        self.assertEqual(look([one, (0, 9, 7, 0, 0)], [(0, 8, 7, 0, 0), one])[0], [])
+        for other, words in (((5, 2, 7, 0, 0), "another one than in 0.arc"), ((5, 1, 8, 0, 0), "another one than in 0.arc"), ((5, 1, 7, check_pack.OFFSETS, 0), "may be rewritten")):
+            (path, message), = look([one, two], [other])[0]
+            self.assertEqual(path, "1.arc")
+            self.assertIn(words, message)
+        self.assertIn("another number", look([one, (6, 2, 7, 0, 1)])[0][0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

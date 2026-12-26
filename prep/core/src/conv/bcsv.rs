@@ -4,6 +4,11 @@
 //! Rows hold bit fields: several columns can name the same word, each with its own mask and shift. The accessor loads
 //! the whole word, then masks, then shifts, so a swapped word needs no change to masks and shifts, but it must be
 //! swapped once and not once per column.
+//!
+//! Many tables have columns that say the same in every row. Those are stored once: a column has its place in the row by itself, so two can
+//! have the same place. Nothing may write to a table in memory, then.
+
+use std::collections::HashMap;
 
 use super::{be, ConvertError, Converter, Emit, Input, Output};
 use crate::pack::format::Kind;
@@ -198,7 +203,73 @@ pub fn to_little_endian(data: &[u8]) -> Result<Vec<u8>, String> {
         s + length.unwrap_or(0) + 1
     });
     out.truncate(strings_at + used);
-    Ok(out)
+    Ok(narrower(&out, &outer, &text_ends).unwrap_or(out))
+}
+
+/// The table with equal words once, and without the bytes that belong to no column. `None` if it wouldn't get smaller. `words` don't overlap,
+/// `texts` run from the first number to the second.
+fn narrower(data: &[u8], words: &[Word], texts: &[(usize, usize)]) -> Option<Vec<u8>> {
+    let head = |i: usize| {
+        let b = data.get(i * 4..i * 4 + 4)?;
+        Some(u32::from_le_bytes(b.try_into().ok()?) as usize)
+    };
+    let (rows, columns, from, stride) = (head(0)?, head(1)?, head(2)?, head(3)?);
+    if rows == 0 || stride == 0 {
+        return None;
+    }
+    let (body, strings) = data[from..].split_at_checked(rows * stride)?;
+
+    // What to copy, big words first: so all lie as they would in C.
+    let mut order: Vec<Word> = words.to_vec();
+    order.sort_by_key(|w| (std::cmp::Reverse(w.size), w.offset));
+    let mut known: HashMap<Vec<&[u8]>, usize> = HashMap::new();
+    let mut moved = Vec::new();
+    let mut kept = Vec::new();
+    let mut size = 0;
+    for w in order {
+        let content: Vec<&[u8]> = body
+            .chunks_exact(stride)
+            .map(|r| &r[w.offset..w.end()])
+            .collect();
+        let to = *known.entry(content).or_insert_with(|| {
+            kept.push((w, size));
+            size += w.size;
+            size - w.size
+        });
+        moved.push((w, to));
+    }
+    for (start, end) in texts {
+        let w = Word {
+            offset: *start,
+            size: end - start,
+        };
+        kept.push((w, size));
+        moved.push((w, size));
+        size += w.size;
+    }
+    let size = size.next_multiple_of(4);
+    if size >= stride {
+        return None;
+    }
+
+    let mut out = data[..from].to_vec();
+    out[12..16].copy_from_slice(&(size as u32).to_le_bytes());
+    for field in out[HEADER..].chunks_exact_mut(FIELD).take(columns) {
+        let at = usize::from(u16::from_le_bytes([field[8], field[9]]));
+        let (w, to) = moved
+            .iter()
+            .find(|(w, _)| (w.offset..w.end()).contains(&at))?;
+        field[8..10].copy_from_slice(&((to + at - w.offset) as u16).to_le_bytes());
+    }
+    for r in body.chunks_exact(stride) {
+        let row = out.len();
+        out.resize(row + size, 0);
+        for (w, to) in &kept {
+            out[row + to..][..w.size].copy_from_slice(&r[w.offset..w.end()]);
+        }
+    }
+    out.extend(strings);
+    Some(out)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -407,6 +478,29 @@ pub(crate) mod tests {
         assert_eq!(little.cell(1, 9).unsigned, Some(0xD));
         assert_eq!(little.cell(1, 10).text, Some(b"nb".to_vec()));
         assert_eq!(little.cell(1, 11).unsigned, Some(0x0102_0301));
+    }
+
+    #[test]
+    fn equal_columns_are_stored_once() {
+        let columns = [
+            (1, 0xFFFF_FFFF, 0, 0, LONG),
+            (2, 0xFFFF, 4, 0, SHORT),
+            (3, 0x0F, 8, 0, LONG_2), // as 1
+            (4, 0xF0, 8, 4, LONG_2),
+            (5, 0xFF, 11, 0, BYTE), // the end of 1
+            (6, 0xFFFF_FFFF, 12, 0, LONG),
+            (7, 0xFFFF, 16, 0, SHORT), // as 2
+        ];
+        let row =
+            |a: u8, b: u8| [0, 0, a, 9, 1, b, 7, 7, 0, 0, a, 9, 5, 5, b, 5, 1, b, 7, 7].to_vec();
+        let new = check(&table(&columns, 20, &[row(1, 2), row(3, 4)], b""));
+        let word = |at: usize| u32::from_le_bytes(new[at..at + 4].try_into().unwrap());
+        // Two words and a short, and two bytes to the next multiple of 4
+        assert_eq!((word(12), new.len()), (12, 16 + 7 * 12 + 2 * 12));
+        let places: Vec<_> = (0..7).map(|i| new[16 + i * 12 + 8]).collect();
+        assert_eq!(places, [0, 8, 0, 0, 0, 4, 8]);
+        // One row says nothing about columns, but takes no more than it has to either
+        assert!(check(&table(&columns, 20, &[row(1, 2)], b"")).len() < 16 + 7 * 12 + 20);
     }
 
     #[test]

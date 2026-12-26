@@ -443,6 +443,79 @@ fn material(s: &mut Swap, at: usize, textures: u16) -> Result<(), String> {
     Ok(())
 }
 
+/// The names of the textures that a `.brlyt` reads in its indirect stages, whose texels move another picture, and of those that it
+/// draws. Empty if the file is damaged, which its converter says.
+pub fn texture_uses(data: &[u8]) -> [Vec<String>; 2] {
+    find_texture_uses(data).unwrap_or_default()
+}
+
+fn find_texture_uses(data: &[u8]) -> Option<[Vec<String>; 2]> {
+    let be16 = |at: usize| {
+        let bytes = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(usize::from(u16::from_be_bytes(bytes)))
+    };
+    let be32 = |at: usize| {
+        let bytes = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(u32::from_be_bytes(bytes) as usize)
+    };
+    if !data.starts_with(b"RLYT") {
+        return None;
+    }
+    let (mut moves, mut drawn) = (Vec::new(), Vec::new());
+    let mut names = Vec::new();
+    let mut at = be16(12)?;
+    for _ in 0..be16(14)? {
+        let (kind, size) = (data.get(at..at.checked_add(4)?)?, be32(at + 4)?);
+        let entries = at + 12;
+        match kind {
+            b"txl1" => {
+                for i in 0..be16(at + 8)? {
+                    let name = data.get(entries.checked_add(be32(entries + i * 8)?)?..)?;
+                    let end = name.iter().position(|b| *b == 0)?;
+                    names.push(name[..end].escape_ascii().to_string());
+                }
+            }
+            b"mat1" => {
+                for i in 0..be16(at + 8)? {
+                    // As in `material`.
+                    let m = at.checked_add(be32(entries + i * 4)?)?;
+                    let bits = be32(m.checked_add(0x3C)?)?;
+                    let count = |shift: u32, length: u32| bits >> shift & ((1 << length) - 1);
+                    let maps = count(0, 4);
+                    let bytes = count(8, 4) + count(25, 1) + count(27, 1) + count(12, 1);
+                    let stages =
+                        m + 0x40 + maps * 4 + (count(4, 4) + count(13, 2)) * 20 + bytes * 4;
+                    let name = |map: usize| Some(names.get(be16(m + 0x40 + map * 4)?).cloned());
+                    let mut read = [false; 16];
+                    for stage in 0..count(15, 3) {
+                        let map = usize::from(*data.get(stages + stage * 4 + 1)?);
+                        if map < maps {
+                            read[map] = true;
+                            moves.extend(name(map)?);
+                        }
+                    }
+                    let stages = stages + count(15, 3) * 4;
+                    for stage in 0..count(18, 5) {
+                        // `TevStage`: the map's ninth bit says that there is none.
+                        let order = data.get(stages + stage * 16 + 2..)?.get(..2)?;
+                        let map = usize::from(order[0]);
+                        if order[1] & 1 == 0 && map < maps {
+                            drawn.extend(name(map)?);
+                        }
+                    }
+                    // Without stages of its own, a material draws what it has.
+                    for map in (0..maps).filter(|map| count(18, 5) == 0 && !read[*map]) {
+                        drawn.extend(name(map)?);
+                    }
+                }
+            }
+            _ => {}
+        }
+        at = at.checked_add(size.max(8))?;
+    }
+    Some([moves, drawn])
+}
+
 const PANE: usize = 0x4C;
 
 fn pane(s: &mut Swap, at: usize) -> Result<(), String> {
@@ -901,6 +974,36 @@ pub(crate) mod tests {
         b.bytes(&[1, 4, 200, 0]).name(name, 16).name("user", 8);
         b.floats(10);
         b
+    }
+
+    /// [`sample`], where an indirect stage of the first material reads its first texture, `long_name.tpl`.
+    pub fn sample_with_offsets() -> Vec<u8> {
+        let mut file = sample();
+        let stages = file.windows(8).position(|w| w == [12; 8]).unwrap();
+        file[stages + 1] = 0;
+        file
+    }
+
+    #[test]
+    fn textures_that_move_another_are_known() {
+        assert_eq!(
+            texture_uses(&sample()),
+            [vec![], vec![]] as [Vec<String>; 2]
+        );
+        let mut file = sample_with_offsets();
+        assert_eq!(texture_uses(&file), [vec!["long_name.tpl"], vec![]]);
+        // The first stage draws it too: its map, and a bit that says there is one.
+        let order = file.windows(8).position(|w| w[2..] == [12; 6]).unwrap() + 8;
+        file[order..order + 4].copy_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(texture_uses(&file), [["long_name.tpl"], ["long_name.tpl"]]);
+        file[order + 3] = 1;
+        assert!(texture_uses(&file)[1].is_empty());
+        for at in 0..file.len() {
+            texture_uses(&file[..at]);
+            let mut bad = file.clone();
+            bad[at] = 0xFF;
+            texture_uses(&bad);
+        }
     }
 
     /// Every kind of section, and a material with everything in it.

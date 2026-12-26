@@ -84,7 +84,7 @@ archives ObjectData MarioAnime
   bck for=@body RaceStartCrouch RaceStartGhost Rise Rolling Run RunDash RunEnd RunSlope SkateBackL SkateBackR
   bck for=@body SkateL SkateR SkateSwitchL SkateSwitchR SkateTurn Sleep SleepLie SlideHipBackward SlideHipEnd
   bck for=@body SlideHipForWard SlideHipLeft SlideHipRecover SlideHipRight SlideStmach SlideStmachEnd
-  bck for=@body SlideStomachRecover SlipUp SpaceFlyShort Spin Spin2nd SpinGround SpinLow SquatEnd SquatStart
+  bck for=@body SlideStomachRecover SlipUp SpaceFlyShort SpaceFlyStart SpaceFlyLoop SpaceFlyEnd Spin Spin2nd SpinGround SpinLow SquatEnd SquatStart
   bck for=@body SquatWait SquatWalk StageStartGround Stagger SurfFall SurfFallL SurfFallR SurfJump
   bck for=@body SurfJumpHigh SurfLand SurfRide SurfRideDash SurfRideDashL SurfRideDashLoop SurfRideDashLoopL
   bck for=@body SurfRideDashLoopR SurfRideDashR SurfRideL SurfRideLoop SurfRideLoopL SurfRideLoopR SurfRideR
@@ -399,6 +399,9 @@ archives LayoutData SelectButton
 archives LayoutData StageTitle
   layout $ texts=Galaxy,Scenario
   move Appear End
+archives LayoutData Welcome
+  layout $ pictures=Welcome
+  move Appear
 archives LayoutData StarPieceCounter
   layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
   move Appear End Flash Wait
@@ -434,7 +437,9 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} FileSelect{Complete,Open,Vanish,Copy} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight Break123 StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark Break BreakWater CoinGet CoinSpinBlur Death DeathSmokeKuribo ElectricDeath FireDown Hit KarikariCrystalBreak KarikariCrystalLight KarikariSmokeLand Land LavaFall Ripple SearchSmoke SmokeLand TakoboDeath Touch
+  # The game takes Name00, Name01 and so on for an effect of the list below. Those without a number only have to be there. One with
+  # Loop in its name goes on until it is ended.
+  effects RunDust{00,01} RunLoop00 WaitLoop{00,01,02} JumpRing{00,01} LandDust{00,01,02} SpinStar{00,01} SpinLoop00 TurnDust00 Hit00 Land00 DeathSmokeKuribo{00,01} TitleLogoLight{,B,C,D,E,F,G} FileSelect{Complete,Open,Vanish,Copy} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight Break123 StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark Break BreakWater CoinGet CoinSpinBlur Death DeathSmokeKuribo ElectricDeath FireDown Hit KarikariCrystalBreak KarikariCrystalLight KarikariSmokeLand Land LavaFall Ripple SearchSmoke SmokeLand TakoboDeath Touch
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -444,6 +449,14 @@ archives ParticleData Effect
     | TitleLogo TitleLogoLightE - - TitleLogo TitleLogoLightE - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightF - - TitleLogo TitleLogoLightF - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | Mario RunDust Run - - RunDust - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario RunLoop Run - - RunLoop - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario WaitLoop Wait - - WaitLoop - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario JumpRing Jump - - JumpRing - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario LandDust Land - - LandDust - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinStar SpinGround - - SpinStar - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario SpinLoop Spin - - SpinLoop - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Mario TurnDust Turn - - TurnDust - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | FileSelectDataMario Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | FileSelectDataMario Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | FileSelectDataMario Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -586,6 +599,7 @@ archives StageData ObjNameTable
     | Coin Coin
     | FileSelector FileSelector
     | Mario Mario
+    | ScenarioStarter sjis:83568369838a83498358835e815b835e815b
     | StarPiece StarPiece
 archives UsEnglish/MessageData Message
   messages
@@ -631,6 +645,7 @@ archives UsEnglish/MessageData Message
     > GalaxyName_AstroGalaxy Test Observatory
     > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
     > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy}{1,2,3} A Test
+    > ScenarioName_EggStarGalaxy4 A Test
     > ScenarioName_{PeachCastleGardenGalaxy1,AstroGalaxy1} A Test
     > ScenarioName_AstroDome{1,2,3,4,5,6} A Dome
     > CometName_{Red,Purple} Comet

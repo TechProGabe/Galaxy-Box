@@ -338,7 +338,7 @@ static void hint() {
     stage_list_hint(back.pixels, back.pitch, where == 1, saves_off);
 }
 
-void gxb_stage_list_install() { gxb_frame_before_show(hint); }
+void gxb_stage_list_install() { gxb_frame_before_show(GXB_SHOW_STAGE_LIST, hint); }
 #endif
 
 }  // extern "C"

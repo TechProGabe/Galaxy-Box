@@ -53,7 +53,7 @@ fn pack_list_verify_root() {
     assert!(text.contains("3 files, 3 parts"), "{text}");
 
     // The same on every system, whatever order its folders list in.
-    let root = "2f05ea589710eccd235a414e561ce72d461878fc";
+    let root = "a583af8fbf5d3d48de66d33906fdd876face31b7";
     let first = f.join("out/GALAXY.GXP");
     let first = first.to_str().unwrap();
     assert_eq!(gxprep(&["root", first]), (0, format!("{root}\n")));

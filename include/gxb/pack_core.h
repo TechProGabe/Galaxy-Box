@@ -22,7 +22,7 @@ namespace gxb::pack {
 
 // --- format -------------------------------------------------------------------------------------------------------------
 
-constexpr uint32_t kSector = GXB_PACK_SECTOR, kHeader = 4096, kVersion = 2, kDigest = 20;
+constexpr uint32_t kSector = GXB_PACK_SECTOR, kHeader = 4096, kVersion = 3, kDigest = 20;
 constexpr uint32_t kChunkSectors = (1u << 20) / kSector, kMaxPartSectors = 1936 * kChunkSectors, kMaxParts = 1000;
 constexpr uint32_t kMaxTable = 4u << 20, kMaxNames = 4u << 20;
 constexpr uint8_t kFlagGpu = 1, kFlagInArchive = 2;

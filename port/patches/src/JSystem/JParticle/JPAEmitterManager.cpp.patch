@@ -1,0 +1,43 @@
+diff --git a/src/JSystem/JParticle/JPAEmitterManager.cpp b/src/JSystem/JParticle/JPAEmitterManager.cpp
+--- a/src/JSystem/JParticle/JPAEmitterManager.cpp
++++ b/src/JSystem/JParticle/JPAEmitterManager.cpp
+@@ -29,11 +29,19 @@ JPAEmitterManager::JPAEmitterManager(u32 i_ptclNum, u32 i_emtrNum, JKRHeap* pHea
+     }
+ 
+     pWd = new (pHeap, 0) JPAEmitterWorkData();
++#ifdef GXB_PORT
++    gxbEffects = gxb_effects_open(pHeap, i_emtrNum);
++#endif
+ }
+ 
+ JPABaseEmitter* JPAEmitterManager::createSimpleEmitterID(JGeometry::TVec3< f32 > const& pos, u16 resID, u8 group_id, u8 res_mgr_id,
+                                                          JPAEmitterCallBack* emtrCB, JPAParticleCallBack* ptclCB) {
++#ifdef GXB_PORT
++    // Without a free emitter there is none either way
++    JPAResource* pRes = mFreeEmtrList.getNumLinks() != 0 ? gxb_effect_take(gxbEffects, pResMgrAry[res_mgr_id], resID) : NULL;
++#else
+     JPAResource* pRes = pResMgrAry[res_mgr_id]->getResource(resID);
++#endif
+ 
+     if (pRes == NULL) {
+     } else if (mFreeEmtrList.getNumLinks() == 0) {
+@@ -56,6 +64,9 @@ JPABaseEmitter* JPAEmitterManager::createSimpleEmitterID(JGeometry::TVec3< f32 >
+ }
+ 
+ void JPAEmitterManager::calc(u8 group_id) {
++#ifdef GXB_PORT
++    gxb_effects_step(gxbEffects);
++#endif
+     JSULink< JPABaseEmitter >* pNext = NULL;
+     for (JSULink< JPABaseEmitter >* pLink = pEmtrUseList[group_id].getFirst(); pLink != pEmtrUseList[group_id].getEnd(); pLink = pNext) {
+         pNext = pLink->getNext();
+@@ -104,6 +115,9 @@ void JPAEmitterManager::forceDeleteEmitter(JPABaseEmitter* emtr) {
+     emtr->setStatus(0x300);
+     pEmtrUseList[emtr->getGroupID()].remove(&emtr->mLink);
+     mFreeEmtrList.prepend(&emtr->mLink);
++#ifdef GXB_PORT
++    gxb_effect_leave(gxbEffects, emtr->mpRes);
++#endif
+ }
+ 
+ void JPAEmitterManager::entryResourceManager(JPAResourceManager* resMgr, u8 resMgrID) {

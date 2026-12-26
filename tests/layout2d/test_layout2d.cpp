@@ -87,7 +87,7 @@ struct Art {
                         t.argb[(size_t)((y0 + y) * sheet_w + x0 + x)] = argb(i, i, i, i);
                     }
             }
-            files::convert(pixels, t, sharp ? files::DXT1 : files::AY8, 0);
+            files::convert(pixels, t, sharp ? files::DXT1 : !mixed ? files::AY8 : s & 2 ? files::P8_HIGH : files::P8_LOW, 0);
         }
         for (int g = 0; g < count; g++) {
             int last = 2;

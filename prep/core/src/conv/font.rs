@@ -5,7 +5,7 @@ use super::lyt::{emit_split, open, put_u16, put_u32, Swap, FILE_HEADER};
 use super::tex::file::Split;
 use super::tex::gx::GxFormat;
 use super::tex::record::{Sampler, RECORD_SIZE};
-use super::tex::{Options, Source, TextureSet};
+use super::tex::{self, Options, Source, TextureSet};
 use super::{ConvertError, Converter, Emit, Input};
 use crate::pack::format::Kind;
 
@@ -165,12 +165,12 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
 }
 
 /// Converts the sheets: record `n` in the set is sheet `n`.
-fn glyphs<'a>(
+fn glyphs(
     s: &mut Swap,
-    data: &'a [u8],
+    data: &[u8],
     path: &str,
     at: usize,
-    set: &mut TextureSet<'a>,
+    set: &mut TextureSet,
 ) -> Result<(), String> {
     s.bytes(at, 4)?;
     let size = s.u32(at + 4)? as usize;
@@ -197,6 +197,8 @@ fn glyphs<'a>(
     if texels < at + GLYPHS - 8 {
         return s.fail("the sheets start inside the header");
     }
+    let mut sheets = Vec::with_capacity(count);
+    let mut by_rule = false;
     for (i, sheet) in data[texels..].chunks_exact(size).take(count).enumerate() {
         let source = Source {
             format: gx,
@@ -210,7 +212,14 @@ fn glyphs<'a>(
             opaque: false,
         };
         let options = Options::flat().named(&format!("{path}:{i}"));
-        let record = set.convert(&source, &options).or_else(|e| s.fail(e))?;
+        by_rule |= options.rule.is_some();
+        sheets.push(tex::convert(&source, &options).or_else(|e| s.fail(e))?);
+    }
+    if !by_rule {
+        tex::halve_sheets(&mut sheets);
+    }
+    for (i, sheet) in sheets.into_iter().enumerate() {
+        let record = set.add(sheet).or_else(|e| s.fail(e))?;
         debug_assert_eq!(record, i);
     }
     Ok(())
@@ -219,9 +228,9 @@ fn glyphs<'a>(
 #[cfg(test)]
 mod tests {
     use super::super::convert;
-    use super::super::lyt::tests::{
-        block, check, error, file, glue, see_record, see_source, unglue, Big, Reader,
-    };
+    use super::super::lyt::tests::{block, check, error, file, glue, unglue, Big, Reader};
+    use super::super::tex::nv::{NvFormat, Palette};
+    use super::super::tex::record::Record;
     use super::super::Output;
     use super::*;
 
@@ -316,8 +325,10 @@ mod tests {
         for i in 0..r.u16(glyph + 8) {
             // `GetGlyphFromIndex`
             let sheet = r.u32(glyph + 20) + i * r.u32(glyph + 4);
-            let seen = if little {
-                see_record(main, sheet, pixels)
+            // The colors, not the bytes: sheets may share theirs.
+            let texture = if little {
+                let r = Record::parse(&main[sheet..]).unwrap();
+                r.decode(&pixels[r.pixel_offset as usize..], 0)
             } else {
                 let source = Source {
                     format: GxFormat::from_code(r.u16(glyph + 10) as u32).unwrap(),
@@ -329,9 +340,11 @@ mod tests {
                     sampler: Sampler::default(),
                     opaque: false,
                 };
-                see_source(&source, &Options::flat())
+                let new = tex::convert(&source, &Options::flat()).unwrap();
+                new.record.decode(&new.pixels, 0)
             };
-            r.seen.extend(seen);
+            let colors = texture.unwrap().into_iter().map(u32::from_le_bytes);
+            r.seen.extend(colors);
         }
         let mut width = r.u32(info + 12);
         while width != 0 {
@@ -367,6 +380,67 @@ mod tests {
         assert_eq!(main[body + 28..body + 32], (records as u32).to_le_bytes());
         assert_eq!(&main[records + 64..][..4], b"GXBT");
         assert!(!pixels.is_empty() && pixels.len() % 128 == 0);
+    }
+
+    /// Sheets of 64x32 with texels that no block format takes, and what the console's texture unit makes of them.
+    #[test]
+    fn sheets_take_half_the_room_and_keep_every_texel() {
+        let sheets = |format: GxFormat, count: u32| {
+            let size = format.level_size(64, 32);
+            let data: Vec<Vec<u8>> = (0..count)
+                .map(|n| {
+                    let mut v = 0x9E37_79B9 ^ n;
+                    let next = |_| {
+                        v = v.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
+                        (v >> 24) as u8
+                    };
+                    (0..size).map(next).collect()
+                })
+                .collect();
+            let textures = data.iter().map(|data| {
+                let source = Source {
+                    format,
+                    width: 64,
+                    height: 32,
+                    levels: 1,
+                    data,
+                    palette: None,
+                    sampler: Sampler::default(),
+                    opaque: false,
+                };
+                tex::convert(&source, &Options::flat()).unwrap()
+            });
+            let before: Vec<tex::Texture> = textures.collect();
+            let mut after = before.clone();
+            tex::halve_sheets(&mut after);
+            let mut set = TextureSet::new();
+            for (old, new) in before.iter().zip(&after) {
+                let new_texels = new.record.decode(&new.pixels, 0).unwrap();
+                assert_eq!(old.record.decode(&old.pixels, 0).unwrap(), new_texels);
+                set.add(new.clone()).unwrap();
+            }
+            let kinds: Vec<_> = after
+                .iter()
+                .map(|t| (t.record.format, t.record.palette))
+                .collect();
+            let (records, pixels) = set.finish();
+            for record in records.chunks_exact(RECORD_SIZE) {
+                Record::parse(record).unwrap();
+            }
+            (kinds, pixels.len())
+        };
+        let p8 = |p: Palette| (NvFormat::P8, Some(p));
+        let texels = 64 * 32;
+        assert_eq!(
+            sheets(GxFormat::Ia4, 2),
+            (vec![p8(Palette::Ia4); 2], 2 * texels)
+        );
+        // Two share, and the third stays as it was.
+        let (low, high) = (p8(Palette::I4Low), p8(Palette::I4High));
+        let kinds = vec![low, high, (NvFormat::Ay8, None)];
+        assert_eq!(sheets(GxFormat::I4, 3), (kinds, 2 * texels));
+        let other = vec![(NvFormat::Ay8, None); 2];
+        assert_eq!(sheets(GxFormat::I8, 2), (other, 2 * texels));
     }
 
     #[test]

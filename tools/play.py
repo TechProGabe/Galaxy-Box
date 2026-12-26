@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import os
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -88,6 +89,7 @@ class Played:
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.broken = 0  # the player itself ended, or somebody ended it: its exit code
+        self.tables, self.wrote = 0, []  # tables of numbers in memory at most, and those that the game wrote to, with the option heaps=
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
@@ -96,16 +98,38 @@ class Played:
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
+def how_it_ended(code):
+    """The player's exit code in words."""
+    if code >= 0:
+        return f"the player ended with {code}"
+    try:
+        name = signal.Signals(-code).name
+    except ValueError:
+        name = "of an unknown name"
+    return f"signal {-code} ({name}) ended the player" + (" (so somebody or this computer did, perhaps for want of memory)" if name == "SIGKILL" else "")
+
+
 def play(exe, build, pack, until, every, script, image=None, options=()):
     """Runs the game. image(number, width, height, bytes) gets each picture asked for, R8G8B8. A still's number is a text, "231-1": the
     first change of the screen after picture 231 that isn't a new picture."""
     result = Played()
+    cut = False  # its output stops in the middle of something
+
+    def take(size):
+        nonlocal cut
+        data = process.stdout.read(size)
+        cut |= len(data) < size
+        return data
+
     with tempfile.TemporaryDirectory(prefix="gxb-pad-") as folder:
         pad = Path(folder) / "pad.txt"
         pad.write_text(script, encoding="utf-8", newline="\n")
         # freed: whatever uses memory after the game gave it back finds rubbish, in every run and not only on a bad day
         with subprocess.Popen([exe, build, pack, until, str(every), pad, "freed=221", *options], stdout=subprocess.PIPE) as process:
             for line in process.stdout:
+                if cut or not line.endswith(b"\n"):
+                    cut = True
+                    break
                 kind, _, rest = line.decode("utf-8", "replace").rstrip("\n").partition(" ")
                 if kind == "log":
                     result.log.append(rest)
@@ -115,8 +139,8 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     last = int(number)
                 elif kind == "image":
                     width, height = map(int, rest.split())
-                    data = process.stdout.read(width * height * 3)
-                    if image:
+                    data = take(width * height * 3)
+                    if image and not cut:
                         image(last, width, height, data)
                 elif kind == "still":
                     number, seconds = rest.split()
@@ -125,13 +149,13 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.stills.append((last, float(seconds)))
                 elif kind == "sound":
                     rate, frames = map(int, rest.split())
-                    result.sound = rate, process.stdout.read(frames * 4)
+                    result.sound = rate, take(frames * 4)
                 elif kind == "states":
-                    result.states = process.stdout.read(int(rest))
+                    result.states = take(int(rest))
                 elif kind == "details":
-                    result.details = process.stdout.read(int(rest))
+                    result.details = take(int(rest))
                 elif kind == "profile":
-                    result.profile = process.stdout.read(int(rest))
+                    result.profile = take(int(rest))
                 elif kind == "stack":
                     used, size, name = rest.split(" ", 2)
                     result.stacks.append((name, int(used), int(size)))
@@ -149,6 +173,10 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "by":
                     scene, heap, how, size, blocks, name = rest.split(" ", 5)
                     result.callers.append((scene, heap, how, int(size), int(blocks), name))
+                elif kind == "tables":
+                    result.tables = max(result.tables, int(rest))
+                elif kind == "wrote":
+                    result.wrote.append(rest)
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":
@@ -168,9 +196,11 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.compare = rest
                 else:
                     result.lines.append(line.decode("utf-8", "replace").rstrip())
-    if process.returncode and not result.failed:
+    if (process.returncode or cut) and not result.failed:
         result.broken = process.returncode
-        result.failed = "\n".join(result.lines[-5:]) or f"the player ended with {process.returncode}"
+        at = f" after {len(result.pictures)} pictures, {result.pictures[-1][1]:.1f} s" if result.pictures else " before the first picture"
+        result.failed = "\n".join([how_it_ended(process.returncode) + at + (", in the middle of a line" if cut else ""), *result.lines[-5:],
+                                   *(["the last lines of the game's log:"] if result.log else []), *result.log[-5:]])
     return result
 
 

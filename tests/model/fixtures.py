@@ -30,7 +30,7 @@ def archives(data):
     at = data.find(b"GXAR")
     while at >= 0:
         magic, version, folders, count, parts, names = struct.unpack_from("<4s4HI", data, at)
-        if version == 1 and at % 4 == 0:
+        if version == 2 and at % 4 == 0:
             yield at, folders, count, parts, names
         at = data.find(b"GXAR", at + 1)
 

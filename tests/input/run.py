@@ -76,7 +76,7 @@ def with_the_game(cxx, folder, name, tests, port, ride=()):
     (folder / "overlay.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
     flags += ["-ivfsoverlay", folder / "overlay.json"]
     sources = [*(HERE / test for test in tests), ROOT / "src/sdk/wpad/kpad.cpp", ROOT / "src/sdk/wpad/remote.cpp",
-               *(PETARI / name for name in GAME)]
+               ROOT / "src/port/skip.cpp", *(PETARI / name for name in GAME)]
     jobs = [[cxx, "-x", "c++", *flags, "-c", source] for source in sources]
     jobs += [[cxx, "-x", "c++", *flags, "-fno-sanitize=all", "-ffunction-sections", "-fdata-sections", "-c", PETARI / source] for source in ride]
     jobs.append([cxx, "-x", "c++", *flags, *(f"-D{name}=ref_{name}" for name in RENAMED), "-include", "mem.h", "-c", PETARI / "src/RVL_SDK/kpad/KPAD.c"])

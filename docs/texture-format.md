@@ -27,7 +27,7 @@ typedef struct GxbTexture {
     uint8_t  version;         /* 04 1 */
     uint8_t  levels;          /* 05 1 to 11 */
     uint8_t  dropped;         /* 06 top levels left out */
-    uint8_t  reserved;        /* 07 0 */
+    uint8_t  palette;         /* 07 for P8: 1 IA4, 2 the low half of I4, 3 the high half; else 0 */
     uint32_t flags;           /* 08 GXB_TEX_* */
     uint32_t nv_format;       /* 0C NV097_SET_TEXTURE_FORMAT, DMA channel A */
     uint32_t nv_address;      /* 10 NV097_SET_TEXTURE_ADDRESS */
@@ -62,6 +62,8 @@ typedef struct GxbTexture {
 | `MIPS_MADE` | 5 | The levels were made by the tool. `nv_filter` and `nv_control0` already use them; the GX fields still say "no mipmaps" |
 | `HAS_ALPHA` | 6 | Some alpha is below 255 |
 | `BINARY_ALPHA` | 7 | Alpha is only ever 0 or 255. Also set for opaque textures |
+| `OFFSETS` | 8 | Offsets, not a picture: the console may write to the texels, so archives never share them ([Archives](prep-tool.md#archives)) |
+| `BOTH` | 9 | A picture that indirect stages read too. **The record right behind this one has its offsets**, made with `OFFSETS`. The file's own structs lead to the picture; the state layer takes the next record for an indirect stage |
 
 - **LOD.** The bias is GX's own: 1/32 steps, cut toward zero, -4 to 3.97. Limits are in 1/256 in the register and count from the stored top level, so `dropped` × 8 is
   already taken off. When the game sets limits itself, do the same. Edge LOD, bias clamp and anisotropy have no place here; they stay in the game's struct.
@@ -78,6 +80,8 @@ typedef struct GxbTexture {
 | AY8 | 01 / 1B | 1 | I | I, I, I, I |
 | A8 | 19 / 1F | 1 | A | 1, 1, 1, A |
 | A8Y8 | 1A / 20 | 2 | I, A | I, I, I, A |
+| P8 | 0B / - | 1 | a number from 0 to 255 | that color of the palette, see [Fonts](#fonts) |
+| G8B8 | 28 / 17 | 2 | B, G | B, G, B, G. Only for offsets |
 | R5G6B5 | 05 / 11 | 2 | 16-bit word | color, 1 |
 | A1R5G5B5 | 02 / 10 | 2 | 16-bit word | color and alpha |
 | A4R4G4B4 | 04 / 1D | 2 | 16-bit word | color and alpha |
@@ -118,9 +122,9 @@ Bits are widened by repeating them, as GX does: 3, 4, 5 and 6 bits to 8. Palette
 
 | GX | bytes a texel | exact form | usual form | bytes a texel after |
 |---|---|---|---|---|
-| I4 | 1/2 | AY8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
+| I4 | 1/2 | AY8, in fonts P8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
 | I8 | 1 | AY8 | DXT1 + `ALPHA_FROM_BLUE` | 1/2, or 1 |
-| IA4 | 1 | A8Y8 | DXT5 | 1, or 2 |
+| IA4 | 1 | A8Y8, in fonts P8 | DXT5 | 1, or 2 |
 | IA8 | 2 | A8Y8 | DXT5 | 1, or 2 |
 | RGB565 | 2 | R5G6B5 | DXT1 | 1/2, or 2 |
 | RGB5A3, opaque | 2 | A1R5G5B5 | DXT1 | 1/2, or 2 |
@@ -137,7 +141,7 @@ The exact form is by content, not by source: IA8 that is white everywhere goes t
 2. **CMPR** is copied to DXT1. It goes to DXT5 only for *colored holes*. GX's transparent texel keeps the average of the block's two colors; DXT1's is
    black, which shows as a dark rim once filtered. A hole counts if its color is above 8 in some channel and one of its 8 neighbors is solid. If the
    `ResTIMG` says the texture has no transparency, every hole counts. In DXT5, blocks without a middle color are still copied exactly; the rest are fitted again.
-   CMPR never goes above 8 bits a texel, unless the rule is `exact`.
+   CMPR never goes above 8 bits a texel, unless the rule is `exact` or `offsets`.
 3. **Everything else**: the candidates are all formats that hold every texel exactly, plus these lossy ones:
 
    | texels | lossy candidates |
@@ -158,16 +162,22 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 
 ### Exceptions
 
-`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact` or `gx`. Built in now:
+`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact`, `offsets`, `both` or `gx`. `offsets` is
+`exact` without the compressed formats: the console changes such a texture's bytes for its bump unit, which a DXT block doesn't allow. Built in now:
 
 | pattern | rule | why |
 |---|---|---|
 | `*length.bti` | `gx` | Fur reads it texel by texel on the CPU (`CShader::CLengthMap`) |
-| `*indirect.bti` | `exact` | Offsets, not a picture |
-| `*watercamerafilter.bti`, `*waterpipeinside.bti` | `exact` | The same, for the camera under water and for a pipe that bends itself |
+| `*indirect.bti` | `offsets` | Offsets, not a picture |
+| `*watercamerafilter.bti`, `*waterpipeinside.bti` | `offsets` | The same, for the camera under water and for a pipe that bends itself |
 | `*/water.bti`, `*oceansphere.bti` | `exact` | The water's outline is where the sum of two of them is one exact number |
 
-P05 has to pass `exact` as well for every model texture that a material uses in an indirect stage or as a normal map: a pattern can't know that.
+The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, or that a `.btp`
+in the model's archive puts on a map that one reads (`conv/j3d/pattern.rs`; the census counts them, and those in other archives), for the one that
+moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). It is `both` if the same model, layout or file of effects
+also draws the texture. Then it is stored twice: as a picture like any other, and as offsets. The census lists them by format. Normal maps stay
+one texture, because the game writes to them. As nobody draws the second one, its red can go: without alpha it is `G8B8` at most, half of `A8R8G8B8`. A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
+16,384 bytes, not 2,048.
 
 ### Odd sizes
 
@@ -178,6 +188,22 @@ P05 has to pass `exact` as well for every model texture that a material uses in 
 
 "Drawn 1:1" is known by the kind of file: only nw4r layouts use `.tpl`. An odd size with mipmaps is always scaled.
 Scaling up is linear between texel centers; down is the average of the covered area. Channels are scaled apart, and color isn't weighted by alpha, as the GPU's filter doesn't do it either.
+
+### Fonts
+
+A sheet of letters is exact: no DXT, no scaling. GX has 8 bits a texel in IA4 and 4 in I4, but the NV2A's own formats for them take 16 and 8, so exact sheets were twice as big as on the disc. `halve_sheets()` stores them as `P8`:
+
+| sheets | a byte is | palette in the record | bytes a texel |
+|---|---|---|---|
+| IA4 | GX's texel: alpha above, intensity below | 1 | 1 instead of 2 |
+| I4, two of one size | the first sheet's texel below, the second's above. Both records point at the same pixels | 2 and 3 | 1/2 each instead of 1 |
+| I4, one left over | as before: AY8 | 0 | 1 |
+
+- Every texel stays what it was, between texels too: the palette is looked up before the filter mixes.
+- The three palettes are always the same, so they aren't in the file. The renderer writes them once into the last 3 KB of the vertex ring (`draw_palettes()`, `src/sdk/gx/draw.cpp`): no memory is added. It names the palette again with every new texture in a unit.
+- Only sheets with sides that are powers of two and that were kept exactly. RGB5A3 fonts and a font with a rule in the exception list stay as they are.
+- The version stays 1: a program from before this refuses a file with such a record, because the byte had to be 0, and this one reads all older files.
+- Not for textures that bend others (indirect ones): those read the bytes themselves.
 
 ### Mip levels
 
@@ -210,5 +236,5 @@ All math is in integers and in a fixed order. A test holds a hash over 198 made-
 | Does the NV2A mix DXT1's middle colors at 16 bits? GeForce chips of that time did, which shows as bands in smooth skies | Assumed not. If a console shows it, `dxt5` in the exception list avoids it at twice the size |
 | Exact rounding of widened and mixed colors on the NV2A | Repeated bits, and mixes cut down. xemu differs by 1 of 255 at most |
 | How many cutout textures have colored holes? They double in size | Count with the census. A rule `dxt1` accepts the dark rim |
-| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Answered by the real disc (P12): no. It has no texture with a palette |
+| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Answered by the real disc (P12): no. It has no texture with a palette. For fonts yes, with palettes that they share: [Fonts](#fonts) |
 | Are 33 and 22 dB right? | Set from real textures by P09 |

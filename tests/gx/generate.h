@@ -87,7 +87,9 @@ struct Game {
         t->rt_gpu_address = 0x100000u + (uint32_t)i * 0x8000;
         t->levels = 1;
         t->src_width = t->width = (uint16_t)(8u << r(5)), t->src_height = t->height = (uint16_t)(8u << r(5));
-        t->nv_format = 0x00010029u | r(16) << 8;
+        const unsigned kind = r(16);
+        t->nv_format = 0x00010029u | kind << 8;
+        if (kind == GXB_TEX_P8) t->palette = (uint8_t)(1 + i % 3);
         switch (i % 6) {
         case 1: t->levels = (uint8_t)(2 + r(3)), t->dropped = (uint8_t)r(2); break;
         case 2:

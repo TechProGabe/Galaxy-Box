@@ -12,9 +12,13 @@
 // What Yaz0 and Yay0 files were on the disc are plain reads here. Only the sequences in JaiSeq.arc are still Yaz0, and stay so in memory:
 // gxbUnpackFile, which JKRArchive::readResource calls, unpacks the one that is going to play.
 //
-// Memory: about 400 bytes of the calling thread's stack.
+// Pictures that are in memory already aren't loaded again: shared.h.
+//
+// Memory: about 900 bytes of the calling thread's stack.
+#include <Game/Util/MemoryUtil.hpp>
 #include <JSystem/JKernel/JKRArchive.hpp>
 #include <JSystem/JKernel/JKRHeap.hpp>
+#include <JSystem/JKernel/JKRSolidHeap.hpp>
 #include <revolution.h>
 
 #include <stddef.h>
@@ -29,6 +33,7 @@
 #include "sdk/dvd/archive.h"
 #include "sdk/dvd/dvd.h"
 #include "sdk/dvd/scene_files.h"
+#include "sdk/dvd/shared.h"
 #include "sdk/os/interrupt.h"
 
 // The same list under the game's names.
@@ -81,6 +86,7 @@ struct Load {
     u32 files;
     unsigned long long bytes;
     const char* wrong;
+    Pictures* mine;        // once an archive's list is there, if it has some: the reads stop, for borrow()
 };
 Load* loads;
 
@@ -92,7 +98,8 @@ void read_piece(Load& load) {
     GxbPackRead& read = load.read;
     read = GxbPackRead();
     const u32 left = load.file.size - load.done;
-    read.sector = load.file.sector + load.done / kSector;
+    read.sector = load.file.sector + (load.file.offset + load.done) / kSector;
+    read.offset = (load.file.offset + load.done) % kSector;
     read.to = load.file.to + load.done;
     read.size = left < kPiece ? left : kPiece;
     read.priority = GXB_PACK_LOAD;
@@ -117,6 +124,14 @@ bool go_on(Load& load) {
             return false;
         }
         load.done = 0;
+        if (load.file.list && !load.mine && load.files == 1) {
+            load.mine = pictures(reinterpret_cast<List*>(load.file.to), load.file.size);
+            if (load.mine) {
+                load.file = {};  // nothing is left of it; it is counted when the reads go on
+                load.files = 0;
+                return false;
+            }
+        }
         const Walk::Step step = load.walk.next(load.room, load.file);
         if (step == Walk::kEnd) return false;
         if (step == Walk::kBad) {
@@ -144,16 +159,35 @@ void read_ended(GxbPackRead* read) {
 
 [[noreturn]] void damaged(const char* name, const char* wrong) { gxb_fatal("%s is damaged: %s. Copy the GALAXY files again", name, wrong); }
 
-u8* take(const char* name, u32 bytes, int align, JKRHeap*& heap) {
-    u8* block = gxb::dvd::take_for_scene(name, bytes, align, heap);
+u8* take(const char* name, u32 bytes, u32 bytes_in_scene, int align, JKRHeap*& heap) {
+    u8* block = gxb::dvd::take_for_scene(name, bytes, bytes_in_scene, align, heap);
     if (!block) {
         const u32 most = static_cast<u32>(heap->getMaxAllocatableSize(align < 0 ? -align : align));
         if (most < bytes) gxb_log("[load] %s needs %lu bytes, its heap has %lu", name, bytes, most);  // alloc() below names the heap and stops
         block = static_cast<u8*>(JKRHeap::alloc(bytes, align, heap));
+        // One of the scene's two heaps may have left it to the other (beside.cpp), and borrowed pictures go by the heap that they are in
+        if (block && gxb::dvd::life_of(heap) == gxb::dvd::kScene) heap = JKRHeap::findFromRoot(block);
     }
     if (!block) gxb_fatal("out of memory: %lu bytes for %s", bytes, name);
     if (!gxb_gpu_can_see(block)) gxb_fatal("%s went into memory that the GPU can't see: %p", name, block);
     return block;
+}
+
+// How much of an archive's pictures is there already. They are looked at before the memory is taken, a few at a time.
+gxb::dvd::There look_at_pictures(const char* name, const List& head, const File& file, const JKRHeap* heap) {
+    gxb::dvd::There there = {};
+    const u32 end = names_end(head);
+    if (end == file.size || gxb::dvd::life_of(heap) == gxb::dvd::kOther) return there;
+    Picture some[20];
+    for (u32 at = end + sizeof(Pictures); at < file.size;) {
+        const u32 bytes = file.size - at < sizeof some ? file.size - at : sizeof some;
+        gxb::dvd::read_now(file.sector + at / kSector, at % kSector, some, bytes);
+        gxb::dvd::count_there(some, bytes / sizeof(Picture), heap, there);
+        at += bytes;
+    }
+    // Later the whole list is checked. This much has to be right before
+    if (there.for_files > head.gpu_size || there.for_scene > head.gpu_size) damaged(name, "its pictures are miscounted");
+    return there;
 }
 
 // `gpu`: the parts of a file that isn't in an archive, their addresses still sectors.
@@ -164,20 +198,24 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     if (!heap) heap = JKRHeap::sCurrentHeap;
 
     u32 cpu = round_up(file.size, kAlignCpu), gpu = 0;
+    gxb::dvd::There there = {};
     if (file.archive) {
         List head = {};
         gxb::dvd::read_now(file.sector, 0, &head, file.size < sizeof head ? file.size : sizeof head);
         if (const char* wrong = check_head(head, file.size)) damaged(name, wrong);
         cpu += head.cpu_size;
         gpu = head.gpu_size;
+        there = look_at_pictures(name, head, file, heap);
         if (to) gxb_fatal("%s is an archive and can't go into memory that the game chose", name);
     }
     for (int i = 0; parts && i < kPartKinds; ++i) {
         if (parts->size[i]) gpu += room_for(parts->size[i], kAlignGpu);
     }
-    const u32 bytes = gpu ? round_up(cpu, kAlignGpu) + gpu : cpu;
+    u32 bytes = gpu ? round_up(cpu, kAlignGpu) + gpu : cpu;
     const int align = gpu ? 128 : 32;
-    u8* block = to ? to : take(name, bytes ? bytes : 32, from_front ? align : -align, heap);
+    u8* block = to ? to : take(name, bytes ? bytes - there.for_files : 32, bytes ? bytes - there.for_scene : 32, from_front ? align : -align, heap);
+    const u32 saved = heap == MR::getSceneHeapGDDR3() ? there.for_scene : there.for_files;
+    gpu -= saved, bytes -= saved;
     if (parts && to) gxb_fatal("%s has parts for the GPU and can't go into memory that the game chose", name);
 
     Load load = {};
@@ -185,6 +223,7 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     load.room = {block, block + cpu, block + bytes - gpu, block + bytes};
     load.file = {file.sector, file.size, block, file.archive};
     load.room.cpu += file.archive ? round_up(file.size, kAlignCpu) : cpu;
+    u32 borrowed = 0, borrowed_bytes = 0;
     OSInitThreadQueue(&load.queue);
     gxb_watchdog_loading(1);
     BOOL level = OSDisableInterrupts();
@@ -193,13 +232,21 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     if (go_on(load)) {
         while (!load.ended) OSSleepThread(&load.queue);
     }
+    if (load.mine && !load.cancel) {
+        borrowed = gxb::dvd::borrow(load.mine, heap, borrowed_bytes);
+        if (borrowed_bytes < saved) gxb_fatal("%s: pictures of other archives went while it was loaded", name);
+        load.ended = false;
+        if (go_on(load)) {
+            while (!load.ended) OSSleepThread(&load.queue);
+        }
+    }
     Load** at = &loads;
     while (*at != &load) at = &(*at)->next;
     *at = load.next;
     OSRestoreInterrupts(level);
 
     const char* wrong = load.wrong;
-    if (!wrong && !load.cancel && file.archive) wrong = fill_archive(reinterpret_cast<List*>(block), physical);
+    if (!wrong && !load.cancel && file.archive) wrong = fill_archive(reinterpret_cast<List*>(block), file.size, physical);
     if (!wrong && !load.cancel && parts) {
         u8* part = block + bytes - gpu;
         GpuParts there = *parts;
@@ -216,12 +263,15 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     if (wrong) damaged(name, wrong);
     if (load.cancel) {
         gxb_log("[load] %s: given up", name);
+        gxb::dvd::forget(block, bytes);
         if (!to) JKRHeap::free(block, heap);
         return nullptr;
     }
+    if (load.mine) gxb::dvd::lend(load.mine, heap);
     gxb_pack_info(&after);
     gxb_log("[load] %s: %llu bytes in %lu files, %u disk reads, %u ms", name, load.bytes, load.files, after.disk_reads - before.disk_reads,
             static_cast<unsigned>((gxb_time_ns() - start) / 1000000u));
+    if (borrowed) gxb_log("[load] %s: %lu pictures were there already, %lu bytes", name, borrowed, borrowed_bytes);
     return block;
 }
 

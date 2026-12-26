@@ -1,11 +1,15 @@
-//! Particles: JPC, which `JPAResourceLoader` turns into objects that keep pointers to every block in the file.
+//! Particles: JPC, which the Wii turned into objects that keep pointers to every block in the file. The file is always loaded, and few
+//! of its effects are used at once, so they are packed in groups. The console makes one when an emitter needs it
+//! (`src/sdk/particle/pool.cpp`; `packed.h` there is the other side of [`packed`]).
 
 use super::lyt::{emit_split, put_u32, Swap};
+use super::tex::exceptions::Rule;
 use super::tex::file::{Bti, Split};
 use super::tex::record::RECORD_SIZE;
 use super::tex::{Options, TextureSet};
-use super::{ConvertError, Converter, Emit, Input};
+use super::{yaz0, ConvertError, Converter, Emit, Input};
 use crate::pack::format::Kind;
+use crate::squeeze;
 
 pub struct Particles;
 
@@ -19,9 +23,10 @@ impl Converter for Particles {
     }
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
-        let new =
+        let ((data, pixels), effects) =
             to_little_endian(input.path, input.data).map_err(|e| input.bad(self.name(), e))?;
-        emit_split(input, emit, Kind::PARTICLES, new)
+        let data = packed(&data, &effects).map_err(|e| input.bad(self.name(), e))?;
+        emit_split(input, emit, Kind::PARTICLES, (data, pixels))
     }
 }
 
@@ -30,9 +35,99 @@ const HEADER: usize = 16;
 const TEXTURE: usize = 0x40;
 const TIMG: usize = 0x20;
 
+/// A group has as many effects as fit into this. More gains nothing, as Yaz0 looks back 4 KB, and all of it is unpacked for one effect.
+const GROUP: usize = 8 << 10;
+/// The console's room for one group, for an effect that is bigger than [`GROUP`].
+const ROOM: usize = 12 << 10;
+
+/// Takes a file in the game's layout, and where each of its effects starts, with the last one's end.
+fn packed(data: &[u8], effects: &[usize]) -> Result<Vec<u8>, String> {
+    let count = effects.len() - 1;
+    let mut groups = vec![0];
+    for i in 1..count {
+        if effects[i + 1] - effects[groups[groups.len() - 1]] > GROUP {
+            groups.push(i);
+        }
+    }
+    groups.truncate(count);
+    let mut new = data[..HEADER].to_vec();
+    new[4..8].copy_from_slice(b"G1-2");
+    new.extend((groups.len() as u32).to_le_bytes());
+    for i in 0..count {
+        new.extend(&data[effects[i]..][..2]);
+    }
+    new.resize(new.len().next_multiple_of(4), 0);
+    let table = new.len();
+    new.resize(table + (groups.len() + 1) * 8, 0);
+    groups.push(count);
+    for (i, first) in groups.iter().enumerate() {
+        let at = new.len() as u32;
+        put_u32(&mut new, table + i * 8, at);
+        put_u32(&mut new, table + i * 8 + 4, *first as u32);
+        let Some(next) = groups.get(i + 1) else {
+            break;
+        };
+        let group = &data[effects[*first]..effects[*next]];
+        if group.len() > ROOM {
+            let size = group.len();
+            return Err(format!("effect {first} has {size} bytes, over {ROOM}"));
+        }
+        new.extend(squeeze::yaz0(group));
+        new.resize(new.len().next_multiple_of(4), 0);
+    }
+    let textures = new.len() as u32;
+    put_u32(&mut new, 12, textures);
+    new.extend(&data[effects[count]..]);
+    Ok(new)
+}
+
+/// The effects of a packed file, each with its bytes, and where the textures start. For the census and the tests.
+pub(crate) fn unpacked(new: &[u8]) -> Option<(Vec<Vec<u8>>, usize)> {
+    let u16_at = |d: &[u8], at: usize| {
+        let b = d.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    let u32_at = |d: &[u8], at: usize| Some(u16_at(d, at)? | u16_at(d, at + 2)? << 16);
+    let count = u16_at(new, 8)?;
+    let table = 20 + (count * 2).next_multiple_of(4);
+    let mut found = Vec::new();
+    for group in 0..u32_at(new, 16)? {
+        let entry = table + group * 8;
+        let packed = new.get(u32_at(new, entry)?..u32_at(new, entry + 8)?)?;
+        let group = yaz0::decompress(packed).ok()?;
+        let mut at = 0;
+        while at < group.len() {
+            let from = at;
+            at += 8;
+            for _ in 0..u16_at(&group, from + 2)? {
+                at += u32_at(&group, at + 4)?;
+            }
+            found.push(group.get(from..at)?.to_vec());
+        }
+    }
+    (found.len() == count).then_some((found, u32_at(new, 12)?))
+}
+
+/// The most that an effect takes on the console while it is in use: its bytes and the game's objects for it, as `most_bytes` in
+/// `src/sdk/particle/pool.cpp` counts them.
+pub(crate) fn bytes_in_use(effect: &[u8]) -> usize {
+    let mut bytes = effect.len().next_multiple_of(4) + 340;
+    bytes += usize::from(effect[4]) * 100 + usize::from(effect[5]) * 12;
+    let mut at = 8;
+    while let Some(block) = effect.get(at..).filter(|b| b.len() >= 8) {
+        if block.starts_with(b"1PSB") {
+            let frames = usize::from(u16::from_le_bytes([block[0x24], block[0x25]]));
+            let tables = (block[0x21] & 0x0A).count_ones() as usize;
+            bytes += tables * (frames + 1) * 4;
+        }
+        at += u32::from_le_bytes([block[4], block[5], block[6], block[7]]).max(8) as usize;
+    }
+    bytes
+}
+
 /// Same layout, except that each `TEX1` block ends after its `ResTIMG`, whose `mImageDataOffset` leads to a texture
-/// record behind the last block. The pixels are a part of their own.
-fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
+/// record behind the last block. The pixels are a part of their own. With where the effects start, and where the last one ends.
+fn to_little_endian(path: &str, data: &[u8]) -> Result<(Split, Vec<usize>), String> {
     let mut s = Swap::new(data);
     // The loader compares only the second half, as a number.
     if s.bytes(0, 4)? != b"JPAC" || s.u32(4)? != u32::from_be_bytes(*b"2-10") {
@@ -43,8 +138,11 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
     let textures_at = s.u32(12)? as usize;
 
     let mut at = HEADER;
+    let mut effects = vec![at];
+    let mut uses = vec![Uses::default(); textures.into()];
     for i in 0..resources {
-        at = resource(&mut s, i, at, textures)?;
+        at = resource(&mut s, i, at, &mut uses)?;
+        effects.push(at);
     }
     if textures > 0 && textures_at < at {
         return Err("the textures start inside the resources".into());
@@ -65,7 +163,11 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
         let name = name[..length].escape_ascii().to_string();
         // The offsets in the struct must stay inside the block.
         let timg = Bti::parse(&data[..at + size], at + TIMG).or_else(|e| s.fail(e))?;
-        let options = Options::default().named(&format!("{path}:{name}"));
+        let options = Options {
+            rule: uses[usize::from(i)].rule(),
+            ..Options::default()
+        };
+        let options = options.named(&format!("{path}:{name}"));
         let record = set.convert(&timg.source, &options).or_else(|e| s.fail(e))?;
         blocks.push((at, timg, record));
         at += size;
@@ -84,7 +186,7 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<Split, String> {
     }
     let (records, pixels) = set.finish();
     new.extend(records);
-    Ok((new, (!pixels.is_empty()).then_some(pixels)))
+    Ok(((new, (!pixels.is_empty()).then_some(pixels)), effects))
 }
 
 fn block_size(s: &mut Swap, at: usize, kind: &[u8; 4], least: usize) -> Result<usize, String> {
@@ -99,8 +201,22 @@ fn block_size(s: &mut Swap, at: usize, kind: &[u8; 4], least: usize) -> Result<u
     Ok(size)
 }
 
-/// One effect: a header and its blocks. Returns its end.
-fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usize, String> {
+/// What the effects do with a texture.
+#[derive(Clone, Copy, Default)]
+struct Uses {
+    /// Its texels move another one.
+    moves: bool,
+    drawn: bool,
+}
+
+impl Uses {
+    fn rule(self) -> Option<Rule> {
+        Rule::for_uses(self.moves, self.drawn)
+    }
+}
+
+/// One effect: a header and its blocks. Returns its end, and marks what it does with textures, by their number in the file.
+fn resource(s: &mut Swap, index: u16, start: usize, uses: &mut [Uses]) -> Result<usize, String> {
     s.enter(format!("resource {index} at {start:#x}"), start, usize::MAX);
     s.u16(start)?;
     let blocks = s.u16(start + 2)?;
@@ -108,6 +224,7 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
     let (fields, keys, texture_ids) = (fields?, keys?, texture_ids?);
     let mut at = start + 8;
     let mut seen: Vec<[u8; 4]> = Vec::new();
+    let (mut moves, mut drawn, mut ids) = (None, Vec::new(), Vec::new());
     for _ in 0..blocks {
         s.enter(format!("resource {index} at {at:#x}"), at, usize::MAX);
         let kind = s.u32(at)?.to_be_bytes();
@@ -145,7 +262,7 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
                 s.u16s(at + 0x68, 8)?; // mEmitterRot to mDivNumber
                 s.bytes(at + 0x78, 4)?;
             }
-            b"BSP1" => base_shape(s, at)?,
+            b"BSP1" => drawn.extend(base_shape(s, at)?),
             b"ESP1" => {
                 s.u32s(at + 8, 8)?;
                 s.u16s(at + 0x28, 2)?; // mScaleAnmCycle
@@ -156,12 +273,17 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
                 s.bytes(at + 0x34, 8)?; // two colors
                 s.u32(at + 0x3C)?;
                 s.u16s(at + 0x40, 2)?;
-                s.bytes(at + 0x44, 2)?;
+                drawn.push(usize::from(s.bytes(at + 0x44, 2)?[1]));
                 s.u16(at + 0x46)?;
             }
             b"ETX1" => {
-                s.u32s(at + 8, 7)?;
-                s.bytes(at + 0x24, 4)?;
+                let flags = s.u32(at + 8)?;
+                s.u32s(at + 0x0C, 6)?;
+                let bytes = s.bytes(at + 0x24, 4)?;
+                // `JPALoadExTex`: `isUseIndirect`, `getIndTexIdx`, `isUseSecTex`, `getSecTexIdx`.
+                let (which, second) = (usize::from(bytes[1]), usize::from(bytes[2]));
+                moves = (flags & 1 != 0).then_some(which);
+                drawn.extend((flags & 0x100 != 0).then_some(second));
             }
             b"FLD1" => {
                 let kind = s.u32(at + 8)? & 0xF;
@@ -182,9 +304,10 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
             _ => {
                 for i in 0..texture_ids as usize {
                     let id = s.u16(at + 8 + i * 2)?;
-                    if id >= textures {
-                        return s.fail(format!("texture {id} of {textures}"));
+                    if usize::from(id) >= uses.len() {
+                        return s.fail(format!("texture {id} of {}", uses.len()));
                     }
+                    ids.push(usize::from(id));
                 }
             }
         }
@@ -202,10 +325,17 @@ fn resource(s: &mut Swap, index: u16, start: usize, textures: u16) -> Result<usi
     if texture_ids > 0 && count(b"TDB1") == 0 {
         return s.fail("has textures but no TDB1 block");
     }
+    if let Some(id) = moves.and_then(|i| ids.get(i)) {
+        uses[*id].moves = true;
+    }
+    for id in drawn.iter().filter_map(|i| ids.get(*i)) {
+        uses[*id].drawn = true;
+    }
     Ok(at)
 }
 
-fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
+/// Returns the textures it shows, by their number in the effect: one, or an animation's.
+fn base_shape(s: &mut Swap, at: usize) -> Result<Vec<usize>, String> {
     let flags = s.u32(at + 8)?;
     let color_tables = [s.u16(at + 0x0C)?, s.u16(at + 0x0E)?];
     s.u32s(at + 0x10, 2)?;
@@ -220,9 +350,11 @@ fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
         s.u32s(next, 10)?; // texture movement
         next += 0x28;
     }
-    if texture_flags & 1 != 0 {
-        s.bytes(next, texture_keys as usize)?;
-    }
+    let shown = if texture_flags & 1 != 0 {
+        s.bytes(next, texture_keys as usize)?
+    } else {
+        &bytes[6..7]
+    };
     for (i, bit) in [0x02, 0x08].into_iter().enumerate() {
         if color_flags & bit == 0 {
             continue;
@@ -237,7 +369,7 @@ fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
             s.bytes(table + k * 6 + 2, 4)?;
         }
     }
-    Ok(())
+    Ok(shown.iter().map(|id| usize::from(*id)).collect())
 }
 
 #[cfg(test)]
@@ -245,6 +377,10 @@ mod tests {
     use super::super::convert;
     use super::super::lyt::tests::{
         block, check, error, glue, see_record, see_source, unglue, Big, Reader,
+    };
+    use super::super::tex::{
+        nv::NvFormat,
+        record::{self, Record},
     };
     use super::super::Output;
     use super::*;
@@ -348,19 +484,43 @@ mod tests {
         assert!(r.is(4, "2-10"));
         r.see_u16s(8, 2);
         let mut at = 16;
+        let (mut offsets, mut pictures) = (Vec::new(), Vec::new());
         for _ in 0..r.u16(8) {
             r.see_u16s(at, 2);
             r.see_u8s(at + 4, 3);
             let (blocks, ids) = (r.u16(at + 2), r.u8(at + 6));
             at += 8;
+            let (mut moves, mut drawn, mut table) = (None, Vec::new(), None);
             for _ in 0..blocks {
                 r.see_u32s(at, 2);
                 see_block(&mut r, at, ids);
+                match &(r.u32(at) as u32).to_be_bytes() {
+                    b"BSP1" if r.u8(at + 0x1E) & 1 != 0 => {
+                        let moving = r.u32(at + 8) & 0x0100_0000 != 0;
+                        let first = at + 0x34 + if moving { 0x28 } else { 0 };
+                        drawn.extend((0..r.u8(at + 0x1F)).map(|i| r.u8(first + i)));
+                    }
+                    b"BSP1" => drawn.push(r.u8(at + 0x20)),
+                    b"SSP1" => drawn.push(r.u8(at + 0x45)),
+                    b"ETX1" => {
+                        let flags = r.u32(at + 8);
+                        moves = (flags & 1 != 0).then(|| r.u8(at + 0x25));
+                        drawn.extend((flags & 0x100 != 0).then(|| r.u8(at + 0x26)));
+                    }
+                    b"TDB1" => table = Some(at + 8),
+                    _ => {}
+                }
                 at += r.u32(at + 4);
             }
+            if let (Some(i), Some(table)) = (moves.filter(|i| *i < ids), table) {
+                offsets.push(r.u16(table + i * 2));
+            }
+            let table = table.unwrap_or(0);
+            let named = drawn.iter().filter(|i| **i < ids);
+            pictures.extend(named.map(|i| r.u16(table + i * 2)));
         }
         at = r.u32(12);
-        for _ in 0..r.u16(10) {
+        for i in 0..r.u16(10) {
             assert!(r.is(at, "TEX1"));
             r.see_name(at + 12);
             let timg = at + 0x20;
@@ -376,7 +536,11 @@ mod tests {
             } else {
                 let end = at + r.u32(at + 4);
                 let name = main[at + 12..].split(|b| *b == 0).next().unwrap();
-                let options = Options::default().named(&format!("x:{}", name.escape_ascii()));
+                let options = Options {
+                    rule: Rule::for_uses(offsets.contains(&i), pictures.contains(&i)),
+                    ..Options::default()
+                };
+                let options = options.named(&format!("x:{}", name.escape_ascii()));
                 see_source(&Bti::parse(&main[..end], timg).unwrap().source, &options)
             };
             r.seen.extend(seen);
@@ -451,7 +615,7 @@ mod tests {
     #[test]
     fn particles_read_the_same() {
         let old = sample();
-        let new = check(&old, |d| to_little_endian("x", d).map(glue), see);
+        let new = check(&old, |d| to_little_endian("x", d).map(|n| glue(n.0)), see);
         let (main, pixels) = unglue(&new);
         assert_eq!(main[..8], *b"JPAC01-2");
         assert_eq!(main[8..12], [2, 0, 2, 0]);
@@ -462,6 +626,93 @@ mod tests {
         assert_eq!(main[textures + 0x3C..][..4], [96, 0, 0, 0]);
         assert_eq!(&main[textures + 128..][..4], b"GXBT");
         assert_eq!(pixels.len(), 2 * 128);
+    }
+
+    /// `ETX1` names it through `TDB1`: the third of 1, 0, 1. Both textures are CMPR here.
+    #[test]
+    fn the_texture_that_moves_another_is_never_compressed() {
+        let formats = |indirect: u8| {
+            let mut file = sample();
+            let find = |name: &[u8]| {
+                let mut all = (0..sample().len()).filter(|i| sample()[*i..].starts_with(name));
+                (all.next().unwrap(), all.next())
+            };
+            let (first, second) = find(b"TEX1");
+            for at in [first, second.unwrap()] {
+                file[at + 0x20] = 14;
+                file[at + 0x28..at + 0x2A].fill(0);
+                file[at + 0x40..at + 0x60].fill(0);
+                // One color for each block, the first one larger: no holes.
+                file[at + 0x40] = 0xF0;
+            }
+            file[find(b"ETX1").0 + 11] = indirect;
+            let ((main, _), _) = to_little_endian("x", &file).unwrap();
+            let records = main.windows(4).enumerate().filter(|(_, w)| w == b"GXBT");
+            let formats = records.map(|(at, _)| Record::parse(&main[at..]).unwrap());
+            formats.collect::<Vec<_>>()
+        };
+        let uses = |r: &Record| r.flags & (record::OFFSETS | record::BOTH);
+        let neither = formats(0);
+        assert!(neither
+            .iter()
+            .all(|r| r.format == NvFormat::Dxt1 && uses(r) == 0));
+        let offsets = formats(1);
+        assert_eq!((offsets[0].format, uses(&offsets[0])), (NvFormat::Dxt1, 0));
+        // The sample draws it as well, so there are two. It has holes, or two channels would do for the second.
+        assert_eq!(
+            (offsets[1].format, uses(&offsets[1])),
+            (NvFormat::Dxt1, record::BOTH)
+        );
+        assert!(offsets[2].format.holds_offsets());
+        assert_eq!(uses(&offsets[2]), record::OFFSETS);
+    }
+
+    #[test]
+    fn effects_are_packed_in_groups() {
+        let ((data, _), two) = to_little_endian("x", &sample()).unwrap();
+        // The same two again and again, with numbers of their own, then one as big as may be, and one that is too big.
+        let (mut many, mut effects) = (data[..HEADER].to_vec(), vec![HEADER]);
+        for i in 0..41u16 {
+            let at = many.len();
+            many.extend(&data[two[i as usize % 2]..two[i as usize % 2 + 1]]);
+            many[at..at + 2].copy_from_slice(&(1000 + i * 3).to_le_bytes());
+            effects.push(many.len());
+        }
+        let grow = |extra: usize| {
+            let (mut file, mut effects) = (many.clone(), effects.clone());
+            let at = file.len();
+            // A number, one block, and that one's name and size.
+            file.extend([0xD2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            file.extend((extra as u32 - 8).to_le_bytes());
+            file.resize(at + extra, 7);
+            effects.push(file.len());
+            file[8..10].copy_from_slice(&42u16.to_le_bytes());
+            file.extend(&data[two[2]..]);
+            packed(&file, &effects).map(|new| (new, file, effects))
+        };
+        let (new, file, effects) = grow(ROOM).unwrap();
+        let (found, textures) = unpacked(&new).unwrap();
+        let numbers = Reader::new(&new, true);
+        for (i, effect) in found.iter().enumerate() {
+            assert_eq!(effect, &file[effects[i]..effects[i + 1]]);
+            assert_eq!(numbers.u16(20 + i * 2), 1000 + i * 3 + 111 * (i / 41));
+        }
+        assert_eq!(new[textures..], data[two[2]..]);
+        assert!(Reader::new(&new, true).u32(16) > 3);
+        assert!(new.len() < file.len() / 4);
+        error(grow(ROOM + 4).map(drop), "effect 41 has 12292 bytes");
+
+        let mut none = sample();
+        none[8..10].copy_from_slice(&[0, 0]);
+        let ((data, _), effects) = to_little_endian("x", &none).unwrap();
+        let new = packed(&data, &effects).unwrap();
+        assert!(unpacked(&new).unwrap().0.is_empty());
+        // By hand: two forces, two curves, two color tables for 20 frames, and what every effect has.
+        let first = &found[0];
+        assert_eq!(
+            bytes_in_use(first),
+            first.len() + 340 + 2 * 100 + 2 * 12 + 2 * 21 * 4
+        );
     }
 
     #[test]

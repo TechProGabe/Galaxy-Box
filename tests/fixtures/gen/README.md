@@ -49,7 +49,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `leftover <file name>...` | A file that the converters leave out of the archive |
 | `collision <name>... [size=] [height=]` | `.kcl`: a square floor |
 | `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. |
-| `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv` |
+| `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv`. One with `Loop` in its name never ends by itself |
 | `movie <name>... [sound] [frames=] [room=]` | `.thp`. `room=` KB in all, filled with zeros, for a test that puts a movie of its own there (`tests/console/movie.cpp`) |
 | `soundarchive <folder> stream=<path>` | `SMR.szs` with two banks, four sounds and five waves of all formats, and `Waves/Made1_0.aw`, `Waves/Made2_0.aw` |
 | `stream <name>...` | `.ast`, two channels, a loop that starts and ends inside blocks |

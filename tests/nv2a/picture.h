@@ -58,7 +58,7 @@ struct Screen {
     static Texel c565(uint32_t v) { return {{(v >> 11 & 31) / 31.0, (v >> 5 & 63) / 63.0, (v & 31) / 31.0, 1}}; }
     struct Unit {
         Chip* c;
-        uint32_t offset, format, address, control0, control1, filter, rect;
+        uint32_t offset, format, address, control0, control1, filter, rect, palette = 0;
         int kind() const { return format >> 8 & 0xFF; }
         bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1D || k == 0x1F || k == 0x20; }
         uint32_t w(int l) const { const uint32_t v = linear() ? rect >> 16 : 1u << (format >> 20 & 15) >> l; return v ? v : 1; }
@@ -69,7 +69,7 @@ struct Screen {
             switch (kind()) {
             case 0x0C: return blocks * 8;
             case 0x0F: return blocks * 16;
-            case 0x00: case 0x01: case 0x19: return w(l) * h(l);
+            case 0x00: case 0x01: case 0x0B: case 0x19: return w(l) * h(l);
             case 0x06: return w(l) * h(l) * 4;
             }
             return w(l) * h(l) * 2;
@@ -100,7 +100,7 @@ struct Screen {
                 r.c[3] = alpha;
                 return r;
             }
-            const uint32_t bytes = k == 0x01 || k == 0x1B || k == 0x00 || k == 0x13 || k == 0x19 || k == 0x1F ? 1 : k == 0x06 || k == 0x12 ? 4 : 2;
+            const uint32_t bytes = k == 0x0B || k == 0x01 || k == 0x1B || k == 0x00 || k == 0x13 || k == 0x19 || k == 0x1F ? 1 : k == 0x06 || k == 0x12 ? 4 : 2;
             const uint8_t* p = c->m.fetch(base + (linear() ? (uint32_t)y * (control1 >> 16) + (uint32_t)x * bytes : swizzle((uint32_t)x, (uint32_t)y, w(l), h(l)) * bytes), bytes);
             const uint32_t v = bytes == 1 ? p[0] : bytes == 2 ? p[0] | (uint32_t)p[1] << 8 : load(p);
             switch (k) {
@@ -108,6 +108,9 @@ struct Screen {
             case 0x19: case 0x1F: return {{1, 1, 1, v / 255.0}};
             case 0x28: case 0x17: return {{(v & 255) / 255.0, (v >> 8) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
             case 0x01: case 0x1B: return {{v / 255.0, v / 255.0, v / 255.0, v / 255.0}};
+            case 0x0B:                                                /* 256 colors, by DMA channel A */
+                if (palette & 0x3F) fail("a palette of another size or channel", palette);
+                return argb(load(c->m.fetch(palette + v * 4, 4)));
             case 0x02: return {{(v >> 10 & 31) / 31.0, (v >> 5 & 31) / 31.0, (v & 31) / 31.0, (double)(v >> 15)}};
             case 0x04: case 0x1D: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
             case 0x05: case 0x11: return c565(v);
@@ -216,7 +219,7 @@ struct Screen {
         Draw d = {c, nv, {}, {}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         for (uint32_t i = 0; i < 4; i++) {
             const uint32_t o = 0x1B00 + i * 64;
-            d.unit[i] = {&c, opt(nv, o), opt(nv, o + 4), opt(nv, o + 8), opt(nv, o + 12), opt(nv, o + 16), opt(nv, o + 20), opt(nv, o + 28)};
+            d.unit[i] = {&c, opt(nv, o), opt(nv, o + 4), opt(nv, o + 8), opt(nv, o + 12), opt(nv, o + 16), opt(nv, o + 20), opt(nv, o + 28), opt(nv, o + 32)};
         }
         d.stages = nv.at(0x1E70);
         const auto rgba = [&](uint32_t at, double* to) {

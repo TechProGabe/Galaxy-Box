@@ -20,6 +20,9 @@ int gxb_frame_steps(void);
 /* The same number again, for the few things that count time while they draw. */
 int gxb_frame_last_steps(void);
 
+/* How many pictures there were, for logs that count by the picture. */
+unsigned gxb_frame_pictures(void);
+
 /* At the start of each of these steps, with how many are left, this one too. src/port/frame_skip.cpp has it and the next two (O07). */
 void gxb_frame_step(int left);
 
@@ -44,8 +47,10 @@ void gxb_frame_set_least_steps(int steps);
 /* SEAM U03: called between two pictures, on the game's main thread, when no step is running. One function; null is none. */
 void gxb_frame_between(void (*fn)(void));
 
-/* When a picture is drawn, as far as the CPU goes, and not shown yet. One function; null is none. Only developer builds have one. */
-void gxb_frame_before_show(void (*fn)(void));
+/* When a picture is drawn, as far as the CPU goes, and not shown yet: for what is written over it. One function for each place, called
+ * in this order; null is none. */
+enum { GXB_SHOW_SKIP_HINT, GXB_SHOW_STAGE_LIST, GXB_SHOW_PLACES };
+void gxb_frame_before_show(int place, void (*fn)(void));
 
 #ifdef __cplusplus
 }

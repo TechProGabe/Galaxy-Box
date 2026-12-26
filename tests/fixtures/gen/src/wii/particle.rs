@@ -3,18 +3,18 @@
 use super::texture::Picture;
 use super::{block, short, Big};
 
-/// One effect for each entry: how many blocks beyond the needed two it has, 0 to 8.
+/// One effect for each entry: how many blocks beyond the needed two it has, 0 to 8, and if it goes on for ever.
 /// Every effect uses the first texture.
-pub fn effects(extras: &[usize], textures: &[(&str, Picture)]) -> Vec<u8> {
+pub fn effects(extras: &[(usize, bool)], textures: &[(&str, Picture)]) -> Vec<u8> {
     let mut b = Big::new();
     b.name("JPAC2-10", 8);
     b.u16s(&[short(extras.len()), short(textures.len())]).u32(0);
-    for (i, extra) in extras.iter().enumerate() {
+    for (i, (extra, forever)) in extras.iter().enumerate() {
         let extra = &more()[..*extra];
         let has = |kind: &[u8]| extra.iter().filter(|b| b.starts_with(kind)).count() as u8;
         b.u16s(&[short(i), short(3 + extra.len())]);
         b.bytes(&[has(b"FLD1"), has(b"KFA1"), 1, 0]);
-        b.bytes(&emitter()).bytes(&shape());
+        b.bytes(&emitter(*forever)).bytes(&shape());
         extra.iter().for_each(|e| {
             b.bytes(e);
         });
@@ -31,17 +31,18 @@ pub fn effects(extras: &[usize], textures: &[(&str, Picture)]) -> Vec<u8> {
     b.0
 }
 
-/// Emits a particle a frame, for a second, from a point upwards.
-fn emitter() -> Vec<u8> {
+/// Emits about a particle a frame from a point upwards, for a second or for ever. With variations: the order of the random numbers counts.
+fn emitter(forever: bool) -> Vec<u8> {
     let mut b = Big::new();
     b.u32(0).u32(0); // flags, unused
     b.f32s(&[1.0, 1.0, 1.0]); // scale
     b.f32s(&[0.0; 3]); // position
     b.f32s(&[0.0, 1.0, 0.0]); // direction
-    b.f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0]); // starting speeds
-    b.f32s(&[0.0; 3]); // spread, variation
-    b.f32s(&[1.0, 0.0, 0.0, 0.0]); // rate and its variation
-    b.u16s(&[0, 0, 0, 60, 30, 0, 0, 1]); // turns, frames, lifetime, size, divisions, step
+    b.f32s(&[0.0, 0.0, 0.5, 5.0]); // starting speeds: from the middle, from the axis, in any direction, in the emitter's
+    b.f32s(&[0.1, 0.5]); // spread, variation of the speed
+    b.f32s(&[1.0, 0.5, 0.5]); // rate and its variation, variation of the lifetime
+    b.f32s(&[1.0, 0.0, 0.0, 0.0]); // the part of the volume it comes from, air
+    b.u16s(&[0, 0, 0, if forever { 0 } else { 60 }, 0, 30, 0, 0]); // turns, frames, the first one, lifetime, size, divisions
     b.bytes(&[0; 4]);
     block("BEM1", &b)
 }

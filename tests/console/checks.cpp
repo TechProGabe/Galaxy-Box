@@ -90,7 +90,7 @@ class Checks {
             if (bytes[i + 1]) row(++n, name_hash(kPartNames[i]), bytes[i + 1], at[i + 1], 1);
         }
         m_.store<u16>(list + 8, 1), m_.store<u16>(list + 10, static_cast<u16>(n));
-        if (n) text(s.call("gxb::arc::fill_archive(", {list, physical_, 0}));
+        if (n) text(s.call("gxb::arc::fill_archive(", {list, 32 + 20 * (n + 1), physical_, 0}));
     }
 
     void check(Script& s, Check which, const std::vector<u32>& at, const u32* bytes) {
@@ -175,8 +175,11 @@ class Checks {
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     try {
-        Checks checks(argv[1]);
-        while (checks.next()) {}
+        // A thread for each file, and a console has addresses for some 2,700 (Machine::new_thread).
+        for (bool more = true; more;) {
+            Checks checks(argv[1]);
+            for (int i = 0; i < 2000 && more; ++i) more = checks.next();
+        }
     } catch (const std::exception& e) {  // the console is lost with it; the front starts a new one behind this file
         std::string words = e.what();
         for (char& c : words) c = c == '\n' ? '|' : c;

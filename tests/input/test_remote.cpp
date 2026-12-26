@@ -20,6 +20,7 @@
 #undef protected
 
 #include "gxb/pad.h"
+#include "gxb/skip.h"
 #include "sdk/wpad/remote.h"
 
 extern "C" int printf(const char*, ...);
@@ -575,6 +576,60 @@ static void like_nintendos() {
     quiet();
 }
 
+// --- skipping a movie with Start (src/port/skip.cpp) ---
+
+static void skipping() {
+    PauseButtonCheckerInGame checker;
+    int skipped = 0, paused = 0, seen = 0, hints = 0, part = 0;
+    const auto play = [&](unsigned held, bool scene, int times) {
+        skipped = paused = seen = hints = 0;
+        while (times--) {
+            pads[0].held = held;
+            step();
+            skipped += scene && gxb_skip();
+            checker.update();
+            paused += checker.isPermitToPlusPause();
+            seen += MR::testCorePadButtonPlus(0);
+            part = gxb_skip_hint();
+            hints += part >= 0;
+        }
+    };
+    gxb::remote_hooks.taken = gxb_skip_pad;
+    quiet();
+    // Untouched, the scene stays clean, and a push of a stick is no press
+    play(0, true, 100); CHECK(!skipped && !hints);
+    pads[0].lx = 1;
+    play(GXB_PAD_LSTICK, true, 100); CHECK(!skipped && !hints);
+    pads[0].lx = 0;
+    // A press shows for two seconds how it works, and the game gets it all the same
+    play(GXB_PAD_A, true, 1); CHECK(hints == 1 && part == 0 && MR::getPlayerTriggerA());
+    play(0, true, 200); CHECK(hints == 119 && !skipped);
+    // Start let go too soon, twice: it doesn't add up
+    for (int i = 0; i < 2; ++i) {
+        play(GXB_PAD_START, true, 59); CHECK(!skipped && !seen && part == 98);
+        play(0, true, 30); CHECK(!skipped && !seen && part == 0);
+    }
+    // For long enough: once, and in the scene that follows it takes a new press. The game sees nothing of it, so nothing pauses
+    play(GXB_PAD_START, true, 60); CHECK(skipped == 1 && !seen && part < 0);
+    play(GXB_PAD_START, false, 30); CHECK(!seen);
+    play(GXB_PAD_START, true, 200); CHECK(!skipped && !seen && !hints);
+    play(GXB_PAD_START, false, 100); CHECK(!paused && !seen);
+    play(0, false, 1);
+    play(GXB_PAD_START, false, 60); CHECK(paused == 1 && !hints);
+    play(0, false, 60);
+    // The scene ends by itself while Start is held
+    play(GXB_PAD_START, true, 59); CHECK(!skipped);
+    play(GXB_PAD_START, false, 100); CHECK(!paused && !seen && !hints);
+    CHECK(!gxb_skip());
+    play(0, false, 60);
+    // Held since before the scene, it counts from there on
+    play(GXB_PAD_START, false, 60); CHECK(paused == 1);
+    play(GXB_PAD_START, true, 60); CHECK(!skipped);
+    play(GXB_PAD_START, true, 1); CHECK(skipped == 1);
+    gxb::remote_hooks.taken = nullptr;
+    quiet();
+}
+
 int main() {
     GameSystem* system = static_cast<GameSystem*>(calloc(1, sizeof(GameSystem)));
     system->mObjHolder = static_cast<GameSystemObjHolder*>(calloc(1, sizeof(GameSystemObjHolder)));
@@ -589,11 +644,12 @@ int main() {
     buttons();
     spins();
     pausing();
+    skipping();
     pointer();
     menu_stick();
     rumble();
     tilt();
     like_nintendos();
-    printf("remote: plugs, buttons, spins, pause, pointer, left stick in menus, rumble, tilt, KPAD.c: ok, %d steps\n", steps);
+    printf("remote: plugs, buttons, spins, pause, skipping, pointer, left stick in menus, rumble, tilt, KPAD.c: ok, %d steps\n", steps);
     return 0;
 }

@@ -32,6 +32,7 @@ import run as packs  # noqa: E402
 
 HEAD = 4096  # of the pack's first part. The made-up packs have only one
 SECTOR = 2048
+SHARED = {}  # pictures by their pack and number
 ENVIRONMENT = dict(os.environ, ASAN_OPTIONS="detect_leaks=0" + (":symbolize=0" if sys.platform == "darwin" else ""))
 
 
@@ -66,14 +67,30 @@ def yaz0(data):
 def archive(data, list_at, size, out):
     """Writes the files of the list at `list_at`, from docs/prep-tool.md, "Archives"."""
     magic, version, folder_count, entry_count, part_count, names_size, _, _, _, _ = struct.unpack_from("<4s4H5I", data, list_at)
-    assert (magic, version) == (b"GXAR", 1), list_at
+    assert (magic, version) == (b"GXAR", 2), list_at
     folders_at = list_at + 32
     entries_at = folders_at + 12 * folder_count
     names_at = entries_at + 20 * (entry_count + part_count)
-    assert names_at + names_size == list_at + size
+    pictures_at = names_at + names_size
+    pictures = 0
+    if pictures_at != list_at + size:
+        pictures, *zeros = struct.unpack_from("<4I", data, pictures_at)
+        assert pictures and zeros == [0, 0, 0] and pictures_at % 4 == 0 and pictures_at + 16 + 24 * pictures == list_at + size
     base = (list_at + size + SECTOR - 1) // SECTOR * SECTOR
     rows = [struct.unpack_from("<4IH2B", data, entries_at + 20 * i) for i in range(entry_count + part_count)]
     names = [data[names_at + r[1]:data.index(b"\0", names_at + r[1])].decode("shift_jis") for r in rows]
+    # The pictures fill the parts they are in, and equal numbers have equal bytes
+    inside, numbers = {}, []
+    for i in range(pictures):
+        number, bytes_, address, following, part, same = struct.unpack_from("<Q3I2H", data, pictures_at + 16 + 24 * i)
+        assert (address, following) == (0, 0) and names[entry_count + part] == "pixels"
+        assert same == (numbers.index(number) + 1 if number and number in numbers else 0)
+        numbers.append(number)
+        at = base + rows[entry_count + part][3] * SECTOR + inside.get(part, 0)
+        inside[part] = inside.get(part, 0) + bytes_
+        content = data[at:at + bytes_]
+        assert not number or SHARED.setdefault((id(data), number), content) == content
+    assert all(rows[entry_count + part][2] == bytes_ for part, bytes_ in inside.items())
     paths = {}
 
     def walk(folder, prefix):
@@ -197,7 +214,11 @@ def main():
             for what in ("all", "cancel"):
                 print(name, load(name, what))
         print("stage", load("stage", "rooms"))
-        for what, words in {"full": "out of memory", "neither": "scene.gddr", "damage": "is damaged", "unread": "can't read"}.items():
+        print("stage", load("stage", "shared"))
+        for what, words in {"full": "out of memory", "neither": "scene.gddr", "damage": "is damaged", "unread": "can't read",
+                            "lender": "uses a picture in it", "written": "wrote to a picture"}.items():
+            if words == "wrote to a picture" and words.encode() not in (options.build / "default.xbe").read_bytes():
+                continue  # only a developer build looks
             text = load("stage", what, 3)
             if words not in text:
                 sys.exit(f"{what}: the message should say '{words}':\n{text}")
