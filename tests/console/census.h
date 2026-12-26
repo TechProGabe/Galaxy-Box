@@ -23,7 +23,8 @@ class Census {
     static constexpr u32 kBigger = 208u << 20;
 
     // Lines for the front, about the time since the last call. scene: whose end this is.
-    void print(const std::string& scene);
+    // running: a thread of the game calls it. Else the program was stopped somewhere, maybe in the middle of a change to a heap.
+    void print(const std::string& scene, bool running = true);
     void print_stages() const;
     // Files that the running thread had to do with: its registers and the innermost part of its stack lead into them.
     void print_near() const;
@@ -54,6 +55,7 @@ class Census {
         bool for_heap;
     };
     Room room(u32 heap) const;
+    Room read(u32 heap) const;
     void took(const Asked& asked, u32 at);
     u32 chain(const Thread& t);
     void print_callers(const std::string& scene, u32 at, const Heap& heap) const;
@@ -73,7 +75,10 @@ class Census {
 
     u32 scenarios_ = 0;
     Console& k_;
-    const u32 solid_, exp_;
+    const u32 solid_, exp_, current_;  // current_: where the program keeps the game's thread that runs
+    bool running_ = true;
+    mutable std::map<u32, Room> known_;  // each heap when it was last seen whole
+    mutable std::set<u32> broken_;
     std::map<u32, Block> blocks_;  // of every heap, those inside others too
     std::map<u32, Heap> heaps_;    // those that the ledger knows
     std::map<u32, std::string> files_;  // what gxbLoadFile gave, by address

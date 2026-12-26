@@ -11,7 +11,7 @@
 namespace {
 
 // JKRHeap, JKRSolidHeap and JKRExpHeap, as src/port/layout_asserts.cpp and Petari's headers have them.
-enum : u32 { kStart = 0x30, kEnd = 0x34, kSize = 0x38, kSolidFree = 0x6C, kSolidHead = 0x70, kSolidTail = 0x74, kFreeList = 0x78 };
+enum : u32 { kOwner = 0x20, kLocks = 0x24, kStart = 0x30, kEnd = 0x34, kSize = 0x38, kSolidFree = 0x6C, kSolidHead = 0x70, kSolidTail = 0x74, kFreeList = 0x78 };
 enum : u32 { kBlockSize = 4, kBlockNext = 12, kBlockHead = 16 };
 enum : u32 { kHeapHead = 0x80 };  // at least so much of a heap's block is the heap itself
 enum : u32 { kReadTo = 8 };  // GxbPackRead::to
@@ -25,12 +25,12 @@ const struct More { const char* id; u32 region, bytes; } kMore[] = {
 
 }  // namespace
 
-Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8), exp_(k_.symbol("vtable for JKRExpHeap") + 8) {
+Census::Census(Console& console, bool more, const std::string& less) : k_(console), solid_(k_.symbol("vtable for JKRSolidHeap") + 8), exp_(k_.symbol("vtable for JKRExpHeap") + 8), current_(k_.symbol("gxb::os::(anonymous namespace)::current")) {
     more_room(more, less);
     for (const char* name : {"JKRExpHeap::create(unsigned long, JKRHeap*, bool)", "JKRSolidHeap::create(unsigned long, JKRHeap*, bool)"}) makers_.insert(k_.symbol(name));
     const char* const unit = "JKRUnitHeap::create(unsigned long, unsigned long, unsigned long, JKRHeap*, bool)";
     if (k_.has(unit)) units_.insert(k_.symbol(unit));
-    k_.observe("gxb_mem_watch", [this, less](Thread& t) {
+    k_.observe_too("gxb_mem_watch", [this, less](Thread& t) {
         const u32 at = Machine::arg(t, 1);
         // The scene's two heaps get what is left of their regions, so nobody asks for their size: here all but so much is in use from the start
         const std::string id = k_.string(Machine::arg(t, 0));
@@ -43,15 +43,15 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
         heap.has = on_console(heap, room(at).size);
         look();
     });
-    k_.observe("gxb_mem_unwatch", [this](Thread& t) { heaps_.erase(Machine::arg(t, 0)); });
-    k_.observe("gxb_mem_scene_end", [this](Thread& t) { print(Machine::arg(t, 0) ? k_.string(Machine::arg(t, 0)) : ""); });
+    k_.observe_too("gxb_mem_unwatch", [this](Thread& t) { heaps_.erase(Machine::arg(t, 0)); });
+    k_.observe_too("gxb_mem_scene_end", [this](Thread& t) { print(Machine::arg(t, 0) ? k_.string(Machine::arg(t, 0)) : ""); });
     for (const char* name : {"JKRExpHeap::do_alloc(unsigned long, int)", "JKRSolidHeap::do_alloc(unsigned long, int)"}) {
-        k_.observe(name, [this](Thread& t) {
+        k_.observe_too(name, [this](Thread& t) {
             finished(t.cpu.r[ECX]);
             asked_[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0), chain(t), runs(t, makers_)});
             const u32 back = k_.load<u32>(t.cpu.r[ESP]);
             if (!returns_.insert(back).second) return;
-            k_.observe_at(back, [this](Thread& s) {
+            k_.observe_at_too(back, [this](Thread& s) {
                 std::vector<Asked>& asked = asked_[&s];
                 if (asked.empty()) return;
                 const Asked done = asked.back();
@@ -61,19 +61,19 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
         });
     }
     // A heap in a block of another often gets all that is left, for a while. What is free inside of it isn't used.
-    k_.observe("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [this](Thread& t) {
+    k_.observe_too("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [this](Thread& t) {
         const u32 at = t.cpu.r[ECX], bytes = Machine::arg(t, 1);
         if (!around(at)) return;
         if (!blocks_.count(at) || inner_.count(at)) return void(inner_[at] = bytes);
         // Two kinds stay as full as they are now: equal pieces, all set aside, and the one of src/sdk/particle/pool.cpp, which only fills a place
         if (bytes && !runs(t, units_)) throw std::runtime_error("a heap in a block that counts as full, because none of the functions known to make one asked for it");
     });
-    k_.observe("JKRExpHeap::do_free(void*)", [this](Thread& t) {
+    k_.observe_too("JKRExpHeap::do_free(void*)", [this](Thread& t) {
         const u32 at = Machine::arg(t, 0);
         const auto block = blocks_.find(at);
         if (block != blocks_.end()) gave(at, at + block->second.bytes);
     });
-    k_.observe("JKRExpHeap::do_resize(void*, unsigned long)", [this](Thread& t) {
+    k_.observe_too("JKRExpHeap::do_resize(void*, unsigned long)", [this](Thread& t) {
         finished(Machine::arg(t, 0));  // JKRExpHeap::adjustSize() and JKRSolidHeap's
         const auto block = blocks_.find(Machine::arg(t, 0));
         if (block == blocks_.end()) return;
@@ -83,19 +83,19 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
         block->second.bytes = bytes;
     });
     for (const char* name : {"JKRExpHeap::do_freeAll()", "JKRSolidHeap::do_freeAll()"}) {
-        k_.observe(name, [this](Thread& t) { gave(k_.load<u32>(t.cpu.r[ECX] + kStart), k_.load<u32>(t.cpu.r[ECX] + kEnd)); });
+        k_.observe_too(name, [this](Thread& t) { gave(k_.load<u32>(t.cpu.r[ECX] + kStart), k_.load<u32>(t.cpu.r[ECX] + kEnd)); });
     }
-    k_.observe("JKRSolidHeap::do_freeTail()", [this](Thread& t) {
+    k_.observe_too("JKRSolidHeap::do_freeTail()", [this](Thread& t) {
         gave(k_.load<u32>(t.cpu.r[ECX] + kSolidTail), k_.load<u32>(t.cpu.r[ECX] + kEnd));
     });
     const char* const parser = "ScenarioDataParser::ScenarioDataParser(char const*)";
-    if (k_.has(parser)) k_.observe(parser, [this](Thread& t) { scenarios_ = t.cpu.r[ECX]; });
+    if (k_.has(parser)) k_.observe_too(parser, [this](Thread& t) { scenarios_ = t.cpu.r[ECX]; });
     for (const char* name : {"gxbLoadFile(char const*, unsigned char*, JKRHeap*, bool)", "gxbLoadArchive(long, JKRHeap*, bool)"}) {
         if (!k_.has(name)) continue;
-        k_.observe(name, [this](Thread& t) {
+        k_.observe_too(name, [this](Thread& t) {
             const u32 back = k_.load<u32>(t.cpu.r[ESP]);
             if (!returns_.insert(back).second) return;
-            k_.observe_at(back, [this](Thread& s) {
+            k_.observe_at_too(back, [this](Thread& s) {
                 if (!s.cpu.r[EAX]) return;
                 // "[load] PATH: 12 bytes in 1 files, ...", which is the last that it does
                 for (size_t i = k_.log.size(); i-- > 0 && i + 8 > k_.log.size();) {
@@ -113,10 +113,18 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
     // Whole sectors go straight from the disk to where they stay; the ends of a file, and small ones, are copied there.
     k_.disk_gave = [this](u32 to, u32) { filled(to); };
     const char* const submit = "gxb::pack::Reader<gxb::pack::Os>::submit(GxbPackRead&)";
-    if (k_.has(submit)) k_.observe(submit, [this](Thread& t) { filled(k_.load<u32>(Machine::arg(t, 0) + kReadTo)); });
+    if (k_.has(submit)) k_.observe_too(submit, [this](Thread& t) { filled(k_.load<u32>(Machine::arg(t, 0) + kReadTo)); });
 }
 
 Census::Room Census::room(u32 heap) const {
+    // Another thread may be in the middle of changing the heap; without a running thread it may be anyone. Then as it was before
+    const u32 owner = k_.load<u32>(heap + kOwner);
+    const auto before = known_.find(heap);
+    if (k_.load<u32>(heap + kLocks) && (!running_ || owner != k_.load<u32>(current_)) && before != known_.end()) return before->second;
+    return known_[heap] = read(heap);
+}
+
+Census::Room Census::read(u32 heap) const {
     Room room = {k_.load<u32>(heap + kSize), 0, 0};
     const u32 kind = k_.load<u32>(heap);
     const auto inner = inner_.find(heap);
@@ -127,7 +135,13 @@ Census::Room Census::room(u32 heap) const {
     }
     if (kind == solid_) room.free = room.piece = k_.load<u32>(heap + kSolidFree);
     if (kind != exp_) return room;
+    const u32 start = k_.load<u32>(heap + kStart), end = k_.load<u32>(heap + kEnd);
+    u32 most = room.size / kBlockHead;  // a list that leads back into itself has no end
     for (u32 block = k_.load<u32>(heap + kFreeList); block; block = k_.load<u32>(block + kBlockNext)) {
+        if (block < start || block >= end || !most--) {
+            if (broken_.insert(heap).second) printf("log [census] the heap at %08x is broken: its list of free blocks leads to %08x\n", heap, block);
+            break;
+        }
         room.free += k_.load<u32>(block + kBlockSize);
         room.piece = std::max(room.piece, k_.load<u32>(block + kBlockSize));
     }
@@ -268,6 +282,7 @@ void Census::forget_tables(u32 from, u32 to) {
 
 void Census::gave(u32 from, u32 to) {
     forget_tables(from, to);
+    known_.erase(known_.lower_bound(from), known_.lower_bound(to));
     inner_.erase(inner_.lower_bound(from), inner_.lower_bound(to));
     for (auto block = blocks_.lower_bound(from); block != blocks_.end() && block->first < to; block = blocks_.erase(block)) {
         if (!block->second.file) continue;
@@ -298,7 +313,8 @@ void Census::filled(u32 at) {
     }
 }
 
-void Census::print(const std::string& scene) {
+void Census::print(const std::string& scene, bool running) {
+    running_ = running;
     look();
     look_at_tables(0, ~0u);
     printf("tables %zu\n", tables_.size());
@@ -325,6 +341,7 @@ void Census::print(const std::string& scene) {
                static_cast<unsigned long long>(size), static_cast<unsigned long long>(peak), all.size(), fullest.size, fullest.peak, name.c_str());
     }
     pools_.clear();
+    running_ = true;
 }
 
 // An archive in memory is its list, as src/sdk/dvd/archive.h has it, and then its files.
@@ -397,7 +414,7 @@ void Census::print_stages() const {
 // its callers isn't watched, and then there is no line for it.
 void Census::watch_pools() {
     const auto watch = [this](const char* name, const char* function, std::function<void(u32 self, const char* name)> f) {
-        if (k_.has(function)) k_.observe(function, [name, f](Thread& t) { f(t.cpu.r[ECX], name); });
+        if (k_.has(function)) k_.observe_too(function, [name, f](Thread& t) { f(t.cpu.r[ECX], name); });
     };
     const auto fill = [this](const char* name, u32 at, u32 size, u32 used) {
         Pool& pool = pools_[name][at];
@@ -412,7 +429,7 @@ void Census::watch_pools() {
     // GxbEffects: the bytes of its pool, and the most that effects with emitters had. The others in it are only kept for the next time
     const char* const step = "gxb_effects_step(GxbEffects*)";
     if (k_.has(step)) {
-        k_.observe(step, [this, fill](Thread& t) {
+        k_.observe_too(step, [this, fill](Thread& t) {
             const u32 pool = Machine::arg(t, 0);
             fill("effect bytes", pool, k_.load<u32>(pool), k_.load<u32>(pool + 4));
         });
