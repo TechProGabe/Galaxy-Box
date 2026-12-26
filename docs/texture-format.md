@@ -169,7 +169,8 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 | `*watercamerafilter.bti`, `*waterpipeinside.bti` | `offsets` | The same, for the camera under water and for a pipe that bends itself |
 | `*/water.bti`, `*oceansphere.bti` | `exact` | The water's outline is where the sum of two of them is one exact number |
 
-The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, for the one that
+The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, or that a `.btp`
+in the model's archive puts on a map that one reads (`conv/j3d/pattern.rs`; the census counts them, and those in other archives), for the one that
 moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
 16,384 bytes, not 2,048.
 

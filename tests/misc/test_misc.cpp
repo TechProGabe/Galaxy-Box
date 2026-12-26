@@ -9,6 +9,7 @@
 
 #include "bridge.h"
 #include "gxb/frame.h"
+#include "gxb/gpu.h"
 #include "gxb/misc.h"
 #include "wii.h"
 
@@ -123,6 +124,32 @@ void formats() {
     }
     d.compare("formats", 6, 20);
     CHECK(real.most_bend > 5);
+}
+
+/* ---- a map that archives share, read for offsets though the converter didn't mark it: its texels stay as they are ---- */
+void shared() {
+    gxb_picture_shared = [](uint32_t) { return 1; };
+    for (const bool marked : {false, true}) {
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        files::Texture* const map = fresh(m, "map", 32, 32, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return offsets(x, y, 32); });
+        if (marked) map->record.flags |= GXB_TEX_OFFSETS;
+        const uint32_t before = gx::gx_note_count("ind_not_marked");
+        const auto was = m.art.pixels.memory;
+        Drawing d(m);
+        flat();
+        const float s_t[2][3] = {{0.03f, 0.01f, 0}, {-0.02f, 0.04f, 0}};
+        for (int i = 0; i < 2; i++) {
+            texture(*under, 0), texture(*map, 1);
+            GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
+            GXSetTevIndWarp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0), GXSetIndTexMtx(GX_ITM_0, s_t, 1);
+            quad(20, 20, 140, 140);
+        }
+        m.done();
+        CHECK((m.art.pixels.memory == was) == !marked);
+        CHECK((gx::gx_note_count("ind_not_marked") > before) == !marked);
+    }
+    gxb_picture_shared = nullptr;
 }
 
 /* ---- anything the registers can say, of what the game uses ---- */
@@ -718,7 +745,7 @@ void cost() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
+const Test kTests[] = {{"formats", formats}, {"shared", shared}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

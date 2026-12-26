@@ -40,14 +40,14 @@ const Pictures& list_of(const Picture* row) {
     return *p;
 }
 
-bool shared(uint32_t gpu) {
+int shared(uint32_t gpu) {
     const Alone alone;
     for (const Pictures* p = lists; p; p = reinterpret_cast<const Pictures*>(at_address(p->rt_next))) {
         for (const Picture *row = rows(const_cast<Pictures*>(p)), *end = row + p->count; row != end; ++row) {
-            if ((row->id[0] | row->id[1]) && row->rt_at && gxb_gpu_address(at_address(row->rt_at)) == gpu) return true;
+            if ((row->id[0] | row->id[1]) && row->rt_at && gxb_gpu_address(at_address(row->rt_at)) == gpu) return 1;
         }
     }
-    return false;
+    return 0;
 }
 
 const Picture* find(const Picture& like, const JKRHeap* heap, Life life) {

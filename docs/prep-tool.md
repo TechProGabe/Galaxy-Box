@@ -481,6 +481,10 @@ a word shared by several columns is swapped once. Text in rows and the strings a
 used string is dropped, and a short or byte column lying *inside* a bigger column's word gets the mirrored offset. Columns may sit on any byte;
 x86 reads them, only slower.
 
+Rows get narrower where they can. Columns that say the same in every row are stored once: each column has its place in the row by itself, so two can
+have the same one. Bytes that belong to no column are gone. The order and the names of the columns stay. So nobody may write to a table in memory;
+nothing in the game does, and `tools/owner/measure.py` names every table that was written to all the same.
+
 An unknown column type, a column or string outside the file, a shift of 32 or more, or a partial overlap is an error. One difference is left: the `bool*` getter reads 32
 bits whatever the column's type, so on a short or byte column the Wii tested neighboring bytes. The console must not copy that; test the
 column's own width.

@@ -12,7 +12,7 @@
 #include "hw.h"
 #include "shader_list.h"
 
-bool (*gxb_picture_shared)(uint32_t gpu);
+int (*gxb_picture_shared)(uint32_t gpu);
 
 namespace gxb {
 namespace gx {
