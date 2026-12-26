@@ -47,7 +47,7 @@ inline void header(Bytes& f, uint32_t magic, int version) { f.u32(magic), f.u16(
 inline void finish(Bytes& f, int blocks) { f.set(8, (uint32_t)f.size()), f.set(14, (uint16_t)blocks); }
 
 /* ---- textures ---- */
-enum { AY8 = 0x01, A8R8G8B8 = 0x06, DXT1 = 0x0C, A8Y8 = 0x1A, G8B8 = 0x28, LIN_A8R8G8B8 = 0x12, P8_LOW = 0x20B, P8_HIGH = 0x30B };   /* palette << 8 | format */
+enum { AY8 = 0x01, A8R8G8B8 = 0x06, DXT1 = 0x0C, A8Y8 = 0x1A, G8B8 = 0x28, LIN_A8R8G8B8 = 0x12, R5G6B5 = 0x05, A4R4G4B4 = 0x04, LIN_A8Y8 = 0x20, P8_LOW = 0x20B, P8_HIGH = 0x30B };   /* palette << 8 | format */
 struct Color { float r, g, b, a; };                 /* 0 to 1 */
 
 struct Pixels {                                     /* what the GPU sees */
@@ -87,9 +87,9 @@ inline uint32_t swizzled(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
 }
 /* Sizes that aren't powers of two are padded, or linear if the format says so (docs/texture-format.md, "Odd sizes") */
 inline void convert(Pixels& to, Texture& t, int format, int gx) {
-    const bool linear = format == LIN_A8R8G8B8;
+    const bool linear = format == LIN_A8R8G8B8 || format == LIN_A8Y8;
     const uint32_t w = linear ? (uint32_t)t.w : up((uint32_t)t.w), h = linear ? (uint32_t)t.h : up((uint32_t)t.h);
-    const uint32_t bytes = format == AY8 || format == P8_LOW || format == P8_HIGH ? 1 : format == A8Y8 || format == G8B8 ? 2 : 4, pitch = (w * bytes + 63) & ~63u;
+    const uint32_t bytes = format == AY8 || format == P8_LOW || format == P8_HIGH ? 1 : format == A8Y8 || format == LIN_A8Y8 || format == R5G6B5 || format == A4R4G4B4 || format == G8B8 ? 2 : 4, pitch = (w * bytes + 63) & ~63u;
     const uint32_t size = format == DXT1 ? w * h / 2 : linear ? pitch * h : w * h * bytes;
     GxbTexture& r = t.record;
     r = GxbTexture{};
@@ -108,8 +108,9 @@ inline void convert(Pixels& to, Texture& t, int format, int gx) {
         for (uint32_t y = 0; y < h; y++)
             for (uint32_t x = 0; x < w; x++) {
                 const uint32_t v = texel(x, y), i = v & 15, other = x * 5 + y * 3 & 15;   /* a font's second sheet, here anything */
-                const uint32_t out = format == P8_LOW ? i | other << 4 : format == P8_HIGH ? i << 4 | other : format == AY8 ? v & 255 : format == A8Y8 ? (v & 255) | v >> 24 << 8 : v;
-                memcpy(p + (linear ? y * pitch + x * 4 : swizzled(x, y, w, h) * bytes), &out, bytes);
+                const uint32_t r = v >> 16 & 255, g = v >> 8 & 255, b = v & 255;
+                const uint32_t out = format == R5G6B5 ? r >> 3 << 11 | g >> 2 << 5 | b >> 3 : format == A4R4G4B4 ? v >> 28 << 12 | r >> 4 << 8 | g >> 4 << 4 | b >> 4 : format == P8_LOW ? i | other << 4 : format == P8_HIGH ? i << 4 | other : format == AY8 ? v & 255 : format == A8Y8 || format == LIN_A8Y8 ? (v & 255) | v >> 24 << 8 : v;
+                memcpy(p + (linear ? y * pitch + x * bytes : swizzled(x, y, w, h) * bytes), &out, bytes);
             }
     }
     r.magic = GXB_TEX_MAGIC, r.version = GXB_TEX_VERSION, r.levels = 1;
@@ -143,7 +144,7 @@ struct Glyph { int left, width, advance; };
 struct Font {
     std::string name;
     int cell_w, cell_h, row, line, sheet_w, sheet_h;
-    int height, width, ascent, line_feed;
+    int height, width, ascent, line_feed, format = 0;    /* GXTexFmt: the game draws gray ones in a text's color */
     std::vector<Texture> sheets;
     std::vector<Glyph> glyphs;
     struct Range { int method, first, last; std::vector<int> glyph; };    /* method 0: glyph[0] on; 1: each; 2: pairs */
@@ -174,7 +175,7 @@ inline void write_font(Font& t) {
                    (uint8_t)t.width, (uint8_t)t.ascent, 0});
     close(f, info), blocks++;
     const size_t glyph = block(f, kind("TGLP"));
-    f.put(FontGlyph{(uint8_t)t.cell_w, (uint8_t)t.cell_h, (int8_t)t.ascent, (uint8_t)t.cell_w, 64, (uint16_t)t.sheets.size(), 0, (uint16_t)t.row,
+    f.put(FontGlyph{(uint8_t)t.cell_w, (uint8_t)t.cell_h, (int8_t)t.ascent, (uint8_t)t.cell_w, 64, (uint16_t)t.sheets.size(), (uint16_t)t.format, (uint16_t)t.row,
                     (uint16_t)t.line, (uint16_t)t.sheet_w, (uint16_t)t.sheet_h, 0});
     f.align(32);
     f.set(glyph + 8 + offsetof(FontGlyph, image), (uintptr_t)f.size());

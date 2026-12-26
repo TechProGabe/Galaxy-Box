@@ -434,7 +434,8 @@ archives LayoutData HomeButton
   move Appear Wait End
 # `GameSystemFontHolder`.
 archives LayoutData Font
-  font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
+  font MessageFont26 MenuFont64 NumberFont CinemaFont26
+  font PictureFont controls
 
 archives ParticleData Effect
   # The game takes Name00, Name01 and so on for an effect of the list below. Those without a number only have to be there. One with
@@ -613,7 +614,7 @@ archives UsEnglish/MessageData Message
     > System_Result{000,001,003,004,005,006,007,008,009}
     > RFL_{01,02}
     > CONT_{01,10,10_2}
-    > 2PGuidance{000,001,002}
+    > 2PGuidance{000,002}
     > 2PGuidanceIcon
     > AllStarList_Page
     > AllStarList_Title
@@ -634,6 +635,9 @@ archives UsEnglish/MessageData Message
     > PauseMenu_Confirm{EndGame,BackAstroDome} Really?
     > PauseMenu_Confirm{EndGame,BackAstroDome}_{Yes,No}
     > PlayerLeft
+    # {3.n:} is the picture font's character 48 + n: A, B, a Remote.
+    > Layout_PressStartPressAB Press {3.0:} and {3.1:}
+    > 2PGuidance001 {3.3:} {3.3:}
     > Left
     > Right
     > GetStar_{PowerStar,GrandStar}
@@ -781,8 +785,11 @@ archives LayoutData TitleLogo
   layout $ pictures=TitleLogo
   move Appear Wait Decide
 archives LayoutData PressStart
-  layout $ panes=ReactionA,ReactionB texts=TxtPress
+  layout $ panes=ReactionA,ReactionB texts=TxtPress:PressAB
   move Appear Wait End ButtonReaction
+  # Made-up names that src/port/prompts.cpp takes for two of the disc's pictures of a control, which it knows by a number each.
+  texture prompt_xlicedh tpl shaded format=rgb565 width=128 height=128
+  texture prompt_gdluykc tpl shaded format=ia4 width=48 height=48
 archives LayoutData SysPALInfo
   layout $ texts=TxtInfo
   move Appear Wait End

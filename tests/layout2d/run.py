@@ -94,7 +94,7 @@ def build(cxx, folder, checked, name):
     game = [path for part in ("nw4r/lyt", "nw4r/ut", "nw4r/math", "JSystem/J2DGraph")
             for path in sorted((PETARI / "src" / part).glob("*.cpp")) if path.stem not in LEFT_OUT]
     game += [PETARI / path for path in GAME] + sorted((ROOT / "src/sdk/layout").glob("*.cpp")) + [HERE / "game_side.cpp"]
-    host = [HERE / "test_layout2d.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/targets.cpp",
+    host = [HERE / "test_layout2d.cpp", ROOT / "src/port/prompts.cpp", ROOT / "tests/nv2a/vp_run.cpp", ROOT / "src/nv2a/driver.cpp", ROOT / "src/nv2a/targets.cpp",
             ROOT / "src/nv2a/tiles.cpp", *map(Path, sorted(glob.glob(str(ROOT / "src/sdk/gx/*.cpp")) + glob.glob(str(ROOT / "src/gx/*/*.cpp"))))]
     extra = CHECKED if checked else []
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}", *extra]
@@ -102,7 +102,7 @@ def build(cxx, folder, checked, name):
     if not checked:
         flags[flags.index("-O1")] = "-O2"
     jobs, objects = [], []
-    for source, command in [*((path, [cxx, "-x", "c++", *flags, *more_for(path, checked)]) for path in game), *((path, [cxx, *host_flags]) for path in host),
+    for source, command in [*((path, [cxx, "-x", "c++", *flags, *more_for(path, checked)]) for path in game), *((path, [cxx, *host_flags, *(["-include", HERE / "prompts_memory.h"] if path.name == "prompts.cpp" else [])]) for path in host),
                             *((ROOT / "src/math" / path, [cxx, "-x", "c", "-O2", "-ffp-contract=off", *extra]) for path in ("mtx.c", "vec.c"))]:
         objects.append(str(folder / f"{name}{len(objects)}.o"))
         jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])

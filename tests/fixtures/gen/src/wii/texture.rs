@@ -24,6 +24,8 @@ pub struct Picture {
     pub width: u16,
     pub height: u16,
     pub levels: u8,
+    /// Many shades in every block of texels, so that the PC tool can't compress it without a loss.
+    pub shaded: bool,
     colors: [[u8; 4]; 2],
 }
 
@@ -56,6 +58,7 @@ impl Picture {
             width,
             height,
             levels: 1,
+            shaded: false,
             colors: [color(bright), color(dark)],
         }
     }
@@ -116,8 +119,18 @@ impl Picture {
 
     fn tile(&self, level: u8, [x, y]: [usize; 2], [w, h]: [usize; 2], out: &mut Big) {
         let places = (0..h).flat_map(|dy| (0..w).map(move |dx| (x + dx, y + dy)));
-        let picks: Vec<usize> = places.map(|(x, y)| self.pick(level, x, y)).collect();
-        let colors: Vec<[u8; 4]> = picks.iter().map(|p| self.colors[*p]).collect();
+        let picks: Vec<usize> = places
+            .clone()
+            .map(|(x, y)| self.pick(level, x, y))
+            .collect();
+        let mut colors: Vec<[u8; 4]> = picks.iter().map(|p| self.colors[*p]).collect();
+        if self.shaded {
+            for (c, (x, y)) in colors.iter_mut().zip(places) {
+                // Each channel in its own way.
+                let part = |i: usize| 8 + (x * (3 + 2 * i) + y * (5 + i)) % 8;
+                *c = [0, 1, 2, 3].map(|i| (usize::from(c[i]) * part(i) / 15) as u8);
+            }
+        }
         match self.format {
             0 => colors.chunks(2).for_each(|c| {
                 out.bytes(&[c[0][0] & 0xF0 | c[1][0] >> 4]);

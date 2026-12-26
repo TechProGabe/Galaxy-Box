@@ -1,0 +1,23 @@
+diff --git a/src/Game/System/MessageHolder.cpp b/src/Game/System/MessageHolder.cpp
+--- a/src/Game/System/MessageHolder.cpp
++++ b/src/Game/System/MessageHolder.cpp
+@@ -5,6 +5,9 @@
+ #include "Game/Util/FileUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
+ #include <JSystem/JKernel/JKRArchive.hpp>
++#ifdef GXB_PORT
++#include "gxb/prompts_game.h"
++#endif
+ 
+ #define SYSTEMMESSAGE_ARC "/Memory/SystemMessage.arc"
+ #define MESSAGE_ARC "/MessageData/Message.arc"
+@@ -134,6 +137,9 @@ MessageData::MessageData(const char* pArchiveName)
+     }
+ 
+     mFLI1Block = (MessageFLI1Block*)::getBlock('FLI1', msgData);
++#ifdef GXB_PORT  // U07
++    gxbPromptsMessages(this);
++#endif
+ }
+ 
+ inline JMapInfoIter end(const JMapInfo* pInfo) {

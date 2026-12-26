@@ -16,11 +16,25 @@
 #include "../nv2a/picture.h"
 #include "bridge.h"
 #include "files.h"
+#include "../../assets/game_prompts.h"
+#include "gxb/prompts.h"
 #include "gx/tev/tev.h"
 #include "nv2a/gfx_test_font.h"
 #include "reference.h"
 #include "sdk/gx/gx_calls.h"
 
+namespace {
+std::vector<std::string> prompt_notes;
+files::Pixels* prompt_memory;                       /* what src/port/prompts.cpp writes into */
+}
+extern "C" {
+void* test_cached(uint32_t physical) { return &prompt_memory->memory.at(physical - prompt_memory->gpu); }
+void gxb_mem_cpu_wrote(const void* start, uint32_t bytes) {
+    const auto* const at = (const uint8_t*)start;
+    CHECK(at >= prompt_memory->memory.data() && at + bytes <= prompt_memory->memory.data() + prompt_memory->memory.size());
+}
+void gxb_log(const char* format, ...) { prompt_notes.push_back(format); }
+}
 extern "C" void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
 
 using namespace gxb;
@@ -467,9 +481,269 @@ void tags() {
     printf("  every tag: %u quads, %u draws\n", (unsigned)gx::gx_stats.vertices / 4, Machine::draws());
     CHECK(gx::gx_stats.vertices / 4 == 9 + 1);       /* the letters outside of tags, and the picture; groups 9 and 0x77 are skipped */
     unknown_nothing();
+    b_picture_font(nullptr);
 }
 
 /* ---- animation ---- */
+/* ---- the game's prompts with our pictures (U07) ---- */
+struct Drawing { int w = 0, h = 0; std::vector<uint16_t> texels; uint16_t at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? 0 : texels[(size_t)(y * w + x)]; } };
+std::map<std::string, Drawing> prompt_art() {
+    static const uint8_t bytes[] = {GXB_GAME_PROMPT_BYTES};
+    static const uint16_t colors[] = {GXB_GAME_PROMPT_COLORS};
+    std::map<std::string, Drawing> all;
+    const uint8_t* from = bytes;
+    const auto add = [&](const char* name, int w, int h) {
+        Drawing d;
+        d.w = w, d.h = h;
+        while (d.texels.size() < (size_t)(w * h)) {      /* pieces, each a Yaz0 file */
+            const uint8_t* p = from + 2 + 16;
+            const size_t want = (size_t)from[6] << 24 | (size_t)from[7] << 16 | (size_t)from[8] << 8 | from[9];
+            std::vector<uint8_t> out;
+            for (int bit = 0, flags = 0; out.size() < want; bit--) {
+                if (bit == 0) flags = *p++, bit = 8;
+                if (flags >> (bit - 1) & 1) { out.push_back(*p++); continue; }
+                const size_t back = ((size_t)(p[0] & 15) << 8 | p[1]) + 1;
+                size_t n = p[0] >> 4;
+                p += 2;
+                n = n ? n + 2 : *p++ + 0x12u;
+                for (; n; n--) out.push_back(out[out.size() - back]);
+            }
+            CHECK(p == from + 2 + (from[0] | from[1] << 8));
+            from = p;
+            for (uint8_t i : out) d.texels.push_back(colors[i]);
+        }
+        CHECK(d.texels.size() == (size_t)(w * h));
+        all[name] = d;
+    };
+#define P(name, w, h, size) add(#name, w, h);
+    GXB_GAME_PROMPT_LIST(P)
+#undef P
+    CHECK(from == bytes + sizeof bytes);
+    return all;
+}
+/* What the texture holds now, for the reference */
+uint16_t held(const files::Pixels& in, const files::Texture& t, int x, int y) {
+    const uint32_t pitch = t.record.flags & GXB_TEX_LINEAR ? t.record.nv_control1 >> 16 : 0, w = t.record.width, h = t.record.height;
+    uint16_t v;
+    memcpy(&v, &in.memory[t.record.rt_gpu_address - in.gpu + (pitch ? (uint32_t)y * pitch + (uint32_t)x * 2 : files::swizzled((uint32_t)x, (uint32_t)y, w, h) * 2)], 2);
+    return v;
+}
+uint32_t color_4444(uint32_t v) { return (v >> 12) * 17 << 24 | (v >> 8 & 15) * 17 << 16 | (v >> 4 & 15) * 17 << 8 | (v & 15) * 17; }
+uint32_t color_565(uint32_t v) {
+    const uint32_t r = v >> 11, g = v >> 5 & 63, b = v & 31;
+    return 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+/* The first and the last column that anything was drawn in */
+std::array<int, 2> drawn(Machine& m) {
+    std::array<int, 2> at = {640, -1};
+    for (int y = 0; y < 480; y++)
+        for (int x = 0; x < 640; x++) {
+            const picture::Rgba8 g = m.screen.look(m.c.back, x, y);
+            if (abs(g.r - 0x20) + abs(g.g - 0x30) + abs(g.b - 0x48) > 6) at[0] = std::min(at[0], x), at[1] = std::max(at[1], x);
+        }
+    return at;
+}
+/* A picture font with cells as on the disc and squares as characters, 48 to 80 */
+files::Font* control_font(Art& a, int cell_w, int cell_h, int format) {
+    a.fonts.push_back(std::make_unique<files::Font>());
+    files::Font& f = *a.fonts.back();
+    f.name = "control.brfnt", f.cell_w = cell_w, f.cell_h = cell_h, f.sheet_w = f.sheet_h = 128;
+    f.row = 128 / (cell_w + 1), f.line = 128 / (cell_h + 1), f.height = f.width = 32, f.ascent = 25, f.line_feed = 32, f.format = 5;
+    const int each = f.row * f.line, count = 33;
+    for (int s = 0; s * each < count; s++) {
+        f.sheets.emplace_back();
+        files::Texture& t = f.sheets.back();
+        t.w = t.h = 128;
+        for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 128; x++) {
+                const int cx = x % (cell_w + 1) - 1, cy = y % (cell_h + 1) - 1;
+                t.argb.push_back(cx >= 0 && cx < 32 && cy >= 2 && cy < 33 ? argb(255, 238, 85 + s * 34, 170) : 0);
+            }
+        files::convert(a.pixels, t, format, 5);
+    }
+    for (int g = 0; g < count; g++) f.glyphs.push_back({-1, 32, 30});
+    f.ranges = {{0, 48, 80, {0}}};
+    f.unknown = 32;
+    files::write_font(f);
+    return &f;
+}
+
+void prompts() {
+    static const struct { int code; const char* art; } kCharacters[] = {{48, "A"}, {49, "RTRIGGER"}, {50, "B"}, {51, "X"}, {52, "PAD"}, {53, "RSTICK"},
+        {63, "LSTICK"}, {71, "START"}, {72, "START"}, {73, "LTRIGGER"}};
+    /* The layouts' pictures by the number of their names, each with something only it has: which art, and where */
+    static const struct { uint32_t name; const char* art; int x, y; } kPictures[] = {
+        {0xD297A8B5, "ARROW", 0, 30}, {0x5CD36FD6, "BIG_A", 80, 14}, {0xE09E86B3, "BIG_A", 80, 14}, {0x6BC4EEDC, "BIG_A", 80, 14}, {0x08BA00B9, "BIG_A", 80, 14},
+        {0xD5F5109A, "BIG_A_DOWN", 84, 18}, {0xC9F088D7, "BIG_A", 80, 14}, {0xE0D7FBB0, "BIG_A", 80, 14}, {0x00DC1DF6, "BIG_X", 40, 10},
+        {0x65828431, "BIG_X_DOWN", 44, 14}, {0x3B4FF134, "BIG_X", 40, 10}, {0xC7DD1993, "CAP", 48, 22}, {0x487B5B78, "CAP", 48, 22}, {0xF5E8E915, "CAP", 40, 22},
+        {0xFCA0BE7A, "CAP", 56, 22}, {0x048F4783, "BIG_A", 0, 0}, {0x991A6ED4, "BIG_A_DOWN", 0, 0}};
+    const std::map<std::string, Drawing> art = prompt_art();
+    Machine m;
+    prompt_memory = &m.art.pixels;
+    files::Font& f = *control_font(m.art, 34, 35, files::A4R4G4B4);
+    std::vector<files::Texture*> shown;
+    const uint32_t ground = argb(255, 90, 162, 206);
+    for (const auto& p : kPictures) {
+        const int size = p.name == 0x048F4783 ? 48 : p.name == 0x991A6ED4 ? 40 : 128;
+        files::Texture* const t = m.art.texture("prompt.tpl", size, size, size == 128 ? files::R5G6B5 : files::LIN_A8Y8,
+                                                [](int x, int y) { return x > 40 && x < 90 && y > 20 ? argb(255, 240, 240, 240) : argb(255, 90, 162, 206); });
+        t->name = "prompt" + std::to_string(shown.size()) + ".tpl";
+        t->record.gx_format = size == 128 ? 4 : 2;
+        shown.push_back(t);
+    }
+    m.art.archive();
+
+    /* One line for each control, as the game's reader of tags draws it, before and after */
+    files::Layout page = start(m.art);
+    page.materials = {plain("text")};
+    for (size_t i = 0; i < 10; i++) {
+        Pane p = text(("line" + std::to_string(i)).c_str(), -290, 210 - 42 * (float)i, 580, 40, 0,
+                      u"PRESS " + tag(3, kCharacters[i].code - 48, {}) + u" OR " + tag(3, 0, {}) + u" TO GO", 18, 26);
+        p.base = 0, p.place = 0, p.room = 80, p.adjusts = true;
+        page.root.inside.push_back(p);
+    }
+    std::vector<uint8_t> icons = f.file;
+    b_picture_font(icons.data());
+    const auto shot = [&](const files::Layout& l, bool wide, const std::string& name) {
+        const std::vector<uint8_t> file = files::write_layout(l);
+        void* const layout = b_layout(file.data());
+        for (const Pane& p : l.root.inside) b_tags(layout, p.name.c_str(), 1, 0);
+        b_calculate(layout, wide);
+        m.clear(), b_draw(layout, 456), m.done(), b_free(layout);
+        if (!pictures.empty()) m.screen.save(m.c.back, pictures + "/" + name + ".ppm");
+        return drawn(m);
+    };
+    std::vector<std::array<int, 2>> before, after;
+    const auto lines = [&](std::vector<std::array<int, 2>>& to, const std::string& name) {
+        for (int wide = 0; wide < 2; wide++) {
+            to.push_back(shot(page, wide, name + (wide ? "_16x9" : "_4x3")));
+            for (const Pane& p : page.root.inside) {
+                files::Layout one = page;
+                one.root.inside = {p};
+                const std::string keep = std::exchange(pictures, "");
+                to.push_back(shot(one, wide, "")), pictures = keep;
+            }
+        }
+    };
+    lines(before, "prompts_before");
+
+    /* the font */
+    const std::vector<uint8_t> untouched = m.art.pixels.memory;
+    unsigned n = 0;
+    for (; const unsigned code = gxb_prompts_char(n); n++) {
+        CHECK(n < 10 && (int)code == kCharacters[n].code);
+        const int g = f.find((int)code), each = f.row * f.line;
+        const int x = g % each % f.row * 35 + 1, y = g % each / f.row * 36 + 1;
+        files::Texture& sheet = f.sheets[(size_t)(g / each)];
+        CHECK(gxb_prompts_glyph(&sheet.record, (unsigned)x, (unsigned)y, 34, 35, code) == 1);
+        const Drawing& d = art.at(kCharacters[n].art);
+        for (int j = 0; j < 35; j++) for (int i = 0; i < 34; i++) CHECK(held(m.art.pixels, sheet, x + i, y + j) == d.at(i - 1, j - 3));
+    }
+    CHECK(n == 10);
+    unsigned others = 0;
+    for (size_t s = 0; s < f.sheets.size(); s++)
+        for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 128; x++) {
+                const int column = (x - 1) / 35, row = (y - 1) / 36, code = 48 + (int)s * 9 + row * 3 + column;
+                const bool cell = x > 0 && y > 0 && column < 3 && row < 3 && (x - 1) % 35 < 34 && (y - 1) % 36 < 35;
+                bool ours = false;
+                for (const auto& c : kCharacters) ours |= cell && c.code == code;
+                uint16_t old;
+                memcpy(&old, &untouched[f.sheets[s].record.rt_gpu_address - m.art.pixels.gpu + files::swizzled((uint32_t)x, (uint32_t)y, 128, 128) * 2], 2);
+                if (!ours) others += held(m.art.pixels, f.sheets[s], x, y) != old;
+            }
+    CHECK(others == 0);                                  /* the other characters and the rims are as they were */
+    for (files::Texture& t : f.sheets) for (int i = 0; i < 128 * 128; i++) t.argb[(size_t)i] = color_4444(held(m.art.pixels, t, i % 128, i / 128));
+
+    lines(after, "prompts_text");
+    CHECK(before == after);                              /* no line got longer, in 4:3 and 16:9 */
+    for (const auto& a : after) CHECK(a[0] >= 5 && a[1] <= 5 + 580 * 640 / 608 + 2);
+    files::Layout keys = start(m.art);
+    keys.materials = {plain("text")};
+    for (int i = 0; i < 2; i++) {
+        std::u16string s;
+        for (int k = i * 5; k < i * 5 + 5; k++) s += (char16_t)kCharacters[k].code, s += (char16_t)kCharacters[k].code;
+        Pane p = text(i ? "second" : "first", 0, 100 - 150 * (float)i, 600, 80, 0, s, i ? 32 : 48, i ? 32 : 48);
+        p.font = (int)m.art.fonts.size() - 1, p.adjusts = true;
+        keys.root.inside.push_back(p);
+    }
+    both(m, keys, "prompts_font", 5);
+
+    /* the layouts' pictures */
+    for (size_t i = 0; i < shown.size(); i++) {
+        files::Texture& t = *shown[i];
+        const std::vector<uint8_t> was = m.art.pixels.memory;
+        CHECK(gxb_prompts_picture(kPictures[i].name ^ 1, &t.record) == 0 && was == m.art.pixels.memory);
+        CHECK(gxb_prompts_picture(kPictures[i].name, &t.record) == 1);
+        const std::vector<uint8_t> now = m.art.pixels.memory;
+        const GxbTexture record = t.record;
+        CHECK(gxb_prompts_picture(kPictures[i].name, &t.record) == 1 && now == m.art.pixels.memory && !memcmp(&record, &t.record, sizeof record));
+        const uint32_t from = t.record.rt_gpu_address - m.art.pixels.gpu, to = from + t.record.pixel_size;
+        for (uint32_t b = 0; b < now.size(); b++) if (b < from || b >= to) CHECK(now[b] == was[b]);
+        const Drawing& d = art.at(kPictures[i].art);
+        for (int y = 0; y < d.h; y++)
+            for (int x = 0; x < d.w; x++) {
+                const uint16_t want = d.at(x, y), v = held(m.art.pixels, t, kPictures[i].x + x, kPictures[i].y + y);
+                if (t.w != 128) CHECK(v == want);
+                else if (want >> 12 == 15) CHECK(v == (((want >> 8 & 15) * 31 + 7) / 15 << 11 | ((want >> 4 & 15) * 63 + 7) / 15 << 5 | ((want & 15) * 31 + 7) / 15));
+            }
+        for (int k = 0; k < t.w * t.h; k++) t.argb[(size_t)k] = (t.w == 128 ? color_565 : color_4444)(held(m.art.pixels, t, k % t.w, k / t.w));
+        if (t.w == 128) CHECK(t.argb[0] == color_565((ground >> 19 & 31) << 11 | (ground >> 10 & 63) << 5 | (ground >> 3 & 31)) && t.argb[127] == t.argb[0]);
+        files::write_tpl(t);
+    }
+    m.art.archive();
+    files::Layout guides = start(m.art);
+    const int first = (int)m.art.textures.size() - (int)shown.size();
+    for (int i = 0; i < (int)shown.size(); i++) {
+        const bool icon = shown[(size_t)i]->w != 128;
+        guides.materials.push_back(plain(("m" + std::to_string(i)).c_str(), {{first + i}}));
+        guides.root.inside.push_back(pane(files::PICTURE, ("p" + std::to_string(i)).c_str(), -234.6f + 116 * (float)(i % 5), 165 - 112 * (float)(i / 5), icon ? 48 : 110, icon ? 48 : 110, i));
+        guides.root.inside.back().adjusts = true;
+    }
+    both(m, guides, "prompts_pictures", 5);
+
+    /* what isn't as on the disc stays, with a line in the log */
+    prompt_notes.clear();
+    files::Font& small = *control_font(m.art, 24, 24, files::A4R4G4B4);
+    files::Font& other = *control_font(m.art, 34, 35, files::A8Y8);
+    files::Texture* const gray = m.art.texture("gray2.tpl", 128, 128, files::A8Y8, [](int x, int) { return argb(255, x, x, x); });
+    files::Texture* const half = m.art.texture("half.tpl", 64, 64, files::R5G6B5, [](int x, int) { return argb(255, x, x, x); });
+    const std::vector<uint8_t> was = m.art.pixels.memory;
+    CHECK(gxb_prompts_glyph(&small.sheets[0].record, 1, 1, 24, 24, 48) == 0 && gxb_prompts_glyph(&other.sheets[0].record, 1, 1, 34, 35, 48) == 0);
+    CHECK(gxb_prompts_glyph(&f.sheets[0].record, 100, 1, 34, 35, 48) == 0);
+    CHECK(gxb_prompts_picture(0xD297A8B5, &gray->record) == 0 && gxb_prompts_picture(0xD297A8B5, &half->record) == 0 && gxb_prompts_picture(0x048F4783, &half->record) == 0);
+    CHECK(prompt_notes.size() == 6 && was == m.art.pixels.memory);
+    CHECK(gxb_prompts_glyph(&f.sheets[0].record, 1, 1, 34, 35, 55) == 0 && prompt_notes.size() == 6);        /* not a control */
+
+    /* the messages: 51 is a Remote, which can mean three things */
+    const auto text_of = [](const char* message, std::u16string s) {
+        for (unsigned i = 0; const char* const name = gxb_prompts_message(i); i++) {
+            if (strcmp(name, message)) continue;
+            const size_t length = s.size();
+            const unsigned changed = gxb_prompts_text(i, (uint16_t*)s.data());
+            const std::u16string once = s;
+            CHECK(gxb_prompts_text(i, (uint16_t*)s.data()) == 0 && s == once && s.size() == length);
+            return std::make_pair(changed, s);
+        }
+        rec::fail("no such message");
+        return std::make_pair(0u, s);
+    };
+    const auto say = [](int a, int b, int c = 0) { return u"USE " + tag(3, a, {}) + tag(6, 3, {3, 3}) + u" AND" + tag(255, 0, {3}) + tag(3, b, {}) + u" OR " + tag(3, c, {}); };
+    CHECK(text_of("2PGuidance001", say(3, 3)) == std::make_pair(2u, say(4, 5)));                             /* the pad, the right stick */
+    CHECK(text_of("HellBallZone_SignBoard001", say(3, 3)) == std::make_pair(2u, say(4, 15)));                /* the pad, the left stick */
+    CHECK(text_of("HellBallZone_SignBoard001", say(15, 3)) == std::make_pair(1u, say(15, 15)));              /* French and Spanish have one */
+    CHECK(text_of("Common_SurfingTutorial003", say(3, 0, 3)) == std::make_pair(2u, say(15, 0, 15)));
+    CHECK(text_of("Common_SurfingTutorial001", say(0, 3)) == std::make_pair(1u, say(0, 5)));
+    CHECK(text_of("Layout_BackButtonBack", say(1, 0)) == std::make_pair(1u, say(2, 0)));
+    CHECK(text_of("CONT_01", u"NOTHING") == std::make_pair(0u, std::u16string(u"NOTHING")));
+    unsigned messages = 0;
+    while (gxb_prompts_message(messages)) messages++;
+    CHECK(messages == 22 && gxb_prompts_text(messages, nullptr) == 0);
+    b_picture_font(nullptr);
+    unknown_nothing();
+    prompt_memory = nullptr;
+}
+
 double curve(const std::vector<files::Key>& k, double t) {
     if (t <= k[0].frame) return k[0].value;
     if (t >= k.back().frame) return k.back().value;
@@ -845,7 +1119,7 @@ void cost() {
 }
 
 const struct { const char* name; void (*f)(); } kTests[] = {
-    {"sizes", sizes}, {"panes", panes}, {"windows", windows}, {"materials", materials}, {"texts", texts}, {"tags", tags}, {"moves", moves},
+    {"sizes", sizes}, {"panes", panes}, {"windows", windows}, {"materials", materials}, {"texts", texts}, {"tags", tags}, {"prompts", prompts}, {"moves", moves},
     {"setups", setups}, {"j2d", j2d}, {"broken", broken}, {"cost", cost}};
 
 } /* namespace */
