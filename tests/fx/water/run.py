@@ -63,10 +63,11 @@ def build(cxx, folder, first, checked):
             *(ROOT / "src/nv2a" / f"{n}.cpp" for n in ("driver", "targets", "tiles")), *layer]
     extra = [*(layout2d.CHECKED if checked else []), "-ffunction-sections", "-fdata-sections"]
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}",
-                  f"-I{ROOT / 'src/gx/tev'}", *(["-DWATER_ORIGINAL"] if first else []), *extra]
+                  f"-I{ROOT / 'src/gx/tev'}", "-ivfsoverlay", str(folder / "overlay.json"), *(["-DWATER_ORIGINAL"] if first else []), *extra]
     flags = [*layout2d.game_flags(folder), "-fno-sized-deallocation", "-include", str(ROOT / "tests/model/memory.h"), *extra]
-    if checked:                         # a normal of 1 becomes 32768, cut to -32768 on every chip that matters here
+    if checked:                         # a normal of 1 becomes 32768; and a corner beside the camera lies far outside the screen
         flags.append("-fno-sanitize=float-cast-overflow")
+        host_flags.append("-fno-sanitize=float-cast-overflow")
     if first:
         flags[flags.index(str(folder / "overlay.json"))] = str(folder / "original/overlay.json")
     if not checked:

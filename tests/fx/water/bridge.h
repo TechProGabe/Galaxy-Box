@@ -21,6 +21,7 @@ extern struct WaterScene {
     float rail_wave;                    /* how much it goes up and down */
     int teardrop;                       /* TearDropGalaxy */
 } w_scene;
+void* w_gpu_memory(unsigned long size);
 extern const void* (*w_texture)(const char* name);
 
 void w_make(int kind);

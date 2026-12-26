@@ -52,7 +52,7 @@ void* take(__SIZE_TYPE__ size) {
 void* operator new(__SIZE_TYPE__ size) { return take(size); }
 void* operator new[](__SIZE_TYPE__ size) { return take(size); }
 void* operator new(__SIZE_TYPE__ size, int) { return take(size); }
-void* operator new[](__SIZE_TYPE__ size, int) { return take(size); }
+void* operator new[](__SIZE_TYPE__ size, int) { return w_gpu_memory(size); }  // aligned: what the GPU may read
 void* operator new(__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
 void* operator new[](__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
 void operator delete(void* memory) noexcept { free(memory); }
