@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The start of the game (card S06): default.xbe from its entry point through gxbGameMain to the logo scene, and on through the permanent
-// archives and the scenario data, on the made-up console. It ends there, before the first model is built (card G06).
+// archives to the first model (card G06), on the made-up console.
 //
 //   test_start <folder with default.xbe> <GALAXY.GXP> [trace]
 //
@@ -71,16 +71,29 @@ int main(int argc, char** argv) {
     std::ifstream file(argv[2], std::ios::binary);
     console.files["GALAXY.GXP"] = {std::istreambuf_iterator<char>(file), {}};
 
+    // Models are card G06's. In place of the first one, the thread does what comes after all of them: the game's own parser reads the
+    // scenario data. The galaxy's name must have its capitals back, which the pack's paths don't have.
+    std::string galaxy;
+    console.replace("J3DModelLoaderDataBase::loadBinaryDisplayList(void const*, unsigned long)", [&](Script& s) {
+        const u32 parser = s.room(0x200);  // a NameObj, then ScenarioData* [64]
+        memset(s.m.memory + parser, 0, 0x200);
+        s.call("ScenarioDataParser::ScenarioDataParser(char const*)", {s.string("parser")}, parser);
+        const u32 first = s.m.load<u32>(parser + 0x0C);
+        galaxy = first ? s.m.string(s.m.load<u32>(first + 4)) : "missing";
+        for (;;) s.sleep_ms(1000);
+        return 0u;
+    });
     const auto lines = [&](const char* words) {
         return std::count_if(console.log.begin(), console.log.end(), [&](const std::string& line) { return line.find(words) != std::string::npos; });
     };
     try {
         console.power_on();
         // The scenario data is the last thing that comes from the pack here, found through the list of /StageData's folders.
-        console.run([&] { return console.now > 20'000'000'000ull || lines("Scenario.arc: "); });
+        console.run([&] { return console.now > 20'000'000'000ull || !galaxy.empty(); });
         if (next != std::size(steps)) throw std::runtime_error(std::string("the start never got to ") + steps[next]);
         if (!lines("Scenario.arc: ")) throw std::runtime_error("the start never got to the scenario data");
         if (!lines("the game's first picture")) throw std::runtime_error("no picture");
+        if (galaxy != "FileSelect") throw std::runtime_error("the galaxy's name is '" + galaxy + "'");
         for (const std::string& line : console.log) {
             if (line.find("isn't in the pack") != std::string::npos && line.find("/AudioRes/") == std::string::npos) throw std::runtime_error(line);
         }

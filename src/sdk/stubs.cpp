@@ -78,7 +78,7 @@ GXB_STUB(ARQInit) void ARQInit() { said_ARQInit(); }
 GXB_STUB(ARStartDMA) void ARStartDMA(u32, u32, u32, u32) { said_ARStartDMA(); }
 GXB_STUB(DSPAssertInt) void DSPAssertInt() { said_DSPAssertInt(); }
 GXB_STUB(DSPCheckMailFromDSP) u32 DSPCheckMailFromDSP() { said_DSPCheckMailFromDSP(); return 1; }  // loops wait for mail; there is always some
-GXB_STUB(DSPCheckMailToDSP) u32 DSPCheckMailToDSP() { said_DSPCheckMailToDSP(); return 0; }
+GXB_STUB(DSPCheckMailToDSP) u32 DSPCheckMailToDSP() { said_DSPCheckMailToDSP(); return 0; }  // A02: DSPSendCommands2 (dsptask.cpp) never gets here. It first waits in a loop for Dsp_Running_Check(), on the sound thread, which is above all others, so nothing else runs again. It must call pCallback(0) at once and return
 GXB_STUB(DSPInit) void DSPInit() { said_DSPInit(); }
 GXB_STUB(DSPReadMailFromDSP) u32 DSPReadMailFromDSP() { said_DSPReadMailFromDSP(); return 0; }
 GXB_STUB(DSPSendMailToDSP) void DSPSendMailToDSP(u32) { said_DSPSendMailToDSP(); }
