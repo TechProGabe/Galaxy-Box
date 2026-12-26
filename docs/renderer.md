@@ -874,6 +874,7 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green.
 - **A texture that is also drawn** is in the pack twice (`BOTH` in [texture-format.md](texture-format.md#record)), and each use reads its own. The bubble that brings Mario back is such a
   one: its ring bends and is seen, and with one form its clear edge was drawn as half a square of blue.
+- **One map for both in the same draw** (two materials of the game's layouts): `split_maps()` gives the offsets a map number that nothing uses, which reads the same registers.
 - **If the converter didn't see both uses**, the second form lies in a block of 64 KB (`frame.bends`). A texture that was drawn first keeps its texels and gets a copy for bending. One
   that bent first keeps the offsets, since the GPU may be reading them, and the picture gets the copy. That is impossible for 565 and 8888 textures, whose offsets
   take a color's place, and when the block is full: the log says `ind_shared` then. `gxb_texels_copy()` makes such a copy ahead of time.

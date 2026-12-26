@@ -158,6 +158,7 @@ struct Texture {                  /* of a map */
     float s, t;                   /* what coordinates of 0..1 are multiplied by */
     bool blue, ok;
     uint8_t role;                 /* 1: resolved as an indirect texture */
+    uint8_t source;               /* Made::source, when it was resolved */
     uint8_t offsets;              /* OFFSETS_*: what its texels are now */
     uint8_t from[3];              /* FROM_*: where GX's S, T and U are in them */
 };
@@ -196,6 +197,7 @@ struct Made {
     uint8_t need[8];              /* NEED_*: what the matrices read of them; CONSTANT: and what they bend doesn't move */
     bool three;                   /* some matrix reads all of S, T and U: depends on texture matrices */
     Texture tex[8];
+    uint8_t source[8];            /* the map whose registers this one reads: its own, but in split_maps() */
     uint32_t state_hash;
     PassVp vp[tev::kMaxPasses];
     VpState vs;
@@ -364,6 +366,8 @@ void resolve_texture(unsigned m) {
     t = Texture{};
     t.s = t.t = 1;
     t.role = made.ind_maps >> m & 1;
+    const unsigned map = m;
+    t.source = made.source[map], m = t.source;                     /* the registers' map from here on */
     const uint32_t mode0 = hw.bp[map_reg(0x80, m)], mode1 = hw.bp[map_reg(0x84, m)], size = hw.bp[map_reg(0x88, m)];
     const GxbTexture* r = (const GxbTexture*)hw.image[m];
     hw.tex_asked &= (uint8_t)~(1u << m);
@@ -382,7 +386,7 @@ void resolve_texture(unsigned m) {
         r = hw.drv->texture ? hw.drv->texture(q) : nullptr;
         hw.tex_asked |= (uint8_t)(1u << m);
         if (!r) note(N_tex_unknown, q.width, q.height, q.format);
-    } else if (made.ind_maps >> m & 1 && r->flags & GXB_TEX_BOTH) {
+    } else if (t.role && r->flags & GXB_TEX_BOTH) {
         r++;                                                      /* the converter stored it twice */
     }
     if (r && !r->rt_gpu_address) {
@@ -412,7 +416,7 @@ void resolve_texture(unsigned m) {
         t.rect = r->nv_image_rect;
         t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
         t.ok = true;
-        if (made.ind_maps >> m & 1) resolve_offsets(m, r);
+        if (t.role) resolve_offsets(map, r);
         else resolve_drawn(t, r);
         if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
         else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
@@ -650,6 +654,21 @@ void read_bend(unsigned stage, uint32_t ind) {
     t.bend = (uint8_t)(mtx | (~bias & 7) << 3 | (replace ? tev::kBendReplace : 0));
 }
 
+/* A map that is drawn and also bends in the same draw, as in two layouts of the game: the chip needs a picture for the one and offsets for
+ * the other. So the offsets get a map number that nothing uses, which reads the same registers. */
+void split_maps(uint8_t drawn) {
+    for (unsigned m = 0; m < 8; m++) {
+        if (!(drawn & made.ind_maps & 1u << m) || made.maps == 0xFF) continue;
+        const unsigned to = (unsigned)__builtin_ctz(~(uint32_t)made.maps);
+        made.source[to] = (uint8_t)m, made.need[to] = made.need[m];
+        made.maps |= (uint8_t)(1u << to), made.ind_maps ^= (uint8_t)(1u << to | 1u << m);
+        for (unsigned i = 0; i < made.raw.nstages; i++) {
+            tev::Stage& t = made.raw.st[i];
+            if (t.bend && (t.ind & 7) == m) t.ind = (uint8_t)((t.ind & ~7u) | to);
+        }
+    }
+}
+
 /* Registers -> tev::State. A stage that doesn't read its texture or color doesn't name it, so textures left over
  * from another material are never looked at. */
 void read_tev() {
@@ -688,6 +707,8 @@ void read_tev() {
     for (int i = 0; i < 4; i++)
         swap[i] = (uint8_t)((b[0xF6 + i * 2] & 15) | (b[0xF7 + i * 2] & 15) << 4);
     made.maps = made.ind_maps = 0;
+    for (uint8_t m = 0; m < 8; m++) made.source[m] = m;
+    uint8_t drawn = 0;
     made.three = false;
     if (only_alpha && !alpha_tested()) {       /* what the material does no longer matters: alpha 1 */
         s.nstages = 1;
@@ -722,7 +743,7 @@ void read_tev() {
         };
         const unsigned map = bits(order, 0, 3);
         t.tex = tev::kNoTex;
-        if (bits(order, 6, 1) && reads(8, 9, 4)) t.tex = (uint8_t)(map | bits(order, 3, 3) << 4), made.maps |= (uint8_t)(1u << map);
+        if (bits(order, 6, 1) && reads(8, 9, 4)) t.tex = (uint8_t)(map | bits(order, 3, 3) << 4), drawn |= (uint8_t)(1u << map), made.maps |= drawn;
         static const uint8_t ras[8] = {4, 5, 6, 6, 6, 7, 8, 6};
         t.ras = reads(10, 11, 5) ? ras[bits(order, 7, 3)] : 6;
         t.ras_swz = swap[bits(a, 0, 2)];
@@ -730,6 +751,7 @@ void read_tev() {
         /* an indirect stage moves this stage's coordinate if it has a matrix or adds the one before */
         if (bits(b[0], 16, 3) && t.tex != tev::kNoTex) read_bend(i, b[0x10 + i]);
     }
+    if (drawn & made.ind_maps) split_maps(drawn);
 }
 
 /* What the textures themselves change in the state */
@@ -880,13 +902,13 @@ void read_texgen(unsigned n) {
 /* What a coordinate is multiplied by for one texture: the chip scales by the size in the SU registers, which is
  * normally the texture's own, and converted textures may count differently. */
 void unit_scale(unsigned coord, unsigned map, float* s, float* t) {
-    const uint32_t size = hw.bp[map_reg(0x88, map)];
+    const uint32_t size = hw.bp[map_reg(0x88, made.source[map])];
     const uint32_t w = bits(size, 0, 10) + 1, h = bits(size, 10, 10) + 1;
     const uint32_t cw = (hw.bp[0x30 + coord * 2] & 0xFFFF) + 1, ch = (hw.bp[0x31 + coord * 2] & 0xFFFF) + 1;
     *s = made.tex[map].s, *t = made.tex[map].t;
     if (made.ind_maps >> map & 1) {           /* often on the coordinate of what it bends, and smaller, with a scale to match */
         for (unsigned i = 0; i < bits(hw.bp[0], 16, 3); i++)
-            if (bits(hw.bp[0x27], i * 6, 6) == (map | coord << 3)) {
+            if (bits(hw.bp[0x27], i * 6, 6) == (made.source[map] | coord << 3)) {
                 const uint32_t by = hw.bp[0x25 + i / 2] >> (i & 1) * 8;
                 *s *= as_float((127u - (by & 15)) << 23), *t *= as_float((127u - (by >> 4 & 15)) << 23);
                 break;
@@ -1523,10 +1545,11 @@ bool resolve(const Source& s) {
         /* only other pictures: the program depends on three things of a texture, so mostly it stays */
         made.words_dirty = true;
         textures = false;
+        const uint32_t changed_maps = hw.tex_dirty;
         for (unsigned m = 0; m < 8; m++) {
-            if (!(made.maps & hw.tex_dirty & 1u << m)) continue;
+            if (!(made.maps >> m & changed_maps >> made.source[m] & 1)) continue;
             const Texture was = made.tex[m];
-            resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+            resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << made.source[m]);
             textures |= was.ok != made.tex[m].ok || was.blue != made.tex[m].blue || was.offsets != made.tex[m].offsets;
         }
     }
@@ -1534,9 +1557,13 @@ bool resolve(const Source& s) {
         made.words_dirty = true;
         const tev::Program* const old = program;
         read_tev();
-        for (unsigned m = 0; m < 8; m++)
-            if (made.maps >> m & 1 && (hw.tex_dirty >> m & 1 || made.tex[m].role != (made.ind_maps >> m & 1)))
-                resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+        const uint32_t changed_maps = hw.tex_dirty;
+        for (unsigned m = 0; m < 8; m++) {
+            /* A split one every time: its registers' bit may have been taken by a draw without it */
+            const bool other = made.source[m] != m || made.tex[m].source != m;
+            if (made.maps >> m & 1 && (changed_maps >> m & 1 || other || made.tex[m].role != (made.ind_maps >> m & 1)))
+                resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << made.source[m]);
+        }
         apply_textures();
         program = find_program();
         if (!program) return false;
