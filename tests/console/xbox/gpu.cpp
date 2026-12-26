@@ -3,6 +3,8 @@
 // Register numbers: xemu's nv2a_regs.h and RXDK's Direct3D source.
 #include "gpu.h"
 
+#include <algorithm>
+
 namespace {
 
 enum : u32 {

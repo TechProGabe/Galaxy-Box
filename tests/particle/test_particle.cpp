@@ -232,7 +232,7 @@ void broken() {
     /* opens, moves, draws. The file lies in a block of its own, so that the address sanitizer sees a read past its end */
     const auto attempt = [&](const Scene& s, const std::vector<uint8_t>& bad) {
         const std::unique_ptr<uint8_t[]> exact(new uint8_t[bad.size()]);
-        memcpy(exact.get(), bad.data(), bad.size());
+        std::copy(bad.begin(), bad.end(), exact.get());
         stopped.clear(), alarm(5);
         if (setjmp(back_to)) {
             CHECK(!stopped.empty());

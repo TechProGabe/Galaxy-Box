@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The interpreter's second stack (cpu.h): does it see a callback with the wrong calling convention, and only that?
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 
