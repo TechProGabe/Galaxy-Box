@@ -130,7 +130,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  
              return _fp1;
 +#else
-+            return x * rOther.x + (y * rOther.y + z * rOther.z);
++            return (x * rOther.x + y * rOther.y) + z * rOther.z;  // the order ps_sum0 gives
  #endif
          }
  

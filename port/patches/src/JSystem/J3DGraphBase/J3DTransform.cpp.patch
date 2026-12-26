@@ -1,0 +1,103 @@
+diff --git a/src/JSystem/J3DGraphBase/J3DTransform.cpp b/src/JSystem/J3DGraphBase/J3DTransform.cpp
+--- a/src/JSystem/J3DGraphBase/J3DTransform.cpp
++++ b/src/JSystem/J3DGraphBase/J3DTransform.cpp
+@@ -5,6 +5,18 @@
+ #include <cmath>
+ #include <revolution/mtx.h>
+ 
++#ifdef __MWERKS__
++#define ASM asm
++#else
++#define ASM
++// src/math/gxb_math.h
++extern "C" {
++int gxb_mtx_inverse_transpose33(const Mtx src, Mtx33 dst);
++void gxb_mtx_concat_proj(const Mtx a, const Mtx44 b, Mtx dst);
++void gxb_mtx_concat_array(const Mtx a, const Mtx* b, Mtx* ab, u32 count);
++}
++#endif
++
+ const J3DTransformInfo j3dDefaultTransformInfo = {
+     {1.0f, 1.0f, 1.0f},
+     {0, 0, 0},
+@@ -72,7 +84,7 @@ void J3DCalcYBBoardMtx(Mtx mtx) {
+     mtx[2][2] = vec.z * z;
+ }
+ 
+-asm void J3DPSCalcInverseTranspose(__REGISTER Mtx src, __REGISTER Mtx33 dst) {
++ASM void J3DPSCalcInverseTranspose(__REGISTER Mtx src, __REGISTER Mtx33 dst) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f0, 0(src), 1, 0
+ 	psq_l    f1, 4(src), 0, 0
+@@ -126,6 +138,8 @@ lbl_8005F118:
+ 	li       r3, 1
+ 	psq_st   f8, 32(r4), 1, 0
+ 	blr
++#else
++    gxb_mtx_inverse_transpose33(src, dst);
+ #endif  // clang-format on
+ }
+ 
+@@ -261,7 +275,7 @@ void J3DGetTextureMtxMayaOld(const J3DTextureSRTInfo& srt, Mtx dst) {
+     dst[2][2] = 1.0f;
+ }
+ 
+-asm void J3DScaleNrmMtx(__REGISTER Mtx mtx, const __REGISTER Vec& scl) {
++ASM void J3DScaleNrmMtx(__REGISTER Mtx mtx, const __REGISTER Vec& scl) {
+ #ifdef __MWERKS__  // clang-format off
+ 	nofralloc;
+ 
+@@ -294,10 +308,16 @@ asm void J3DScaleNrmMtx(__REGISTER Mtx mtx, const __REGISTER Vec& scl) {
+ 	fmuls  f4, fp1, fp3
+ 	stfs   f4, 40(mtx)
+ 	blr
++#else
++    for (int i = 0; i < 3; i++) {
++        mtx[i][0] *= scl.x;
++        mtx[i][1] *= scl.y;
++        mtx[i][2] *= scl.z;
++    }
+ #endif  // clang-format on
+ }
+ 
+-asm void J3DScaleNrmMtx33(__REGISTER Mtx33 mtx, const __REGISTER Vec& scale) {
++ASM void J3DScaleNrmMtx33(__REGISTER Mtx33 mtx, const __REGISTER Vec& scale) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f0, 0(mtx), 0, 0
+ 	psq_l    f6, 0(scale), 0, 0
+@@ -320,10 +340,16 @@ asm void J3DScaleNrmMtx33(__REGISTER Mtx33 mtx, const __REGISTER Vec& scale) {
+ 	psq_st   f4, 24(mtx), 0, 0
+ 	stfs     f5, 0x20(mtx)
+ 	blr
++#else
++    for (int i = 0; i < 3; i++) {
++        mtx[i][0] *= scale.x;
++        mtx[i][1] *= scale.y;
++        mtx[i][2] *= scale.z;
++    }
+ #endif  // clang-format on
+ }
+ 
+-asm void J3DMtxProjConcat(__REGISTER Mtx mtx1, __REGISTER Mtx mtx2, __REGISTER Mtx dst) {
++ASM void J3DMtxProjConcat(__REGISTER Mtx mtx1, __REGISTER Mtx mtx2, __REGISTER Mtx dst) {
+ #ifdef __MWERKS__  // clang-format off
+ 	psq_l    f2, 0(mtx1), 0, 0
+ 	psq_l    f3, 8(mtx1), 0, 0
+@@ -398,6 +424,8 @@ asm void J3DMtxProjConcat(__REGISTER Mtx mtx1, __REGISTER Mtx mtx2, __REGISTER M
+ 	ps_madd  f0, f9, f13, f0
+ 	psq_st   f0, 40(dst), 0, 0
+ 	blr
++#else
++    gxb_mtx_concat_proj(mtx1, mtx2, dst);
+ #endif  // clang-format on
+ }
+ 
+@@ -508,4 +536,8 @@ loop:
+ #undef FP31
+ #undef UNIT_R
+ }
++#else
++void J3DPSMtxArrayConcat(Mtx mA, Mtx mB, Mtx mAB, u32 count) {
++    gxb_mtx_concat_array(mA, (const Mtx*)mB, (Mtx*)mAB, count);
++}
+ #endif  // clang-format on

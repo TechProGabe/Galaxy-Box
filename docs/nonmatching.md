@@ -16,7 +16,7 @@ they are the first suspects when the game behaves wrong.
 
 | | what | effect if ignored |
 |---|---|---|
-| 1 | [Math helpers with empty bodies outside Metrowerks](#math-helpers-with-no-body), including `TVec3<f32>::operator=` | Compiles quietly. Copying a vector does nothing |
+| 1 | [Math helpers with empty bodies outside Metrowerks](#math-helpers-with-no-body), including `TVec3<f32>::operator=`. **Fixed** (D02, D04) | Compiled quietly. Copying a vector did nothing |
 | 2 | [Bitfields also read as whole words](#bitfields-read-as-whole-words) | Wrong hit damage type, wrong audio bus and pan, wrong player flags, wrong collision filter. Fixed by D07 |
 | 3 | `KCollision.cpp:91` tells "already set up" from the top bit of a pointer | Second object using the same collision file corrupts it, if the heap is below `0x80000000`. Fixed by D07 |
 | 4 | `StarPointerFunction::forceOutsideScreenEdge` has no body | USA build does not link |
@@ -31,28 +31,45 @@ they are the first suspects when the game behaves wrong.
 
 ### Math helpers with no body
 
-These functions hold only Metrowerks assembly under `#ifdef __MWERKS__`, with nothing for any other compiler. **Proven**, by a script
-that looked at every such block in the engine and game.
+**Fixed in D02 and D04.** Dozens of functions held only Metrowerks assembly, with nothing for any other compiler. The worst was
+`TVec3<f32>::operator=`: copying a vector did nothing, and since it returns `void`, clang gave no warning. Eight more
+(`JMathInlineVEC::PSVECAdd` and so on, used in hundreds of files) and `MR::fastSqrtf` were only declared.
 
-The worst is `TVec3<f32>::operator=` (`JGeometry/TVec.hpp:409`): **outside Metrowerks, copying a vector does nothing.** It returns `void`,
-so clang gives no warning at all.
+- Small ones have C next to the assembly, in the patches. Matrix kernels and the SDK's `PSMTX`, `PSVEC`, `PSQUAT` and `C_` functions that the game
+  links are in `src/math/`, behind `gxb_math.h`, for O06 to replace with SSE.
+- `tests/math/check_assembly.py` fails if a function has assembly and no other body, or if the game calls SDK math we don't have. It finds 56 places in plain Petari.
+- `tests/math/test_math.py` runs that check, then runs Petari's assembly in a small interpreter beside our C. When both round after each multiply and
+  each add, the results have the same bits, for ordinary, zero, denormal and huge input and with the output on top of an input. A second set of tests uses
+  separate formulas in double precision.
+- `-Werror=return-type` is in `cmake/abi_flags.txt`. It catches only functions that return a value, and does nothing beside `-w`.
 
-| file | functions |
-|---|---|
-| `JGeometry/TVec.hpp:409,645` | `TVec3<f32>::operator=`, `TVec3<f32>::dot` |
-| `JMath/JMath.hpp:12-124` | `JMAFastSqrt`, `JMAHermiteInterpolation`, `gekko_ps_copy3`, `copy6`, `copy12`, `copy16` |
-| `JMath/JMath.cpp:20-75` | `JMAQuatLerp` (its dot product is never set), `JMAVECScaleAdd`, `JMAVECLerp` |
-| `Util/MathUtil.cpp:1157-1206` | `PSVECKillElement`, `MR::vecScaleAdd`, `MR::PSvecBlend` |
-| `J3DAnimation.cpp:518` | Hermite interpolation of `s16` keys |
-| `J3DStruct.hpp:67`, `J3DStruct.cpp:17` | `J3DTextureSRTInfo::operator=`, `J3DTexMtxInfo::setEffectMtx` |
-| `J3DMtxBuffer.hpp:87`, `J3DDrawBuffer.hpp:11` | `setNrmMtx`, `J3DCalcZValue` |
-| `J3DShapeMtx.cpp:526,551` | `J3DPSMtx33Copy`, `J3DPSMtx33CopyFrom34` |
-| `J3DTransform.cpp:75-405` | `J3DPSCalcInverseTranspose`, `J3DScaleNrmMtx`, `J3DScaleNrmMtx33`, `J3DMtxProjConcat`, `J3DPSMtxArrayConcat` |
+#### Math on x86
 
-`MR::fastSqrtf` (`MathUtil.hpp:660`) is declared but has no body, so that one at least fails at link. It must return its input when
-that is zero or negative, because callers rely on it (`MarioWalk.cpp:393`). A plain `sqrtss` gives NaN there.
+Where results differ from the Wii, on purpose:
 
-Fix (D04, but `TVec.hpp` and `JGeometry` are not in its file list): C versions for all of them, plus a host test that calls each one. `-Werror=return-type` catches only the ones that return a value.
+| what | Wii | here |
+|---|---|---|
+| Multiply-add | rounds once | rounds twice. The last bits differ nearly everywhere, so a state hash from a Wii can't match ours |
+| Differences that cancel, such as the determinant of a flat matrix | may leave a tiny rest | more often exactly 0, so `PSMTXInverse` says "no inverse" more often |
+| `frsqrte`, `fres` followed by a refining step (`fastSqrtf`, `JMASqrt`, `PSVECNormalize`, `PSVECMag`, `PSVECDistance`, `PSMTXInverse`, `PSMTXQuat`, rotations) | right to the last bit or two | exact value, rounded |
+| `JMAFastSqrt`, `JMath::fastReciprocal` | estimate only, good to about 12 bits | exact value, rounded |
+| Square root or length of infinity, or of a vector too long to square | NaN, from the refining step | infinity. `PSVECNormalize` then gives 0 for the finite parts |
+| Sign of zero when two equal numbers cancel in `PSVECKillElement` and Hermite interpolation, or from a matrix product | can be -0 | can be 0 |
+| Third column of `PSMTXConcat` when a translation is infinite or NaN | NaN | the finite value |
+| `f32` to `u8`, `u16` or `s16` with `OSf32to...` of NaN | not known; needs a Wii | 0 |
+
+The same on both: a square root returns its input when that is zero, negative or NaN, and callers rely on it (`MarioWalk.cpp:393`). Normalizing a zero
+vector gives NaN. The Wii's start-up code turns on the mode that flushes denormal results to zero; setting FTZ in `MXCSR` does the same (S02, S04).
+
+What the pinned clang does with `-march=pentium3`, from all 1,804 objects at `-O2`:
+
+- `float` math is SSE: about 64,000 arithmetic instructions. x87 only moves `float` return values and arguments, which changes no bits.
+- `double` math is x87, about 75 arithmetic instructions in 11 files: `JUTDirectPrint` (debug text), `MathUtil`, `JMATrigonometric` (builds its tables), `BezierRail` and seven with
+  one or two each. The library's `sin`, `cos`, `tan` and `acos` are `double` too. These results depend on the x87 precision setting, and a computer that uses
+  SSE2 for `double` can round differently. That matters for comparing state hashes between Xbox and host (H04).
+- A Pentium III has no fused multiply-add, but ARM Macs do and clang uses it by default. **The host build needs `-ffp-contract=off`**, or it rounds differently (H01, H04).
+
+`JGeometry::subInternal` has `z` the wrong way round in its assembly (second minus first). Nothing calls it, so our `#else` keeps the sensible order.
 
 ### Bitfields read as whole words
 
@@ -70,7 +87,7 @@ field names is fine. Code that mixes names with a mask, a shift or a byte pointe
 | `JAISoundID` \* | Every sound ID is a number, 0xSSGGWWWW, taken apart by name. Not found by the first review | Bytes reversed. Without this no sound starts |
 | `Mario` state words | 1 shift, 2 masks | Names used instead: `_37`, `_B`, `mIsUnderwater`. Whole-word copies are fine |
 | `J3DModelX::Flags` | `MarioAnimator.cpp`, twice | Name used instead: `_1F` |
-| | `J3DModelX.cpp:208` | **Open**, in a file D04 has: `mFlags` must be tested with `0x80000000 >> i` |
+| | `J3DModelX.cpp:208` | Tested with `0x80000000 >> i` (D04) |
 | `JAUAudibleParam` \* | `calcDoppler`; `getDopplerPower` in the other type of that name | Reads the 16-bit half by name |
 | `nw4r::lyt::TextBox` | `mBitsu8 >> 5` in `lyt_textBox.cpp` | Name used instead |
 | `JAUSoundAnimationSound` | Loaded from a file | Nothing to do: only `mFlags` with masks is ever used, never the names. Swap it as one `u32` |
@@ -88,12 +105,12 @@ Same family, bytes instead of bits, also fixed:
 - **Sequences stay big-endian**, as on the disc: \* `JASSeqReader` and `AudMeSeqReader` put numbers together byte by byte. `AudMeSeqReader` already did
   for half of them, operands have no alignment, and swapping them on the PC would mean following every jump. P10 must copy them unchanged.
 - `JMapInfo`'s `bool*` getter reads the column's own width \*.
+- `J3DJointInitData::mScaleCompensate` and `J3DJoint`'s copy are `u8` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
 
 Read and left for the card that owns the file:
 
 | where | what | who |
 |---|---|---|
-| `J3DJointFactory.hpp:10,27` | `mScaleCompensate` is a `bool`, but files may hold 0xFF, which `J3DJointFactory.cpp:23` turns into 0. x86 clang may take any `bool` for 0 or 1 and drop that test. Make it `u8` | D04 or G06 |
 | `J3DTevs.hpp:185`, `J3DTevs.cpp:256-264`, `J3DMatBlock.cpp:11-18` | Four bytes sent as one GPU command word | G05, G06 |
 | `J3DShapeDraw.cpp:16,42`, `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G06, G10 |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |

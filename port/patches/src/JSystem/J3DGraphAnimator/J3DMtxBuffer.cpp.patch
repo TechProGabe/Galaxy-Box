@@ -1,0 +1,43 @@
+diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
+--- a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
++++ b/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp
+@@ -177,6 +177,31 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
+ 
+ static f32 J3DUnit01[] = {0.0f, 1.0f};
+ 
++#ifndef __MWERKS__
++// src/math/gxb_math.h
++extern "C" void gxb_mtx_concat_madd(Mtx sum, const Mtx a, const Mtx b, f32 weight);
++
++void J3DMtxBuffer::calcWeightEnvelopeMtx() {
++    const u16* index = mJointTree->getWEvlpMixMtxIndex();
++    const f32* weight = mJointTree->getWEvlpMixWeight();
++    int max = mJointTree->getWEvlpMtxNum();
++
++    for (int i = 0; i < max; i++) {
++        Mtx& sum = mpWeightEvlpMtx[i];
++        u8 scaleFlag = 1;
++        int mixNum = mJointTree->getWEvlpMixMtxNum(i);
++        int j = 0;
++
++        __builtin_memset(sum, 0, sizeof(Mtx));
++        do {
++            int idx = *index++;
++            gxb_mtx_concat_madd(sum, mpAnmMtx[idx], mJointTree->getInvJointMtx(idx), *weight++);
++            scaleFlag &= mpScaleFlagArr[idx];
++        } while (++j < mixNum);
++        mpEvlpScaleFlagArr[i] = scaleFlag;
++    }
++}
++#else
+ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
+     __REGISTER MtxPtr weightAnmMtx;
+     __REGISTER MtxPtr worldMtx;
+@@ -303,6 +328,7 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
+         }
+     }
+ }
++#endif
+ 
+ void J3DMtxBuffer::calcDrawMtx(u32 mdlFlag, Vec const& param_1, Mtx const& param_2) {
+     Mtx *sp24, *sp20;

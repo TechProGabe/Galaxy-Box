@@ -25,6 +25,8 @@ all -fno-stack-protector
 all -fno-math-errno
 all -ffunction-sections
 all -fdata-sections
+# A function that forgets to return a value. In Petari it means a body that exists only for Metrowerks.
+all -Werror=return-type
 
 # Statics inside functions get no lock, as on the Wii; the lock's code is in the library we don't link.
 c++ -fno-threadsafe-statics
