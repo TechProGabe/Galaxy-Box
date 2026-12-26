@@ -102,7 +102,8 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
     with tempfile.TemporaryDirectory(prefix="gxb-pad-") as folder:
         pad = Path(folder) / "pad.txt"
         pad.write_text(script, encoding="utf-8", newline="\n")
-        with subprocess.Popen([exe, build, pack, until, str(every), pad, *options], stdout=subprocess.PIPE) as process:
+        # freed: whatever uses memory after the game gave it back finds rubbish, in every run and not only on a bad day
+        with subprocess.Popen([exe, build, pack, until, str(every), pad, "freed=221", *options], stdout=subprocess.PIPE) as process:
             for line in process.stdout:
                 kind, _, rest = line.decode("utf-8", "replace").rstrip("\n").partition(" ")
                 if kind == "log":

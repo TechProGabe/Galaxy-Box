@@ -243,7 +243,7 @@ class Runner:
             raise KeyboardInterrupt
         started = time.monotonic()
         result = play.play(self.exe, self.options.build, self.options.pack, target.until, 1, target.script, image,
-                           [f"heaps={2 if more else 1}", f"patience={self.options.patience}", f"wall={self.options.minutes * 60}",
+                           [f"heaps={2 if more else 1}", "held=0", f"patience={self.options.patience}", f"wall={self.options.minutes * 60}",
                             f"threads={max(1, 8 // self.options.jobs)}", *self.options.player])
         took = time.monotonic() - started
         if result.broken == -signal.SIGINT:
