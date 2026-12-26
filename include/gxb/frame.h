@@ -44,6 +44,9 @@ void gxb_frame_set_least_steps(int steps);
 /* SEAM U03: called between two pictures, on the game's main thread, when no step is running. One function; null is none. */
 void gxb_frame_between(void (*fn)(void));
 
+/* When a picture is drawn, as far as the CPU goes, and not shown yet. One function; null is none. Only developer builds have one. */
+void gxb_frame_before_show(void (*fn)(void));
+
 #ifdef __cplusplus
 }
 #endif

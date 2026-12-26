@@ -702,6 +702,10 @@ void Machine::run(const std::function<bool()>& done, u64 limit_ns) {
                     now += instruction_ns;
                     continue;
                 }
+                if (interrupted_stack) {
+                    const u32 top = t->cpu.r[ESP] & ~3u;
+                    for (u32 at = std::max(t->stack_low + 0x100, top - 0x800); at < top; at += 4) store<u32>(at, interrupted_stack);
+                }
                 for (int i = 0; i < 64 && memory[t->cpu.ip] != 0xF1; ++i) {
                     t->cpu.step();
                     now += instruction_ns;

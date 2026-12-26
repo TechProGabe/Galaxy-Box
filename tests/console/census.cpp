@@ -37,7 +37,7 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
     for (const char* name : {"JKRExpHeap::do_alloc(unsigned long, int)", "JKRSolidHeap::do_alloc(unsigned long, int)"}) {
         k_.observe(name, [this](Thread& t) {
             look();
-            asked_[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0)});
+            asked_[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0), chain(t)});
             const u32 back = k_.load<u32>(t.cpu.r[ESP]);
             if (!returns_.insert(back).second) return;
             k_.observe_at(back, [this](Thread& s) {
@@ -45,7 +45,7 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
                 if (asked.empty()) return;
                 const Asked done = asked.back();
                 asked.pop_back();
-                if (s.cpu.r[EAX]) took(done.heap, s.cpu.r[EAX], done.bytes);
+                if (s.cpu.r[EAX]) took(done, s.cpu.r[EAX]);
             });
         });
     }
@@ -130,13 +130,73 @@ u32 Census::in_use(u32 heap) const {
     return used;
 }
 
-void Census::took(u32 heap, u32 at, u32 bytes) {
+void Census::took(const Asked& asked, u32 at) {
     // What was there before is gone, however it went.
-    gave(at, at + std::max(bytes, 1u));
-    blocks_[at] = {bytes, ++number_, false};
+    gave(at, at + std::max(asked.bytes, 1u));
+    blocks_[at] = {asked.bytes, ++number_, false, asked.chain};
     changed_ = true;
-    const auto found = heaps_.find(heap);
+    const auto found = heaps_.find(asked.heap);
     if (found != heaps_.end()) ++found->second.allocations;
+}
+
+u32 Census::chain(const Thread& t) {
+    std::vector<u32> functions;
+    for (auto frame = t.cpu.frames.rbegin(); frame != t.cpu.frames.rend() && functions.size() < 80; ++frame) {
+        if (frame->place >= t.cpu.r[ESP]) functions.push_back(frame->function);
+    }
+    return chains_.emplace(std::move(functions), static_cast<u32>(chains_.size())).first->second;
+}
+
+// Three sums of what is in a heap now, files left out: by the function that asked for it, by every function that was running then, and by
+// what the scene was making: the outermost function below those that make all of a scene's things.
+void Census::print_callers(const std::string& scene, u32 at, const Heap& heap) const {
+    struct Sum { u64 bytes = 0; u32 blocks = 0; };
+    std::map<u32, Sum> chains;
+    const u32 end = k_.load<u32>(at + kEnd);
+    for (auto block = blocks_.lower_bound(k_.load<u32>(at + kStart)); block != blocks_.end() && block->first < end; ++block) {
+        const auto inner = inner_.lower_bound(block->first);
+        if (block->second.file || (inner != inner_.end() && *inner - block->first < block->second.bytes)) continue;  // of a heap in it, its blocks count
+        Sum& sum = chains[block->second.chain];
+        sum.bytes += block->second.bytes, ++sum.blocks;
+    }
+    static const char* const kBelow[] = {"JKR", "operator new", "MR::allocFrom"};
+    static const char* const kMakers[] = {"PlacementInfoOrdered::", "StageDataHolder::", "SceneObjHolder::", "MR::createSceneObj", "GameScene::", "Scene::",
+                                          "SceneFunction::", "GameSystemSceneController::", "GameSystem::", "SceneNameObjListExecutor::",
+                                          "MR::initLiveActorSystemInfo", "NameObj::initWithoutIter"};
+    const auto starts = [](const std::string& name, const auto& all) {
+        return std::any_of(std::begin(all), std::end(all), [&](const char* one) { return !name.compare(0, strlen(one), one); });
+    };
+    const auto name_of = [this](u32 function) {
+        const std::string name = k_.name_of(function);
+        return name.substr(0, name.rfind('+'));
+    };
+    std::map<std::string, Sum> sums[3];
+    for (const auto& [functions, number] : chains_) {
+        const auto found = chains.find(number);
+        if (found == chains.end()) continue;
+        std::vector<std::string> names;
+        for (const u32 function : functions) names.push_back(name_of(function));
+        size_t first = 0;
+        while (first + 1 < names.size() && starts(names[first], kBelow)) ++first;
+        size_t made = first;
+        while (made + 1 < names.size() && !starts(names[made + 1], kMakers)) ++made;
+        std::set<std::string> running(names.begin() + static_cast<std::ptrdiff_t>(std::min(first, names.size())), names.end());
+        const auto add = [&, sum = found->second](int kind, const std::string& name) {
+            sums[kind][name].bytes += sum.bytes, sums[kind][name].blocks += sum.blocks;
+        };
+        add(0, names.empty() ? "nobody" : names[first]);
+        for (const std::string& name : running) add(1, name);
+        add(2, names.empty() ? "nobody" : names[made]);
+    }
+    for (int kind = 0; kind < 3; ++kind) {
+        std::vector<std::pair<std::string, Sum>> all(sums[kind].begin(), sums[kind].end());
+        std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second.bytes > b.second.bytes; });
+        if (all.size() > 150) all.resize(150);
+        for (const auto& [name, sum] : all) {
+            printf("by %s %s %s %llu %u %s\n", scene.empty() ? "-" : scene.c_str(), heap.id.c_str(), kind == 0 ? "asked" : kind == 1 ? "running" : "made",
+                   static_cast<unsigned long long>(sum.bytes), sum.blocks, name.c_str());
+        }
+    }
 }
 
 void Census::gave(u32 from, u32 to) {
@@ -181,6 +241,7 @@ void Census::print(const std::string& scene) {
         }
         printf("heap %s %s has=%lld size=%u peak=%u peak_files=%u used=%u files=%u free=%u piece=%u blocks=%u\n", scene.empty() ? "-" : scene.c_str(),
                heap.id.c_str(), static_cast<long long>(heap.has), now.size, heap.peak, heap.peak_files, used, heap.files, now.free, piece, heap.allocations);
+        print_callers(scene, at, heap);
         heap.peak = used, heap.peak_files = heap.files, heap.peak_number = number_, heap.allocations = 0;
     }
     for (const auto& [name, all] : pools_) {

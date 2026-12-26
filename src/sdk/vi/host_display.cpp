@@ -33,6 +33,9 @@ void gxb_video_on_blank(void (*fn)(int), int arg) {
 }
 
 void gxb_video_place(int, int) {}
+GxbVideoArea gxb_video_area(void) { return {0, 12, 640, 456}; }
+void gxb_video_adjust(int, int, int, int) {}
+void gxb_video_borders(void) {}
 void gxb_video_black(void) {}
 void gxb_video_next(void) {}
 unsigned gxb_video_gpu_wait_us(void) { return 0; }

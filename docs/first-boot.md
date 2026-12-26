@@ -193,7 +193,7 @@ Only after the first boot worked. The pack is made by a script and has no game d
 
 **One command:** `python3 tools/owner/test.py graphics` (Windows: `py tools\owner\test.py graphics`). By hand:
 
-Only after the first boot worked. It draws fourteen test pages made by code and needs no game files.
+Only after the first boot worked. It draws fifteen test pages made by code and needs no game files.
 
 1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
    `Remove-Item Env:GXB_GFX_TEST`.

@@ -72,6 +72,10 @@ void Gpu::kernel() {
         return 1;
     });
     m_.import(44, 2, [this, arg](T t) { m_.store<u8>(arg(t, 1), 0); return 0x33; });
+    m_.import(45, 4, [this, arg](T t) {      // HalReadSMBusValue: the Conexant answers, nobody else
+        m_.store<u32>(arg(t, 3), 0);
+        return arg(t, 0) == 0x8A ? 0u : 0xC0000010u;
+    });
     // The kernel's video: whatever mode is asked for is set.
     m_.import(1, 0, [](T) { return 0; });    // AvGetSavedDataAddress
     m_.import(2, 4, [this, arg](T t) {       // AvSendTVEncoderOption

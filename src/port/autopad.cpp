@@ -10,6 +10,8 @@
 #include "gxb/autopad.h"
 
 #if GXB_DEVELOPER
+#include <stdio.h>
+
 #include <xtl.h>
 
 #include "gxb/clock.h"
@@ -22,7 +24,7 @@
 namespace {
 
 constexpr char kFile[] = "D:\\script.txt";
-constexpr int kLines = 160, kPlaces = 16;
+constexpr int kLines = 160, kPlaces = 48;
 
 pad_script::Script<kLines> script;
 char text[8192];
@@ -60,6 +62,7 @@ void write(HANDLE& file, const void* data, unsigned bytes) {
 
 void step() {
     gxb_autopad_step();
+    if (!on) return;
     const unsigned long long before = gxb_time_ns();
     gxb_statehash_step();
     spent += gxb_time_ns() - before;
@@ -88,6 +91,7 @@ void whole() {
 extern "C" {
 
 void gxb_autopad_start() {
+    gxb::remote_hooks.step = step;
     const HANDLE file = CreateFileA(kFile, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
     DWORD bytes = 0;
@@ -97,7 +101,6 @@ void gxb_autopad_start() {
     if (!good || bytes == sizeof text - 1) return gxb_log("[script] %s can't be read, or is too long", kFile);
     if (!script.read(text)) return gxb_log("[script] line %d can't be understood; nothing of the script is played", script.bad);
     on = true;
-    gxb::remote_hooks.step = step;
     states = create(GXB_DATA_DIR "\\state.bin");
     write(states, &kHead, sizeof kHead);
     gxb_log("[script] %d lines. The controller only quits, and no save is read or written", script.count);
@@ -106,7 +109,7 @@ void gxb_autopad_start() {
 int gxb_autopad_on() { return on; }
 
 const GxbScriptPad* gxb_autopad_read() {
-    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole);
+    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole, gxb_autopad_miss);
     pad.buttons = now.buttons;
     for (int i = 0; i < 4; ++i) pad.stick[i] = now.stick[i / 2][i % 2];
     return &pad;
@@ -139,12 +142,26 @@ void gxb_autopad_details(const char* line, unsigned length) {
 }
 
 void gxb_autopad_place(const char* name) {
-    if (reached(name) >= 0) return;
+    if (!on || reached(name) >= 0) return;
     for (Place& place : places) {
         if (place.name[0]) continue;
         strncpy(place.name, name, sizeof place.name - 1);
         place.at = reads + 1;  // the read that this step is about to make
         return gxb_log("[script] place %s", name);
+    }
+}
+
+void gxb_autopad_again(const char* name) {
+    static struct {
+        const char* name;
+        unsigned times;
+    } all[4];
+    for (auto& one : all) {
+        if (one.name && strcmp(one.name, name)) continue;
+        one.name = name;
+        char numbered[24];
+        snprintf(numbered, sizeof numbered, "%s%u", name, ++one.times);
+        return gxb_autopad_place(numbered);
     }
 }
 

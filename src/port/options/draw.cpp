@@ -3,7 +3,8 @@
 // The plain look of the options screen, with the loading screen's font and drawing. splash_simple keeps those to itself, so
 // its file is compiled here a second time under another name (about 3 KB of code and font), and nothing is drawn twice over.
 //
-// 640x480, all of it inside the safe borders (8%: 52 to 588, 39 to 441). Text is 16 pixels wide and 20 apart: 33 to a line.
+// 640x480, all of it inside the safe borders (8%: 52 to 588, 39 to 441), but the frame that shows where the game's picture ends.
+// Text is 16 pixels wide and 20 apart: 33 to a line.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #undef gxb
 
 #include "gxb/options.h"
+#include "gxb/video.h"
 
 namespace gxb {
 namespace {
@@ -39,10 +41,10 @@ void value_text(char* out, unsigned size, const Options& options, int row, bool 
     if (row < GXB_SETTINGS) {
         const SettingInfo& s = setting_info(row);
         char value[12];
-        if (s.kind == SettingKind::kRange) {
+        if (s.kind == SettingKind::kRange && !(s.choices[0] && gxb_setting(row) == s.max)) {
             snprintf(value, sizeof value, "%d%s", gxb_setting(row), s.unit);
         } else {
-            snprintf(value, sizeof value, "%s", s.choices[gxb_setting(row)]);
+            snprintf(value, sizeof value, "%s", s.choices[s.kind == SettingKind::kRange ? 0 : gxb_setting(row)]);
             for (char* c = value; *c; ++c) {
                 if (*c >= 'a' && *c <= 'z') *c = static_cast<char>(*c - 'a' + 'A');
             }
@@ -53,6 +55,13 @@ void value_text(char* out, unsigned size, const Options& options, int row, bool 
     }
     const char* words = row == kRowCheckFiles && options.check_asked() ? "NEXT START" : selected && options.asking() ? "A AGAIN?" : "";
     snprintf(out, size, "%s  ", words);
+}
+
+// The outermost two pixels of what the game draws, on all four sides
+void picture_frame(const text::Screen& s) {
+    const GxbVideoArea a = gxb_video_area();
+    text::fill(s, a.x, a.y, a.width, 2, text::kGreen), text::fill(s, a.x, a.y + a.height - 2, a.width, 2, text::kGreen);
+    text::fill(s, a.x, a.y, 2, a.height, text::kGreen), text::fill(s, a.x + a.width - 2, a.y, 2, a.height, text::kGreen);
 }
 
 // Two lines: what the row does, and when it takes effect.
@@ -72,6 +81,8 @@ void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pi
     text::Screen s;
     if (!text::open_screen(to, s)) return;
     text::fill(s, 0, 0, s.width, s.height, text::kBack);
+    const int chosen = options.row(options.cursor());
+    if (chosen >= GXB_SET_PICTURE_WIDTH && chosen <= GXB_SET_PICTURE_DOWN) picture_frame(s);
     put(s, kLeft, kTitleY, "OPTIONS", text::kWhite, 4);
     char place[16];  // the list can be longer than the screen
     snprintf(place, sizeof place, "%d of %d", options.cursor() + 1, options.rows());

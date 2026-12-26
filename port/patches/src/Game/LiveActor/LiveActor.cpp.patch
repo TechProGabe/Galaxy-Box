@@ -1,7 +1,15 @@
 diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 --- a/src/Game/LiveActor/LiveActor.cpp
 +++ b/src/Game/LiveActor/LiveActor.cpp
-@@ -23,6 +23,9 @@
+@@ -20,9 +20,17 @@
+ #include "Game/Util/ActorSensorUtil.hpp"
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
++#if GXB_DEVELOPER
++#include "gxb/autopad.h"
++#include "gxb/clock.h"
++#include "gxb/log.h"
++#endif
  #include "Game/Util/ModelUtil.hpp"
  #include "Game/Util/SoundUtil.hpp"
  #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
@@ -11,7 +19,98 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
  
  LiveActor::LiveActor(const char* pName)
      : NameObj(pName), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f), mScale(1.0f, 1.0f, 1.0f), mVelocity(0.0f, 0.0f, 0.0f),
-@@ -180,6 +183,11 @@ void LiveActor::calcAnmMtx() {
+@@ -101,7 +109,71 @@ void LiveActor::makeActorDead() {
+     MR::disconnectToDrawTemporarily(this);
+ }
+ 
++#if GXB_DEVELOPER
++// Binder goes along a movement in steps of 35, so one of millions stops the game: on the owner's console it did. Such an actor stays where
++// it is and loses its velocity here. That is what Binder makes of a velocity over 7.5e10 on the Wii too: its number of steps no longer
++// fits, and it takes none. The line has what it takes to find out why. The first number of the actor and of its nerve are the addresses
++// of their tables of functions: default.map has the names. The velocities in hex tell what they were: an address, dddddddd, a real number.
++static const f32 cVelocityTold = 35000.0f;    // 1,000 steps
++static const f32 cVelocityMost = 350000.0f;  // 10,000 steps: from one end of a galaxy to the other in a sixtieth of a second
++
++static void tellVelocity(const LiveActor* pActor, const Spine* pSpine, const TVec3f& rStart, const TVec3f& rNerve) {
++    static const LiveActor* told[20];
++    static u32 count = 0, scene = 0;
++    char where[128];
++    const u32 now = gxb_autopad_where(where, sizeof(where));
++    if (now != scene) {  // the same address is somebody else
++        scene = now;
++        count = 0;
++    }
++
++    for (u32 i = 0; i < count; i++) {
++        if (told[i] == pActor) {
++            return;
++        }
++    }
++
++    if (count == ARRAY_SIZE(told)) {
++        return;
++    }
++
++    told[count++] = pActor;
++    const Nerve* nerve = pSpine != nullptr ? pSpine->getCurrentNerve() : nullptr;
++    const TVec3f& v = pActor->mVelocity;
++    const TVec3f& p = pActor->mPosition;
++    const TVec3f& g = pActor->mGravity;
++    const u32* start = reinterpret_cast< const u32* >(&rStart);
++    const u32* byNerve = reinterpret_cast< const u32* >(&rNerve);
++    const u32* last = reinterpret_cast< const u32* >(&v);
++    u16 x87[14];  // fnstenv: what a leftover of MMX or of an interrupt looks like is in the tag word, x87[4]
++    __asm__ volatile("fnstenv %0\n\tfldenv %0" : "=m"(x87));
++    gxb_log("[bind] %s, %08x, table %08x, nerve %08x, step %d: velocity %.1f %.1f %.1f, position %.1f %.1f %.1f, gravity %.2f %.2f %.2f", pActor->mName,
++            static_cast< u32 >(reinterpret_cast< uintptr_t >(pActor)), *reinterpret_cast< const u32* >(pActor),
++            nerve != nullptr ? *reinterpret_cast< const u32* >(nerve) : 0, pSpine != nullptr ? pSpine->mStep : 0, v.x, v.y, v.z, p.x, p.y, p.z, g.x,
++            g.y, g.z);
++    gxb_log("[bind] its velocity when the step began %08x %08x %08x, after the nerve %08x %08x %08x, now %08x %08x %08x; floating point %s, x87 %04x %04x",
++            start[0], start[1], start[2], byNerve[0], byNerve[1], byNerve[2], last[0], last[1], last[2],
++            gxb_float_mode_ok() ? "as set" : "NOT AS SET", x87[0], x87[4]);
++    gxb_log("[bind] in %s", where);
++}
++
++static inline void checkVelocity(LiveActor* pActor, const Spine* pSpine, const TVec3f& rStart, const TVec3f& rNerve, bool isBound) {
++    const f32 size = pActor->mVelocity.squared();
++    if (size < cVelocityTold * cVelocityTold) {  // not a number: isn't smaller
++        return;
++    }
++
++    tellVelocity(pActor, pSpine, rStart, rNerve);
++    if (isBound && !(size < cVelocityMost * cVelocityMost)) {
++        pActor->mVelocity.zero();
++    }
++}
++#endif
++
+ void LiveActor::movement() {
++#if GXB_DEVELOPER
++    const TVec3f start(mVelocity);
++#endif
+     if (mModelManager != nullptr && !mFlag.mIsStoppedAnim) {
+         mModelManager->update();
+ 
+@@ -130,12 +202,18 @@ void LiveActor::movement() {
+         return;
+     }
+ 
++#if GXB_DEVELOPER
++    const TVec3f byNerve(mVelocity);
++#endif
+     control();
+ 
+     if (mFlag.mIsDead) {
+         return;
+     }
+ 
++#if GXB_DEVELOPER
++    checkVelocity(this, mSpine, start, byNerve, mBinder != nullptr && !mFlag.mIsNoBind);
++#endif
+     updateBinder();
+ 
+     if (mEffectKeeper != nullptr) {
+@@ -180,6 +258,11 @@ void LiveActor::calcAnmMtx() {
  }
  
  void LiveActor::calcViewAndEntry() {

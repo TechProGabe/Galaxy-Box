@@ -296,6 +296,10 @@ arena as it is.
 | 117 | Fact, not a bug: the file cache heap is `0x1040400` bytes, 17 MB | A quarter of our memory | Memory budget |
 | 144-146 | USA deletes the scene before clearing the pointer | Fine while only the Normal state uses it | None |
 
+**System/GameSequenceProgress.cpp**: changed by H08, in developer builds only. `requestGalaxyMove`, through which every change of scene goes, first
+asks the list of stages (`src/port/stage_list.h`): a stage that came from it goes back to it, whether by a miss, a star, the end of the lives or the pause
+menu. After a reset the game goes on to the title as always. Nothing wrong was found in the file.
+
 **System/GameDataFunction.cpp** (5,104 bytes)
 
 | line | what | why it matters | fix or test |
@@ -428,6 +432,26 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | `JUTException.cpp`, `db_assert.cpp`, `nw4r/db/assert.h` | is this a Wii address? For crash text only | Harmless. S01 replaces the crash screen; nw4r's asserts are off |
 | casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
 | all others | flags, colors, bit masks | Not addresses |
+
+### Vectors without a value
+
+Read in the code (M01), none seen in a run. Each of these hands a local vector without a value to a function that leaves it alone when it
+finds nothing, and doesn't look at the result. What lies on the stack is then used. The Wii has the same gap with other leftovers: its
+addresses, `80xxxxxx`, are close to 0 as a float; those of our stacks, `d0xxxxxx`, are about -10^10. `getFirstPoly*`, `findNamePos` and
+`checkHitSemilinePlane` are such functions. `calcGravityVector*`, `calcScreenPosition` and `getJMapInfoArg*WithInit` always write.
+
+| place | vector | when, and what comes of it | state |
+|---|---|---|---|
+| `NPC/DemoRabbit.cpp:151` | `normal` | no ground within 10 under the rabbit: becomes its velocity | Patched: it keeps its velocity and falls |
+| `MapObj/LavaGalaxyParts.cpp:26` | `groundVec` | no ground: the height of a model's matrix | Open |
+| `Util/MapUtil.cpp`, `calcMapGroundUpper` | `hit.mHitPos` | the object's own collision isn't hit: the start of the next line, for the row above | Open |
+| `Enemy/RingBeam.cpp:250` | `temp2` | the beam meets nothing: the place of an effect | Open |
+| `Util/StarPointerUtil.cpp:576` | `forceIntersectPos` | the plane is behind the camera: a place for the pointer | Open |
+| `Boss/KoopaSequencerVs1.cpp:139`, `Vs2.cpp:117`, `Demo/GrandStarReturnDemoStarter.cpp:116`, `Enemy/StinkBugParent.cpp:327,468`, `Util/ObjUtil.cpp:946` | a named place | the stage doesn't have it | Open, not expected |
+| `MapObj/MeteorStrike.cpp:126` | `movedPos` | it starts later than its path is long | Open, not expected |
+
+A script found the calls of functions that return `bool` and are declared in a header. Functions that return nothing, those local to one
+file and members without a value weren't looked at.
 
 ### Sound (A02)
 

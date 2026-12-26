@@ -34,6 +34,26 @@ on the hard drive and they are made during the next load, so only a first visit 
 overscan. Widescreen works as on the Wii: the same 640 pixels stretched, with a wider camera and layout. The game
 has this built in, so set its own 16:9 switch from the Xbox's setting.
 
+**Where the picture goes (U09).** A TV hides the edges of what it gets, and an Xbox's 640 columns are wider on it than a Wii's. In
+microseconds of a 480i line:
+
+| | 640 columns take |
+|---|---|
+| Wii, 4:3 and 16:9 | 49.63 and 50.81 |
+| Xbox with the Conexant or the Focus chip | 52.42 and 53.33 |
+| Wii and Xbox, 480p (a line is half as long) | about the same |
+
+So in 480i the game's picture is drawn 608 columns wide at 4:3 (the game's own layouts are 608 units wide) and 620 at 16:9, with the
+Focus chip 596 and 608, 4 columns left of the middle; in 480p it keeps all 640. The log's `encoder` says which chip there is. `core::picture_area()` in `include/gxb/video_core.h` has the numbers. The picture isn't
+drawn and then made smaller: the GX layer's target (`gx::Target`) scales viewports, scissors, clears and the sources of copies, so it
+costs no pass and no memory, and there are 5% fewer pixels. With width and height at 100% and no move it is pixel for pixel as it was.
+
+- A copy of the screen has the size of what was drawn, and the game's 0 to 1 still spans it. Bends are scaled in the same way.
+  `tests/nv2a` draws every test page at 600 x 450 too, and both halves of the cells must agree there.
+- A copy that is used one to one is as wide as the picture, so its pixels still fall on pixels.
+- Clears of the picture aren't at multiples of 16 pixels any more.
+- What the CPU draws (loading, options, the crash screen) is not moved. It is inside columns 52 to 588 and lines 39 to 441.
+
 ## TEV to combiners
 
 `src/gx/tev/`. Fill a `State`, `canonicalize()` it, look up `hash()`, and `compile()` when it is new. The result is 1 to 4 passes with
@@ -272,6 +292,10 @@ more lights than fit. That is several milliseconds for a single program.
 - `gx_stats.made_early` counts them, `tev_misses` and `vp_misses` only what drawing had to wait for.
 
 ### Not as on GX
+
+A normal build logs only the first inexact TEV state of a run. A developer build logs each of the first 128 once, when it is first drawn, with its model or layout
+and its material, as `gx: state HASH OFFSET: bytes`: the state (joined, it is a line for `tests/tev/run.py --states`), why it is inexact and by how
+much at worst, the TEV registers, the constants, the channels with their colors, and every light they use.
 
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
@@ -562,8 +586,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fourteen pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fifteen pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh, and what characters are made of: a second color with its own alpha, a shine, textures looked up by light and by normal. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -583,7 +607,7 @@ The page WATER has the strips, the contour and the specks in cells, and below th
 - What the game asks of the picture: the same answers in the same steps under a quick and a slow GPU, one to four steps a picture, and no wait.
 - Which side is the front comes from the game's own shadow box (`ShadowVolumeBox::drawShape`): with `GX_CULL_BACK` the middle of the picture has the depth of the
   near side. And the ring and the tube, which are closed, look the same without culling. The ring was inside out until the owner saw it.
-- All fourteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All fifteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
@@ -827,6 +851,9 @@ and the screen's haze: the state layer sees the stage and does the same on the c
   and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
+- **The matrix's registers are in the order 00, 01, 11, 10** (blue to s, blue to t, green to t, green to s), and the chip divides a signed byte by 128, not 127.
+  xemu's `pgraph.c` and the numbers of Direct3D's `D3DTSS_BUMPENVMAT` say the first; the console showed both (GB21). Until then ours were 00, 01, 10, 11, so what
+  green moves went the wrong way: only up and down in the water, and by 7.5 pictures in BEND FAR, whose half square of difference was the 128.
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
 - **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
   More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
@@ -856,7 +883,6 @@ Where it isn't GX:
 | what | by how much |
 |---|---|
 | Offsets have 8 bits and a filter's fractions, GX's matrix 11 | the picture is at most 25 off, next to edges, and 0.16 on average |
-| Whether the chip divides a signed byte by 127 or 128 isn't known | 0.8 % of the shift; the test program's cell BEND FAR shows it |
 | A triangle that passes under and behind the camera | wrong where it is seen, 37 on average for one quad of 2,000 units, 0.16 when it is cut in 10 strips |
 | Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |

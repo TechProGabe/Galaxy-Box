@@ -82,14 +82,50 @@ lines wait with it. Buttons:
 
 `GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
 160 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
-file, the program is like a normal one.
+file, the program is like a normal one with a list of stages.
 
 - **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.
 - **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
 - **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
-- **Memory**: 35 KB in the image, with the state hash, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+- **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
+- **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
-It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what asks the game). `tools/checks/run.py developer` fails if any of it, or of
+**`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
+minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
+its nerve, the velocity as numbers and in hex before and after the nerve, the state of the floating point unit, the stage, its step and the
+stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on. A normal
+build has neither. `[bind] the most steps so far` shows how far real movements stay below that limit.
+
+#### The list of stages
+
+For trying levels on a real console. **X and Y together at the title** open it; a developer build says so there in small letters. It has every
+stage of the disc's own table, by name, with the disc's title and star names for the one under the cursor.
+
+| Button | does |
+|---|---|
+| Up, Down, left stick | another stage. L and R: ten at a time |
+| Left, Right | another star |
+| A | starts the stage, as a script's `stage` line does |
+| B | back: at first to the title as it was. After a stage, the title is loaded |
+
+- **In the stage** the controller works as in the game, with pause, the options and quitting.
+- **However the stage ends, the list comes back**: a miss, a star, the end of the lives, or leaving through the pause menu. Neither the observatory nor the
+  title is loaded in between. A way from one stage into another works as in the game. When the lives are gone or the stage is left, the game may still
+  ask whether to save; the answer doesn't matter.
+- **The game's saves are not written** from the first stage on, until the program is started again. The game is told that they were, and
+  reading goes on. That holds for the title and the player's own save too, so for playing in earnest restart first. The list, the title and the file
+  select say so in yellow. The options are saved as always.
+- **"Needs more memory"** and a size: when measured, the stage needed that much more than a console has, and will probably end in the crash screen. The table is
+  `src/port/stage_needs.inc`, made by `tools/owner/stage_needs.py` from the `numbers.csv` of `tools/owner/measure.py` and the sizes in `port/ledger.toml`. Run it again when either changes. The peaks are from
+  the made-up console, not from a real one. A stage that isn't marked fits, or was never measured.
+- **The log** has a few `[stages]` lines for each visit: when it was chosen, how long it loaded, each heap's free bytes when it began, how it ended,
+  how long it was, how many pictures, their average and longest time, how many stood longer than two sixtieths of a second (`late`), and each heap's
+  peak during the visit and size. When a stage crashes or hangs, its `starts` line is the last one.
+
+`src/port/stage_list.h` has the overview of its files. The patch in `GameSequenceProgress.cpp`, through which every change of scene goes, sends the game back to
+the list.
+
+`src/port/autopad.cpp` is the script, and `src/port/autopad_game.cpp` asks the game for it. `tools/checks/run.py developer` fails if any of it, of the list or of
 `src/port/statehash.cpp`, is in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
@@ -206,6 +242,9 @@ added for this, `tests/console/census.cpp` watches its heaps from outside.
 - **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
   sensors and draw buffers got; how it ended, and if early, the stack (the made-up CPU's own list of calls, so nothing old is in it), the files that the innermost functions have
   an address of, the last ones that were loaded and the program's own last `[mem]` lines.
+- **`<target>/callers.txt`**: who the objects in each heap belong to, by the names of the program's functions, in three tables: by what the scene was making (`StarPiece::init`), by the function that asked for
+  the memory (`J3DMtxBuffer::create`), and by every function that was running then, so there a block counts many times. The stationed heaps after the start, the others at the end of each scene and of the run.
+  The linker keeps one of several functions with the same code, and what the compiler put into its caller has the caller's name.
 - **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
 - **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
   negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
@@ -218,6 +257,10 @@ game, and lists what they refuse: a real pack takes under a minute. The game its
 **Freed memory.** In every run of `measure.py`, `play.py` and `tests/console` the made-up console overwrites what the game gives back to a heap with the byte `dd`, and in all
 but `measure.py` it keeps up to 64 small blocks a heap from being given out again at once. So an address like `dddddddd` in a crash is something that was used after it was freed. A
 console doesn't do that: there it would go wrong now and then.
+
+**The stack.** A console's interrupts write under the stack of whatever thread runs; the made-up console has none. `python3 tools/owner/check_stack.py --pack <folder>/GALAXY.GXP
+--stage HeavensDoorGalaxy:1 --seconds 40 --taps 20,22,24` runs a stage three times, twice with a word of its own there all the time, and compares the state hashes. A
+difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
 
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 

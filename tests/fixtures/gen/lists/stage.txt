@@ -40,7 +40,7 @@ program
         > NAND_07
         > NAND_07_{Yes,No}
         > System_Save{00,01,02,04,05,07}
-        > System_Save00_{Yes,No}
+        > System_Save{00,07}_{Yes,No}
     archive LayoutData/ErrorMessageWindow.arc
       layout $ pictures=PicDummy texts=ErrorTextHalf,ErrorMessage
       move Appear Wait End
@@ -403,10 +403,10 @@ archives LayoutData StarPieceCounter
   layout $ panes=TSPieceCounter,StarPieceCounter,TPosition{0001,0010,0100,1000},Position{001,010,100} pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
   move Appear End Flash Wait
 archives LayoutData SysInfoWindow
-  layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
+  layout $ windows=InfoWindow,WinInfoWindow buttons=Left:BoxLeft,Right:BoxRight texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
 archives LayoutData SysInfoWindowMini
-  layout $ windows=InfoWindowM,WinInfoWindowM panes=Left,Right texts=InfoWindowM/TxtInfo,Left/TxtLeft,Right/TxtRight
+  layout $ panes=SaveIconPosition,AButtonPosition windows=InfoWindowM,WinInfoWindowM buttons=Left:BoxLeft,Right:BoxRight texts=InfoWindowM/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
 archives LayoutData TalkBalloonEvent TalkBalloonStretch TalkBalloonLetter SignBoardBalloon
   layout $ panes=Balloon,AButtonPosition pictures=PicBeak,ShaBeak texts=TxtText,Text00
@@ -434,7 +434,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight Break123 StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark Break BreakWater CoinGet CoinSpinBlur Death DeathSmokeKuribo ElectricDeath FireDown Hit KarikariCrystalBreak KarikariCrystalLight KarikariSmokeLand Land LavaFall Ripple SearchSmoke SmokeLand TakoboDeath Touch
+  effects TitleLogoLight{,B,C,D,E,F,G} FileSelect{Complete,Open,Vanish,Copy} PowerStarLight TooBad StarPieceLight StarPieceBreak CoinCounterLight Break123 StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark Break BreakWater CoinGet CoinSpinBlur Death DeathSmokeKuribo ElectricDeath FireDown Hit KarikariCrystalBreak KarikariCrystalLight KarikariSmokeLand Land LavaFall Ripple SearchSmoke SmokeLand TakoboDeath Touch
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -444,6 +444,26 @@ archives ParticleData Effect
     | TitleLogo TitleLogoLightE - - TitleLogo TitleLogoLightE - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightF - - TitleLogo TitleLogoLightF - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | TitleLogo TitleLogoLightG - - TitleLogo TitleLogoLightG - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | FileSelectDataMario Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataMario Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataMario Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataMario Copy - - - FileSelectCopy - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataLuigi Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataLuigi Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataLuigi Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataLuigi Copy - - - FileSelectCopy - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataYoshi Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataYoshi Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataYoshi Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataYoshi Copy - - - FileSelectCopy - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataKinopio Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataKinopio Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataKinopio Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataKinopio Copy - - - FileSelectCopy - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataPeach Complete - - - FileSelectComplete - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataPeach Open - - - FileSelectOpen - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataPeach Vanish - - - FileSelectVanish - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectDataPeach Copy - - - FileSelectCopy - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Kuribo DeathSmokeKuribo - - - DeathSmokeKuribo - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Kuribo Hit - - - Hit - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Kuribo Land - - - Land - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -573,7 +593,7 @@ archives UsEnglish/MessageData Message
     > System_Date000
     > System_Time{000,001,002}
     > System_Save{00,01,02,04,05,07}
-    > System_Save00_{Yes,No}
+    > System_Save{00,07}_{Yes,No}
     > System_Result{000,001,003,004,005,006,007,008,009}
     > RFL_{01,02}
     > CONT_{01,10,10_2}
@@ -595,6 +615,8 @@ archives UsEnglish/MessageData Message
     > 2PGuidanceTitle{000,001,002}
     > Layout_System{Talk,Read,Next,Term,Decide,Turn}
     > PauseMenu_Button{EndGame,BackAstroDome}
+    > PauseMenu_Confirm{EndGame,BackAstroDome} Really?
+    > PauseMenu_Confirm{EndGame,BackAstroDome}_{Yes,No}
     > PlayerLeft
     > Left
     > Right

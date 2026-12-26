@@ -22,6 +22,8 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
     while a scene runs, and there is room in the list of files that a scene asks for
+  - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
+    free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
   - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
@@ -54,7 +56,7 @@ import statehash  # noqa: E402
 import sym  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
-OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
+OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap RIGHT\nfile-select+1.3 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
@@ -196,6 +198,107 @@ def profiled(exe, build, folder):
     return problems
 
 
+# Pointing at the pause menu's second button, then at the window's "yes", in the made-up layouts. The game asks whether to save first
+LEAVE = """visit1+2.5 press START
+visit1+3 release START
+visit1+4 stick right -0.95 -0.31
+visit1+260f stick right 0 0
+visit1+5 tap A
+visit1+6.5 stick right 0.56 1
+visit1+415f stick right 0 0
+visit1+8 tap A
+visit1+14 tap A
+visit1+17 tap A
+"""
+VISITS = 10
+EGG_STAR, ASTRO = "R", "L"  # ten rows on or back in the list of the made-up pack, from one end to the other
+# Five misses are the end of the lives, and then the game asks whether to save. Where the pointer has to be: as above, from the middle
+FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
+    f"list{n}+0.4 tap {EGG_STAR if n % 2 else ASTRO}\nlist{n}+0.6 tap A\nvisit{n}+0.5 miss\n" for n in range(1, VISITS + 1)) + (
+    "visit5+8 stick right -0.38 1\nvisit5+498f stick right 0 0\n" + "".join(f"visit5+{s} tap A\n" for s in (11, 13, 15, 17, 19)))
+
+
+# The list, a stage, out of it, the list, the title, the file select, and back to the dashboard
+THE_WHOLE_WAY = ("title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + LEAVE +
+                 "list2+1 tap B\nlist2+9 press A B\nlist2+10 release A B\nfile-select+1 tap X Y\nlist2+16 press L R BACK BLACK\n")
+
+
+def owners_save(run, pack):
+    """Somebody who has a save uses the list: nothing on E: may change. A list of sentences."""
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="gxb-drive-") as folder:
+        def drive():
+            return {path.name: path.read_bytes() for path in Path(folder).iterdir()}
+        # The save comes from the game itself, on its way out of the stage, because this run's list doesn't switch the saves off. So it is
+        # also the proof that a save written there gets noticed
+        first, _, took = run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+3", script=THE_WHOLE_WAY, pack=pack)
+        before = drive()
+        if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
+            problems.append("without the guard the game writes no save, so the test of the guard says nothing")
+        second, _, more = run(0, "hand=1", f"drive={folder}", until="quit", script=THE_WHOLE_WAY, pack=pack)
+        after = drive()
+        log = "\n".join(second.log)
+        if "[save] found: no save" in log or "[save] found: " not in log:
+            problems.append("the save of the run before isn't found")
+        for words in ("EggStarGalaxy:1 over: title", "[save] left out"):
+            if words not in log:
+                problems.append(f"with a save on E:, the log doesn't say \"{words}\"")
+        for place in ("list1", "visit1", "list2", "quit"):
+            if place not in second.points:
+                problems.append(f"with a save on E:, the run doesn't get to {place}")
+        if "list3" in second.points:
+            problems.append("X and Y open the list of stages in the file select, not only at the title")
+        changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+        if changed:
+            problems.append(f"after stages from the list, these files on E: are others than before: {changed}")
+        print(f"a save on E:, a stage from the list, the title and the way out: {len(after)} files on E:, {len(changed)} changed, in {took + more:.1f} s")
+    return problems
+
+
+def stage_list(run, loud, quiet):
+    """The list of stages: ten visits from one to the next, and once with a controller, without a script."""
+    problems = []
+    result, _, took = run(0, until=f"visit{VISITS}+0.2", script=FROM_THE_LIST, pack=quiet)
+    lines = [line for line in result.log if line.startswith("[stages] ")]
+    free, ends = {}, []
+    for line in lines:
+        if match := re.match(r"\[stages\] (\d+) free: (.*)", line):
+            free.setdefault(int(match[1]), []).append(match[2])
+        elif match := re.match(r"\[stages\] (\d+) (\w+:\d) over: (\w+), ", line):
+            ends.append((match[2], match[3]))
+    wanted = [("AstroGalaxy:1" if n % 2 == 0 else "EggStarGalaxy:1", "title" if n == 5 else "miss") for n in range(1, VISITS)]
+    if ends != wanted:
+        problems.append(f"the visits from the list of stages ended otherwise: {ends}")
+    # The first two come from the title, and into the observatory for the first time. After that a stage finds what it found before
+    for first in (3, 2):
+        found = {str(free.get(n)) for n in range(first, VISITS + 1, 2)}
+        if len(found) != 1 or found == {"None"}:
+            problems.append(f"a stage from the list doesn't find the same memory every time: {found}")
+    print(f"{VISITS} visits from the list of stages, one with the end of the lives, in {took:.1f} s")
+
+    result, _, took = run(0, "hand=1", until="list3+0.5", pack=loud,
+                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
+                          "list2+1 tap B\nlist2+9 press X Y\n")
+    problems += owners_save(run, quiet)
+
+    # Somebody opens the list and goes away. It still takes buttons after that
+    result, _, took = run(0, "hand=1", "watch=1", until="visit1+0.2", pack=quiet, script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+300 tap R\nlist1+301 tap A\n")
+    if "visit1" not in result.points or result.points["visit1"] < 300:
+        problems.append("after five minutes with the list open, no stage starts")
+    print(f"the list open for five minutes, and the watchdog content, in {took:.1f} s")
+    log = "\n".join(result.log)
+    for words in ("EggStarGalaxy:1 over: title", "[save] left out", "[stages] the list is closed"):
+        if words not in log:
+            problems.append(f"with a controller, the log doesn't say \"{words}\"")
+    # The title's music goes on while the list holds the game
+    start = result.points["list1"] + 0.3
+    parts = [loudest(result.sound, start + i / 4, start + (i + 1) / 4) for i in range(10)]
+    if min(parts) < 500:
+        problems.append(f"the music stops while the list is open: {parts}")
+    print(f"with a controller: through the pause menu back to the list, no save written, in {took:.1f} s; the music meanwhile {min(parts)} to {max(parts)}")
+    return problems
+
+
 def late(log):
     """Files loaded while a scene ran: a list of sentences."""
     files = [line.split("[late] ")[1].split(" ", 1) for line in log if "[late] " in line]
@@ -328,7 +431,7 @@ def main():
         if len(opened.stills) != 4 or len(opened.pictures) < count:
             problems.append(f"the options screen changed {len(opened.stills)} times, not 4")
         else:
-            screens = [more[name] for name, _ in opened.stills]  # opened, down, 90%, saving
+            screens = [more[name] for name, _ in opened.stills]  # opened, down, "Widescreen" on, saving
             problems += filter(None, [compare("options", small(*screens[2]), options.update)])
             if any(outside_of_safe(*screen) for screen in screens):
                 problems.append("the options screen draws outside of the safe borders")
@@ -355,10 +458,13 @@ def main():
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)
             count = len(stage.pictures)
-            in_air = next(p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4)
+            in_air = next((p[0] for p in stage.pictures if p[1] >= stage.points["stage"] + 2.4), None)
+            if in_air is None:  # as with the octree of its CollisionArea the wrong way round: lines then look for it for seconds
+                sys.exit(f"the stage's pictures stop {stage.pictures[-1][1] - stage.points['stage']:.1f} s after its start")
             print(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
             problems += filter(None, [compare("stage", small(*images[in_air]), options.update)])
             problems += late(stage.log)
+            problems += stage_list(run, loud, quiet)
             if out:
                 (out / "stage.png").write_bytes(play.png(*images[in_air]))
             if any("GXPeek" in line for line in stage.log):
@@ -392,6 +498,9 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            thrown, _ = state("poke=LiveActor::movement(),3000,48,1241513984")  # somebody's mVelocity.x, to millions
+            if not any(line.startswith("[bind]") and "velocity 2097152.0" in line for line in thrown.log):
+                problems.append("nobody said who has a velocity of millions: is checkVelocity in this build?")
             for heaps, room in (("heaps=1", "a console's"), ("heaps=2", "more")):
                 measured, difference = state(heaps)
                 told = {}  # by the program itself, at the end of the file select
@@ -401,6 +510,10 @@ def main():
                         told[words["id"]] = int(words["used"])
                 seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
                 print(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
+                asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
+                print(f"  {asked} of them with the function that asked for it")
+                if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
+                    problems.append("who asked for the memory in scene.napa isn't known for enough of it")
                 if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
                     problems.append(f"they should be {told}, with the same game: {difference or 'it is'}")
             sampled, difference = state("prof=0 60", "cpu=24")
