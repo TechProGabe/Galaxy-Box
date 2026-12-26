@@ -1411,7 +1411,7 @@ void send_vertices(const Source& s, uint32_t* first) {
         const uint32_t off = s.gpu - made.vb_base;
         if (off % s.stride == 0 && off / s.stride + s.count <= 0xFFFF) base = made.vb_base, *first = off / s.stride;
     }
-    if (ring.moved) {
+    if (ring.moved || gx_ring_guard & RING_ALWAYS) {
         method(0x1710, 0);        /* BREAK_VERTEX_BUFFER_CACHE: it goes by address */
         ring.moved = false;
     }

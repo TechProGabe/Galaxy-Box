@@ -1480,10 +1480,11 @@ void page_bent(float) {
 void bits_of(float x, float y, uint32_t v) {
     for (int i = 0; i < 16; i++) box(x + static_cast<float>(i) * 4, y, 4, kHigh / 2, v >> (15 - i) & 1 ? kWhite : Rgba{40, 40, 60, 255});
 }
-struct { const char* name; uint8_t guard; } const kGuards[] = {{"1 BREAK", gx::RING_BREAK}, {"2 GAP", gx::RING_GAP}, {"3 OLD", 0}, {"4 BOTH", gx::RING_BREAK | gx::RING_GAP}};
+struct { const char* name; uint8_t guard; } const kGuards[] = {{"1 BREAK", gx::RING_BREAK}, {"2 GAP", gx::RING_GAP}, {"3 OLD", 0}, {"4 BOTH", gx::RING_BREAK | gx::RING_GAP},
+                                                              {"5 ALWAYS", gx::RING_ALWAYS}};
 void page_counts(float seconds) {
     // Each count starts the GPU in the middle of the picture. Until the console has shown which way is right, all take turns
-    const auto& way = kGuards[static_cast<unsigned>(seconds / 5) & 3];
+    const auto& way = kGuards[static_cast<unsigned>(seconds / 5) % 5];
     gx::gx_ring_guard = way.guard;
     text(kLeft + 40, 220, way.name);
     plain();
@@ -1652,8 +1653,8 @@ void test_draw(unsigned page, float seconds, const char* status) {
     GXSetCurrentMtx(GX_PNMTX0);
     plain();
     ortho();
+    gx::gx_ring_guard = gx::RING_BREAK | gx::RING_GAP;      // a page may choose another way, for the text below it too
     p.draw(seconds);
-    gx::gx_ring_guard = gx::RING_BREAK | gx::RING_GAP;
     text(kLeft, kTop, p.name, {255, 220, 90, 255});
     for (int i = 0; i < 3; i++) text(kLeft, 382 + static_cast<float>(i) * 18, p.look[i], {190, 210, 230, 255});
     if (status) text(kLeft, 438, status, {150, 230, 150, 255});

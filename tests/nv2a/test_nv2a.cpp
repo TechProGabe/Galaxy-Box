@@ -562,7 +562,7 @@ void pages() {
         if (counting) {
             printf("  way %u: %d cells wrong\n", way + 1, bad - bad_before);
             if (way == 2) CHECK(bad > bad_before), bad = bad_before;      /* so the model has what the console did */
-            if (++way < 4) { page--; continue; }
+            if (++way < 5) { page--; continue; }
         }
         printf("  page %u, %s: %u cells, %u draws, %u bytes pushed\n", page + 1, nv2a::test_name(page), n, (unsigned)nv2a::last.draws, (unsigned)nv2a::last.push_bytes);
     }
