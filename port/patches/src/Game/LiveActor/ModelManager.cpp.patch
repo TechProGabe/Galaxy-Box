@@ -1,0 +1,55 @@
+diff --git a/src/Game/LiveActor/ModelManager.cpp b/src/Game/LiveActor/ModelManager.cpp
+--- a/src/Game/LiveActor/ModelManager.cpp
++++ b/src/Game/LiveActor/ModelManager.cpp
+@@ -15,10 +15,18 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ ModelManager::ModelManager()
+     : mBtkPlayer(), mBrkPlayer(), mBtpPlayer(), mBpkPlayer(), mBvaPlayer(), mXanimeResourceTable(), mXanimePlayer(), mModel(), mModelResourceHolder(),
+-      mDisplayListMaker() {
++      mDisplayListMaker()
++#ifdef GXB_PORT
++      ,
++      mIsLateDL()
++#endif
++{
+ }
+ 
+ void ModelManager::update() {
+@@ -52,10 +60,21 @@ void ModelManager::update() {
+ 
+ void ModelManager::calcAnim() {
+     calc();
++#ifdef GXB_PORT
++    if (gxb_frame_undrawn()) {
++        mIsLateDL = true;  // for the next step's, or for calcView() if that one leaves the model as it is
++        return;
++    }
++#endif
+     updateDL(true);
+ }
+ 
+ void ModelManager::calcView() {
++#ifdef GXB_PORT
++    if (mIsLateDL && !gxb_frame_undrawn()) {
++        updateDL(true);
++    }
++#endif
+     getJ3DModel()->viewCalc();
+ }
+ 
+@@ -68,6 +87,9 @@ void ModelManager::newDifferedDLBuffer() {
+ }
+ 
+ void ModelManager::updateDL(bool isDiffDL) {
++#ifdef GXB_PORT
++    mIsLateDL = false;
++#endif
+     OSLockMutex(&MR::MutexHolder< 0 >::sMutex);
+ 
+     bool isUpdateDL = mDisplayListMaker != nullptr && mDisplayListMaker->isValidDiff();

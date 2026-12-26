@@ -32,12 +32,13 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      mObjHolder = new GameSystemObjHolder();
      mFontHolder = new GameSystemFontHolder();
      mFontHolder->createFontFromEmbeddedData();
-@@ -194,8 +201,15 @@ void GameSystem::frameLoop() {
+@@ -194,8 +201,16 @@ void GameSystem::frameLoop() {
      MainLoopFramework::sManager->beginRender();
      draw();
      MainLoopFramework::sManager->endRender();
 +#ifdef GXB_PORT
 +    for (int steps = gxb_frame_steps(); steps > 0; steps--) {
++        gxb_frame_step(steps);
 +        update();
 +        calcAnim();
 +    }

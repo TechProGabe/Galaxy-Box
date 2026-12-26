@@ -13,6 +13,7 @@
 #include <xtl.h>
 
 #include "gxb/clock.h"
+#include "gxb/frame.h"
 #include "gxb/log.h"
 #include "gxb/pad_script.h"
 #include "gxb/report.h"
@@ -77,6 +78,11 @@ bool stage(const char* name, int scenario) {
     return answer != 0;
 }
 
+void whole() {
+    gxb_frame_whole_steps(1);
+    gxb_log("[script] from here every step does all of its work, drawn or not");
+}
+
 }  // namespace
 
 extern "C" {
@@ -100,7 +106,7 @@ void gxb_autopad_start() {
 int gxb_autopad_on() { return on; }
 
 const GxbScriptPad* gxb_autopad_read() {
-    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details);
+    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole);
     pad.buttons = now.buttons;
     for (int i = 0; i < 4; ++i) pad.stick[i] = now.stick[i / 2][i % 2];
     return &pad;

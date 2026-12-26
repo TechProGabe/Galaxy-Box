@@ -1,7 +1,23 @@
 diff --git a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
 --- a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
 +++ b/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp
-@@ -103,6 +103,8 @@ public:
+@@ -32,9 +32,15 @@ public:
+         PSMTXCopy(m, (MtxPtr)mpAnmMtx[i]);
+     }
+     MtxPtr getWeightAnmMtx(int idx) {
++#ifdef GXB_PORT
++        makeLateWeightEnvelopeMtx();
++#endif
+         return mpWeightEvlpMtx[idx];
+     }
+     void setWeightAnmMtx(int i, Mtx m) {
++#ifdef GXB_PORT
++        makeLateWeightEnvelopeMtx();
++#endif
+         PSMTXCopy(m, (MtxPtr)mpWeightEvlpMtx[i]);
+     }
+     MtxPtr getUserAnmMtx(int idx) {
+@@ -103,6 +109,8 @@ public:
              psq_st u, 24(destination), 0, 0
              stfs v, 32(destination)
          }
@@ -10,3 +26,19 @@ diff --git a/libs/JSystem/include/JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp b/li
  #endif
      }
  
+@@ -134,6 +142,15 @@ public:
+     /* 0x2C */ u32 mMtxNum;
+     /* 0x30 */ u32 mCurrentViewNo;
+     /* 0x34 */ Mtx* mpUserAnmMtx;
++#ifdef GXB_PORT
++    // An undrawn step left them out: whoever asks for one makes them all (O07).
++    bool mIsLateWeightEvlpMtx;
++    void makeLateWeightEnvelopeMtx() {
++        if (mIsLateWeightEvlpMtx) {
++            calcWeightEnvelopeMtx();
++        }
++    }
++#endif
+ 
+     virtual ~J3DMtxBuffer() {
+     }

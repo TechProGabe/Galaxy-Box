@@ -44,6 +44,26 @@ These are targets, not measurements. Prime-X, for scale, draws 39 to 51 fps at 4
 - Draw code that counts pictures as time uses `gxb_frame_last_steps()` (`WarpPodMgr::draw`, `FurCtrl::drawFur`). Step code
   must not add to a list that only drawing empties (`ScenarioSelectScene::calcViewAndEntry`).
 
+### What an undrawn step leaves out
+
+Of the two to four steps before a picture, only the last one is seen. The others leave out what only a picture shows (O07, `gxb_frame_undrawn()` in
+`src/port/frame_skip.cpp`). Instructions for one step on the made-up console, in its stage with 41 models that move, most with 12 joints:
+
+| left out | instructions | who could miss it |
+|---|---|---|
+| `LiveActor::calcViewAndEntry`: each joint and normal in the camera's space | 110,000 | only drawing reads these. Mario's own stays: his blur keeps the matrices of old steps |
+| the weighted matrices of skins | 90,000 | the first who asks for one gets them made (`J3DMtxBuffer::getWeightAnmMtx`) |
+| `ModelManager::updateDL`: materials, their animations, display lists | 73,000 | a model that the last step leaves alone has it done in `calcView()` |
+| Mario's hands and face (`ModelHolder::updateMtx`) | 40,000 | nobody asks where their joints are |
+
+That is 307,000 of the 1,144,000 instructions of a step there, 27%: 9% of the work for a picture with two steps, 16% with four. In the stage with
+nearly nothing in it, 68,000 of 461,000. Not on a console yet.
+
+What stays, because the game reads it: joints (`getJointMtx`: sensors, effects, things held, sound), animation frames, base and collision matrices,
+shadows' places, layouts with their panes' places, effects with their random numbers, sound. A step that adds something of this kind to its look needs
+the same question: who reads it before the next picture? `0 whole` in a developer build's script turns all of this off, for
+[comparing](testing.md#state-hash).
+
 Every 10 seconds the log has a line that starts with `frame:`: pictures, steps, steps without a picture of their own, late pictures, time the
 game didn't make up for, the slowest picture, the waits for the GPU and for the blank, and how many blanks each picture stood. In a good
 stretch that last part is all in the second number. `python3 tests/video/run.py` runs the game's own loop on a made-up

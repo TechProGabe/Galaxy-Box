@@ -169,7 +169,7 @@ void scripts() {
     int told = 0;
     const auto at = [&](int now) {
         return s.at(now, [](const char* place) { return strcmp(place, "title") ? -1 : 300; },
-                    [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; }, [&] { ++told; });
+                    [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; }, [&] { ++told; }, [&] { told += 100; });
     };
     CHECK(s.read("# what\n1.5 press A START\r\n\ntitle+0.5 release A # and so on\ntitle tap B\n2 stick left -1 0.5\nnever press X"));
     CHECK(at(89).buttons == 0 && at(90).buttons == 0x10010 && at(119).stick[0][0] == 0 && at(120).stick[0][0] == -1);
@@ -179,7 +179,8 @@ void scripts() {
     CHECK(at(60).buttons == 0 && asked == "SomeGalaxy3" && at(400).buttons == 0);  // the later lines wait with it
     CHECK((ready = true) && at(401).buttons == 0x30000);
     CHECK(s.read("1 state\n1+2 press A") == false && s.read("1 state") && at(59).buttons == 0 && !told && at(60).buttons == 0 && at(61).buttons == 0 && told == 1);
-    for (const char* bad : {"1 press", "1 state now", "1", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
+    CHECK(s.read("1 whole") && at(59).buttons == 0 && told == 1 && at(60).buttons == 0 && at(61).buttons == 0 && told == 101);
+    for (const char* bad : {"1 press", "1 state now", "1 whole now", "1", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
                             "1 stage X", "1 stage X 0", "1 stage X 12"}) {
         CHECK(!s.read(bad) && s.bad == 1, "%s", bad);
     }
