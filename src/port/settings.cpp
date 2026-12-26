@@ -12,6 +12,7 @@
 // is renamed or replaced, so the file table that the game's save hangs on is left alone once the files are there.
 //
 // Lines we don't know stay as they are, and so does any line whose value we can read.
+#include "gxb/autopad.h"
 #include "gxb/settings.h"
 
 #include <stdint.h>
@@ -434,6 +435,9 @@ Io folder(const char* path) {
 }
 
 Io read(const char* path, void* to, unsigned room, unsigned& bytes) {
+#if GXB_DEVELOPER
+    if (gxb_autopad_on()) return Io::kMissing;  // a script plays with the defaults, and leaves the owner's settings alone
+#endif
     const HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
@@ -451,6 +455,9 @@ Io read(const char* path, void* to, unsigned room, unsigned& bytes) {
 }
 
 Io write(const char* path, const void* data, unsigned bytes) {
+#if GXB_DEVELOPER
+    if (gxb_autopad_on()) return Io::kOk;
+#endif
     HANDLE file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED && SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL)) {
         file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

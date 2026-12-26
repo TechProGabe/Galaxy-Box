@@ -547,7 +547,8 @@ struct Pipe {
     f4 fc0, fc1, fog_color;
     bool fog;
     float fog_bias, fog_scale;
-    bool alpha_test, depth_test, depth_write, blend, logic;
+    bool alpha_test, depth_test, depth_write, stencil, blend, logic;
+    u32 stencil_func, stencil_ref, stencil_look, stencil_mask, stencil_hidden, stencil_seen;
     u32 alpha_func, alpha_ref, depth_func, source, target, equation, logic_op, keep;
     f4 blend_color;
     u32 used;                // bits of Vertex::at that matter
@@ -727,7 +728,6 @@ bool Painter::ready(Pipe& p) {
         note(words);
         return false;
     }
-    if (reg(0x032C)) note("the stencil test isn't drawn");
     if (reg(0x02B4)) note("window clipping to the outside isn't drawn");
     left_ = static_cast<int>(std::max(across & 0xFFFF, reg(0x02C0) & 0xFFFF));
     right_ = static_cast<int>(std::min((across & 0xFFFF) + (across >> 16), (reg(0x02C0) >> 16) + 1));
@@ -741,8 +741,19 @@ bool Painter::ready(Pipe& p) {
         note("a surface pitch that stops the console");  // tests/nv2a/picture.h
     }
     p.depth_test = reg(0x030C) != 0, p.depth_write = p.depth_test && reg(0x035C), p.depth_func = reg(0x0354);
+    p.stencil = reg(0x032C) != 0;
+    p.stencil_func = reg(0x0364), p.stencil_ref = reg(0x0368) & 255, p.stencil_look = reg(0x036C) & 255, p.stencil_mask = reg(0x0360) & 255;
+    p.stencil_hidden = reg(0x0374), p.stencil_seen = reg(0x0378);
+    if (p.stencil) {
+        // Both as tests/nv2a/picture.h has them: Direct3D lets the console cull what fails, before a change could be made
+        if (reg(0x0370) != 0x1E00) note("a stencil that changes where its own test fails");
+        if (!(reg(0x0290) & 1)) note("stencil without CONTROL0's switch for writing it");
+        for (const u32 op : {p.stencil_hidden, p.stencil_seen}) {
+            if (op != 0 && op != 0x150A && op != 0x8507 && op != 0x8508 && (op < 0x1E00 || op > 0x1E03)) note("a stencil operation that the model doesn't know");
+        }
+    }
     p.depth = nullptr;
-    if (p.depth_test) {
+    if (p.depth_test || p.stencil) {
         p.depth = memory(reg(0x0214), static_cast<u32>(bottom_ - 1) * p.depth_pitch + static_cast<u32>(right_) * 4);
         if (!p.depth) return false;
     }
@@ -816,7 +827,7 @@ bool Painter::ready(Pipe& p) {
     p.logic = reg(0x17BC) != 0, p.logic_op = reg(0x17C0) & 15;
     const u32 mask = reg(0x0358);
     p.keep = (mask >> 24 & 1 ? 0 : 0xFF000000u) | (mask >> 16 & 1 ? 0 : 0xFF0000u) | (mask >> 8 & 1 ? 0 : 0xFF00u) | (mask & 1 ? 0 : 0xFFu);
-    return p.keep != ~0u || p.depth_write;
+    return p.keep != ~0u || p.depth_write || p.stencil;
 }
 
 // --- triangles ---------------------------------------------------------------------------------------------------------------
@@ -929,10 +940,29 @@ void Painter::point(const Vertex& a) {
 
 namespace {
 
+void change_stencil(const Pipe& p, u32 op, u8* depth_at) {
+    const u32 have = load(depth_at), was = have & 255;
+    u32 s = was;
+    switch (op) {
+        case 0: s = 0; break;
+        case 0x1E01: s = p.stencil_ref; break;
+        case 0x1E02: s += s < 255; break;
+        case 0x1E03: s -= s > 0; break;
+        case 0x150A: s ^= 255; break;
+        case 0x8507: s = (s + 1) & 255; break;
+        case 0x8508: s = (s - 1) & 255; break;
+        default: return;
+    }
+    const u32 v = (have & ~255u) | (s & p.stencil_mask) | (was & ~p.stencil_mask);
+    memcpy(depth_at, &v, 4);
+}
+
 // One pixel that is inside. False: nothing changed.
 bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[7], float over_w, u32 depth, u8* color, u8* depth_at) {
     const u32 have_depth = depth_at ? load(depth_at) : 0;
-    if (p.depth_test && !passes(p.depth_func, depth, have_depth >> 8)) return false;
+    if (p.stencil && !passes(p.stencil_func, p.stencil_ref & p.stencil_look, have_depth & p.stencil_look)) return false;
+    const bool hidden = p.depth_test && !passes(p.depth_func, depth, have_depth >> 8);
+    if (hidden && (!p.stencil || p.stencil_hidden == 0x1E00)) return false;
     f4 r[16] = {};
     const float w = 1 / over_w;
     r[3] = p.fog_color;
@@ -964,10 +994,15 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
     int bytes[4];
     for (int i = 0; i < 4; ++i) bytes[i] = static_cast<int>((out[i] > 0 ? (out[i] < 1 ? out[i] : 1) : 0) * 255 + 0.5f);
     if (p.alpha_test && !passes(p.alpha_func, static_cast<u32>(bytes[3]), p.alpha_ref)) return false;
+    if (hidden) {
+        change_stencil(p, p.stencil_hidden, depth_at);
+        return false;
+    }
     if (p.depth_write) {
         const u32 v = depth << 8 | (have_depth & 255);
         memcpy(depth_at, &v, 4);
     }
+    if (p.stencil) change_stencil(p, p.stencil_seen, depth_at);
     if (p.keep == ~0u) return true;
     u32 have = 0;
     if (p.blend || p.logic || p.keep) have = from_surface(p.format, color);

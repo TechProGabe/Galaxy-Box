@@ -26,6 +26,9 @@ struct RemoteHooks {
 
     // SEAM U03: what is held on all pads, once per step. While this is set, Back is the port's and the game gets no -.
     void (*buttons)(unsigned held);
+
+    // Before the pads are read, once per step. Only in developer builds: scripted input and the state hash (H03, H04).
+    void (*step)();
 };
 extern RemoteHooks remote_hooks;
 

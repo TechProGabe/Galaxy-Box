@@ -210,6 +210,13 @@ class Compiled(unittest.TestCase):
         build = self.build(code, link=("-Wl,-Xlink=/force:unresolved",))
         self.assertEqual(self.found(binary.check_stubs, build, listed=set()), [("undefined", "ours:_start")])
 
+    def test_developer(self):
+        named = 'extern "C" __attribute__((noinline)) int gxb_autopad_step(int x) { asm volatile(""); return x; }\n'
+        build = self.build(named + 'extern "C" int start(int x) { return gxb_autopad_step(x) + 1; }')
+        self.assertEqual(self.found(binary.check_developer, build), [("developer", "default.xbe")])
+        build = self.build('extern "C" const char* start() { return "D:\\\\script.txt"; }')
+        self.assertEqual(self.found(binary.check_developer, build), [("developer", "default.xbe")])
+
 
 class StubList(unittest.TestCase):
     def test_format(self):

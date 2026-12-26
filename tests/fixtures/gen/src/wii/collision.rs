@@ -2,8 +2,8 @@
 
 use super::Big;
 
-/// A square floor at height 0, `size` along each half side, whose one octree cell lists both triangles.
-pub fn floor(size: f32) -> Vec<u8> {
+/// A square floor at `height`, up to `size`, and `size` along each half side, whose one octree cell lists both triangles.
+pub fn floor(size: f32, height: f32) -> Vec<u8> {
     // Cells of twice the needed size: a power of two that holds the floor and what stands on it.
     let cell = (size as u32 * 4).next_power_of_two();
     let half = cell as f32 / 2.0;
@@ -18,7 +18,7 @@ pub fn floor(size: f32) -> Vec<u8> {
     b.u32s(&[!(cell - 1); 3]);
     b.u32s(&[cell.trailing_zeros(), u32::MAX, u32::MAX]);
     // The two corners away from the diagonal.
-    b.f32s(&[-size, 0.0, -size, size, 0.0, size]);
+    b.f32s(&[-size, height, -size, size, height, size]);
     // Up; then for each triangle the ways out through the two edges at its corner and through the diagonal.
     let d = std::f32::consts::FRAC_1_SQRT_2;
     b.f32s(&[0., 1., 0.]);
