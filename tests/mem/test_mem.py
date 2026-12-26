@@ -4,11 +4,12 @@
     python3 tests/mem/test_mem.py
 
 The bookkeeping and the 64 MB hold run on a model of the Xbox's memory, with this computer's C++ compiler (set CXX to
-choose). The game's own heaps, Petari's code, run on the arenas in a 32-bit Linux program: built everywhere, run on Linux
-only. What can't run here says NOT RUN.
+choose). The game's own heaps, Petari's code, run on the arenas in a 32-bit Linux program: built everywhere, and run by
+Linux itself or, on a Mac, by run32.cpp, which is slower and has a C library of its own. What can't run here says NOT RUN.
 """
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -81,13 +82,24 @@ class GameHeaps(unittest.TestCase):
             if os.environ.get("CI"):
                 raise RuntimeError("tools, Petari or the host build's libraries are missing")
             raise unittest.SkipTest("NOT RUN: needs tools/setup.py, tools/petari.py sync and tools/build_host.py")
+        cls.command = [cls.built]
+        cxx = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
+        if not RUNS_HERE and os.name != "nt" and cxx:
+            runner = OUT / "run32"
+            subprocess.run([cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", ROOT / "tests" / "mem" / "run32.cpp",
+                            ROOT / "tests" / "console" / "xbox" / "cpu.cpp", "-o", runner], check=True)
+            cls.command = [runner, cls.built]
 
     def run_heaps(self, code, *arguments):
-        if not RUNS_HERE:
+        if not RUNS_HERE and len(self.command) == 1:
             self.skipTest(f"NOT RUN: {self.built.name} is a 32-bit Linux program. It was built")
-        result = subprocess.run([self.built, *arguments], capture_output=True, text=True, timeout=300)
+        result = subprocess.run([*self.command, *arguments], capture_output=True, text=True, timeout=600)
         output = result.stdout + result.stderr
-        self.assertEqual(result.returncode, code, output[-3000:])
+        if result.returncode != code:
+            # What is wrong comes first: thousands of lines about scenes follow it, and a CI log shows only a part
+            wrong = [line for line in output.splitlines() if re.search(r"FAIL|panic|out of memory", line)]
+            self.fail("\n".join([f"exit code {result.returncode} instead of {code}", *(wrong[:40] or ["no line says what is wrong"]),
+                                 "", "The end of the output:", output[-3000:]]))
         return output
 
     def test_heaps_on_the_arenas(self):
