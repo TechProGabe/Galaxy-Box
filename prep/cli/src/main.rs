@@ -3,6 +3,7 @@
 mod dump;
 mod files;
 mod pack;
+mod xiso;
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use gxprep_core::pack::sha1::hex;
 
 const USAGE: &str = "\
 gxprep pack [options] <folder> <out folder>   convert a folder and write GALAXY.GXP, GALAXY.001, ...
+gxprep xiso <folder> <out.iso>                write an Xbox ISO; the folder holds default.xbe
 gxprep list <pack>                            files in the pack, in data order
 gxprep verify <pack>                          check every chunk; names the damaged ones and their files
 gxprep root <pack>                            print the root hash
@@ -42,6 +44,7 @@ enum Command {
     Root(PathBuf),
     Check(dump::Options),
     Manifest(dump::Options, PathBuf),
+    Xiso(PathBuf, PathBuf),
     Help,
 }
 
@@ -108,6 +111,7 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
             options.output = path("output folder")?;
             Command::Pack(options)
         }
+        "xiso" => Command::Xiso(path("input folder")?, path("output file")?),
         "list" => Command::List(path("pack")?),
         "verify" => Command::Verify(path("pack")?),
         "root" => Command::Root(path("pack")?),
@@ -145,6 +149,10 @@ fn run(command: Command) -> Result<bool, Error> {
         }
         Command::Check(options) => dump::check(&options, &mut out)?,
         Command::Manifest(options, to) => dump::manifest(&options, &to, &mut out)?,
+        Command::Xiso(from, to) => {
+            let bytes = xiso::run(&from, &to)?;
+            writeln!(out, "{bytes} bytes")?;
+        }
         Command::Root(path) => {
             let pack = files::open(&path)?;
             writeln!(out, "{}", hex(pack.root()))?;
