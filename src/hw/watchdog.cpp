@@ -21,10 +21,7 @@
 #include "gxb/report.h"
 #include "gxb/watchdog_core.h"
 #include "gxb_build_id.h"
-
-#if GXB_GFX_TEST
-void gxb_gpu_error_alive();  // src/hw/gpu_error.cpp
-#endif
+#include "hw/gpu_error.h"
 
 namespace gxb::hw {
 namespace {
@@ -38,6 +35,7 @@ volatile bool stopping, stopped;
 volatile uint32_t frames, progress;
 volatile LONG loading;
 int (*volatile buttons_held)();
+volatile bool triggers, triggers_new;
 
 // The system chip blinks the LED by itself: four steps, red in the high half and green in the low half, the first step on top.
 enum Led : uint8_t { kLedCrash = 0xA0 /* red, off */, kLedHang = 0xAA /* orange, off */ };
@@ -72,9 +70,14 @@ void open_box() {
     if (result < 0 || status.Information != core::kSector) return gxb_log("black box: new");
     if (!core::box_good(sector)) return gxb_log("black box: not readable, the power may have gone while it was written");
     if (!memcmp(sector + core::kBoxText, "left", 4)) return gxb_log("the last run ended normally");
-    gxb_log("the last run did not end normally. Its black box:");
     uint32_t end = core::kSector - 1;
     while (end > core::kBoxText && sector[end - 1] == ' ') --end;
+    if (core::box_before_reset(sector)) {
+        gxb_log("the last run ended while L + R were held: a reset with L + R + Back + Black, unless somebody saw it freeze");
+        end = core::kBoxText + core::first_line(sector + core::kBoxText, end - core::kBoxText);  // the rest is in boot_prev.log
+    } else {
+        gxb_log("the last run did not end normally. Its black box:");
+    }
     for (uint32_t at = core::kBoxText; at < end;) {
         uint32_t length = 0;
         while (at + length < end && sector[at + length] != '\r' && sector[at + length] != '\n') ++length;
@@ -111,6 +114,21 @@ void report_hang(uint32_t seconds) {
     log_copy("hang.log");
 }
 
+// The graphics chip can't go on, so no picture will come any more. Nobody waits ten seconds for that.
+void report_chip() {
+    led(kLedHang);
+    gxb_audio_rest();
+    write_box("graphics chip stopped", false);
+    say("[hang] the graphics chip is stopped: frame %u, loading %ld, progress %u", frames, loading, progress);
+    say_build();
+    say_threads();
+    say_memory();
+    say("[hang] end");
+    log_copy("hang.log");
+    stop_other_threads();
+    chip_reported();
+}
+
 void check_buttons() {
     int (*held)() = buttons_held;
     if (!held || !held()) return;
@@ -125,9 +143,12 @@ void watch(void*) {
     for (;;) {
         LARGE_INTEGER wait;
         wait.QuadPart = hung || reported ? -2500000ll : -10000000ll;  // a quarter second, or one
+#if GXB_GFX_TEST
+        gxb_gpu_error_waits(true);
+#endif
         KeWaitForSingleObject(&wake, Executive, KernelMode, FALSE, &wait);
 #if GXB_GFX_TEST
-        gxb_gpu_error_alive();
+        gxb_gpu_error_waits(false);
 #endif
         if (crashed && !reported) {
             report_crash();
@@ -137,25 +158,42 @@ void watch(void*) {
             if (!reported) led_back(), write_box("left", false);  // only this thread touches `sector`
             stopped = true;
         }
+        if (!reported && !stopping && check_chip()) {
+            // As after a crash: the log's thread stays out of the way, and a crash that comes now has nothing to add
+            if (!chip_stopped()) {
+                log_write(true);
+                log_copy("hang.log");
+            } else if (!InterlockedExchange(&crashed, 1)) {
+                report_chip();
+                reported = true;
+            }
+        }
         if (reported || hung) check_buttons();
-        if (reported || stopping || (hung && ++naps % 4)) continue;
-        if (log_behind()) log_write(true);  // when the game never lets the log's own thread run
-        check_stacks();
-        check_divisions();
+        if (reported || stopping) continue;
+        if (triggers_new && !hung) {
+            triggers_new = false;
+            write_box(core::kBoxTriggers, false);  // first of all: there may be a tenth of a second left
+            continue;
+        }
+        if (hung && ++naps % 4) continue;
+        // The disk comes last. Somebody may be stuck in the middle of a write, and then this thread is too
         switch (check.step(gxb_time_ns(), frames, progress, loading > 0 || frames == 0)) {
             case core::HangCheck::kFine: break;
             case core::HangCheck::kHang:
                 hung = true;
                 report_hang(check.stood_seconds);
                 continue;
-            case core::HangCheck::kStillHung: continue;  // the box keeps the moment of the hang
+            case core::HangCheck::kStillHung: break;
             case core::HangCheck::kBack:
                 hung = false;
                 led_back();
                 gxb_log("[hang] going again after %u s", check.stood_seconds);
                 break;
         }
-        write_box("running", false);
+        if (!hung) write_box(triggers ? core::kBoxTriggers : "running", false);  // else it keeps the moment of the hang
+        if (log_behind()) log_write(true);  // when the game never lets the log's own thread run
+        check_stacks();
+        check_divisions();
     }
 }
 
@@ -203,6 +241,14 @@ void gxb_watchdog_frame(void) { frames = frames + 1; }
 void gxb_watchdog_progress(void) { progress = progress + 1; }
 void gxb_watchdog_loading(int on) { on ? InterlockedIncrement(&loading) : InterlockedDecrement(&loading); }
 void gxb_watchdog_reset_buttons(int (*held)(void)) { buttons_held = held; }
+
+void gxb_watchdog_triggers(int down) {
+    if (triggers == (down != 0)) return;
+    triggers = down != 0;
+    if (!down) return;  // the next second's box says so
+    triggers_new = true;
+    wake_watchdog();
+}
 
 void gxb_watchdog_stop(void) {
     gxb_log_flush();

@@ -329,17 +329,19 @@ void quit() {
     raw.buttons = GXB_PAD_BACK, raw.pressure[4] = raw.pressure[6] = 255;
     r.usb.port[0].raw.pressure[7] = 255;  // three on one pad and one on another isn't it
     r.poll(100);
-    CHECK(!r.pads.quit() && !r.pads.quit_held_now());
+    CHECK(!r.pads.quit() && !r.pads.quit_held_now() && !r.pads.triggers());
     raw.pressure[7] = 255;
     r.poll(15);
-    CHECK(!r.pads.quit() && r.pads.quit_held_now());
+    CHECK(!r.pads.quit() && r.pads.quit_held_now() && r.pads.triggers());
     raw.pressure[7] = 0, r.poll(), raw.pressure[7] = 255;  // let go for a moment: starts over
     r.poll(15);
     CHECK(!r.pads.quit());
     r.poll(10);
     CHECK(r.pads.quit());
+    raw.buttons = 0, raw.pressure[4] = 0, r.poll();
+    CHECK(!r.pads.quit() && r.pads.triggers());
     r.usb.pull(3), r.poll();
-    CHECK(!r.pads.quit() && !r.pads.quit_held_now());
+    CHECK(!r.pads.quit() && !r.pads.quit_held_now() && !r.pads.triggers());
 }
 
 // Anything at all, checked against a plain model of the same rules.

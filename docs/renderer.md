@@ -307,9 +307,10 @@ between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
 
 **Room is asked for before a primitive, never inside one.** When `BeginPush` passes the end of a 32 KB segment, it writes a fence of
 Direct3D's own first (`0x1D70`, `0x1D90` twice), whatever was pushed before. Between a primitive's begin and end the chip refuses such
-methods, Direct3D answers the chip's error with `int3` in its interrupt code, and the console stops with nothing in the log (G17). So
+methods, and Direct3D answers the chip's error with `int3` in its interrupt code, where the console stopped with nothing in the log (G17). So
 `draw.cpp` puts all of a primitive into one chunk of 512 words, and cuts longer strips and lists between two triangles. All three chip
-models refuse a state method inside a primitive. In the graphics test the error stands on the screen (`src/hw/gpu_error.cpp`).
+models refuse a state method inside a primitive. In the graphics test the error stands on the screen; all other builds write it to the
+log and go on (`src/hw/chip_error.cpp`, [testing.md](testing.md#logs-on-the-console)).
 
 **A texture begins on a multiple of 128 bytes.** The chip answered an address on a multiple of 64 with a data error, seen on the console
 (G17). Screen copies are rounded up to it, because the next one lies right behind. The layer leaves out a texture that lies elsewhere, or

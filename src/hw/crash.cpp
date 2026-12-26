@@ -357,6 +357,7 @@ void say_memory() {
     say("[memory] %lu KB total, %lu KB free, stacks %lu KB, pool %lu KB, cache %lu KB", stats.TotalPhysicalPages * 4,
         stats.AvailablePages * 4, stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
     say_divisions();
+    say_chip();
     gxb_mem_crash_lines(say);
     gxb::nv2a::dump(say);
 }

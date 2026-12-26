@@ -10,7 +10,8 @@
 extern "C" {
 #endif
 
-// Opens E:\UDATA\<title id>\boot.log, keeping the last one as boot_prev.log. Without a writable E: it is D:\boot.log.
+// Opens E:\UDATA\<title id>\boot.log, keeping the last one as boot_prev.log and older ones as
+// boot_2.log to boot_8.log. Without a writable E: it is D:\boot.log.
 // Returns 0 if neither works; lines then stay in memory.
 int gxb_log_open(void);
 

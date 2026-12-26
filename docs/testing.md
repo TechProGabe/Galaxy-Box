@@ -191,9 +191,9 @@ In `E:\UDATA\47580001\`:
 
 | file | holds |
 |---|---|
-| `boot.log`, `boot_prev.log` | this run and the one before. At most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
+| `boot.log`, `boot_prev.log`, `boot_2.log` to `boot_8.log` | this run, the one before, and seven older ones; `boot_8.log` is the oldest. Each at most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
 | `crash.log`, `hang.log` | the last crash or hang: the facts every report needs, the last 8 KB of the log, the report. The report is in `boot.log` too |
-| `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally |
+| `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally. It also notes at once when L + R are both down, see below |
 
 ```bash
 python3 tools/sym.py boot.log --map default.map     # function names under every address of a report
@@ -206,7 +206,8 @@ by looking on the stack for addresses that come right after a call instruction, 
 **In code** (`include/gxb/`):
 
 - `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()` each line is on the disk when it returns; after
-  that a low-priority thread writes it within 50 ms. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
+  that a low-priority thread writes it within 50 ms. It has the highest priority while it writes, because it holds locks of the file system
+  then: with a game thread that spins, nobody else could write any more, not even the watchdog. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
 - `gxb_log_fact()` for lines that every report should repeat: pack version, CPU speed, video mode. `GXB_LOG_ONCE("stub: DVDOpen")` for stubs.
 - `gxb_fatal("pool scene: asked %u, free %u", ...)` stops with a full report.
 - **Every thread's body goes through `gxb_crash_guard(fn, arg, "name")`.** RXDK's library was built without its own exception handler, so
@@ -217,14 +218,32 @@ by looking on the stack for addresses that come right after a call instruction, 
 After a hang the front LED blinks orange, after a crash red. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
 answers; the power button always works.
 
-**What leaves no report:** a crash inside an interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
+**A softmod may reset the console by itself** on L + R + Back + Black (NKPatcher does; Start works like Black), at the moment the last button goes down
+and before our program sees it. So the black box is written as soon as both triggers of a controller are down, and the next start says `the last run
+ended while L + R were held: a reset with L + R + Back + Black, unless somebody saw it freeze`, not that the run ended badly.
+
+**What the graphics chip refuses** is in `boot.log` and `hang.log` (`src/hw/chip_error.cpp`; Direct3D's own answer is an `int3` in its interrupt
+work, which nothing can report):
+
+- `[chip] refused: class 97 method 1d94 data 00000bad, source 2, get 03f01234. Going on without it`. A mistake of ours, but the game goes on: the
+  chip has only left out this one method. Eight different ones are written down, and a line at 10, 100, 1000 and so on refusals. `method` is in
+  hexadecimal, as in `src/nv2a/`. `get` is where the chip was reading, some words after the method. `source` is a sum: 2 bad data, 4 protection,
+  8 a range, 10 and 20 (hexadecimal, as all of these) the limit of the color and depth buffer, 80 and 100 a read or write outside of its memory,
+  200 a format, 800 settings that don't go together. A method that the chip doesn't know at all (40) Direct3D skips without telling anybody.
+- `[chip] no command: word 3f800003 before get 03f01230, ...`: the chip read something that is no command. What follows can't be trusted either, so it
+  gets no more words, and the report of a hang comes at once. In the graphics test the same follows a refused method, and the error stays on the screen. The top digit of `state`: 8 or 9 is a word that means nothing, 2 a call inside of a call,
+  6 a return without one, c or d an address outside of memory.
+
+**What leaves no report:** a crash inside another interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
 only the black box. A stack overflow is reported in crash-test builds only, until a console has shown that it works; otherwise it freezes, and
 the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written, but the LED is set first.
 
 `python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
 
-Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 tests/os/test_os.py`.
+Tests without a console: `python3 tests/crash/test_crash.py`. **Does it start at all?** `python3 tests/boot/run.py` runs the last build on the
+made-up console from its entry point to its screens, with nothing replaced; with `--all` it makes and starts each kind of build. Run it after any
+change to the boot, the linking or `src/hw/`: the other tests on the made-up console take a shorter way to the game. Threads: `python3 tests/os/test_os.py`.
 
 ## Tests that pass on a Mac and fail on Linux
 

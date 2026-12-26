@@ -197,6 +197,13 @@ class Way(Case):
         said = self.run_owner("video-modes", "--run", "usual", "--collect", self.logs(boot_log=log(*GOOD, build="9.9.9 abcdefabcd debug")), answers=["", "", "y"])
         self.assertIn("doesn't belong to this test's build", said)
         self.assertNotIn("The picture was", said)
+        self.assertNotIn("is from this test's build", said)
+        # Another program of ours was started after it, and after that this one's older log is still there
+        logs = self.logs("later", boot_log=log(*GOOD, build="9.9.9 abcdefabcd debug"), boot_prev_log=log(*GOOD, build="9.9.8 abcdefabcd debug"),
+                         boot_3_log=log(*GOOD), boot_5_log=log(*GOOD))
+        said = self.run_owner("video-modes", "--run", "usual", "--collect", logs, answers=["", "", "y"])
+        self.assertIn("boot_3.log is from this test's build", said)
+        self.assertIn("usual-2/boot_5.log, ", said)
         map_ = self.out / "video-modes" / "keep" / "default.map"
         map_.write_text(MAP + "more")
         self.assertIn("was changed", self.run_owner("video-modes", "--run", "usual", "--collect", self.logs(), code=1))

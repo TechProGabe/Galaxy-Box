@@ -103,6 +103,7 @@ void gxb_watchdog_frame(void) {}
 void gxb_watchdog_progress(void) {}
 void gxb_watchdog_loading(int) {}
 void gxb_watchdog_reset_buttons(int (*)(void)) {}
+void gxb_watchdog_triggers(int) {}
 void gxb_watchdog_stop(void) {}
 
 }

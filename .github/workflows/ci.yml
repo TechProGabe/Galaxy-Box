@@ -147,6 +147,10 @@ jobs:
       - name: Crash report tests
         run: python3 tests/crash/test_crash.py
 
+      - name: The program starts from its entry point
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/boot/run.py
+
       - name: Memory ledger
         run: python3 tools/ledger.py check
 
@@ -191,6 +195,9 @@ jobs:
 
       - name: Build the XBE that starts the game
         run: GXB_DEVELOPER=1 python3 tools/build.py
+
+      - name: The program that starts the game starts from its entry point
+        run: python3 tests/boot/run.py
 
       - name: The game's start and file loading
         run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
