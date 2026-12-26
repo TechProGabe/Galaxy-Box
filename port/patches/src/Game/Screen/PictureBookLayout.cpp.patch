@@ -1,0 +1,24 @@
+diff --git a/src/Game/Screen/PictureBookLayout.cpp b/src/Game/Screen/PictureBookLayout.cpp
+--- a/src/Game/Screen/PictureBookLayout.cpp
++++ b/src/Game/Screen/PictureBookLayout.cpp
+@@ -15,6 +15,9 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ namespace {
+     inline void advanceBookIndex(s32& rIndex, const s32& rDirection) {
+@@ -689,6 +692,10 @@ void PictureBookLayout::exeWaitWithText() {
+         mIconAButton->openWithTurn();
+     }
+ 
++#ifdef GXB_PORT
++    gxb_pointer_keeps(true);
++#endif
++
+     if (isValidCloseButton()) {
+         MR::requestStarPointerModePictureBook(this);
+     }

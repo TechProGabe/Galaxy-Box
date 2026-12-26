@@ -46,6 +46,7 @@ void gxb_pad_rumble(int port, int percent) { motor[port] = percent; }
 void gxb_log(const char*, ...) {}
 u8 SCGetAspectRatio() { return 0; }
 }
+void gxb_pointer_scene(int, gxb::PointerScene* scene) { *scene = {608, 456, true, true, false, false, false, false, false}; }
 void SpkSystem_connect(s32 chan) { ++spoke[chan]; }
 
 static unsigned seed = 1;
@@ -636,6 +637,7 @@ int main() {
     holder = system->mObjHolder->mWPadHolder = new WPadHolder();
     gxb::remote_hooks.in_play = [] { return can_spin; };
     gxb::remote_hooks.in_menu = [] { return in_menu; };
+    gxb::remote_hooks.pointer = gxb::pointer_step;
 
     connecting();
     random_plugs();

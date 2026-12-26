@@ -1,7 +1,17 @@
 diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
 --- a/src/Game/Ride/SurfRay.cpp
 +++ b/src/Game/Ride/SurfRay.cpp
-@@ -382,7 +382,7 @@ void SurfRay::exeTutorial() {
+@@ -21,6 +21,9 @@
+ #include "Game/Util/SequenceUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/StarPointerUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/tilt.h"
++#endif
+ 
+ namespace NrvSurfRay {
+     NEW_NERVE(SurfRayNrvWaitPlayer, SurfRay, WaitPlayer);
+@@ -382,7 +385,7 @@ void SurfRay::exeTutorial() {
          }
          break;
      case 7:
@@ -10,7 +20,7 @@ diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
          if (MR::isFirstStep(this)) {
              MR::startBckPlayerJ("サーフィン傾き開始");
          }
-@@ -395,6 +395,7 @@ void SurfRay::exeTutorial() {
+@@ -395,6 +398,7 @@ void SurfRay::exeTutorial() {
              MR::setBckBlendWeight(1.0f - rot, 0.0f, rot);
          }
          break;
@@ -18,3 +28,13 @@ diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
      case 13:
          break;
      default:
+@@ -828,6 +832,9 @@ void SurfRay::updateAccel() {
+ }
+ 
+ void SurfRay::updateRotate() {
++#ifdef GXB_PORT
++    gxb_tilt(mPadChannel, GXB_TILT_RAY);
++#endif
+     f32 steerAccel;
+     f32 accelX = 0.0f;
+ 

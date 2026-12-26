@@ -11,7 +11,7 @@ archives StageData/EggStarGalaxy EggStarGalaxyScenario
     | 4 Test 8 - - 0 0 0 1
   table ZoneList.bcsv ZoneName:s
     | EggStarGalaxy
-archives StageData EggStarGalaxy
+archives StageData EggStarGalaxy PeachCastleGardenGalaxy
   folder arc
   folder jmp/{MapParts,GeneralPos,ChildObj}/Common
   table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f

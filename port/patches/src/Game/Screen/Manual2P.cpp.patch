@@ -1,0 +1,24 @@
+diff --git a/src/Game/Screen/Manual2P.cpp b/src/Game/Screen/Manual2P.cpp
+--- a/src/Game/Screen/Manual2P.cpp
++++ b/src/Game/Screen/Manual2P.cpp
+@@ -9,6 +9,9 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
+ #include <cstdio>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ namespace {
+     NEW_NERVE(Manual2PNrvAppear, Manual2P, Appear);
+@@ -96,6 +99,10 @@ void Manual2P::exeWait() {
+         MR::startAnim(this, "Wait", 0);
+     }
+ 
++#ifdef GXB_PORT
++    gxb_pointer_keeps(true);
++#endif
++
+     if (_30) {
+         mLeftPaneCtrl->trySelect();
+ 

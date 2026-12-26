@@ -30,7 +30,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
 - `scene <number>`: the scene of everything after it.
 - `let <name> <words>`: `@<name>` stands for these words from here on.
-- `a{b,c}` is `ab ac`.
+- `a{b,c}` is `ab ac`. In a row of a table it makes two rows.
 
 | In an archive | Makes |
 |---|---|
@@ -38,7 +38,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `bck`, `bca`, `btk`, `brk`, `bpk`, `bpa`, `btp`, `bva`, `blk`, `bla`, `bxk`, `bxa` `<name>... [frames=] [for=]` | Animations of the model above, or of the joints or materials after `for=`. |
 | `sounds <name>` | `.bas` |
 | `texture <name>... [format=<format>,...\|all] [width=] [height=] [levels=] [tpl]` | `.bti`, or one `.tpl` with all formats |
-| `layout <name> [panes=] [bounds=] [buttons=outside:inside] [pictures=] [windows=] [texts=] [groups=name:a+b] [font=]` | A layout. `a/b` puts `b` into `a`, `a:x` gives `a` the user data `x`. |
+| `layout <name> [middle] [panes=] [bounds=] [buttons=outside:inside] [pictures=] [windows=] [texts=] [groups=name:a+b] [font=]` | A layout. `a/b` puts `b` into `a`, `a:x` gives `a` the user data `x`. With `middle` nothing is laid out in rows |
 | `move <name>... [panes=] [frames=] [everything]` | Animations of the layout above |
 | `font <name>... [ways] [letters=few]` | A font; `ways` uses all ways to map characters |
 | `table <name> <column>:<type>...`, then rows `\| cell cell` | A table. Types are in `src/wii/table.rs`. `-` is empty, `..` repeats the last cell to the end, `sjis:8367` are the bytes of a name that isn't ASCII. |

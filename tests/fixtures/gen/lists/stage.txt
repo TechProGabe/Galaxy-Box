@@ -513,6 +513,7 @@ archives ParticleData Effect
     | Coin Blur - - - Blur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Coin CoinSpinBlur - - - CoinSpinBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet} {Open,Vanish,Copy,Complete} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -604,6 +605,7 @@ archives UsEnglish/MessageData Message
   messages
     > System_FileSelect_Icon{000,001,002,003,004}
     > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}
+    > System_FileSelect{001,005,007,013,014,016}_{Yes,No}
     > System_Date000
     > System_Time{000,001,002}
     > System_Save{00,01,02,04,05,07}
@@ -639,12 +641,12 @@ archives UsEnglish/MessageData Message
     > Layout_StoryDemoPeachTalk000
     > Layout_StoryDemoKameckTalk000
     > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
-    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy} Test Galaxy
+    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy,PeachCastleGardenGalaxy} Test Galaxy
     > GalaxyName_AstroGalaxy Test Observatory
-    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,AstroGalaxy,Unknown,New}
+    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
     > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy}{1,2,3} A Test
     > ScenarioName_EggStarGalaxy4 A Test
-    > ScenarioName_AstroGalaxy1 A Test
+    > ScenarioName_{PeachCastleGardenGalaxy1,AstroGalaxy1} A Test
     > ScenarioName_AstroDome{1,2,3,4,5,6} A Dome
     > CometName_{Red,Purple} Comet
 
@@ -711,13 +713,18 @@ archives StageData DarkRoomGalaxy/DarkRoomGalaxyScenario FishTunnelGalaxy/FishTu
     | KoopaBattleVs1Galaxy
     | KoopaBattleVs2Galaxy
     | KoopaBattleVs3Galaxy
-archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
+# Where a new game begins. `planet.txt` puts there what it has in EggStarGalaxy.
+archives StageData PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | PeachCastleGardenGalaxy
+archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
   table ZoneList.bcsv ZoneName:s
     | KoopaJrShipLv1Galaxy
     | PeachCastleFinalGalaxy
-    | PeachCastleGardenGalaxy
     | SkullSharkGalaxy
     | SnowCapsuleGalaxy
 archives StageData SurfingLv1Galaxy/SurfingLv1GalaxyScenario SurfingLv2Galaxy/SurfingLv2GalaxyScenario TamakoroExLv1Galaxy/TamakoroExLv1GalaxyScenario TamakoroExLv2Galaxy/TamakoroExLv2GalaxyScenario TearDropGalaxy/TearDropGalaxyScenario
@@ -796,7 +803,7 @@ archives LayoutData MiiSelect
   move Appear Wait PreviousMii NextMii End
   move @button panes=Left,Right
 archives LayoutData MiiIcon
-  layout $ pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
+  layout $ middle pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
   move Character Hide @button
 archives LayoutData MiiConfirmIcon
   layout $ pictures=ShaMiiDummy,PicMiiDummy texts=MiiName

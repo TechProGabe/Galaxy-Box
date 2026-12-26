@@ -135,7 +135,7 @@ template <class T> void raise(T& mark, T v) {
 }  // namespace
 
 void log_line(const char* format, ...) {
-    char line[200];
+    char line[240];
     va_list args;
     va_start(args, format);
     vsnprintf(line, sizeof line, format, args);
@@ -215,6 +215,7 @@ void present() {
     f.draws = g.draws - s.stats.draws, f.joined = g.joined - s.stats.joined, f.vertices = g.vertices - s.stats.vertices;
     raise(most.push_bytes, f.push_bytes), raise(most.ring_bytes, f.ring_bytes);
     raise(most.copy_pixels, f.copy_pixels), raise(most.sync_us, f.sync_us), raise(most.frame_us, f.frame_us), raise(most.cpu_us, f.cpu_us);
+    if (f.draws > most.draws) most.draws = f.draws, most.joined = f.joined;
     last = f;
     s.stats = g;
     s.frame_start = t;
@@ -225,9 +226,9 @@ void present() {
 }
 
 void report() {
-    log_line("gpu: frame %u: most in a frame: push %u bytes, ring %u, cpu %u us, frame %u us; gpu behind by %u bytes, "
+    log_line("gpu: frame %u: most in a frame: %u draws, %u of them joined, push %u bytes, ring %u, cpu %u us, frame %u us; gpu behind by %u bytes, "
              "longest wait %u us, cache %u us, copies hold %u, %u pixels, %u early",
-             static_cast<unsigned>(last.number), static_cast<unsigned>(most.push_bytes), static_cast<unsigned>(most.ring_bytes),
+             static_cast<unsigned>(last.number), static_cast<unsigned>(most.draws), static_cast<unsigned>(most.joined), static_cast<unsigned>(most.push_bytes), static_cast<unsigned>(most.ring_bytes),
              static_cast<unsigned>(most.cpu_us), static_cast<unsigned>(most.frame_us), static_cast<unsigned>(most.push_behind),
              static_cast<unsigned>(most.wait_us), static_cast<unsigned>(most.sync_us), static_cast<unsigned>(most.copies_bytes),
              static_cast<unsigned>(most.copy_pixels), static_cast<unsigned>(most.copies_early));

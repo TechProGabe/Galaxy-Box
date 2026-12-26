@@ -4,7 +4,7 @@
 
 | Xbox | does | on the Wii |
 |---|---|---|
-| Left stick | move; in menus, move the pointer; also tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt |
+| Left stick | move; in menus, move the pointer; aim the cannon; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
 | Right stick | move the star pointer | Remote pointer |
 | Right stick click | center the pointer | |
 | A | jump, confirm, grab a pull star | A |
@@ -13,7 +13,7 @@
 | Right trigger | shoot star bits | B |
 | Left trigger | crouch, ground pound | Z |
 | White or Left stick click | center the camera | C |
-| D-pad | turn the camera, first person | D-pad |
+| D-pad | turn the camera, first person; jump between buttons in menus | D-pad |
 | Start | pause | + |
 | Start, held for a second | skip a movie and some cutscenes ([below](#skipping-u10)) | |
 | Back | port options | - |
@@ -57,11 +57,11 @@ Card I02: `src/sdk/wpad/`. The game's own `WPad` classes are unchanged. They get
 | B | Cancels, or spins while the star pointer's mode says Mario can be moved. The cannon counts as a menu: B gets out |
 | Start, Back | A tap counts as held for 14 steps, because the game pauses in the 12th. X and B don't spin for that long, since it doesn't pause while the Remote shakes. As on the Wii, there is no pause while A or the Remote's B is held in the 12th step |
 | Spin | A made-up shake that the game's swing test sees in the same step (Remote) or by the next (Nunchuk), once per press, for five to seven steps. The game can tell shakes apart from about 14 steps on; a faster press waits its turn |
-| Pointer | Always on screen, always level, 1 m away. Plain version: 0.8 s across, short ramp. In menus (`gxbRemoteInMenu`: title, file select, star select, pause, yes or no, picture book, galaxy map, domes) both sticks move it. The game gets no left stick there, and one that was steering Mario has to be let go first |
+| Pointer | Always on screen, always level, 1 m away. How it moves: [below](#making-the-pointer-feel-right). In menus (`gxbRemoteInMenu`: title, file select, star select, pause, yes or no, picture book, galaxy map, domes) both sticks move it. The game gets no left stick there, and one that was steering Mario has to be let go first |
 | Remote's speaker | There while the pad is. Its sounds come out of the TV ([audio.md](audio.md#the-remotes-speaker-a05)). At 0% in the settings it says it's off |
 | Battery, sleep, sensor bar | Never a problem |
 
-For other cards, all in `remote.h`: `remote_hooks.tilt` (I03), `remote_hooks.pointer` and `remote_players(2)` (I04), `remote_hooks.in_play`, `remote_hooks.in_menu`.
+For other cards, all in `remote.h`: `remote_hooks.tilt` (I03 uses it), `remote_hooks.pointer` and `remote_players(2)` (I04 uses both), `remote_hooks.in_play`, `remote_hooks.in_menu`.
 A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 
 **What reads what.** Files are in Petari's `src/Game/`. "Yes" means that the input reaches the game's own test functions, which
@@ -78,40 +78,105 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | Shake on vines, plants, fluff, launch stars | `Creeper`, `Plant`, `Fluff`, `SpinDriver`, `SuperSpinDriver` | X, B, Y | yes |
 | Shake, Remote only | `JumpBranch`, `WaterPlant`, `WaterRoad` | X, B | yes |
 | Shoot star bits | `StarPieceDirector` 472 to 503 | right trigger | yes |
-| Collect star bits, point at things | `StarPiece` 1078, `StarPointerUtil` | right stick | yes, plain (I04) |
-| Pull stars | `GCapture` 268 to 334: A holds, Z or a shake lets go | right stick, A, left trigger | yes, plain (I04) |
-| Sling pods, cocoons, webs: grab, pull, let go | `SlingShooter` 500, `SpaceCocoon` 486, `StringSpider` 652, `SpiderCoin` | hold A, right stick | yes, plain (I04) |
-| Blow the bubble | `BigBubble` 940; leave with Z, 596 | hold A, right stick; left trigger | yes, plain (I04) |
-| Point and hold B: tiles, rings, butterflies, feeding | `RevolvingWay`, `SnowFloorTile`, `SpinDriverOperateRing`, `Butterfly`, `TicoFat` | right trigger, right stick | yes, plain (I04) |
+| Collect star bits, point at things | `StarPiece` 1078, `StarPointerUtil` | right stick | yes |
+| Pull stars | `GCapture` 268 to 334: A holds, Z or a shake lets go | right stick, A, left trigger | yes |
+| Sling pods, cocoons, webs: grab, pull, let go | `SlingShooter` 500, `SpaceCocoon` 486, `StringSpider` 652, `SpiderCoin` | hold A, right stick | yes |
+| Blow the bubble | `BigBubble` 940; leave with Z, 596 | hold A, right stick; left trigger | yes |
+| Point and hold B: tiles, rings, butterflies, feeding | `RevolvingWay`, `SnowFloorTile`, `SpinDriverOperateRing`, `Butterfly`, `TicoFat` | right trigger, right stick | yes |
 | Turn the camera; look around, and back | `CameraLocalUtil` 297, 309; `CameraDirector` 665, 726; `MarioFpView` 156 | D-pad | yes |
 | Camera behind Mario | `CameraLocalUtil` 277, 285 | White, left stick click | yes |
 | Camera while paused | `CameraManPause` | left stick, White, left trigger | yes |
-| Cannon: aim, fire, get out | `MarioLauncher` 244, 251 | right stick, A, B | yes, plain (I04) |
-| Ride a ray | `SurfRay` 837 (tilt), 617, 789 (A), 1010 (shake) | left stick, A, X | A and X. **Tilt: I03** |
-| Roll a ball | `SphereAccelSensorController` 53, 61, 68 | left stick, A | A. **Tilt: I03** |
+| Cannon: aim, fire, get out | `MarioLauncher` 244, 251 | left or right stick, A, B | yes |
+| Ride a ray | `SurfRay` 837 (tilt), 617, 789 (A), 1010 (shake) | left stick, A, X | yes, see [Tilt](#tilt) |
+| Roll a ball | `SphereAccelSensorController` 53, 61, 68 | left stick, A | yes, see [Tilt](#tilt) |
 | The tutorials for both | `SurfRayTutorial` 49, `TamakoroTutorial` 108 | left stick | **I03** |
 | Pause and back | `PauseButtonCheckerInGame`, `PauseMenu` 285 | Start | yes |
 | Title: A and B together | `TitleSequenceProduct` 131 | A with B or right trigger | yes |
-| Menus: choose, back | `ButtonPaneController`, `FileSelector`, `ScenarioSelectLayout`, `GalaxyMapController`, `AstroDomeGalaxySelector` | left or right stick and A; B | yes. Without the pointer: I04 |
+| Menus: choose, back | `ButtonPaneController`, `FileSelector`, `ScenarioSelectLayout`, `GalaxyMapController`, `AstroDomeGalaxySelector` | D-pad, left or right stick, and A; B | yes, see [Menus without the pointer](#menus-without-the-pointer) |
 | Turn pages, scroll the star list, co-star help | `PictureBookLayout` 700, `PowerStarList` 786, `Manual2P` 108 | D-pad, or the arrows with the pointer | yes |
-| Co-star: hold enemies, help jump and spin, shoot | `isStarPointerPointing2P...`, `MarioActorPad` 91 to 147, 368 | second pad | works in tests, **off until I04** |
-| Zoom by moving the Remote closer | `CameraDPD` 106 to 127, with Z held | | no: the distance never changes. I04 if a stage turns out to use it |
+| Co-star: hold enemies, help jump and spin, shoot | `isStarPointerPointing2P...`, `MarioActorPad` 91 to 147, 368 | second pad | yes |
+| Zoom by moving the Remote closer | `CameraDPD` 106 to 127, with Z held | | no: the distance never changes |
 | HOME, 1, 2 | nothing the port keeps | L + R + Back + Black quits | |
 
 ## Making the pointer feel right
 
-This decides whether the port is fun, so I04 gets real tuning time with the owner.
+Card I04: `src/port/pointer.cpp` decides, `src/sdk/wpad/pointer_game.cpp` asks the game, and **every number is in one table with a sentence
+on each: `PointerFeel` in `include/gxb/pointer.h`**. Nobody has felt it on a console yet; the owner tunes it.
 
-- Speed grows with stick push, with a short ramp up. Default crosses the screen in about 0.8 s.
-- Light magnetism near things the game already marks as pointer targets, stronger for pull stars. Never moves a resting
-  pointer.
-- Star bits within a small radius of the pointer are collected, about the forgiveness a shaky hand gets on a Wii.
-- The pointer hides after 3 seconds without use, except where the game needs it.
-- Menus: the D-pad jumps between buttons, so no menu needs the pointer. The left stick moves the pointer like the right one.
+| | |
+|---|---|
+| Speed | 0.8 s from edge to edge with a full push, divided by the "Pointer speed" row. Half a push gives 3/8 of the speed. A push starts at 40% and is at full speed after 0.15 s |
+| Magnet | Within 40 pixels of a target the way of the pointer bends toward it, and on it the pointer goes at 65%. For pull stars 90 pixels, more bend, 45%. It only bends what the stick does: a pointer at rest never moves, and leaving isn't held back. A target behind a wall doesn't pull. The "Pointer magnet" row switches it off |
+| What is a target | Whatever asks in this step whether the pointer is on it and reacts to that: the game's own test. So nothing hidden or switched off is one, and there is no list to keep |
+| Star bits | Collected within 45 pixels of the pointer, not 15, for 3 seconds after the stick last moved it |
+| Hiding | After 3 seconds without right stick or right trigger. Never in menus, a dome, the cannon, a pod, a bubble, or while the game explains the pointer |
+| Right stick click | To the middle |
+| While A holds something | Pods, cocoons, webs, bubbles, a dome: both sticks move the pointer, without magnet |
+| Player 2 | Is there as soon as a second pad is, and gone with it, at any moment. No jumps between buttons; the game itself lets only player 1 choose |
 
-The hook is `gxb::remote_hooks.pointer` (see "The Remote the game sees"). Tilt stages use
-`SphereAccelSensorController` and the surfing code; give them a synthetic gravity vector from the stick. `SphereAccelSensorController` is
-built on top of a class named `SpherePadController`, so check first whether the stick version already does the job.
+It counts the game's steps, not a clock, and asks the game's collision for walls, not the picture. So a script gives the same state hash at any picture
+rate, and one that doesn't touch the pointer the same as before I04.
+
+**For the owner: what to try, and which number to change** (all in `PointerFeel`)
+
+| try | if it isn't right |
+|---|---|
+| Cross the screen, then stop on a star bit | too fast or slow: `cross_seconds`. Small steps overshoot: `curve` up, or `ramp_seconds` up. Feels heavy: `ramp_seconds` down |
+| Aim at a pull star while falling | misses: `star_reach`, `star_pull` up. Grabs the wrong one of two: both down |
+| Move past an enemy or a button without wanting it | sticks to it: `slow` toward 1, `pull` down |
+| Run through a row of star bits with the pointer near them | too few: `bit_reach` up. Collects by itself: down |
+| Let go for 3 seconds in a stage | vanishes too soon: `hide_seconds` |
+| Go through the file select and a galaxy map with the left stick | hard to stop on a button: `slow` down, `pull` up. The rows about speed count for both sticks |
+| The same with the D-pad | held too fast: `repeat_next` up. Lands on an unexpected button: say from which one and which way (`across_cost`, `crooked_cost`, `slant`) |
+
+### Menus without the pointer
+
+The D-pad jumps to the next button that way and the pointer goes with it; A presses it. Held, it goes on after 0.4 s. The pointer stays on
+its button when that moves, and back leads to where one came from. In every layout each button can be reached from each other one:
+`tests/input/test_pointer.cpp` checks that with 20,000 made-up ones.
+
+| menu | how |
+|---|---|
+| Title | A with B or right trigger |
+| File select | jumps between the six files. Then between the buttons of the file: start, copy, icon, delete, co-star help; Back or B. The brother's button too |
+| Icons, "yes" and "no" everywhere (talk, save, error questions) | jumps |
+| Co-star help | left and right turn the page, down goes to Back |
+| Pause | up and down; Start closes |
+| Try a comet again | jumps between its two buttons |
+| Star select | jumps between the stars and Back; B |
+| Galaxy map | jumps between galaxies, list and Back; B |
+| Star list | up and down scroll; B, or A on Back |
+| Picture book | left and right turn the page, A goes on, up or down to the close button; B |
+| Dome | jumps between galaxies and Back. With A held either stick turns the dome. Then start or Back; B |
+| Save and error windows without a question | nothing to choose: A, or they go by themselves |
+
+### Tilt
+
+Card I03: the left stick turns the made-up Remote, and the game reads it as it reads a real one. `src/port/tilt.cpp`, and **every number is in
+`TiltFeel` in `include/gxb/tilt.h`**. Nobody has felt it on a console yet.
+
+| | what the game's code wants | what the stick gives |
+|---|---|---|
+| Ray (`SurfRay::updateRotate`) | The Remote flat, twisted to the side. Steering is the sideways part of down: 1 on its side, up to 1.5 turned over. Under 0.106 nothing happens. Turning ends at 1.12 degrees a step, which 1.11 reaches | 0.106 to 1 at 100%: 1.01 degrees a step. 0.7 at 50%, 1.35 at 150%, which turns only 11% faster than 100% but gets there sooner |
+| Its lesson (`SurfRayTutorial`) | 0.65 to each side for 1.5 seconds, under 0.25 for straight on | reached at every strength |
+| Ball (`SphereAccelSensorController`) | The Remote upright, 10 degrees forward is level. From 5 to 25 degrees away from that, in any direction, is no push to full push | the whole range. A full push is always full speed; the strength decides how much half a push is |
+| Its lesson (`TamakoroTutorial`) | within 30 degrees of upright for a second | yes with the stick let go; not while it is pushed fully forward |
+
+- **Who holds it how**: the game's code says before it reads whether it is the ray or the ball (`gxb_tilt()`, four small patches). After ten steps
+  in which nobody asked, as in a pause or on a rail, the Remote goes back to level, so a ball doesn't start with a push.
+- **At most 9 degrees a step.** The game takes a change of 1 g within 0.1 s for a shake. X still shakes at any tilt.
+- `SpherePadController`, which the ball's class is built on, reads the stick itself. It isn't used: the lesson looks at the Remote, and the row
+  "Tilt strength" would need the same code again.
+- `python3 tests/input/run.py --only tilt` steers the game's own ray and ball along a made-up track and around corners, at 50, 100 and 150%.
+
+**For the owner: what to try, and which number to change** (all in `TiltFeel`). First the row "Tilt strength", which works at once.
+
+| try | if it isn't right |
+|---|---|
+| Surf straight on for a while | wanders: `dead` up |
+| Small corrections on the ray, then a tight bend | too nervous near the middle: `curve` up. Too lazy there: `curve` down. Bends too wide with a full push: `ray` up, 1.11 is the most that helps |
+| Weave from side to side | the ray lags behind the thumb: `turn_degrees` up, 9 is close to where a shake begins |
+| Roll the ball along a narrow path, then stop | too fast with half a push: `curve` up. The ball itself is slow to stop, as on a Wii: A doesn't brake, it jumps |
 
 Rumble maps to both motors with a strength setting. On-screen prompts that show a Wii Remote get Xbox button
 art that we draw ourselves (card U07, low priority).
@@ -157,6 +222,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Picture width, Picture height | 85% to 100%, auto (as on a Wii, [renderer.md](renderer.md)) | auto | at once |
 | Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
+| Pointer magnet | on, off | on | at once |
 | Rumble | 0% to 100% in tens | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |

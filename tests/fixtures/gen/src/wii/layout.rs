@@ -28,6 +28,8 @@ pub struct Layout {
     pub fonts: Vec<String>,
     /// Name, and names of panes.
     pub groups: Vec<(String, Vec<String>)>,
+    /// All panes in the middle, not in rows: for a layout that the game puts where a pane of another one is.
+    pub middle: bool,
 }
 
 const WHITE: [u8; 4] = [255; 4];
@@ -151,7 +153,11 @@ impl Layout {
             (place % 4) as f32 * 140.0 - 210.0,
             180.0 - (place / 4 % 8) as f32 * 50.0,
         ];
-        let at = if p.parent.is_some() { [0.0, 0.0] } else { at };
+        let at = if self.middle || p.parent.is_some() {
+            [0.0, 0.0]
+        } else {
+            at
+        };
         let mut b = pane(&p.name, &p.user, at, [128.0, 40.0]);
         let material = self.material_of(i);
         let corners = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];

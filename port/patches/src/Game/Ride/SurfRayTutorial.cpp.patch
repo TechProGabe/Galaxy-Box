@@ -1,0 +1,23 @@
+diff --git a/src/Game/Ride/SurfRayTutorial.cpp b/src/Game/Ride/SurfRayTutorial.cpp
+--- a/src/Game/Ride/SurfRayTutorial.cpp
++++ b/src/Game/Ride/SurfRayTutorial.cpp
+@@ -8,6 +8,9 @@
+ #include "Game/Util/ObjUtil.hpp"
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/TalkUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/tilt.h"
++#endif
+ 
+ namespace {
+     static const s32 sStepTalk = 150;
+@@ -46,6 +49,9 @@ SurfRayTutorial::SurfRayTutorial(LiveActor* pHost, TalkMessageCtrl* pTalkCtrl, c
+ }
+ 
+ bool SurfRayTutorial::update() {
++#ifdef GXB_PORT
++    gxb_tilt(WPAD_CHAN0, GXB_TILT_RAY);
++#endif
+     MR::getCorePadAcceleration(&mPadAccel, WPAD_CHAN0);
+     updateNerve();
+ 

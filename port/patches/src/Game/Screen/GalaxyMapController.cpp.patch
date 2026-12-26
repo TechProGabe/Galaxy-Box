@@ -1,7 +1,27 @@
 diff --git a/src/Game/Screen/GalaxyMapController.cpp b/src/Game/Screen/GalaxyMapController.cpp
 --- a/src/Game/Screen/GalaxyMapController.cpp
 +++ b/src/Game/Screen/GalaxyMapController.cpp
-@@ -101,10 +101,14 @@ void GalaxyMapController::init(const JMapInfoIter& rIter) {
+@@ -6,6 +6,9 @@
+ #include "Game/Screen/GalaxyMap.hpp"
+ #include "Game/Screen/GalaxyMapBackground.hpp"
+ #include "Game/Screen/GalaxyMapSelectButton.hpp"
++#ifdef GXB_PORT
++#include "Game/Screen/GalaxyMapTitle.hpp"
++#endif
+ #include "Game/Screen/PowerStarList.hpp"
+ #include "Game/Screen/WipeFade.hpp"
+ #include "Game/Util/DrawUtil.hpp"
+@@ -21,6 +24,9 @@
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <nw4r/lyt/drawInfo.h>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ namespace {
+     static const s32 sDisplayKeepFrame = 30;
+@@ -101,10 +107,14 @@ void GalaxyMapController::init(const JMapInfoIter& rIter) {
      {
          MR::CurrentHeapRestorer heapRestorer(MR::getSceneHeapGDDR3());
  
@@ -16,4 +36,14 @@ diff --git a/src/Game/Screen/GalaxyMapController.cpp b/src/Game/Screen/GalaxyMap
 +    if (MR::startFunctionAsyncExecuteOnMainThread(MR::Functor(this, &GalaxyMapController::capture), "GalaxyMapController::capture")) {
          MR::waitForEndFunctionAsyncExecute("GalaxyMapController::capture");
      }
+ 
+@@ -545,6 +555,9 @@ bool GalaxyMapController::tryPushBackButton() {
+ }
+ 
+ bool GalaxyMapController::tryChangeMode() {
++#ifdef GXB_PORT  // A beside everything changes the map. The line that says so is a stop for the D-pad
++    gxb_pointer_ask(mMap->mTitle, "Guidance", WPAD_CHAN0, true);
++#endif
+     if (mMapSelectButton->isDecidedList()) {
+         mMode = Mode_PowerStarList;
  

@@ -13,6 +13,7 @@
 #include "gxb/log.h"
 #include "gxb/pad.h"
 #include "gxb/skip.h"
+#include "gxb/tilt.h"
 #include "sdk/wpad/remote.h"
 
 // src/sdk/wpad/game.cpp; the host build has no game to ask.
@@ -286,8 +287,8 @@ void make_samples(s32 chan, Channel& ch, int count) {
     if (connected && gxb::remote_hooks.tilt) gxb::remote_hooks.tilt(chan, pad, down, nunchuk_down);
 
     f32 from_x = ch.x, from_y = ch.y;
-    auto pointer = gxb::remote_hooks.pointer ? gxb::remote_hooks.pointer : gxb::pointer_plain;
-    bool shown = connected && pointer(chan, pad, 1.0f / gxb::kStepsPerSecond, ch.x, ch.y);
+    auto pointer = gxb::remote_hooks.pointer;
+    bool shown = connected && (!pointer || pointer(chan, pad, 1.0f / gxb::kStepsPerSecond, ch.x, ch.y));
 
     for (int i = 1; i <= count; ++i) {
         accelerate(ch, down, ch.remote.sample(), kRemoteLimit, now.acc, now.acc_value, now.acc_speed);
@@ -343,6 +344,9 @@ void KPADInit() {
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
     gxb::remote_hooks.taken = gxb_skip_pad;
     gxb::remote_hooks.in_menu = gxbRemoteInMenu;
+    gxb::remote_hooks.pointer = gxb::pointer_step;
+    gxb::remote_hooks.tilt = gxb::tilt_step;
+    gxb::remote_players(2);  // the co-star's pad may come and go at any time
 #endif
 }
 
@@ -439,7 +443,9 @@ BOOL WPADIsSpeakerEnabled(s32 chan) {
 }  // extern "C"
 
 #ifdef GXB_HOST
-// The host build has no pads. A script or a test defines the real ones.
+// The host build has no game to ask (pointer_game.cpp).
+__attribute__((weak)) void gxb_pointer_scene(int, gxb::PointerScene*) {}
+// It has no pads either. A script or a test defines the real ones.
 extern "C" {
 __attribute__((weak)) void gxb_pad_poll() {}
 __attribute__((weak)) const GxbPad* gxb_pad_get(int) {

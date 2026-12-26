@@ -62,6 +62,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import loading_music  # noqa: E402
+import menus  # noqa: E402
 import movie  # noqa: E402
 import play  # noqa: E402
 import prof  # noqa: E402
@@ -853,6 +854,14 @@ def a_crowd(s):
             s.fail("the flare after a scene change: " + flare)
     if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
         s.fail("undrawn steps leave nothing out")
+
+
+@step("menus", developer=True)
+def menu_ways(s):
+    """From the title to the first stage by D-pad, by left stick and by right stick alone (I04)."""
+    text, wrong = menus.run(s.suite.exe, s.suite.options.build, s.suite.pack("stage"))
+    s.say(text.rstrip("\n"))
+    s.problems += wrong
 
 
 @step("shot", developer=True)

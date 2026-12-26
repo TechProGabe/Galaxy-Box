@@ -1,0 +1,27 @@
+diff --git a/src/Game/Screen/StarPointerLayout.cpp b/src/Game/Screen/StarPointerLayout.cpp
+--- a/src/Game/Screen/StarPointerLayout.cpp
++++ b/src/Game/Screen/StarPointerLayout.cpp
+@@ -20,6 +20,9 @@
+ #include <JSystem/JMath/JMATrigonometric.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <revolution/wpad.h>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ namespace {
+     // TODO: names
+@@ -539,6 +542,13 @@ void StarPointerLayout::draw() const {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    if (!gxb_pointer_shown(mPadChannel)) {
++        mBlur->hideAll();
++        return;
++    }
++#endif
++
+     drawDecoration();
+     LayoutActor::draw();
+     mNumber->draw();

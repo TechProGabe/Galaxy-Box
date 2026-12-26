@@ -154,6 +154,8 @@ When several people test on one computer, its steps can be shared out that way. 
 - in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
+- in a developer build: the way from the title to the first stage can't be gone with the D-pad, the left stick or the right stick alone
+  (`menus.py`);
 - a function doesn't return to where it was called from;
 - the graphics chip reads a texture, a vertex or a word of commands that the processor wrote and hasn't written back from its cache.
 
