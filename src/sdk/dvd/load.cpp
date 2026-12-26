@@ -27,6 +27,7 @@
 #include "gxb/watchdog.h"
 #include "sdk/dvd/archive.h"
 #include "sdk/dvd/dvd.h"
+#include "sdk/dvd/scene_files.h"
 #include "sdk/os/interrupt.h"
 
 // The same list under the game's names.
@@ -142,10 +143,13 @@ void read_ended(GxbPackRead* read) {
 
 [[noreturn]] void damaged(const char* name, const char* wrong) { gxb_fatal("%s is damaged: %s. Copy the GALAXY files again", name, wrong); }
 
-u8* take(const char* name, u32 bytes, int align, JKRHeap* heap) {
-    const u32 most = static_cast<u32>(heap->getMaxAllocatableSize(align < 0 ? -align : align));
-    if (most < bytes) gxb_log("[load] %s needs %lu bytes, its heap has %lu", name, bytes, most);  // alloc() below names the heap and stops
-    u8* block = static_cast<u8*>(JKRHeap::alloc(bytes, align, heap));
+u8* take(const char* name, u32 bytes, int align, JKRHeap*& heap) {
+    u8* block = gxb::dvd::take_for_scene(name, bytes, align, heap);
+    if (!block) {
+        const u32 most = static_cast<u32>(heap->getMaxAllocatableSize(align < 0 ? -align : align));
+        if (most < bytes) gxb_log("[load] %s needs %lu bytes, its heap has %lu", name, bytes, most);  // alloc() below names the heap and stops
+        block = static_cast<u8*>(JKRHeap::alloc(bytes, align, heap));
+    }
     if (!block) gxb_fatal("out of memory: %lu bytes for %s", bytes, name);
     if (!gxb_gpu_can_see(block)) gxb_fatal("%s went into memory that the GPU can't see: %p", name, block);
     return block;

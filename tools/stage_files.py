@@ -172,11 +172,12 @@ class Disc:
         return []
 
 
-def resident(root):
-    """What StationedFileInfo.cpp loads in the port, as paths."""
+def resident(root, port=ROOT / "src/sdk/dvd/scene_files.cpp"):
+    """What the port loads of the files in StationedFileInfo.cpp, as paths. The others are in a list of ours: the scenes load them."""
     text = (root / "System/StationedFileInfo.cpp").read_text(encoding="utf-8", errors="replace")
-    text = re.sub(r"#ifndef GXB_PORT.*?#endif", "", text, flags=re.S)
-    return {p.lower() for p in re.findall(r'"/([^"]+\.arc)"', text)}
+    ours = port.read_text(encoding="utf-8").split("kOfTheScene[] = {")[1].split("};")[0]
+    ours = [re.escape(p).replace(r"\*", ".*") for p in re.findall(r'"/([^"]+)"', ours)]
+    return {p.lower() for p in re.findall(r'"/([^"]+\.arc)"', text) if not any(re.fullmatch(pattern, p) for pattern in ours)}
 
 
 def scenarios(placed):

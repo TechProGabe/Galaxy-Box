@@ -20,7 +20,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select, and a galaxy with one planet. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, a galaxy with one planet, and an observatory. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -103,6 +103,8 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
+- in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
+  loaded, or a file is loaded while a scene runs (`[late]` in the log);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
   come on once, or comes and goes. With another build it says `NOT RUN`;

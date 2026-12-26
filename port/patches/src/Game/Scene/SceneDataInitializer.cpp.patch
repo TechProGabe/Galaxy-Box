@@ -1,0 +1,20 @@
+diff --git a/src/Game/Scene/SceneDataInitializer.cpp b/src/Game/Scene/SceneDataInitializer.cpp
+--- a/src/Game/Scene/SceneDataInitializer.cpp
++++ b/src/Game/Scene/SceneDataInitializer.cpp
+@@ -8,6 +8,8 @@
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/SceneUtil.hpp"
+ 
++void gxbRequestSceneFiles(const char*);  // src/sdk/dvd/scene_files.cpp
++
+ SceneDataInitializer::SceneDataInitializer() : NameObj("SceneDataInitializer") {
+     mFileLoader = nullptr;
+     mDataHolder = nullptr;
+@@ -16,6 +18,7 @@ SceneDataInitializer::SceneDataInitializer() : NameObj("SceneDataInitializer") {
+ void SceneDataInitializer::startStageFileLoad() {
+     mFileLoader = new StageFileLoader(MR::getCurrentStageName());
+     mFileLoader->startLoadingStageFile();
++    gxbRequestSceneFiles(MR::getCurrentStageName());
+ 
+     if (!MR::isStageDisablePauseMenu()) {
+         MR::mountAsyncArchive("/LayoutData/PauseMenu.arc", MR::getAproposHeapForSceneArchive(0.03f));

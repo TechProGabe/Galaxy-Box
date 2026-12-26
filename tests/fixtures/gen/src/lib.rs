@@ -45,11 +45,13 @@ impl Size {
             ),
             Size::Stage => concat!(
                 include_str!("../lists/stage.txt"),
-                include_str!("../lists/planet.txt")
+                include_str!("../lists/planet.txt"),
+                include_str!("../lists/observatory.txt")
             ),
             Size::Loud => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/observatory.txt"),
                 include_str!("../lists/sound.txt")
             ),
         }
