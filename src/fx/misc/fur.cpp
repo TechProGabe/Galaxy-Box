@@ -8,8 +8,6 @@
 #include <math.h>
 #include <string.h>
 
-#include <algorithm>
-
 #include "gxb/mem.h"
 #include "gxb/misc.h"
 #include "sdk/gx/backend.h"
@@ -65,12 +63,39 @@ struct Reader {
     }
 };
 
+bool before(const Pair& a, const Pair& b) { return a.position != b.position ? a.position < b.position : a.vertex < b.vertex; }
+
+// A heap sort: in place, and as quick on a mesh that is in order already
+void sort(Pair* p, uint n) {
+    const auto sink = [p](uint at, uint end) {
+        const Pair moved = p[at];
+        for (uint next; (next = at * 2 + 1) < end; at = next) {
+            if (next + 1 < end && before(p[next], p[next + 1])) next++;
+            if (!before(moved, p[next])) break;
+            p[at] = p[next];
+        }
+        p[at] = moved;
+    };
+    for (uint i = n / 2; i--;) sink(i, n);
+    for (uint end = n; end-- > 1;) {
+        const Pair last = p[end];
+        p[end] = p[0], p[0] = last;
+        sink(0, end);
+    }
+}
+
 // Which vertex speaks for a position, sorted by position
 struct Table {
     Pair* pair;
     uint count;
     Pair* find(uint16_t position) const {
-        Pair* const p = std::lower_bound(pair, pair + count, position, [](const Pair& a, uint16_t b) { return a.position < b; });
+        uint low = 0;
+        for (uint high = count; low < high;) {
+            const uint middle = (low + high) / 2;
+            if (pair[middle].position < position) low = middle + 1;
+            else high = middle;
+        }
+        Pair* const p = pair + low;
         return p != pair + count && p->position == position ? p : nullptr;
     }
 };
@@ -120,7 +145,7 @@ extern "C" void gxb_fur_make(void* stream, const GxbMesh* mesh, unsigned shape, 
     // The table lies in the back half of what will be the stream, so that this needs no memory of its own
     Table table = {reinterpret_cast<Pair*>(out) + n, 0};
     for (uint i = 0; i < n; i++) table.pair[i] = {position[i], static_cast<uint16_t>(i)};
-    std::sort(table.pair, table.pair + n, [](const Pair& a, const Pair& b) { return a.position != b.position ? a.position < b.position : a.vertex < b.vertex; });
+    sort(table.pair, n);
     for (uint i = 0; i < n; i++)
         if (i + 1 == n || table.pair[i + 1].position != table.pair[i].position) table.pair[table.count++] = table.pair[i];
     for (uint k = 0; k < mesh->shape_count; k++) {
