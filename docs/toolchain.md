@@ -52,7 +52,7 @@ The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the
 | `cmake/abi_flags.txt` | the flags our code and the game must share; read by CMake and by `tools/parse_petari.py` |
 | `CMakeLists.txt` | all other flags, the title ID, the main thread's stack size, which files get no LTO |
 | `cmake/rxdk.cmake` | the toolchain file: which compiler, for which target |
-| `cmake/xbe.cmake`, `check_xbe.cmake` | link line and `imagebld`; then the header check: 64 MB flag, stack, title ID, no `.eh_frame` |
+| `cmake/xbe.cmake`, `check_xbe.cmake` | link line, `imagebld` and `tools/xbe_header.py`; then the header check: 64 MB flag, stack, title ID, no `.eh_frame` |
 | `cmake/cxxabi.cpp` | the few C++ runtime symbols that are only in `libcpp.lib` |
 | `cmake/build_id.cmake` | version, commit and build kind for the log and the loading screen. A `+` means uncommitted changes |
 | `cmake/host.cmake` | the host build, see [below](#host-build) |
@@ -87,14 +87,31 @@ Things that cost time:
 - `libcppnothrow.lib` holds only `new` and `delete`. libxapi's USB code also wants two RTTI tables, which `cmake/cxxabi.cpp` supplies. Statics
   inside functions are built without a lock (`-fno-threadsafe-statics`), as on the Wii.
 - `-Wl,-S` keeps debug sections out of the XBE, `.buildid` too. `--build-id=none` alone doesn't.
-- The EXE is the same every time and in any folder. The XBE isn't: `imagebld` writes the time at 0x114 and 0x17C, signs the header, and stores
-  the full path of the EXE, which can contain your user name. `plain_header()` in `tools/package.py` takes all three out of the XBE of a
-  release. The one in `build-xbox` still has them, so **don't give that one to anybody**.
+- The EXE is the same every time and in any folder. What `imagebld` makes of it isn't, so its header is changed: [the next part](#the-xbes-header).
+  XBEs from before that change have the full path of the EXE in them, often with a user name. **Don't give those to anybody.**
 - SDK headers come in with `-isystem`, which hides their own warnings.
 - `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
   [performance.md](performance.md). The tool has its own pin, `port/pgo/tool.json`, and its own mirror release, `pgo-1`: `python3 tools/pgo.py --make-mirror`
   collects the files, and `--mirror-only` works as in `setup.py`.
 - More traps, found by Team Resurgent's ports: [lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain).
+
+### The XBE's header
+
+`imagebld` writes things into the header that we don't want, and has no options for them. `tools/xbe_header.py` runs right after it in every build
+and makes `default.xbe` from its file, which is then deleted:
+
+| place in the header | `imagebld` | ours |
+|---|---|---|
+| 0x004, 256 bytes | a signature over the header | zeros. It can't be made again, and nxdk writes zeros for every program |
+| 0x114, and 0x004 in the certificate | the time of the build | the time of the commit. With uncommitted changes, the time of the commit they are based on; the `+` in the build's name says that there were some. Without git, 0 |
+| 0x14C, 0x150: the EXE's path and name | the full path | `default.exe` |
+| 0x170, 0x174: a picture and its size | a wordmark of Microsoft's, 690 bytes | GALAXY-BOX in the loading screen's letters, 447 bytes. `--show` prints it |
+
+The picture is 100 x 17 pixels of 16 grays, row by row, in runs. Bit 0 set: one byte, with the length in bits 1 to 3 and the gray in bits 4 to 7.
+Otherwise bit 1 is set: two bytes, the low one first, with the length in bits 2 to 11 and the gray in bits 12 to 15.
+
+The path and the picture are the last things in the header, so only they move, and `SizeOfHeaders` (0x108) gets smaller. The script knows this one
+layout. With any other it stops the build, says what is different, and leaves no `default.xbe`. The check `header` looks at the result.
 
 ## Developing on Mac and Windows
 
@@ -374,6 +391,7 @@ Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 
 | `unwind` | EXE, XBE, map | `.eh_frame` |
 | `size` | XBE | over 7,864,320 bytes (7.5 MB) in memory: the header and all preloaded sections, in whole pages |
 | `limit64` | XBE | missing 64 MB flag, or code that differs from the EXE next to it |
+| `header` | XBE | a path, a signature or a picture that isn't ours in [its header](#the-xbes-header), or another layout |
 | `stubs` | map, EXE | a stub not in `tools/checks/stubs.txt`; a call to a missing function |
 | `imports` | map, EXE | an import pointer that the linker made to our own code (`--wrap` with `__imp_`), and a function that goes through the one to itself |
 

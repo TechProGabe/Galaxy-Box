@@ -10,8 +10,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(1, str(Path(__file__).resolve().parents[2]))
 import binary
 import common
+import xbe_header
 from binary import Build, Libraries, Xbe, newer_than_sse1
 
 TARGET = ["-target", "i686-pc-windows-gnu", "-march=pentium3"]
@@ -24,10 +26,20 @@ def make_xbe(sections, flags=4):
     head[:4] = b"XBEH"
     struct.pack_into("<3I", head, 0x104, base, len(head), 0)
     struct.pack_into("<3I", head, 0x11C, len(sections), base + table, flags)
+    # What tools/xbe_header.py looks at: a certificate, the EXE's path, our picture, and nothing behind it
+    path, picture = 0xA00, xbe_header.picture()
+    struct.pack_into("<I", head, 0x108, (path + 12 + len(picture) + 3) & ~3)
+    struct.pack_into("<I", head, 0x110, 0x178)
+    struct.pack_into("<I", head, 0x118, base + 0x178)
+    struct.pack_into("<3I", head, 0x14C, base + path, base + path, base + 0x9E0)
+    struct.pack_into("<4I", head, 0x164, base + 0x9F8, 0, 0, base + path + 12)
+    struct.pack_into("<I", head, 0x174, len(picture))
+    head[path:path + 12] = b"default.exe\0"
+    head[path + 12:path + 12 + len(picture)] = picture
     body, name_at = b"", 0x800
     for i, (name, preload, address, size, contents) in enumerate(sections):
-        struct.pack_into("<6I", head, table + 56 * i, 4 | (2 if preload else 0), address, size, len(head) + len(body),
-                         len(contents), base + name_at)
+        struct.pack_into("<9I", head, table + 56 * i, 4 | (2 if preload else 0), address, size, len(head) + len(body),
+                         len(contents), base + name_at, 0, base + 0x9F0, base + 0x9F2)
         head[name_at:name_at + len(name)] = name.encode()
         name_at += len(name) + 1
         body += contents
@@ -49,6 +61,21 @@ class Header(unittest.TestCase):
     def test_limit64(self):
         self.assertEqual(self.check(binary.check_limit64, [], flags=5), [])
         self.assertEqual(self.check(binary.check_limit64, [], flags=1), ["limit64"])
+
+    def test_header(self):
+        good = make_xbe([(".text", True, 0x11000, 4, b"code")])
+        path = struct.unpack_from("<I", good, 0x14C)[0] - 0x10000
+        for planted, wanted in ((None, None), ((0x10, b"signed"), "signature"), ((path, b"/home/me/default.exe\0"), "isn't laid out"),
+                                ((path + 12, b"\x11"), "isn't laid out|picture"), ((0xFF0, b"more"), "isn't laid out")):
+            data = bytearray(good)
+            if planted:
+                data[planted[0]:planted[0] + len(planted[1])] = planted[1]
+            build = Build("nowhere")
+            build._cache = {"xbe": Xbe(bytes(data))}
+            found = list(binary.check_header(build))
+            self.assertEqual([f.rule for f in found], ["header"] if planted else [])
+            if planted:
+                self.assertRegex(found[0].problem, wanted)
 
     def test_not_an_xbe(self):
         with self.assertRaises(ValueError):
