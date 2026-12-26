@@ -8,18 +8,41 @@
 | RXDK-SDK (headers, libs), v1.3.21 | `0a46d407f9edcde6f0694cd4c012875ffedbd54c` |
 | RXDK-Tools `rxdk-managed-linux-x64.zip`, v1.3.21 | SHA-256 `8846e35c6964f1fab2cc7904e75014e112d5df15b449737741f17056d1cea75d` |
 | RXDK LLVM `xbox-linux-x64.zip`, reports clang 24.0.0git | SHA-256 `d692e6bafd34100361e7a7f92327e1dc5031c020f65dfa14781c7348e8b3fc52` |
+| .NET runtime 8.0.34, CMake 4.5.2, Ninja 1.13.2 | in `tools/pins.json` |
+
+`tools/pins.json` holds every hash, for all four systems, and is what the scripts read.
 
 Both zips come from releases tagged `latest` that upstream overwrites on every push, so a pinned hash
-will stop matching one day. F01 mirrors them, for all four systems, as assets on a `toolchain-1` release in this repo, keeps
-their license files, and has CI download from there and check the hash. RXDK-SDK is an ordinary git
-checkout at its commit.
+will stop matching one day. So every zip, for all four systems, is also an asset on the `toolchain-1` release of this repo, with
+license files and `SOURCES.txt`. RXDK-SDK is an ordinary git checkout at its commit.
+
+`setup.py` looks for each file in this order and checks its SHA-256 wherever it came from:
+
+1. `mirror-toolchain-1/` in the cache folder, if it exists
+2. our release: with `GH_TOKEN` or `GITHUB_TOKEN` if set, otherwise with a signed-in `gh`. The repo is private, so it needs one of them
+3. the upstream URL. `--mirror-only` skips this step; CI always uses it
+
+A file that doesn't match stops setup with exit code 3; nothing is installed. Tool folders have the pin in their name, so changing a pin
+installs next to the old one and worktrees with different pins can share the cache.
+
+**Changing a pin:** edit `pins.json` and raise the mirror tag (`toolchain-2`), since released files are never replaced. Then run
+`python3 tools/setup.py --make-mirror`, which collects all files, licenses, `SOURCES.txt` and `SHA256SUMS` in one folder, and upload that
+folder's contents as the new release before pushing.
 
 The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the newer repos above.
 
-## Proven on Linux
+## Proven on Linux and Apple Silicon
 
 A C++ program with virtual calls, D3D8 device creation and ThinLTO built into a valid XBE on Ubuntu
-with these commands. It has not been run on a console yet; that is F02.
+with these commands. It has not been run on a console yet; that is F02. `tools/build.py` does the same for
+`tests/toolchain/main.cpp`, and has been run on an Apple Silicon Mac, with these differences:
+
+- No `libcpp.lib`. The example links without it and has no `.eh_frame`.
+- `-Wl,-mllvm,-emulated-tls`, needed with LTO ([lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain)).
+- `-Wl,--no-insert-timestamp`, `-Wl,--build-id=none` and a relative source path, so the EXE is the same every time. The XBE is not:
+  `imagebld` writes the time at 0x114 and 0x17C and signs the header, and its help lists no option for that. Everything else
+  is identical between runs. F06 needs to deal with this.
+- SDK headers come in with `-isystem`, which hides their own warnings.
 
 ```bash
 CF="-target i686-pc-windows-gnu -O2 -march=pentium3 -mlong-double-64 -fdwarf-exceptions \
@@ -40,9 +63,12 @@ DOTNET_ROOT=$DOTNET imagebld /in:$PWD/main.exe /out:$PWD/default.xbe /LIMITMEM /
 Things that cost time:
 
 - `-nostdinc` also drops clang's own headers, hence the `-isystem` line.
-- `imagebld` needs a .NET runtime. One ships in the managed zip under `runtime/`.
+- `imagebld` needs a .NET 8 runtime. The managed zip has one under `runtime/`, but on Windows it is an installer that changes the whole
+  system. We pin Microsoft's plain archives instead; for Apple Silicon it is the same file as the one in the zip.
 - `/LIMITMEM` sets the XBE's 64 MB flag. Always pass it.
-- The zips lose their execute bits. `chmod +x` the `bin/` and `tools/` folders.
+- The LLVM zips have no execute bits. `setup.py` sets them on every program and script.
+- Python from python.org has no TLS certificates on a Mac until an extra step is run. `setup.py` uses the system's.
+- The `python3` that comes with Apple's tools is 3.9. `setup.py` says so and stops.
 - The entry point is `start`. The linker's two "Resolving xbox_start_main" warnings are harmless.
 - `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
   [performance.md](performance.md).
@@ -54,7 +80,7 @@ Both are first-class. Anything a developer runs must work on Windows 10/11 and o
 plain terminal, with no Visual Studio, WSL or Docker needed to make an XBE.
 
 RXDK publishes its compiler and tools for `windows-x64`, `macos-arm64`, `macos-x64` and `linux-x64`; all eight downloads were checked
-to exist. Only the Linux ones have been run for this plan. F06 proves the others.
+to exist. The Linux and Apple Silicon ones have been run. F06 proves the others.
 
 ```bash
 python3 tools/setup.py     # once: downloads the pinned tools for this computer, checks hashes
@@ -73,8 +99,9 @@ On Windows, use `py` instead of `python3`.
 | No symlinks, no names that differ only by case, no path over 120 characters in the repo | Windows and default Mac drives. Petari has none of these problems at the pinned commit |
 | The same commit gives the same XBE on every system | F06 compares; if a difference can't be removed, releases come only from CI |
 
-CI runs `setup.py` and `build.py` on `windows-latest`, `macos-latest` and `ubuntu-24.04` for changes to the tools or build files, and on Ubuntu alone for
-everything else.
+CI runs `setup.py` and `build.py` on Ubuntu for every push, and on `windows-latest` and `macos-latest` too when a push to `dev` changes the
+tools or build files, or when the workflow is started by hand. New build files must be added to the list in `ci.yml`'s "Did tools or build
+files change?" step.
 
 ## Building Petari for x86
 
@@ -124,7 +151,7 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 
 | file | runs on | does |
 |---|---|---|
-| `ci.yml` | every push to `dev` and `main`; also Mac and Windows when build files change | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
+| `ci.yml` | every push to `dev` and `main`; also Mac and Windows when a push to `dev` changes build files | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
 | `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
 | `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
 
