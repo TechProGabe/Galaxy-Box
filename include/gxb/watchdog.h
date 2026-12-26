@@ -19,6 +19,10 @@ void gxb_watchdog_loading(int on); // calls nest
 // four times a second, and must not wait for anything. Yes leads to the dashboard.
 void gxb_watchdog_reset_buttons(int (*held)(void));
 
+// With every read of the pads: are both triggers of one down? Then the black box says so at once, because the player may be about to press
+// Back and Black too, and a softmod answers that by resetting the console before we know it. The next start then doesn't call it a crash.
+void gxb_watchdog_triggers(int down);
+
 // Before leaving on purpose: marks the run as ended well, gives the LED back, writes the log out.
 void gxb_watchdog_stop(void);
 

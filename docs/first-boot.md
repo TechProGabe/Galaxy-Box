@@ -71,8 +71,8 @@ With the FTP program, fetch this file:
 
 `E:\UDATA\47580001\boot.log`
 
-If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program twice, also send `boot_prev.log` from the same
-folder: that's the run before. The log has no personal data: build, kernel version, memory, video mode and button presses.
+If it isn't there, look for `boot.log` beside `default.xbe`. If you started the program more than once, also send `boot_prev.log` from the
+same folder, the run before, and `boot_2.log` to `boot_8.log`, which are older and older. The log has no personal data: build, kernel version, memory, video mode and button presses.
 
 Send the log with these answers:
 
@@ -209,7 +209,9 @@ Only after the first boot worked. It draws fourteen test pages made by code and 
 4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
    real hang.
 5. If the picture freezes, wait 70 seconds, turn the console off and on, and send `hang.log` too.
-6. Build again without the option before the next test.
+6. If GPU ERROR appears, wait 10 seconds, hold **L + R + Back + Black**, and send `boot.log` and `hang.log`. `hang.log` can also be there without
+   a freeze: its lines with `[chip]` are notes about the graphics chip.
+7. Build again without the option before the next test.
 
 `python3 tests/nv2a/run.py --pictures DIR` saves the pages as they should look.
 

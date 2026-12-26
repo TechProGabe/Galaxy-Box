@@ -315,6 +315,9 @@ void gxb_clear_picture(unsigned rgba, unsigned depth) {
 }
 int gxb_stencil(int use) { return draw_stencil((uint8_t)use); }
 void gxb_stencil_clean(void) { draw_stencil_clean(); }
+void gxb_copy_bends(const void* image, int yes) {
+    if (hw.drv && hw.drv->copy_bends) hw.drv->copy_bends(image, yes);
+}
 void gxb_copy_done(const void* image) {
     if (!hw.drv || !hw.drv->copy_done) return;
     hw.drv->copy_done(image);

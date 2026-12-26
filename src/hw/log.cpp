@@ -42,7 +42,9 @@ void add(const char* format, va_list args, bool fact) {
 void writer(void*) {
     for (;;) {
         sleep_ms(50);
-        if (log_behind() && !crashed) log_write(false);
+        if (!log_behind() || crashed) continue;
+        Undisturbed until_written;
+        log_write(false);
     }
 }
 
@@ -59,6 +61,27 @@ NTSTATUS mount_e() {
     RtlInitAnsiString(&device_name, device);
     return IoCreateSymbolicLink(&link_name, &device_name);
 }
+
+struct LogFolder {
+    static void path(uint32_t age, char (&out)[64]) {
+        char name[16];
+        core::log_name(age, name);
+        strcpy(out, GXB_DATA_DIR "\\");
+        strcat(out, name);
+    }
+    void remove(uint32_t age) const {
+        char at[64];
+        path(age, at);
+        DeleteFileA(at);
+    }
+    // Only the name in the folder changes, so a power cut leaves the file under one of the two
+    core::Moved move(uint32_t age) const {
+        char from[64], to[64];
+        path(age, from), path(age + 1, to);
+        if (MoveFileA(from, to)) return core::Moved::kYes;
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? core::Moved::kNothingThere : core::Moved::kInTheWay;
+    }
+};
 
 HANDLE create(const char* path) {
     return CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -143,14 +166,16 @@ int gxb_log_open(void) {
     NTSTATUS mounted = mount_e();
     CreateDirectoryA("E:\\UDATA", nullptr);
     CreateDirectoryA(GXB_DATA_DIR, nullptr);
-    DeleteFileA(GXB_DATA_DIR "\\boot_prev.log");
-    MoveFileA(GXB_DATA_DIR "\\boot.log", GXB_DATA_DIR "\\boot_prev.log");
+    const uint64_t before = gxb_time_ns();
+    core::shift_logs(LogFolder());
+    const uint32_t moved_us = static_cast<uint32_t>((gxb_time_ns() - before) / 1000u);
     log_file = create(GXB_DATA_DIR "\\boot.log");
     DWORD error = GetLastError();
     on_e = log_file != INVALID_HANDLE_VALUE;
     if (!on_e) log_file = create("D:\\boot.log");
     gxb_log_fact("Galaxy-Box %s, title %s", gxb_build_name, GXB_TITLE_ID_TEXT);
     say_build();
+    if (on_e) gxb_log("older logs moved on in %u us", moved_us);
     SYSTEMTIME now;
     GetLocalTime(&now);
     gxb_log("console date %04u-%02u-%02u %02u:%02u", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute);

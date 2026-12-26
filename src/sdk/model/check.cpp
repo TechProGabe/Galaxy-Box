@@ -266,18 +266,22 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
 // J3D walks this list with itself for each level and hangs its joints, materials and shapes together as it goes: anything there twice
 // would make a circle, and everything has to have something to hang on.
 void hierarchy(const Block& b, const uint32_t counts[3]) {
-    constexpr uint32_t kDepth = 64, kMost = 4096;
+    // J3D's functions call themselves here, on a thread with 64 KB of stack when a scene is built: makeHierarchy() for each level, with
+    // 48 bytes, and recursiveCalc() from a joint to its first child and to its next sibling, with 136. So 12 KB and 34 KB at most, never
+    // both at once. The Wii has no limit; the disc's deepest model needs more than 64 levels.
+    constexpr uint32_t kDepth = 256, kChain = 256, kMost = 4096;
     uint8_t seen[3][kMost / 8];
     __builtin_memset(seen, 0, sizeof seen);
     uint32_t p = b.table(0x14, 1, 4, "hierarchy"), level = 0, placed[3] = {};
     bool owner[kDepth + 1] = {}, joint[kDepth + 1] = {}, material[kDepth + 1] = {};
+    uint16_t chain[kDepth + 1] = {};  // how deep recursiveCalc() is at the last joint of a level
     for (;; p += 4) {
         const uint32_t kind = b.u16(p), n = b.u16(p + 2);
         if (!kind) break;
         if (kind == 1) {
             if (level == kDepth) b.bad("levels", level);
             ++level;
-            owner[level] = joint[level - 1] || owner[level - 1], joint[level] = false, material[level] = false;
+            owner[level] = joint[level - 1] || owner[level - 1], joint[level] = false, material[level] = false, chain[level] = chain[level - 1];
             continue;
         }
         if (kind == 2) {
@@ -291,7 +295,10 @@ void hierarchy(const Block& b, const uint32_t counts[3]) {
         if (n >= counts[which] || n >= kMost) b.bad("a node's number", n);
         if (seen[which][n / 8] >> (n % 8) & 1) b.bad("a node twice", n);
         seen[which][n / 8] |= uint8_t(1u << (n % 8)), ++placed[which];
-        if (!which) joint[level] = true;
+        if (!which) {
+            if (++chain[level] > kChain) b.bad("joints that hang on each other", n);
+            joint[level] = true;
+        }
         else if (!owner[level]) b.bad("a node without a joint", n);
         else if (which == 1) material[level] = true;
         else if (!material[level]) {

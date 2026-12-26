@@ -144,6 +144,7 @@ void write(void*) {
     for (bool last = false; !last && !crashed;) {
         last = finished;
         if (!last) sleep_ms(500);
+        Undisturbed until_written;
         while (tail != head) {
             const uint32_t from = tail % kRoom, there = head - tail, count = there < kRoom - from ? there : kRoom - from;
             write_at(file, ring + from, count * 4, at);

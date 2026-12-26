@@ -1,7 +1,17 @@
 diff --git a/src/Game/Screen/CaptureScreenDirector.cpp b/src/Game/Screen/CaptureScreenDirector.cpp
 --- a/src/Game/Screen/CaptureScreenDirector.cpp
 +++ b/src/Game/Screen/CaptureScreenDirector.cpp
-@@ -16,7 +16,11 @@ namespace {
+@@ -7,6 +7,9 @@
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
+ #include <cstring>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace {
+     const TimingInfo cTimingInfo[] = {{"GameScreen", 32, true, 1}, {"Indirect", 1, false, 0},    {"Camera", 4, true, 1},
+@@ -16,7 +19,11 @@ namespace {
  CaptureScreenDirector::CaptureScreenDirector() : NameObj("画面キャプチャ"), _C(nullptr), mTimingType("Indirect"), mTexture(nullptr), _18(false) {
      MR::CurrentHeapRestorer heapRestorer(MR::getStationedHeapGDDR3());
  
@@ -13,3 +23,13 @@ diff --git a/src/Game/Screen/CaptureScreenDirector.cpp b/src/Game/Screen/Capture
  }
  
  void CaptureScreenDirector::captureIfAllow(const char* pName) {
+@@ -33,6 +40,9 @@ void CaptureScreenDirector::capture() {
+     GXRenderModeObj* pRenderModeObj = JUTVideo::getManager()->getRenderMode();
+ 
+     GXSetCopyFilter(GX_FALSE, pRenderModeObj->sample_pattern, GX_FALSE, pRenderModeObj->vfilter);
++#ifdef GXB_PORT
++    gxb_copy_bends(mTexture->mImage, _C == nullptr);  // asked for by name: a still picture, for a wipe or a layout
++#endif
+     mTexture->capture(0, 0, GX_TF_RGB565, false, 0);
+     GXSetCopyFilter(GX_FALSE, pRenderModeObj->sample_pattern, GX_TRUE, pRenderModeObj->vfilter);
+ }

@@ -6,7 +6,7 @@
 
 pacer    which steps a picture gets, over simulated hours, and the choice of the screen mode
 loop     src/sdk/vi/vi.cpp against a model of the Wii's; then the game's own frameLoop, MainLoopFramework, JUTVideo and JUTXfb on
-         src/port/frame.cpp, with a made-up screen and GPU in virtual time
+         src/port/frame.cpp and frame_skip.cpp, with a made-up screen and GPU in virtual time
 """
 import argparse
 import json
@@ -66,9 +66,10 @@ def loop(cxx, folder):
     for number, source in enumerate(sources):
         objects.append(folder / f"{number}.o")
         run([cxx, "-x", "c++", *flags, "-c", source, "-o", objects[-1]])
-    objects.append(folder / "frame.o")
-    run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *CHECKED, "-I", ROOT / "include", "-c", ROOT / "src/port/frame.cpp",
-         "-o", objects[-1]])
+    for name in ("frame", "frame_skip"):
+        objects.append(folder / f"{name}.o")
+        run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *CHECKED, "-I", ROOT / "include", "-c", ROOT / f"src/port/{name}.cpp",
+             "-o", objects[-1]])
     run([cxx, *CHECKED, *objects, "-o", folder / "loop"])
     print(run([folder / "loop"]), end="")
 

@@ -12,3 +12,7 @@ rdtsc libd3d8.lib:D3D::CMiniport::VBlank() # only fills swap callback times
 rdtsc libd3d8.lib:D3D::CMiniport::SoftwareMethod(unsignedlong) # only fills swap callback times
 
 # S02 replaces these. The entries end when its file is there, and then linking RXDK's versions fails.
+
+# The linker gives the libraries our function (src/hw/chip_error.cpp) for the kernel's DbgPrint, as --wrap is meant to. It takes their text and
+# never goes on to the kernel's. ___wrap_DbgPrint:itself, which hung before main, is not allowed.
+imports ___wrap_DbgPrint # what the libraries call for DbgPrint

@@ -12,6 +12,7 @@
 
 #include <deque>
 #include <functional>
+#include <array>
 #include <map>
 #include <random>
 #include <string>
@@ -75,8 +76,32 @@ struct Machine {
         return nullptr;
     }
 
+    /* The GPU keeps the lines of memory that it fetched vertices from, and fetches ahead, so that what the CPU writes there later isn't
+     * seen until BREAK_VERTEX_BUFFER_CACHE. How large and how many they are on the console isn't known: here none ever goes. */
+    enum { LINE = 64, AHEAD = 1 };
+    bool caches = false;
+    uint32_t stale = 0;                           /* vertices drawn from a line that has changed since */
+    std::map<uint32_t, std::array<uint8_t, LINE>> lines;
+    uint8_t vertex_[LINE];
+    const uint8_t* vertex(uint32_t gpu, uint32_t n) {
+        const uint8_t* const now = fetch(gpu, n);
+        if (!caches) return now;
+        for (uint32_t at = gpu / LINE; at <= (gpu + n - 1) / LINE + AHEAD; at++) {
+            if (lines.count(at)) continue;
+            for (const Region& r : regions)
+                if (at * LINE >= r.gpu && at * LINE + LINE <= r.gpu + r.size) memcpy(lines[at].data(), r.cpu + (at * LINE - r.gpu), LINE);
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            const auto it = lines.find((gpu + i) / LINE);
+            vertex_[i] = it == lines.end() ? now[i] : it->second[(gpu + i) % LINE];
+        }
+        stale += memcmp(vertex_, now, n) != 0;
+        return vertex_;
+    }
+
     void method(uint32_t m, uint32_t v) {
         words++;
+        if (m == 0x1710) lines.clear();
         if (m >= 0x0B00 && m < 0x0B80) {
             if (nv.iload >= 136) fail("instruction past the end", nv.iload);
             if (((m >> 2) & 3) != nv.iword) fail("instruction words out of order", m);
@@ -156,6 +181,14 @@ struct Machine {
 };
 inline Machine* machine;
 
+/* Direct3D may write a fence before the next chunk, and the GPU refuses one inside a draw */
+inline void whole_draws(const uint32_t* w, const uint32_t* end) {
+    bool inside = false;
+    for (; w < end; w += (*w & 3) == 2 ? 1 : 1 + (*w >> 18 & 0x7FF))
+        if ((*w & 3) != 2 && (*w & 0x1FFC) == 0x17FC) inside = w[1] != 0;
+    if (inside) fail("a chunk ends inside a draw");
+}
+
 inline uint32_t* d_room(uint32_t n) {
     if (machine->room_open) fail("room asked for twice");
     if (n > kMaxRoom) fail("too much room asked for", n);
@@ -170,6 +203,7 @@ inline void d_pushed(uint32_t* end) {
     if (end < m.room_ || end > m.room_ + kMaxRoom) fail("more pushed than there was room for", end - m.room_);
     for (int i = 0; i < 8; i++) if (m.room_[kMaxRoom + i] != 0xAAAAAAAA) fail("written past the room");
     if (end > m.room_) m.queue.emplace_back(m.room_, end), m.pushed_chunks++;
+    whole_draws(m.room_, end);
     if (m.hold) return;
     if (!m.lag) m.finish();
     else if (m.rng() % 8 == 0) m.run_to(m.run_chunks + m.rng() % (m.pushed_chunks - m.run_chunks + 1));

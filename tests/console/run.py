@@ -24,6 +24,9 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
     while a scene runs, and there is room in the list of files that a scene asks for
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
+  - from there a scene change to a stage with a crowd of enemies and things: the flare of the last stage's bright object doesn't shine in
+    the new one before that one's own is seen. With work left out in undrawn steps (src/port/frame_skip.cpp) and without: the same
+    state hash and the same pictures, with two and with up to four steps in a picture, and more pictures when the processor is slow
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py. With GXB_START_GAME=1 only the stage is left out. What this can't show is in docs/testing.md,
@@ -60,6 +63,8 @@ BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalax
 # Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
 # is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
 LATE = {}
+CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
+    f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
@@ -102,15 +107,30 @@ def compare(name, parts, update):
             f"{max(columns) * 16 + 16}, y {min(rows) * 16} to {max(rows) * 16 + 16}. See it with --out; if it's right, --update")
 
 
+def flares(details, step):
+    """The three parts of the lens flare at that step: name, is it dead, nerve, for how many steps."""
+    return sorted((name, flags[1] == "1", nerve, int(steps)) for key, (name, flags, nerve, _, steps, *_) in statehash.actors(details).items()
+                  if key[1] == step and name in ("レンズフレアリング", "グレア（円形）", "グレア（ライン）"))
+
+
 def flare_blinks(details):
     """The lens flare (src/fx/query.cpp) says how long it has been as it is. Empty: since before the first of the two steps, and on."""
-    seen = [sorted((name, nerve, int(steps)) for name, _, nerve, _, steps, *_ in part if name in ("レンズフレアリング", "グレア（円形）", "グレア（ライン）"))
-            for part in ([a for key, a in sorted(statehash.actors(details).items()) if key[1] == step] for step in sorted({k[1] for k in statehash.actors(details)}))]
+    seen = [[(name, nerve, steps) for name, _, nerve, steps in flares(details, step)] for step in FLARE]
     if len(seen) != 2 or len(seen[0]) != 3 or len(seen[1]) != 3:
         return f"it isn't there: {seen}"
     if [(name, nerve, steps + FLARE[1] - FLARE[0]) for name, nerve, steps in seen[0]] != seen[1]:
         return f"it changed: {seen}"
     return ""
+
+
+def flare_stays_behind(details):
+    """After a scene change. Empty: the flare is off at the new stage's second step, and comes on once after it."""
+    early, late = flares(details, 2), flares(details, FLARE[0])
+    if len(early) != 3 or not all(dead for _, dead, _, _ in early):
+        return f"it is on before its bright object can have been seen: {early}"
+    if any(dead or steps >= FLARE[0] - 2 for _, dead, _, steps in late):
+        return f"it didn't come on after that: {late}"
+    return flare_blinks(details)
 
 
 def loudest(sound, start, end):
@@ -385,6 +405,24 @@ def main():
             if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
                 problems.append("that is more than such jumps can take, or something else is behind the last function")
             problems += rounds(run, quiet)
+
+            crowd = {}
+            for work, first in (("left out", ""), ("done", "0 whole\n")):  # the work that no picture shows
+                for name, every, seconds, more in (("quick", 3, 3, ()), ("slow", 0, 6, ("cpu=24",))):
+                    crowd[work, name] = run(every, *more, until=f"HeavensDoorGalaxy+{seconds}", script=first + CROWD)
+            for name in ("quick", "slow"):
+                (lean, seen, _), (whole, others, _) = crowd["left out", name], crowd["done", name]
+                a, b = (statehash.read(r.states, "") for r in (lean, whole))
+                steps, difference = min(len(a[-1][1]), len(b[-1][1])), statehash.compare(a, b)
+                print(f"a stage with a crowd, {name}, {steps} steps with undrawn work left out and with all of it: {len(lean.pictures)} and "
+                      f"{len(whole.pictures)} pictures; {difference or 'the same state'}")
+                if difference or steps < 100 or seen != others:
+                    problems.append("work that a step leaves out is missed" if difference or seen != others else "too few steps with a crowd")
+                flare = flare_stays_behind(lean.details.decode("ascii"))
+                if flare:
+                    problems.append("the flare after a scene change: " + flare)
+            if len(crowd["left out", "slow"][0].pictures) <= len(crowd["done", "slow"][0].pictures):
+                problems.append("undrawn steps leave nothing out")
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:

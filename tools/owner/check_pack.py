@@ -8,7 +8,8 @@
 The game stops at the first file that it refuses. This goes on, so one run shows them all. The checks are the program's own code, run on
 the made-up console as the game calls them: archive lists, textures and meshes as at the end of a load, models and animations, layouts,
 their animations, fonts and texture lists, particles, sound banks, wave tables, packed sequences, and the small tables of the sound. For
-collision, cameras, tables of numbers and texts the console has no check; they are counted at the end. A file is good if nothing is
+collision, cameras, tables of numbers and texts the console has no check; they are counted at the end. Most of those are the tables of
+what stands where in a map (jmp/placement/... in a map's archive), which have names without an ending on the disc too. A file is good if nothing is
 said about it here, but the game can still trip over it. The pack is only read.
 
 It needs clang++ and a build whose functions are all still there, in build-xbox/debug (--build for another folder):
@@ -166,7 +167,8 @@ def look_at(pack, exe, build, only=(), jobs=None):
         with ThreadPoolExecutor(jobs or min(os.cpu_count() or 1, 8)) as pool:
             for path, check, words in pool.map(one, paths):
                 if check is None:
-                    unchecked[os.path.splitext(path)[1] or "no ending"] += 1
+                    table = "/jmp/" in path or path.startswith("jmp/")
+                    unchecked[os.path.splitext(path)[1] or ("tables of a map" if table else "no ending")] += 1
                     continue
                 checked[check] += 1
                 if words != "ok":
@@ -175,6 +177,14 @@ def look_at(pack, exe, build, only=(), jobs=None):
         for console in consoles:
             console.close()
     return refused, checked, unchecked
+
+
+def endings(unchecked):
+    """The most frequent first. What an archive or a stream has many of, by number (.0, .1..), is one kind."""
+    kinds = collections.Counter()
+    for end, count in unchecked.items():
+        kinds["numbered" if end[1:].isdigit() else end] += count
+    return kinds.most_common()
 
 
 def report(refused, checked, unchecked):
@@ -188,7 +198,7 @@ def report(refused, checked, unchecked):
         lines += ["", f"{len(files)} times, {CHECKS[check]}: {words}"]
         lines += [f"  {path}: {text}" for path, text in files]
     lines += ["", "looked at:", *(f"  {count:6} {CHECKS[check]}" for check, count in sorted(checked.items()))]
-    lines += ["", "the console has no check for:", "  " + (", ".join(f"{count} {end}" for end, count in unchecked.most_common()) or "nothing")]
+    lines += ["", "the console has no check for:", "  " + (", ".join(f"{count} {end}" for end, count in endings(unchecked)) or "nothing")]
     return lines
 
 
