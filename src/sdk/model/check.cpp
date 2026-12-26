@@ -3,7 +3,6 @@
 // A plain walk over a converted model or animation (docs/model-format.md) before J3D uses it: every table in its block, every
 // number below what it counts. The same facts as prep/core/src/conv/j3d checks in the source file, here for files that were damaged since.
 #include <stdint.h>
-#include <string.h>
 
 #include "gxb/crash.h"
 #include "gxb/model.h"
@@ -31,12 +30,12 @@ struct Block {
     uint32_t u8(uint32_t p) const { return need(p, 1, 1, "a number outside"), at[p]; }
     uint32_t u16(uint32_t p) const {
         uint16_t v;
-        need(p, 1, 2, "a number outside"), memcpy(&v, at + p, 2);
+        need(p, 1, 2, "a number outside"), __builtin_memcpy(&v, at + p, 2);
         return v;
     }
     uint32_t u32(uint32_t p) const {
         uint32_t v;
-        need(p, 1, 4, "a number outside"), memcpy(&v, at + p, 4);
+        need(p, 1, 4, "a number outside"), __builtin_memcpy(&v, at + p, 4);
         return v;
     }
     // The table whose offset is at `field`. Nothing is asked of a table without entries.
@@ -53,8 +52,9 @@ struct Block {
         if (have < count) bad("too few names", have);
         need(p + 4, have, 4, "names");
         for (uint32_t i = 0; i < have; ++i) {
-            const uint32_t text = p + u16(p + 6 + i * 4);
-            if (text >= size || !memchr(at + text, 0, size - text)) bad("a name that doesn't end", i);
+            uint32_t text = p + u16(p + 6 + i * 4);
+            while (text < size && at[text]) ++text;
+            if (text >= size) bad("a name that doesn't end", i);
         }
     }
 };
@@ -65,7 +65,7 @@ struct File {
 
     File(const void* file, uint32_t magic) : data(static_cast<const uint8_t*>(file)) {
         uint32_t head[4];
-        memcpy(head, file, sizeof head);
+        __builtin_memcpy(head, file, sizeof head);
         size = head[2], count = head[3];
         const Block whole{data, 32, head[1]};
         if (head[0] != magic) whole.bad("not J3D's");
@@ -243,7 +243,7 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
 void hierarchy(const Block& b, const uint32_t counts[3]) {
     constexpr uint32_t kDepth = 64, kMost = 4096;
     uint8_t seen[3][kMost / 8];
-    memset(seen, 0, sizeof seen);
+    __builtin_memset(seen, 0, sizeof seen);
     uint32_t p = b.table(0x14, 1, 4, 2, "hierarchy"), level = 0, placed[3] = {};
     bool owner[kDepth + 1] = {}, joint[kDepth + 1] = {}, material[kDepth + 1] = {};
     for (;; p += 4) {
@@ -380,7 +380,7 @@ void animation(const Block& b) {
 void check_model(const void* data) {
     const File file(data, tag("J3D2"));
     uint32_t kind;
-    memcpy(&kind, file.data + 4, 4);
+    __builtin_memcpy(&kind, file.data + 4, 4);
     const Block pictures = file.find(tag("TEX1")), stuff = file.find(kind == tag("bmd2") ? tag("MAT2") : tag("MAT3"));
     const uint32_t texture_count = pictures.size ? textures(pictures) : 0;
     if (kind == tag("bmt3")) {
@@ -409,7 +409,7 @@ void check_model(const void* data) {
 void check_animation(const void* data) {
     const File file(data, tag("J3D1"));
     uint32_t kind;
-    memcpy(&kind, file.data + 4, 4);
+    __builtin_memcpy(&kind, file.data + 4, 4);
     for (const Kind& k : kKinds)
         if (k.file == kind) return animation(file.must(k.block));
 }

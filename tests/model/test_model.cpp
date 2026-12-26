@@ -682,7 +682,11 @@ double now_us() { return std::chrono::duration<double, std::micro>(std::chrono::
 const gx::Driver* no_gpu();
 void cost() {
     Machine m(false);
-    struct Kind { const char* name; Model model; int count; bool moving; void* data = nullptr; void* buffer = nullptr; std::vector<void*> made; void* move = nullptr; size_t file = 0; };
+    struct Kind {
+        const char* name; Model model; int count; bool moving;
+        void *data = nullptr, *buffer = nullptr, *move = nullptr;
+        std::vector<void*> made = {};
+    };
     std::vector<Kind> kinds;
     const auto still = [&](int shapes, int around, int bands, float size) {
         Model t;
@@ -696,8 +700,7 @@ void cost() {
         return t;
     };
     const auto alive = [&](int joints, int parts) {
-        Model t = snake(m, 10, false);
-        t = Model{};
+        Model t;
         t.textures = {m.art.waves};
         tube(t, joints, 20, 12, 12, 10);
         t.materials = {material("body0", 0)}, t.materials[0].light = true;

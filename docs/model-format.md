@@ -39,6 +39,11 @@ Accepted, by the first eight bytes: `J3D2` with `bmd2`, `bmd3`, `bdl3`, `bdl4`, 
 means nothing to the NV2A; offsets for patching that list; and `mCurrentMtx`. `J3DMaterial::calcCurrentMtx()` makes the last from `MAT3`'s
 texture coordinate generators, so G06 calls it once after creating a material. A file with `MDL3` and no `MAT3` is refused.
 
+**Checked again on the console.** J3D checks nothing, so its loaders first call `gxb::model::check_model` and `check_animation` (`src/sdk/model/check.cpp`): one walk over
+tables, counts and numbers. A damaged file ends the program with the block's name instead of a crash later. It refuses a little more than the PC tool: a material or
+shape that isn't in `INF1`'s list or is there twice, 255 stages, a cull mode, filter or `bool` out of range, flags 0x10 and 0x100 in `INF1`. All of these make the Wii's code
+read or write outside its memory too, so no real file should have them. That is a guess until a real disc has been through it.
+
 **Indirect data** (`MAT3` + 0x18) is one record per material, not per init data entry, and is only there if its offset is more than 4 past the name table's,
 the loader's own test.
 
@@ -101,6 +106,8 @@ Each goes through the converter for its type. The paths don't depend on where `m
 `cargo test` in `prep/`: made-up models with strips, fans, quads and lists, all index and number types, one and many matrices. A second, slow decoder that
 shares no code with the converter reads the source the way GX does, and every triangle must match in order, corner by corner. Also truncated and
 damaged files, and a hash of the output that must be the same on every machine.
+
+`python3 tests/model/run.py`: converted models and animations through the game's J3D classes ([renderer.md](renderer.md), "3D: J3D models").
 
 `python3 tests/mesh/test_model.py`: the same comparison in C++ with `include/gxb/mesh.h`, including `gxb_mesh_validate` and `_deep`.
 
