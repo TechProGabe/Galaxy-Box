@@ -131,3 +131,12 @@ fine, but tell us), and `python3 tools/ledger.py report boot.log` compares its `
 4. Build again without the option before the next test.
 
 The log should have seven `[cache]` lines between `start` and `done`. `docs/memory.md`, "Cache modes", says what each result decides.
+
+## Later: the game files, with a made-up pack (S05)
+
+Only after the first boot worked. The pack is made by a script and has no game data. It needs [Rust](https://rustup.rs).
+
+1. In the folder `prep`: `cargo run -p gxfixture -- --size stage ../made-up`. It writes `GALAXY.GXP` in the folder `made-up`.
+2. Copy that file beside `default.xbe` (newest normal build) on the Xbox.
+3. Hold **L + R + Y** while the program starts, until it says it checks the game files. Then wait for **IT WORKS** and quit as usual.
+4. Send back `boot.log`, and say which hard drive is in the console. Then delete `GALAXY.GXP` from the Xbox: it isn't the game.

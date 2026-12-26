@@ -164,7 +164,7 @@ GPU is told; `OSCachedToPhysical()` and its three relatives are defined with it.
 The game writes through the CPU's cache and calls `DCStoreRange()` or `DCFlushRange()` about 150 times. The Pentium III can't write
 back a range, only everything (`wbinvd`). So those calls only make a mark, and `gxb_mem_gpu_sync()` writes back if there is one. The renderer calls it before
 the commands that make the GPU read the game's memory. Before the kick is too late: Direct3D also kicks by itself when 32 KB are waiting. `DCInvalidateRange()` does nothing: the disc and the sound chip are expected to go
-through the CPU's caches. What the GPU wrote is read through `gxb_gpu_combined()`, a second, write-combined view of all memory. The locked
+through the CPU's caches (for the disc: [prep-tool.md](prep-tool.md#reading-it-on-the-console)). What the GPU wrote is read through `gxb_gpu_combined()`, a second, write-combined view of all memory. The locked
 cache has no memory behind it, since no code of the game uses its address.
 
 This is the careful choice, **not yet measured on a console**. Whether the GPU sees the CPU's cache by itself is not documented: RXDK's own

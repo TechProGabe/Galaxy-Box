@@ -100,6 +100,11 @@ jobs:
           python3 tests/host/test_layout.py
           python3 tools/build_host.py --petari
 
+      - name: Pack reader on made-up packs
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/pack/run.py --need-host
+
       - name: Memory tests
         run: python3 tests/mem/test_mem.py
 
