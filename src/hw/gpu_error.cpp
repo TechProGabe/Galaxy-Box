@@ -17,6 +17,7 @@
 #include "gxb/clock.h"
 #include "gxb/log_core.h"
 #include "hw/video.h"
+#include "nv2a/gfx_test.h"
 #include "port/splash_simple.h"
 
 extern "C" {
@@ -36,21 +37,37 @@ GXB_INTEGER_ONLY uint32_t print(char* out, uint32_t room, const char* format, ..
     return used;
 }
 
-// GET and what the chip has fetched last. It is some words ahead of what it draws
-char* place(char* p, char* end) {
-    const uint32_t at = reg(0x3244) & 0x07FFFFFC;
-    p += print(p, static_cast<uint32_t>(end - p), "GET %08x PUT %08x\n", at, reg(0x3240));
-    const volatile uint32_t* const words = reinterpret_cast<const volatile uint32_t*>(0xF0000000u | at);
-    if (at >= 64 && at < 0x04000000)
-        for (int i = -16; i < 0; i += 2) p += print(p, static_cast<uint32_t>(end - p), "%08x %08x\n", words[i], words[i + 1]);
-    return p;
+// One line of the screen and of the text. The owner's photo is of a television: big letters, few words
+int32_t row;
+char* text;
+void line(int32_t scale, const char* format, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0) {
+    char* const end = gxb_gpu_error + sizeof gxb_gpu_error;
+    char now[48];
+    print(now, sizeof now, format, a, b, c);
+    text += print(text, static_cast<uint32_t>(end - text), "%s\n", now);
+    for (const gxb::video::Picture& picture : gxb::video::pictures)
+        if (picture.pixels) gxb::splash_line({picture.pixels, 640, 480, picture.pitch}, row, scale, now);
+    row += 10 * scale;
 }
 
-[[noreturn]] void show() {
-    const gxb::SplashState screen = {"", 0, "GPU ERROR", 0, 0, gxb_gpu_error};
+void open() {
     for (const gxb::video::Picture& picture : gxb::video::pictures)
-        if (picture.pixels) gxb::splash_draw({picture.pixels, 640, 480, picture.pitch}, screen);
+        for (uint32_t i = 0; picture.pixels && i < picture.pitch / 4 * 480; ++i) picture.pixels[i] = 0;
+    row = 60, text = gxb_gpu_error;
+    line(3, "GPU ERROR");
+    row += 10;
+    line(2, gxb::nv2a::test_where);
+    row += 10;
+}
+
+[[noreturn]] void close() {
     __asm__ volatile("sfence");
+    // What the chip has fetched last, only for whoever reads the memory. It is some words ahead of what it draws
+    const uint32_t at = reg(0x3244) & 0x07FFFFFC;
+    const volatile uint32_t* const words = reinterpret_cast<const volatile uint32_t*>(0xF0000000u | at);
+    char* const end = gxb_gpu_error + sizeof gxb_gpu_error;
+    if (at >= 64 && at < 0x04000000)
+        for (int i = -16; i < 0; ++i) text += print(text, static_cast<uint32_t>(end - text), "%08x ", words[i]);
     for (;;) __asm__ volatile("pause");
 }
 
@@ -65,13 +82,16 @@ void gxb_gpu_error_alive() { blanks_alone = 0; }
 void gxb_gpu_error_blank() {
     blanks_alone = blanks_alone + 1;
     if (blanks_alone < 300) return;
-    char* p = gxb_gpu_error;
-    char* const end = p + sizeof gxb_gpu_error;
-    p += print(p, sizeof gxb_gpu_error, "NO THREAD RUNS\nINTR %08x\nFIFO %08x %08x\nDRAW %08x %08x\nMETHOD %08x DATA %08x\nSTATUS %08x %08x\nPUSH %x PULL %x DMA %08x\n",
-               reg(0x0100), reg(0x2100), reg(0x2080), reg(0x400100), reg(0x400108), reg(0x400704), reg(0x400708), reg(0x400700), reg(0x3214),
-               reg(0x3220), reg(0x3250), reg(0x3228));
-    place(p, end);
-    show();
+    open();
+    line(3, "NO THREAD RUNS");
+    line(2, "METHOD %08x DATA %08x", reg(0x400704), reg(0x400708));
+    line(2, "INTR %08x", reg(0x0100));
+    line(2, "FIFO %08x %08x", reg(0x2100), reg(0x2080));
+    line(2, "DRAW %08x %08x", reg(0x400100), reg(0x400108));
+    line(2, "STATUS %08x %08x", reg(0x400700), reg(0x3214));
+    line(2, "PUSH %x PULL %x DMA %08x", reg(0x3220), reg(0x3250), reg(0x3228));
+    line(2, "GET %08x PUT %08x", reg(0x3244), reg(0x3240));
+    close();
 }
 
 // stack: where DbgPrint returns to, then its arguments
@@ -80,13 +100,18 @@ extern "C" __attribute__((used)) void gxb_direct3d_said(const uint32_t* stack) {
     const uint8_t* const after = reinterpret_cast<const uint8_t*>(stack[0]);
     if (after[0] != 0x83 || after[1] != 0xC4 || after[3] != 0xCC) return;
     const bool drawing = after[2] == 0x1C;      // seven arguments: ServiceGrInterrupt. Else four: ServiceFifoInterrupt
-    char* p = gxb_gpu_error;
-    char* const end = p + sizeof gxb_gpu_error;
-    const auto room = [&] { return static_cast<uint32_t>(end - p); };
-    if (drawing) p += print(p, room(), "METHOD %04x DATA %08x\nCLASS %x SOURCE %x\n", stack[5], stack[6], stack[4], stack[2]);
-    else p += print(p, room(), "NO COMMAND %08x %08x\nDMA STATE %08x\n", stack[3], stack[4], reg(0x3228));
-    place(p, end);
-    show();
+    open();
+    if (drawing) {
+        line(5, "METHOD %04x", stack[5]);
+        line(5, "DATA %08x", stack[6]);
+        line(2, "CLASS %x SOURCE %x", stack[4], stack[2]);
+    } else {
+        line(5, "NO COMMAND");
+        line(3, "%08x %08x", stack[3], stack[4]);
+        line(2, "DMA STATE %08x", reg(0x3228));
+    }
+    line(2, "GET %08x PUT %08x", reg(0x3244), reg(0x3240));
+    close();
 }
 
 __asm__(

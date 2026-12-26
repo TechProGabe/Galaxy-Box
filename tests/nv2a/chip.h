@@ -275,6 +275,7 @@ struct Chip {
         if (!open) fail("the push buffer isn't open");
         uint32_t* const at = &push[put % push.size()];
         if (p < at || p > at + opened_for) fail("more written than there was room for");
+        rec::whole_draws(at, p);
         put += (uint64_t)(p - at);
         open = false;
         if (put - kicked > 4096) kicked = put;

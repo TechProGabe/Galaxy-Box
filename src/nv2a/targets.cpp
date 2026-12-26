@@ -237,7 +237,7 @@ Entry* find(const void* image) {
 // Memory and a texture record for a picture that is about to be drawn
 Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height) {
     const uint32_t pitch = (width * look.bytes + 63) & ~63u;
-    Entry* const e = entry_for(c, pitch * height);
+    Entry* const e = entry_for(c, (pitch * height + 127) & ~127u);        // the next one is a texture too, on a multiple of 128
     if (!e) return once(told_full, "out of memory", c), nullptr;
     use(*e), e->read = false, e->made = frame();
 

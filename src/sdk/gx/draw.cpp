@@ -380,6 +380,10 @@ void resolve_texture(unsigned m) {
         note(N_tex_no_pixels, r->width, r->height);
         r = nullptr;
     }
+    if (r && (r->rt_gpu_address & 127 || r->nv_control1 >> 16 & 63)) {      /* the GPU would stop, and the console with it */
+        note(N_tex_place, r->rt_gpu_address, r->nv_control1 >> 16, r->nv_format);
+        r = nullptr;
+    }
     if (r) {
         const uint32_t ws = mode0 & 3, wt = bits(mode0, 2, 2);
         const bool odd = r->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);

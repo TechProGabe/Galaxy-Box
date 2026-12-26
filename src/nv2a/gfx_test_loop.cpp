@@ -13,6 +13,8 @@
 namespace gxb {
 namespace nv2a {
 
+char test_where[40];
+
 namespace {
 
 struct Average {              // over half a second, or nobody can read it
@@ -22,6 +24,10 @@ struct Average {              // over half a second, or nobody can read it
         for (uint32_t us : f.wait_us) wait_us += us;
     }
 };
+void at_page(unsigned page) {
+    snprintf(test_where, sizeof test_where, "PAGE %u %s", page + 1, test_name(page));
+    log_line("test: page %u, %s", page + 1, test_name(page));
+}
 unsigned tenths(uint32_t us, uint32_t frames) { return static_cast<unsigned>((us / frames + 50) / 100); }
 
 }  // namespace
@@ -41,7 +47,7 @@ void test_run(int (*next)()) {
     bool by_hand = false;
     const unsigned long long start = gxb_time_ns();
     unsigned long long since = start;
-    log_line("test: page 1, %s", test_name(0));
+    at_page(0);
     for (;;) {
         const unsigned long long t = gxb_time_ns();
         const unsigned on_page = static_cast<unsigned>((t - since) / 1000000000u);
@@ -58,7 +64,7 @@ void test_run(int (*next)()) {
             page = (page + test_pages() + static_cast<unsigned>(move)) % test_pages();
             page_sum = {};
             since = t;
-            log_line("test: page %u, %s", page + 1, test_name(page));
+            at_page(page);
         }
         test_draw(page, static_cast<float>(static_cast<double>(t - start) * 1e-9), status);
         now.add(last);

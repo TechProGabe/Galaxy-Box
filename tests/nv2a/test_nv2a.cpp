@@ -142,7 +142,7 @@ void frames() {
         t.c.speed = speed;
         Options o;
         Game g = t.game(o, seed);
-        uint32_t frames = 0, frame_waits = 0, fence_waits = 0, all = 0;
+        uint32_t frames = 0, frame_waits = 0, fence_waits = 0, all = 0, pace = 0;
         for (int f = 0; f < 60; f++) {
             for (int i = 0; i < 30; i++) g.call(), g.draw();
             GXFlush();
@@ -156,6 +156,7 @@ void frames() {
             for (uint32_t us : nv2a::last.wait_us) waited += us;
             CHECK(nv2a::last.frame_us >= waited && nv2a::last.cpu_us <= nv2a::last.frame_us);
             frame_waits += nv2a::last.wait_us[nv2a::WAIT_FRAME] > 0, fence_waits += nv2a::last.wait_us[nv2a::WAIT_FENCE] > 0, all += nv2a::last.waits;
+            for (const auto why : {nv2a::WAIT_FRAME, nv2a::WAIT_FLIP}) pace += nv2a::last.wait_us[why] > 0 && nv2a::last.wait_us[why] < 20000;
         }
         t.end();
         CHECK(t.c.syncs >= 60 && t.c.syncs <= 62);           /* the CPU's caches: once a frame */
@@ -166,8 +167,9 @@ void frames() {
         uint32_t listed = 0;
         for (const std::string& line : t.c.log)
             if (!line.compare(0, 6, "wait: ")) listed += (uint32_t)std::count(line.begin(), line.end(), ',') + 1, CHECK(line.size() < 160);
-        if (all <= 96) CHECK(listed == all);
-        else CHECK(t.c.log.back().find("and " + std::to_string(all - 96) + " more") != std::string::npos);
+        const uint32_t worth = all - pace;                   /* the usual waits for the picture have no line */
+        if (worth <= 96) CHECK(listed == worth);
+        else CHECK(t.c.log.back().find("and " + std::to_string(worth - 96) + " more") != std::string::npos);
         CHECK(nv2a::most.push_bytes > 0 && nv2a::most.push_behind > 0 && nv2a::most.wait_us > 0);
         printf("  %.1f words a us: %u waits, frame %u us, cpu %u us\n", speed, all, (unsigned)nv2a::last.frame_us, (unsigned)nv2a::last.cpu_us);
     }

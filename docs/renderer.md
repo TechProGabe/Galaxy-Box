@@ -302,6 +302,10 @@ methods, Direct3D answers the chip's error with `int3` in its interrupt code, an
 `draw.cpp` puts all of a primitive into one chunk of 512 words, and cuts longer strips and lists between two triangles. All three chip
 models refuse a state method inside a primitive. In the graphics test the error stands on the screen (`src/hw/gpu_error.cpp`).
 
+**A texture begins on a multiple of 128 bytes.** The chip answered an address on a multiple of 64 with a data error, seen on the console
+(G17). Screen copies are rounded up to it, because the next one lies right behind. The layer leaves out a texture that lies elsewhere, or
+whose rows aren't of 64 bytes, and notes it once (`tex_place`).
+
 ### Buffers and waits
 
 | what | bytes | ledger line |

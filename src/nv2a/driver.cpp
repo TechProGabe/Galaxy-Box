@@ -24,6 +24,8 @@ struct Noted {
     Wait why;
 };
 enum { kNoted = 96 };         // more than one a frame between two reports is a story the totals tell
+// The flip and the frame before set the pace, so nearly every frame waits for them. Only one longer than a picture is worth a line
+enum { kPace = 20000 };
 
 struct State {
     bool started;
@@ -51,6 +53,7 @@ void wait_ended() {
     s.now.wait_us[why] += us;
     s.now.waits++;
     if (us > most.wait_us) most.wait_us = us;
+    if ((why == WAIT_FLIP || why == WAIT_FRAME) && us < kPace) return;
     if (s.nnoted < kNoted) s.noted[s.nnoted++] = {s.now.number, us, why};
     else s.unnoted++, s.unnoted_us += us;
 }

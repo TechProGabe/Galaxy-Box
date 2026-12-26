@@ -27,7 +27,7 @@ uint32_t used;
 bool full;
 
 uint8_t* take(uint32_t bytes, uint32_t* gpu) {
-    used = (used + 63) & ~63u;
+    used = (used + 127) & ~127u;      // the chip refuses a texture anywhere else
     if (used + bytes > memory.bytes) return full = true, nullptr;
     *gpu = memory.gpu + used;
     uint8_t* const p = memory.at + used;

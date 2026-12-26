@@ -156,6 +156,14 @@ struct Machine {
 };
 inline Machine* machine;
 
+/* Direct3D may write a fence before the next chunk, and the GPU refuses one inside a draw */
+inline void whole_draws(const uint32_t* w, const uint32_t* end) {
+    bool inside = false;
+    for (; w < end; w += (*w & 3) == 2 ? 1 : 1 + (*w >> 18 & 0x7FF))
+        if ((*w & 3) != 2 && (*w & 0x1FFC) == 0x17FC) inside = w[1] != 0;
+    if (inside) fail("a chunk ends inside a draw");
+}
+
 inline uint32_t* d_room(uint32_t n) {
     if (machine->room_open) fail("room asked for twice");
     if (n > kMaxRoom) fail("too much room asked for", n);
@@ -170,11 +178,7 @@ inline void d_pushed(uint32_t* end) {
     if (end < m.room_ || end > m.room_ + kMaxRoom) fail("more pushed than there was room for", end - m.room_);
     for (int i = 0; i < 8; i++) if (m.room_[kMaxRoom + i] != 0xAAAAAAAA) fail("written past the room");
     if (end > m.room_) m.queue.emplace_back(m.room_, end), m.pushed_chunks++;
-    /* Direct3D may write a fence before the next chunk */
-    bool inside = false;
-    for (const uint32_t* w = m.room_; w < end; w += (*w & 3) == 2 ? 1 : 1 + (*w >> 18 & 0x7FF))
-        if ((*w & 3) != 2 && (*w & 0x1FFC) == 0x17FC) inside = w[1] != 0;
-    if (inside) fail("a chunk ends inside a draw");
+    whole_draws(m.room_, end);
     if (m.hold) return;
     if (!m.lag) m.finish();
     else if (m.rng() % 8 == 0) m.run_to(m.run_chunks + m.rng() % (m.pushed_chunks - m.run_chunks + 1));
