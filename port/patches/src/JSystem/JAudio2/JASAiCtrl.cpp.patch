@@ -1,0 +1,45 @@
+diff --git a/src/JSystem/JAudio2/JASAiCtrl.cpp b/src/JSystem/JAudio2/JASAiCtrl.cpp
+--- a/src/JSystem/JAudio2/JASAiCtrl.cpp
++++ b/src/JSystem/JAudio2/JASAiCtrl.cpp
+@@ -47,6 +47,11 @@ u32 JASDriver::sSubFrames = 0x00000007;
+ 
+ void JASDriver::initAI(void (*param_0)(void)) {
+     setOutputRate(OUTPUT_RATE_0);
++#ifdef GXB_PORT  // the chip mixes and plays by itself: no buffers
++    JASChannel::initBankDisposeMsgQueue();
++    AIRegisterDMACallback(param_0);
++    return;
++#endif
+     u32 dacSize = getDacSize();
+     const u32 size = dacSize * 2;
+     for (int i = 0; i < 3; i++) {
+@@ -106,6 +111,13 @@ const JASDriver::MixFunc JASDriver::sMixFuncs[4] = {
+ volatile u32 JASDriver::sSubFrameCounter;
+ 
+ void JASDriver::updateDac() {
++#ifdef GXB_PORT
++    // The mixer's buffer isn't there to mix into. A movie's samples are taken so that the movie goes on, and dropped (G15).
++    if (extMixCallback) {
++        extMixCallback(getFrameSamples());
++    }
++    return;
++#endif
+     static u32 dacp = 0;
+     s16* r30 = lastRspMadep;
+     lastRspMadep = nullptr;
+@@ -140,6 +152,7 @@ void JASDriver::updateDSP() {
+ 
+     JASPortCmd::execAllCommand();
+     DSPSyncCallback();
++#ifndef GXB_PORT  // the DSP was late: a channel less. The chip is never late
+     static u32 old_time = 0;
+     static u32 history[10] = {0x000F4240};
+     u32 r28 = OSGetTick();
+@@ -152,6 +165,7 @@ void JASDriver::updateDSP() {
+         JASReport("kill DSP channel");
+         JASDSPChannel::killActiveChannel();
+     }
++#endif
+     JASChannel::receiveBankDisposeMsg();
+     JASDSPChannel::updateAll();
+ 

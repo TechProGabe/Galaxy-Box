@@ -1,0 +1,12 @@
+diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
+--- a/src/Game/AudioLib/AudSystem.cpp
++++ b/src/Game/AudioLib/AudSystem.cpp
+@@ -109,7 +109,7 @@ AudSystem* AudNewAudSystem(JKRSolidHeap* pHeap, void* pV, JKRArchive* pSeqArchiv
+         newHeap->getHeap()->freeTail();
+     }
+ 
+-    u32 maxSeqDataSize;
++    u32 maxSeqDataSize = 0;  // stays so without the archive
+     if (pSeqArchive == nullptr) {
+         if (DVDConvertPathToEntrynum(sJaiSeqArc) >= 0) {
+             JKRArchive* seqArc = JKRArchive::mount(sJaiSeqArc, JKRArchive::MOUNT_MODE_DVD, newHeap->getHeap(), JKRArchive::MOUNT_DIRECTION_1);

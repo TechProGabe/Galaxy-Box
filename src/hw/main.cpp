@@ -20,6 +20,7 @@
 #include "gxb/settings.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
+#include "hw/audio_test.h"
 #include "hw/video.h"
 #include "nv2a/device.h"
 #include "nv2a/gfx_test.h"
@@ -27,6 +28,9 @@
 
 #ifndef GXB_GFX_TEST
 #define GXB_GFX_TEST 0
+#endif
+#ifndef GXB_SOUND_TEST
+#define GXB_SOUND_TEST 0
 #endif
 constexpr bool kDraws = GXB_GFX_TEST || GXB_START_GAME;  // the GX layer's driver runs, so it gets its buffers
 
@@ -144,7 +148,7 @@ void options_stop_rumble() {
 const GxbOptionsHost kOptions = {options_poll, options_picture, options_wait, time_ms, options_stop_rumble,
                                  [] { gxb_settings_save(); }, nullptr, [] { quit_to_dashboard("the options screen"); }};
 
-// The graphics test asks once a frame how many pages to move by.
+// The graphics and sound tests ask once a frame how many pages to move by.
 int test_input() {
     static uint32_t seen;
     gxb_pad_poll();
@@ -152,6 +156,12 @@ int test_input() {
     const uint32_t held = gxb_pad_any(), pressed = held & ~seen;
     seen = held;
     return pressed & (GXB_PAD_A | GXB_PAD_RIGHT) ? 1 : pressed & GXB_PAD_LEFT ? -1 : 0;
+}
+
+void test_show(const char* text, int progress) {
+    screen.step = text;
+    screen.progress = progress;
+    show_screen();
 }
 
 // The screen Gabe looks at. The bar fills once every 10 seconds by our clock, so a wrong clock can be seen with a watch.
@@ -279,6 +289,13 @@ static void run(void*) {
         gxb_log_start_writer();
         gxb::nv2a::test_run(test_input);
         quit_to_dashboard("the graphics test could not start");
+    }
+    if (GXB_SOUND_TEST) {
+        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
+        gxb_log_start_writer();
+        gxb_watchdog_loading(1);  // it draws without telling the watchdog
+        gxb::audio::test_run({test_show, test_input});
+        quit_to_dashboard("the sound test could not start");
     }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
     const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME};

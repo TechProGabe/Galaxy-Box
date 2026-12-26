@@ -1,0 +1,28 @@
+diff --git a/src/JSystem/JAudio2/JASTrack.cpp b/src/JSystem/JAudio2/JASTrack.cpp
+--- a/src/JSystem/JAudio2/JASTrack.cpp
++++ b/src/JSystem/JAudio2/JASTrack.cpp
+@@ -493,6 +493,12 @@ u32 JASTrack::seqTimeToDspTime(f32 seqTime) {
+         seqTime *= JASDriver::getSubFrames() / 10.0f;
+     }
+ 
++#ifdef GXB_PORT  // a tempo or time base of 0: no end. The PowerPC converts it to the largest number, x86 doesn't
++    if (!(seqTime < 4294967040.0f)) {
++        return 0xFFFFFFFF;
++    }
++#endif
++
+     return seqTime;
+ }
+ 
+@@ -561,7 +567,11 @@ void JASTrack::setFIR(const s16* FIRFilter) {
+ }
+ 
+ void JASTrack::setIIR(const s16* IIRFilter) {
++#ifdef GXB_PORT  // both callers have four
++    for (u32 i = 0; i < 4; i++) {
++#else
+     for (u32 i = 0; i < 8; i++) {
++#endif
+         mIIR[i] = IIRFilter[i];
+     }
+ 

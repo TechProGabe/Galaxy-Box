@@ -147,14 +147,27 @@ big. The sizes are estimates to start with; M02 to M04 set them from measured pe
 | MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
 | MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
 | MEM2 | `audio.aram` | 3,276,800 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
-| MEM2 | `stationed.gddr` | 10,092,544 | 20,971,520 | `createHeaps` |
+| MEM2 | `stationed.gddr` | 9,699,328 | 20,971,520 | `createHeaps` |
 | MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
 | MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
-| | **MEM1 + MEM2** | 13,107,200 + 31,342,592 = **44,449,792** | | |
+| | **MEM1 + MEM2** | 13,107,200 + 30,949,376 = **44,056,576** | | |
 
 The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Remote library is the game's system heap, since ours
 asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at
 once, which is what we want. No heap grows, and there is no page file; Prime-X's swap file is a last resort (M08).
+
+**DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 384 KiB, taken from `stationed.gddr`, which had room since S08 stopped allocating
+the Wii's three frame buffers. **Counted from RXDK's source, not measured** (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`):
+
+| what | KB | where |
+|---|---|---|
+| Voices, notifiers, page tables, HRTF tables, output buffers | 200 | `mcpxcore.cpp`, `AllocateApuMemory`: 8 + 24 + 4 + 32 + 20 + 16 + 64 + 8 + 8 + 4 + 4 + 4 + 4 |
+| Mixing processor's work memory and its page table | 56 | same, `GPSCRATCH`; sizes from `tools_inc/dsp.h` |
+| Encoder's work memory (Dolby Digital) | 76 | same, `EPSCRATCH`; `epdsp.cpp`, `AC3GetTotalScratchSize` |
+| About 550 bytes for each of 84 buffers (80 of ours, 4 of its own), from the kernel's pool | 45 | the classes in `dsapi.h`, `mcpbuf.h`, `mcpvoice.h`, estimated |
+| | **377** | |
+
+The real number is in `boot.log` after the first start with sound: `audio: free memory ... KB before, ... KB after`. It says `TOO SMALL` when the line isn't enough.
 
 **Addresses.** Contiguous memory is at `0x80000000` plus its physical address, as on the Wii, so every pointer into the game's heaps has
 its top bit set. Pointers to statics and to `gxb_mem_take_pages()` don't, and the GPU can't read those. `gxb_gpu_address()` gives what the

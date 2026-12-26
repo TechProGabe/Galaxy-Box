@@ -1,0 +1,16 @@
+diff --git a/src/Game/AudioLib/AudEffector.cpp b/src/Game/AudioLib/AudEffector.cpp
+--- a/src/Game/AudioLib/AudEffector.cpp
++++ b/src/Game/AudioLib/AudEffector.cpp
+@@ -15,10 +15,12 @@ AudEffector::AudEffector() : mFxSend(), mCutoff(0x7F), mSpecialFx() {
+ }
+ 
+ void AudEffector::initFxLine(JKRHeap* pHeap) {
++#ifndef GXB_PORT  // A05: there is no reverb yet, so no 81,920 bytes for it. mFxLines stays null
+     for (u8 i = 0; i < 4; i++) {
+         mFxLines[i] = new (pHeap, 0x20) s16[0x2800];
+         JASDsp::setFXLine(i, mFxLines[i], &mFxLine[i]);
+     }
++#endif
+ }
+ 
+ void AudEffector::setFxSend(f32 fxSend) {

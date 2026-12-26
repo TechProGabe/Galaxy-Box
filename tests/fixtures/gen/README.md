@@ -15,7 +15,8 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 | Size | What for |
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
-| `stage` | What the game loads for the strap screen, its stationed files, and the title screen and file select. About 4 MB. |
+| `stage` | What the game loads for the strap screen, its stationed files, and the title screen and file select. About 4 MB. No sound files: the game starts silent. |
+| `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
 go through the disc reader, the converters and the pack writer that a player's disc goes through. One check is left
@@ -23,7 +24,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 ## The lists
 
-`lists/tiny.txt` and `lists/stage.txt` say what is on the disc. Indented lines belong to the line above them.
+`lists/tiny.txt` and `lists/stage.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
 - `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.

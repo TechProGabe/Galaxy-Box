@@ -1,7 +1,7 @@
 diff --git a/src/Game/AudioLib/AudWrap.cpp b/src/Game/AudioLib/AudWrap.cpp
 --- a/src/Game/AudioLib/AudWrap.cpp
 +++ b/src/Game/AudioLib/AudWrap.cpp
-@@ -16,67 +16,71 @@ namespace AudWrap {
+@@ -16,67 +16,79 @@ namespace AudWrap {
      }
  
      AudSceneMgr* getSceneMgr() {
@@ -26,11 +26,19 @@ diff --git a/src/Game/AudioLib/AudWrap.cpp b/src/Game/AudioLib/AudWrap.cpp
  
      JAISoundHandle* startStageBgm(u32 soundID, bool lock) {
 -        return getBgmMgr()->start(AudBgmMgr::BgmType_Stage, soundID, lock);
++        if (soundID == 0xFFFFFFFF) {  // no sound of that name
++            return nullptr;
++        }
++
 +        return getBgmMgr() != nullptr ? getBgmMgr()->start(AudBgmMgr::BgmType_Stage, soundID, lock) : nullptr;
      }
  
      JAISoundHandle* startSubBgm(u32 soundID, bool lock) {
 -        return getBgmMgr()->start(AudBgmMgr::BgmType_Sub, soundID, lock);
++        if (soundID == 0xFFFFFFFF) {  // no sound of that name
++            return nullptr;
++        }
++
 +        return getBgmMgr() != nullptr ? getBgmMgr()->start(AudBgmMgr::BgmType_Sub, soundID, lock) : nullptr;
      }
  

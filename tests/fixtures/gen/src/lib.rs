@@ -18,24 +18,34 @@ use gxprep_core::pack::{FileMeta, PackWriter, PartSink, SceneList, Summary, Writ
 pub enum Size {
     /// One of everything the converters know. Small enough for CI.
     Tiny,
-    /// What the game loads up to its title screen.
+    /// What the game loads up to its title screen, without any sound.
     Stage,
+    /// The same, with the sound files of `Tiny`.
+    Loud,
 }
 
 impl Size {
-    pub const ALL: [Size; 2] = [Size::Tiny, Size::Stage];
+    pub const ALL: [Size; 3] = [Size::Tiny, Size::Stage, Size::Loud];
 
     pub fn name(self) -> &'static str {
         match self {
             Size::Tiny => "tiny",
             Size::Stage => "stage",
+            Size::Loud => "loud",
         }
     }
 
     pub fn list(self) -> &'static str {
         match self {
-            Size::Tiny => include_str!("../lists/tiny.txt"),
+            Size::Tiny => concat!(
+                include_str!("../lists/tiny.txt"),
+                include_str!("../lists/sound.txt")
+            ),
             Size::Stage => include_str!("../lists/stage.txt"),
+            Size::Loud => concat!(
+                include_str!("../lists/stage.txt"),
+                include_str!("../lists/sound.txt")
+            ),
         }
     }
 }

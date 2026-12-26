@@ -6,29 +6,6 @@ THPAudioDecode
 THPInit
 THPVideoDecode
 
-# A02: sound chip and its memory
-AIInit
-AIInitDMA
-AIRegisterDMACallback
-AISetDSPSampleRate
-AIStartDMA
-AIStopDMA
-ARAlloc
-ARGetBaseAddress
-ARGetSize
-ARInit
-ARQInit
-ARStartDMA
-DSPAssertInt
-DSPCheckMailFromDSP
-DSPCheckMailToDSP
-DSPInit
-DSPReadMailFromDSP
-DSPSendMailToDSP
-__DSP_boot_task
-__DSP_exec_task
-__DSP_remove_task
-
 # A05: sound for the Remote's speaker
 WENCGetEncodeData
 

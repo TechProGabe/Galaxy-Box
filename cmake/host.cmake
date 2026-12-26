@@ -30,6 +30,8 @@ set(GXB_HOST_REPLACED
   src/nv2a/targets.cpp=none
   src/nv2a/tiles.cpp=none
   src/hw/pad.cpp=src/sdk/wpad/kpad.cpp
+  src/hw/audio.cpp=src/sdk/ax/host_audio.cpp
+  src/hw/audio_test.cpp=none
   src/hw/code_repair.cpp=none  # Linux loads the program itself
   src/hw/log.cpp=src/host/log.cpp
   src/hw/crash.cpp=src/host/log.cpp  # Linux reports a crash itself
@@ -41,6 +43,7 @@ list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
 list(REMOVE_ITEM GXB_SOURCES src/sdk/mem/let_go.cpp)  # for the same heaps
+list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/voices.cpp)  # they call the game's JAudio2. tests/audio/ runs them
 foreach(pair IN LISTS GXB_HOST_REPLACED)
   string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
   set(stand_in ${CMAKE_MATCH_2})

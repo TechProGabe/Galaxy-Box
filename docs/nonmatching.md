@@ -107,6 +107,8 @@ Same family, bytes instead of bits, also fixed:
 - `JKRUnitHeap.cpp`: its map of used pieces is written by bytes and searched by words. Without the swap it gave the same piece out twice, and the start stopped
   at the second file that a scene loads while another job runs. Tested in `tests/mem`.
 - J3D's materials (G06): a stage's color and alpha words and the four material and ambient colors go out as one GPU command word, put together byte by byte.
+- `cmdEnvSet` in `JASSeqParser.cpp` points an oscillator at an envelope inside a sequence, so big-endian, while those from banks are swapped. It now marks the
+  oscillator, and `JASOscillator.cpp` reads such points byte by byte (A02).
 - `JMapInfo`'s `bool*` getter reads the column's own width \*.
 - `J3DJointInitData::mScaleCompensate` is `u8`, not `bool` (D04): files may hold 0xFF, and clang may take any `bool` for 0 or 1.
 
@@ -116,7 +118,6 @@ Read and left for the card that owns the file:
 |---|---|---|
 | `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G13 |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |
-| `JASSeqParser.cpp`, `cmdEnvSet` | Points an oscillator at an envelope inside a sequence, so big-endian, while those from banks are swapped | A02 |
 | `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
@@ -128,7 +129,7 @@ A type read from disc may have a `bool` in it only if the file holds 0 or 1. In 
 | `JGeometry/TVec.hpp:468`, `MapObj/Swinger.cpp:7-8` | Index past the end of a matrix row (`(*mtx)[7]` on `f32[4]`) |
 | Everywhere | `reinterpret_cast` between `Vec` and `TVec3f`, and `f32` read as `u32` |
 | `MathUtil.cpp` `acosEx` | Float to table index with no NaN check. PowerPC gives index 0, x86 gives `0x80000000` and reads outside the table |
-| `JASTrack.cpp:488` | Float to `u32`. PowerPC clamps, x86 does not |
+| `JASTrack.cpp:488` | Float to `u32`. PowerPC clamps, x86 does not. Fixed by A02 |
 | `J3DGD.cpp`, `J3DGDSetTexLookupMode` | A negative float to `u8`, for a texture's level of detail. Goes through `s32` now, as PowerPC does it (G06) |
 | `LayoutManager.cpp`, `LiveActorGroupArray.cpp` | A pointer kept to a name in a block that has ended. Clang reuses the place; the layout's archive had no name. Moved out of the block (G06). A search of Game's `.cpp` files for the same found no others, but it was by pattern: it misses several variables declared at once, and headers |
 
@@ -345,20 +346,20 @@ Numbers are written in native order. That is fine for our own saves, and rules o
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 488-496 | Proven. A zero tempo or timebase makes infinity, then `u32`. PowerPC gives the largest number, x86 something else | A held note ends at once, or the other way round | Clamp before the cast |
+| 488-496 | Proven. A zero tempo or timebase makes infinity, then `u32`. PowerPC gives the largest number, x86 something else | A held note ends at once, or the other way round | Fixed by A02: clamped |
 
 **JAudio2/JASChannel.cpp** (5,020 bytes)
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
 | 23-28, 232-247, 363-450 | Proven. `MixConfig` bit order | All sound routing | Fixed, see bitfields above |
-| 370-404 | Proven. `scale` is unset for pan mode 4 | Random volume, and clang may assume it never happens | Start at 1.0 |
+| 370-404 | Proven. `scale` is unset for pan mode 4 | Random volume, and clang may assume it never happens | Fixed by A02: starts at 1.0 |
 
 **AudioLib/AudSystem.cpp** (16,236 bytes)
 
 | line | what | why it matters | fix or test |
 |---|---|---|---|
-| 112-137 | Proven. `maxSeqDataSize` is unset if the sequence archive is missing | Random heap use, only with a broken pack | Start at 0 |
+| 112-137 | Proven. `maxSeqDataSize` is unset if the sequence archive is missing | Random heap use, only with a broken pack | Fixed by A02: starts at 0 |
 | 389 | Suspicion. A dummy statement marks a branch Petari has not solved | Timer beeps may play or mute at the wrong volume set | Listen to a timed race |
 
 ## Seen outside the 30
@@ -380,15 +381,41 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | `os.h`, `OSCachedToPhysical` and its 3 relatives | add or drop `0x80000000` and `0xC0000000` | Fixed: defined with `gxb_gpu_address()` and `gxb_gpu_cached()` |
 | `KCollision.cpp:91` | "already set up" from the top bit | Fixed by D07 |
 | `DrawSyncManager.cpp:81` | a FIFO pointer is an address if the top bit is set | Safe if `GXGetFifoPtrs` returns contiguous addresses or null (G05) |
-| `Overwrite.cpp:1055,1060` | which side of an ARAM copy is main memory | Safe if ARAM addresses are offsets below `0x04000000` (A02) |
-| `JASBasicWaveBank.cpp`, `JASSimpleWaveBank.cpp` | ARAM address 0 means "not loaded" | Safe if A02 never hands out 0 |
+| `Overwrite.cpp:1055,1060` | which side of an ARAM copy is main memory | Safe: ARAM addresses are offsets below `0x00320000` (`src/sdk/ax/aram.cpp`) |
+| `JASBasicWaveBank.cpp`, `JASSimpleWaveBank.cpp` | ARAM address 0 means "not loaded" | Safe: the first 16 KB are reserved |
 | `J3DMaterial.hpp:56` | an animation pointer is real if below `0xC0000000` | Safe: they come from the heaps |
 | `J3DGD.cpp:342,357` | physical address for a display list | Safe for heap memory: textures' records and palettes |
 | `StageDataHolder.cpp:333,652` | compares addresses | Safe: unsigned |
-| `dsptask.cpp:254,257` | addresses for the Wii's sound chip | Never used on the Xbox (A02) |
+| `dsptask.cpp:254,257` | addresses for the Wii's sound chip | Taken out of the build by A02 |
 | `JUTException.cpp`, `db_assert.cpp`, `nw4r/db/assert.h` | is this a Wii address? For crash text only | Harmless. S01 replaces the crash screen; nw4r's asserts are off |
 | casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
 | all others | flags, colors, bit masks | Not addresses |
+
+### Sound (A02)
+
+The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii's DSP code (`dsptask`, `dspproc`, `osdsp`, `osdsp_task`) isn't compiled. What was changed above it:
+
+| file | what | why |
+|---|---|---|
+| `JASDSPInterface` | Boot, render, master volume and waves go to `src/sdk/ax/voices.cpp`. The channel's bus volumes are declared as the array they are, 8 rows and not 1. A filter number of 12 or more is 0 | The mixer is the sound chip. The old declaration was read past its end |
+| `JASAiCtrl` | No mixing in memory. A movie's samples are taken and dropped until G15 | There is no buffer to mix into |
+| `JASAudioThread` | A round does all steps that are due by the clock | The Wii's was woken by the DAC |
+| `JASWSParser`, `JASBNKParser` | A bank or wave table is checked before it is read | A damaged pack must end in an error |
+| `JASSeqCtrl`, `JASSeqParser` | Every read checks that the address is in memory. Unknown commands, numbers of things that don't exist, and 16,384 commands without a wait end the track, with a line in the log | The same |
+| `JASSeqParser::readReg` | Proven: the loop count was read through another array, with an index far outside it. It is now read by name | Undefined |
+| `JASSeqParser::cmdReg` | A shift of 32 or more gives 0. A random number below 0 values is 0 | PowerPC does the first, x86 takes the count modulo 32. x86 stops at a division by 0 |
+| `JASSeqParser::cmdPrintf` | Proven: five or more numbers were written past an array of 4 | Stack |
+| `JASTrack::setIIR` | Proven: copied 8 numbers out of an array of 4 | Found by the address sanitizer |
+| `JASOscillator` | Points out of a sequence are big-endian. A table without an end stops after a limit | See above |
+| `JASAramStream` | Reads the pack's stream format and refuses another. A short stream that doesn't loop is ready once all of it is there; the original waited for more forever | [audio-format.md](audio-format.md) |
+| `JASWaveArcLoader`, `JAUSectionHeap` | A wave file that can't be read, or has no room, counts as loaded. It is logged, and its sounds are silent | The game waited for it forever |
+| `OverwriteJAudio` | Proven: a note from a bank that isn't there looks at address 0. Now there's no sound and the track goes on, which is what the Wii did in effect. A line per missing bank. A wave file without room is logged | x86 has no memory at 0 |
+| `AudParams` | The size of the sample memory | 3,200 KB, not 14 MB |
+| `AudEffector` | No effect lines: 81,920 bytes less. Every reader checks for null | A05 |
+| `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
+| `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |
+| `SoundUtil`, `getRemixMelodyNoteNum` | The real number of notes. Without sound data 1 | `NoteFairy` divides by it. The player would collect one note where there were several |
+| `AudSystemWrapper` | If one of the six sound files is missing, it says which, and nothing waits for the sound | A pack without sound still starts |
 
 ### Models
 

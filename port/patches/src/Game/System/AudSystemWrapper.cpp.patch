@@ -1,41 +1,53 @@
 diff --git a/src/Game/System/AudSystemWrapper.cpp b/src/Game/System/AudSystemWrapper.cpp
 --- a/src/Game/System/AudSystemWrapper.cpp
 +++ b/src/Game/System/AudSystemWrapper.cpp
-@@ -13,6 +13,11 @@
+@@ -12,6 +12,23 @@
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
  #include <JSystem/JKernel/JKRMemArchive.hpp>
  #include <JSystem/JKernel/JKRSolidHeap.hpp>
- 
-+// THE SWITCH for a game without sound: the pack has no sound files and the DSP's part isn't written. Card A02 deletes it, and the
-+// compiler then shows the six places. The null checks elsewhere can stay: they are for the time before the sound system exists.
-+// Volatile, so that the sound code stays in the program and in the list of stubs.
-+static const volatile bool cSilentUntilA02 = true;
++#include <gxb/log.h>
 +
++// Without its sound files a pack still gives a game, only a silent one. Then there is no AudSystem, and nobody may wait for it.
++static bool hasSoundFiles() {
++    static s8 sFound = -1;
++    if (sFound < 0) {
++        const char* files[] = {sAudioResFile, sJaiSeqArc, sJaiChordArc, sJaiMeArc, AudSpeakerWrap::getResName(), sJaiRemixArc};
++        sFound = 1;
++        for (u32 i = 0; i < ARRAY_SIZE(files); i++) {
++            if (!MR::isFileExist(files[i], true)) {
++                gxb_log("audio: %s isn't in the pack. The game is silent", files[i]);
++                sFound = 0;
++            }
++        }
++    }
++    return sFound != 0;
++}
+ 
  namespace AudRhythmWrap {
      void rhythmProc();
- };  // namespace AudRhythmWrap
-@@ -36,6 +41,10 @@ AudSystemWrapper::AudSystemWrapper(JKRSolidHeap* pSolidHeap, JKRHeap* pHeap) {
+@@ -36,6 +53,10 @@ AudSystemWrapper::AudSystemWrapper(JKRSolidHeap* pSolidHeap, JKRHeap* pHeap) {
  }
  
  void AudSystemWrapper::requestResourceForInitialize() {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return;
 +    }
 +
      MR::loadAsyncToMainRAM(sAudioResFile, nullptr, mHeap, JKRDvdRipper::ALLOC_DIRECTION_BACKWARD);
      MR::mountAsyncArchive(sJaiSeqArc, mSolidHeap);
      MR::mountAsyncArchive(sJaiChordArc, mSolidHeap);
-@@ -45,6 +54,10 @@ void AudSystemWrapper::requestResourceForInitialize() {
+@@ -45,6 +66,10 @@ void AudSystemWrapper::requestResourceForInitialize() {
  }
  
  void AudSystemWrapper::createAudioSystem() {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return;
 +    }
 +
      receiveResourceForInitialize();
  
      if (mIsResetDone) {
-@@ -86,10 +99,18 @@ void AudSystemWrapper::movement() {
+@@ -86,10 +111,18 @@ void AudSystemWrapper::movement() {
  }
  
  void AudSystemWrapper::stopAllSound(u32 time) {
@@ -47,40 +59,40 @@ diff --git a/src/Game/System/AudSystemWrapper.cpp b/src/Game/System/AudSystemWra
  }
  
  bool AudSystemWrapper::isLoadDoneWaveDataAtSystemInit() const {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return true;
 +    }
 +
      if (mAudSystem == nullptr) {
          return false;
      }
-@@ -114,6 +135,10 @@ void AudSystemWrapper::loadStaticWaveData() {
+@@ -114,6 +147,10 @@ void AudSystemWrapper::loadStaticWaveData() {
  }
  
  bool AudSystemWrapper::isLoadDoneStaticWaveData() const {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return true;
 +    }
 +
      if (mAudSystem == nullptr) {
          return false;
      }
-@@ -144,6 +169,10 @@ void AudSystemWrapper::loadStageWaveData(const char* pSceneName, const char* pSt
+@@ -144,6 +181,10 @@ void AudSystemWrapper::loadStageWaveData(const char* pSceneName, const char* pSt
  }
  
  bool AudSystemWrapper::isLoadDoneStageWaveData() const {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return true;
 +    }
 +
      if (mAudSystem == nullptr) {
          return false;
      }
-@@ -168,6 +197,10 @@ void AudSystemWrapper::loadScenarioWaveData(const char* pSceneName, const char*
+@@ -168,6 +209,10 @@ void AudSystemWrapper::loadScenarioWaveData(const char* pSceneName, const char*
  }
  
  bool AudSystemWrapper::isLoadDoneScenarioWaveData() const {
-+    if (cSilentUntilA02) {
++    if (!hasSoundFiles()) {
 +        return true;
 +    }
 +

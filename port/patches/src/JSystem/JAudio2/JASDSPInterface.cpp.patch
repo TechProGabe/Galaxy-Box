@@ -1,0 +1,91 @@
+diff --git a/src/JSystem/JAudio2/JASDSPInterface.cpp b/src/JSystem/JAudio2/JASDSPInterface.cpp
+--- a/src/JSystem/JAudio2/JASDSPInterface.cpp
++++ b/src/JSystem/JAudio2/JASDSPInterface.cpp
+@@ -8,6 +8,9 @@
+ #include "JSystem/JAudio2/osdsp_task.hpp"
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
+ #include <revolution/os.h>
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ JASDsp::TChannel* JASDsp::CH_BUF;
+ 
+@@ -24,28 +27,44 @@ u32 JASWaveInfo::one = 1;
+ void JASDsp::boot(void (*param_0)(void*)) {
+     static bool sDspInit = true;
+     if (sDspInit) {
++#ifdef GXB_PORT  // no DSP: the sound chip has the voices (src/sdk/ax/voices.cpp)
++        gxbAudioOpen();
++#else
+         DspBoot(param_0);
+         DsetVARAM(JKRHeap::getAltAramStartAdr());
++#endif
+         sDspInit = false;
+     }
+ }
+ 
+ void JASDsp::releaseHalt(u32 param_0) {
++#ifdef GXB_PORT  // these 16 channels are up to date
++    gxbDspRender(param_0);
++#else
+     DSPReleaseHalt2(param_0);
++#endif
+ }
+ 
+ void JASDsp::finishWork(u16 param_0) {
++#ifndef GXB_PORT
+     DspFinishWork(param_0);
++#endif
+ }
+ 
+ void JASDsp::syncFrame(u32 param_0, u32 param_1, u32 param_2) {
++#ifndef GXB_PORT
+     DsyncFrame2(param_0, param_1, param_2);
++#endif
+ }
+ 
+ void JASDsp::setDSPMixerLevel(f32 dsp_level) {
+     sDSPVolume = dsp_level;
+     dsp_level *= 4.0f;
++#ifdef GXB_PORT
++    gxbDspMixerLevel(dsp_level);
++#else
+     DsetMixerLevel(dsp_level);
++#endif
+ }
+ 
+ f32 JASDsp::getDSPMixerLevel() {
+@@ -115,7 +134,9 @@ void JASDsp::initBuffer() {
+     for (u8 i = 0; i < 4; i++) {
+         setFXLine(i, NULL, NULL);
+     }
++#ifndef GXB_PORT
+     DsetupTable(0x40, u32(CH_BUF), u32(&DSPRES_FILTER), u32(&DSPADPCM_FILTER), u32(FX_BUF));
++#endif
+     flushBuffer();
+ }
+ 
+@@ -197,6 +218,10 @@ bool JASDsp::TChannel::isFinish() const {
+ }
+ 
+ void JASDsp::TChannel::setWaveInfo(JASWaveInfo const& waveInfo, u32 param_1, u32 param_2) {
++#ifdef GXB_PORT  // the pack's format, docs/audio-format.md
++    gxbDspSetWave(this, waveInfo, param_1, param_2);
++    return;
++#endif
+     int i;
+     _118 = param_1;
+     static const u8 COMP_BLOCKSAMPLES[8] = {0x10, 0x10, 0x01, 0x01, 0x01, 0x10, 0x10, 0x01};
+@@ -333,6 +358,11 @@ void JASDsp::TChannel::setDistFilter(s16 param_0) {
+ }
+ 
+ void JASDsp::TChannel::setBusConnect(u8 param_0, u8 param_1) {
++#ifdef GXB_PORT  // a sequence may ask for any
++    if (param_1 >= 12) {
++        param_1 = 0;
++    }
++#endif
+     u16* tmp = _10[param_0];
+     static u16 const connect_table[12] = {
+         0x0000, 0x0D00, 0x0D60, 0x0DC0, 0x0E20, 0x0E80, 0x0EE0, 0x0CA0, 0x0F40, 0x0FA0, 0x0B00, 0x09A0,

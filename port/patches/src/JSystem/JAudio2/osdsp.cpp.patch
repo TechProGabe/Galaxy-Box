@@ -1,0 +1,13 @@
+diff --git a/src/JSystem/JAudio2/osdsp.cpp b/src/JSystem/JAudio2/osdsp.cpp
+--- a/src/JSystem/JAudio2/osdsp.cpp
++++ b/src/JSystem/JAudio2/osdsp.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // the DSP and its program. src/sdk/ax/ does the work
+ #include "JSystem/JAudio2/osdsp.hpp"
+ #include "JSystem/JAudio2/osdsp_task.hpp"
+ #include <revolution/dsp.h>
+@@ -18,3 +19,4 @@ void DSPAddPriorTask(DSPTaskStruct* pTask) {
+     __DSP_boot_task(pTask);
+     OSRestoreInterrupts(status);
+ }
++#endif

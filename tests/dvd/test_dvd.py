@@ -146,13 +146,14 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="gxb-dvd-") as folder:
         temp = Path(folder)
-        for name in ("tiny", "stage"):
+        for name in ("tiny", "stage", "loud"):
             packs.cargo("-p", "gxfixture", "--", "--size", name, temp / name)
         flags = [cxx, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
         console = [HERE / "xbox" / "cpu.cpp", HERE / "xbox" / "machine.cpp"]
+        chip = ROOT / "tests" / "audio" / "chip.cpp"
         jobs = [[*flags, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", HERE / "test_archive.cpp",
                  "-o", temp / "test_archive"]]
-        jobs += [[*flags, "-O2", *console, HERE / f"{name}.cpp", "-o", temp / name] for name in ("test_load", "test_start")]
+        jobs += [[*flags, "-O2", *console, *more, HERE / f"{name}.cpp", "-o", temp / name] for name, more in (("test_load", []), ("test_start", [chip]))]
         with ThreadPoolExecutor() as pool:
             list(pool.map(packs.run, jobs))
 
@@ -173,8 +174,8 @@ def main():
             if words not in text:
                 sys.exit(f"{what}: the message should say '{words}':\n{text}")
             print(f"{what}: {text.splitlines()[0]}")
-        print(packs.run([temp / "test_start", options.build, temp / "stage" / "GALAXY.GXP", "quit"]).strip())
-        print(packs.run([temp / "test_start", options.build, temp / "stage" / "GALAXY.GXP", *(["trace"] if options.trace else [])]).strip())
+        for name, what in (("loud", "quit"), ("stage", "silent"), ("loud", "broken"), ("loud", "trace" if options.trace else "")):
+            print(packs.run([temp / "test_start", options.build, temp / name / "GALAXY.GXP", what]).strip())
     print("all good")
 
 

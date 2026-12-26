@@ -1,0 +1,25 @@
+diff --git a/src/JSystem/JAudio2/JASWSParser.cpp b/src/JSystem/JAudio2/JASWSParser.cpp
+--- a/src/JSystem/JAudio2/JASWSParser.cpp
++++ b/src/JSystem/JAudio2/JASWSParser.cpp
+@@ -3,6 +3,9 @@
+ #include "JSystem/JAudio2/JASSimpleWaveBank.hpp"
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JKernel/JKRSolidHeap.hpp"
++#ifdef GXB_PORT  // src/sdk/ax/check.cpp
++#include <gxb/game_audio.h>
++#endif
+ 
+ u32 JASWSParser::getGroupCount(void const* stream) {
+     THeader* header = (THeader*)stream;
+@@ -11,6 +14,11 @@ u32 JASWSParser::getGroupCount(void const* stream) {
+ }
+ 
+ JASWaveBank* JASWSParser::createWaveBank(void const* stream, JKRHeap* heap) {
++#ifdef GXB_PORT
++    if (!gxbWavesGood(stream)) {
++        return nullptr;
++    }
++#endif
+     if (getGroupCount(stream) == 1) {
+         return createSimpleWaveBank(stream, heap);
+     } else {
