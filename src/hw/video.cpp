@@ -173,6 +173,7 @@ void gxb_video_black(void) {
 }
 
 void gxb_video_next(void) {
+    gxb_clock_check_display(static_cast<unsigned>(screen.refresh_hz), gxb_log);
     if (black) ramp(0, false);  // takes effect with the flip
     black = false;
     if (game_shown) return;

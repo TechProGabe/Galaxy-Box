@@ -129,7 +129,7 @@ void gxb_frame_wait(void) {
     Frames& f = frames;
     const uint64_t from = gxb_time_ns();
     uint64_t now = from;
-    while (!f.pacer.due(now)) {
+    while (!f.pacer.due(now, blanks() - f.start_blank)) {
         wait_blank();
         now = gxb_time_ns();
     }
@@ -146,7 +146,6 @@ void gxb_frame_wait(void) {
     const uint32_t took = to_us(now - f.started);
     if (took > f.report.slowest_us) f.report.slowest_us = took;
     f.started = now;
-    gxb_clock_check_display(static_cast<unsigned>(gxb_video()->refresh_hz), gxb_log);
     if (now - f.reported >= kReport) write_report(now);
 }
 

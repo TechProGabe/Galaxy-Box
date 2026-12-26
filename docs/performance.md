@@ -16,6 +16,39 @@ frames within 33.3 ms over a scripted run. Measured on a console only.
 
 These are targets, not measurements. Prime-X, for scale, draws 39 to 51 fps at 480i on stock consoles.
 
+## Pacing
+
+`GameSystem::frameLoop` draws one picture, then runs the game steps that were due, then shows the picture. The parts:
+`include/gxb/frame_core.h` decides how many steps, `src/port/frame.cpp` does the waiting, `src/hw/video.cpp` has the screen,
+`src/sdk/vi/` is the Wii's view of it.
+
+| per step | per picture |
+|---|---|
+| all of `GameSystem::update()`: the input sample, scene changes, actors, collision, camera, the sound's sequencer, wipes, the file system | `beginRender`, `draw`, `endRender`: every draw list |
+| `calcAnim()`: animation, bones, particles, collision that moves with them | the screen capture for menus |
+| | the flip, the watchdog's count, the clock check |
+
+- **A step is 1001/60000 s**, the Wii's NTSC field. "60 Hz" on NTSC screens is 59.94 too. With 1/60 s an extra step would be needed
+  every 17 seconds, and it shows.
+- **Usually two steps for each picture** (D-08). A late picture gets three or four, a leftover part of a step goes to the next.
+  `gxb_frame_set_least_steps(1)` draws 60 a second: the seam for O11.
+- **At most four.** Below 15 pictures a second the game slows down, because catching up would make each picture later than the last.
+- **A gap of more than 250 ms is a load or a pause.** The game goes on where it was, without a burst.
+- Only the clock decides, read once for each picture, so a 50 Hz console gets the same 59.94 steps. A picture starts on a vertical
+  blank, or at once when it is late. It is handed over one blank after its start at the earliest, which keeps quick pictures from
+  following slow ones too soon.
+- All waiting is `OSSleepThread` or `OSSleepTicks`, also for the GPU ([threads](threads.md)). A picture that never had to wait
+  sleeps half a millisecond all the same, so loading goes on.
+- The Wii ended every step with the GPU idle. Here the steps start when the picture *before* the current one is done, which costs no
+  time. Code that frees memory the current picture draws from needs `GXDrawDone()`; `exeWaitDrawDoneScene` has it.
+- Draw code that counts pictures as time uses `gxb_frame_last_steps()` (`WarpPodMgr::draw`, `FurCtrl::drawFur`). Step code
+  must not add to a list that only drawing empties (`ScenarioSelectScene::calcViewAndEntry`).
+
+Every 10 seconds the log has a line that starts with `frame:`: pictures, steps, steps without a picture of their own, late pictures, time the
+game didn't make up for, the slowest picture, the waits for the GPU and for the blank, and how many blanks each picture stood. In a good
+stretch that last part is all in the second number. `python3 tests/video/run.py` runs the game's own loop on a made-up
+screen and GPU.
+
 ## Compiler: everything on
 
 Release builds use all of this. Each step lands as its own commit with size and speed before and after.
@@ -74,7 +107,7 @@ Only after the profiler points there. Each has a plain C version and a test that
 
 | lever | note |
 |---|---|
-| Skip visual work on the step that isn't drawn: draw-buffer entry, material and texture animation, particles' draw data | bones only where game code doesn't read them; prove with the state hash |
+| Skip visual work on the step that isn't drawn (`calcAnim` now runs in full on every step): draw-buffer entry, material and texture animation, particles' draw data | bones only where game code doesn't read them; prove with the state hash |
 | Particle steps at 30 Hz for effects marked visual-only | |
 | Fewer draw calls: merge shapes with the same material on the PC | the largest win on Prime-X was cutting draws |
 | Record static models as push buffers | rerun with only matrices changed |

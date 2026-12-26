@@ -32,11 +32,12 @@ public:
     }
     int least() const { return least_; }
 
-    // May the next picture start? Half a step early is fine: screens are looked at once per vertical blank, and the clock and
-    // the blank don't agree to the microsecond.
-    bool due(uint64_t now) {
+    // May the next picture start? `blanks`: vertical blanks since this one started. Fewer than its steps would put the next one
+    // on the screen too soon after it, so pictures start on a blank, or at once when they are late. Half a step early by the
+    // clock is fine: it and the screen don't agree to the microsecond.
+    bool due(uint64_t now, uint32_t blanks) {
         advance(now);
-        return owed_ >= least_ * kStep - kStep / 2;
+        return blanks >= static_cast<uint32_t>(least_) && owed_ >= least_ * kStep - kStep / 2;
     }
 
     // Starts it. Call when due() says so. What is left over, always less than a step, goes to the next picture.
@@ -50,7 +51,7 @@ public:
         if (steps_ < least_) steps_ = least_;
         if (steps_ > kMost) {
             steps_ = kMost;
-            lost_ += owed_ - kMost * kStep;
+            lost_ns_ += static_cast<uint64_t>((owed_ - kMost * kStep) / 3);
             owed_ = kMost * kStep;
         }
         owed_ -= steps_ * kStep;
@@ -58,7 +59,7 @@ public:
     }
 
     // Time the game didn't make up for: pauses, and pictures slower than kMost steps.
-    uint64_t lost_ns() const { return static_cast<uint64_t>(lost_) / 3; }
+    uint64_t lost_ns() const { return lost_ns_; }
     uint32_t pauses() const { return pauses_; }
 
 private:
@@ -73,13 +74,13 @@ private:
             return;
         }
         ++pauses_;
-        lost_ += static_cast<int64_t>(passed > (1ull << 60) ? 1ull << 60 : passed) * 3;
+        lost_ns_ += passed + static_cast<uint64_t>((owed_ - least_ * kStep) / 3);
         steps_ = least_;
         owed_ = least_ * kStep;
     }
 
-    uint64_t last_ = 0;
-    int64_t owed_ = 0, lost_ = 0;
+    uint64_t last_ = 0, lost_ns_ = 0;
+    int64_t owed_ = 0;
     int least_ = 2, steps_ = 2;
     uint32_t pauses_ = 0;
 };
