@@ -123,6 +123,10 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
+if(GXB_GFX_TEST)  # src/hw/gpu_error.cpp
+  set_property(SOURCE src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_GFX_TEST=1)
+  target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")
+endif()
 set_property(SOURCE src/hw/main.cpp src/hw/pad.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_PAD_TEST=${GXB_PAD_TEST})
 if(GXB_SOUND_TEST OR GXB_DEVELOPER)  # src/hw/audio_memory.h
   set_property(SOURCE src/hw/audio.cpp src/hw/audio_memory.nolto.cpp src/hw/audio_test.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_AUDIO_TRACE=1)

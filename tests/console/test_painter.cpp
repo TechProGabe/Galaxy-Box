@@ -138,6 +138,8 @@ void stencil() {
     p.vertex(0, 0, 0), p.vertex(32, 0, 0), p.vertex(32, 8, 0), p.vertex(0, 8, 0), p.set(0x17FC, 0);
     CHECK(p.at(4, 0) == before && p.at(12, 0) == 0xFFFF0000 && p.at(20, 0) == 0xFFFF0000 && p.at(28, 0) == before && count(12) == 0);
     CHECK(p.p.notes.empty(), "%s", p.p.notes.begin()->first.c_str());
+    p.set(0x17FC, 8), p.set(0x1D70, 1), p.set(0x17FC, 0), p.set(0x1D70, 1);
+    CHECK(p.p.notes.size() == 1 && p.p.notes.begin()->second == 1);  // a fence inside a primitive
 }
 
 void threads() {

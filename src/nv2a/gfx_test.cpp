@@ -27,7 +27,7 @@ uint32_t used;
 bool full;
 
 uint8_t* take(uint32_t bytes, uint32_t* gpu) {
-    used = (used + 63) & ~63u;
+    used = (used + 127) & ~127u;      // the chip refuses a texture anywhere else
     if (used + bytes > memory.bytes) return full = true, nullptr;
     *gpu = memory.gpu + used;
     uint8_t* const p = memory.at + used;
@@ -189,7 +189,7 @@ void make_levels(Texture* t) {
 }
 
 enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS,
-       T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, TEXTURES };
+       T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, T_FINE, TEXTURES };
 Texture textures[TEXTURES];
 
 // --- drawing ------------------------------------------------------------------------------------------
@@ -1409,6 +1409,47 @@ void page_skin(float seconds) {
 // --- page: bent pictures, normal maps, fur --------------------------------------------------------------------------
 constexpr int kNormals[4][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {-24, 0, 0}};      // S, T, U in T_NORMALS, by quarter
 constexpr float kSpin[2][3] = {{0.0625f, 0.1875f, 0.3125f}, {0.1875f, 0.0625f, -0.0625f}};
+// The screen's copy as CaptureScreenDirector takes it for everything that bends: a swizzled surface of 512 x 512
+void bent_screen() {
+    static char name[32];
+    const Place soft = cell("SCREEN SOFT", 9), far = cell("SCREEN BENT", 9);
+    const Rgba from = {40, 200, 90, 255}, to = {200, 40, 170, 255};
+    // from left to right without a step, because 512 columns can't show one where it was. Both begin outside the cell for the same reason
+    const auto slope_at = [&](float x) { return mix(from, to, x / 80); };
+    const auto ramp = [&](float x, float left, float right) {
+        const Rgba a = slope_at(left), b = slope_at(right);
+        GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+        corner(x, soft.y, 0, a), corner(x + right - left, soft.y, 0, b), corner(x + right - left, soft.y + kHigh, 0, b), corner(x, soft.y + kHigh, 0, a);
+    };
+    const auto stripes = [&](float x, float w, int first, int n) {
+        for (int i = 0; i < n; i++) box(x, far.y + static_cast<float>(i) * 8, w, 8, patches(static_cast<uint32_t>(first + i) & 7, static_cast<uint32_t>(first + i) >> 3));
+    };
+    ramp(soft.x - 8, 0, 80), stripes(far.x - 8, 80, 0, 12);
+    gxb_copy_bends(name, 1);
+    GXSetTexCopySrc(0, 0, 640, 480);
+    GXSetTexCopyDst(640, 480, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(name, GX_FALSE);
+    const Rgba back = {16, 18, 28, 255};
+    box(soft.x - 8, soft.y, 80, kHigh, back), box(far.x - 8, far.y, 80, 96, back);
+    box(soft.x, soft.y, kHalf, kHigh, kWhite), box(far.x, far.y, kHalf, kHigh, kWhite);      // must disappear
+    show_copy(name, 640, COLOR);
+    picture(soft.x, soft.y, kHalf, kHigh, soft.x / 640, soft.y / 480, (soft.x + kHalf) / 640, (soft.y + kHigh) / 480);
+    // 32 lines down, four times what the chip's matrix allows in pixels
+    const f32 down[2][3] = {{0, 0, 0}, {32.0f / 120, 0, 0}};
+    bent(T_FAR, down);
+    GXTexObj o;
+    GXInitTexObj(&o, name, 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&o, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&o, GX_TEXMAP0);
+    picture(far.x, far.y, kHalf, kHigh, far.x / 640, far.y / 480, (far.x + kHalf) / 640, (far.y + kHigh) / 480);
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+    plain();
+    ramp(soft.right(), 8, 72), stripes(far.right(), kHalf, 4, 8);
+    text(kLeft, 262, "SOFT AND BENT USE A NEW KIND OF SCREEN COPY.");
+    text(kLeft, 280, "FAILED: LEFT IS BLACK, WHITE, WOVEN OR TORN.");
+    text(kLeft, 298, "PLEASE TAKE A PHOTO THEN. OR DID IT FREEZE?");
+    gxb_copy_done(name);
+}
 void page_bent(float) {
     // S and T change places on their way
     Place p = cell("BEND TURNED", 3);
@@ -1422,8 +1463,10 @@ void page_bent(float) {
     // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
     p = cell("BEND FAR", 3);
     const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
-    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times the whole picture
-    draw_texture(p);
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times what is seen
+    // The chip takes a matrix up to 8 pictures, so the picture is 64 texels wide, and 8 of them are seen
+    use(0, textures[T_FINE], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 0.125f, 0.125f);
     moved_answer(p, moved);
     // The screen's own places on a surface that goes away from the eye, bent. It has to look as flat as the screen
     p = cell("LEANING", 3);
@@ -1471,6 +1514,7 @@ void page_bent(float) {
         const float l = ceilf(4 + in - 0.5f), r = ceilf(60 - in - 0.5f);
         box(p.right() + l, p.y + 16 + static_cast<float>(i), r - l, 1, {240, 200, 60, 255});
     }
+    bent_screen();
 }
 
 // --- page: visibility counts ----------------------------------------------------------------------------
@@ -1479,6 +1523,7 @@ void bits_of(float x, float y, uint32_t v) {
     for (int i = 0; i < 16; i++) box(x + static_cast<float>(i) * 4, y, 4, kHigh / 2, v >> (15 - i) & 1 ? kWhite : Rgba{40, 40, 60, 255});
 }
 void page_counts(float) {
+    // Each count starts the GPU in the middle of the picture, with the vertices behind it still to be written (gx_kicked() in draw.cpp)
     static unsigned points, raw[2];
     static GxbDepth depths[4];
     GXDrawDone();
@@ -1611,6 +1656,7 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
     make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
     make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
         const int* const n = kNormals[(x >> 2) + (y >> 2) * 2];

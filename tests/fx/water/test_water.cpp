@@ -218,6 +218,9 @@ void run(const Scene& s) {
 #endif
     m.show();
     backdrop(s.wide);
+#ifdef WATER_WII
+    GXFlush(), m.c.finish(), wii::it.take(m.screen, m.c.back);
+#endif
     w_capture();
     w_make(s.kind);
     const std::string name = s.name;

@@ -73,6 +73,10 @@ struct Driver {
     /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
      * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
     void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    /* A draw bends this texture, a copy, farther than the GPU can with coordinates in pixels. From now on copy() makes it with
+     * coordinates of 0 to 1. False: it isn't a copy, or it already has them */
+    bool (*bent_far)(uint32_t gpu);
+    void (*copy_bends)(const void* image, bool yes); /* may be NULL. Said before a copy: draws will bend it, or not */
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
     /* Visibility counts: all three or none. What passes the depth test between the first two, which don't wait, is counted
      * into a place, 0 to kCounts - 1. Nothing says when it is there but a fence after it; false: not yet */
@@ -117,6 +121,9 @@ void gx_set_target(const Target& t);   /* default: 640 x 480, one to one, Z24 */
 void gx_set_memory(uintptr_t base);
 
 /* Somebody else used the GPU. Call GXFlush() before they do: a draw may still be waiting for one to join it. */
+void gx_kicked();                                /* the GPU may draw all that was pushed so far, while vertices are still being written */
+enum { RING_BREAK = 1, RING_GAP = 2, RING_LINE = 128 };
+extern uint8_t gx_ring_guard;                    /* what is done about it: the GPU forgets its lines, and the next vertices begin on others. Changed by tests only */
 void gx_state_lost();                            /* any state: everything is sent again */
 void gx_constants_lost(unsigned row, unsigned n); /* only vertex constants, as D3D8's viewport does (0, 2) */
 

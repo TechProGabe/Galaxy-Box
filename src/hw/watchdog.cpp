@@ -22,6 +22,10 @@
 #include "gxb/watchdog_core.h"
 #include "gxb_build_id.h"
 
+#if GXB_GFX_TEST
+void gxb_gpu_error_alive();  // src/hw/gpu_error.cpp
+#endif
+
 namespace gxb::hw {
 namespace {
 
@@ -122,6 +126,9 @@ void watch(void*) {
         LARGE_INTEGER wait;
         wait.QuadPart = hung || reported ? -2500000ll : -10000000ll;  // a quarter second, or one
         KeWaitForSingleObject(&wake, Executive, KernelMode, FALSE, &wait);
+#if GXB_GFX_TEST
+        gxb_gpu_error_alive();
+#endif
         if (crashed && !reported) {
             report_crash();
             reported = true;
