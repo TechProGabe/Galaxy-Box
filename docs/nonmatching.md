@@ -392,6 +392,18 @@ Patched by G06, in J3D: `J3DModelLoader`, `J3DShapeFactory`, `J3DShape`, `J3DSha
 calls go straight to GX, not through the FIFO. The loaders check a file first. Code outside J3D that takes vertices or lists from a model has to change with its card: `FurShader`,
 `FurCtrl` (G13), `KirairaChain.cpp:103`, `NormalMapBase::drawShape`, which loads up to 16 matrices with calls that reach 10.
 
+### Particles
+
+Patched by G09. The drawing half of `JPABaseShape`, `JPAExtraShape` and `JPAChildShape` no longer runs: `JPAResource::drawP` and `drawC` call `gxb_draw_particles`
+([renderer.md](renderer.md), "Particles: JParticle"), and `JPAResource` makes no lists of functions for drawing. The loader checks the file first.
+
+- `JPABaseShape::makeColorTable` tests the index before it reads a key.
+- Divisions by a number of the file or by a count that can be 0 go through `gxb_divide` and `gxb_modulo` (`JPAMath.hpp`): the Wii goes on with 0 (-1 below zero), x86 stops the program.
+  Volume emitters did it with whole files: a sphere's first point divides by 0.
+- A particle whose place isn't a number, after a force divided by 0, isn't drawn.
+- `mBaseAxis` changes when a particle is drawn, not when it moves. Kept, so two steps in a picture turn it once.
+- The callbacks for drawing one particle aren't called. Nothing in Petari overrides them.
+
 ### Layouts and text
 
 Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, `AnimResource::Set` and `ResFont::SetResource` have the file

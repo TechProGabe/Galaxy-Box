@@ -416,6 +416,70 @@ What the source's `MDL3` has there can't be known without real files. Compare a 
 - On a Mac, not a console: joints 7 us, matrices for the camera 4 us, drawing 311 us, 1.0 us a draw.
 - Next: leave out what the camera doesn't see (`cull_center`, `cull_radius` in the mesh) and what is far, before draws are made.
 
+## Particles: JParticle
+
+Card G09. The game's JParticle computes particles as it is: emitters, fields, children, animation, color tables. Only drawing changed. On the Wii each particle loads a matrix
+and calls a display list. Here `gxb_draw_particles` (`src/sdk/particle/draw.cpp`) draws all particles of an emitter. Patches in `port/patches/`, under `JParticle/`.
+
+- **Vertices are made on the CPU, in view space**, straight into the ring: place, color and texture coordinate, 24 bytes, plus 4 for a second color and 8 for a raw coordinate.
+  Nothing is allocated. Color and alpha are in the vertex, so no register changes per particle.
+- **Equal emitters join** when their state is the same: the layer sees draws of quads that follow each other.
+- **Order is kept.** Particles go out as GX would draw them, also oldest first. Only sums (`ONE` as the destination factor) may be sorted by texture.
+- **Flipbooks**: a texture for each particle. If the pictures differ only in where their pixels are, and there is no second texture, a piece of up to 256 particles is one draw with
+  an address here and there in its words. Otherwise every change of texture is a draw. See the costs.
+- **Ropes** are strips. Lines and points are quads as wide as GX makes them.
+- **Alpha compare**: the chip has one test. An emitter whose alpha 0 can't be seen gets `GREATER 0`, which saves pixels and changes none.
+- **Heat haze** (an indirect stage) is drawn without the shift until G13. The rest of its picture is right.
+- **Two steps in one picture** (S08): steps compute, a picture draws once. Particles that point somewhere follow their last axis, which the source updates when it *draws*.
+  Drawn every second step, they differ in 0.02 to 5.7 % of the pixels of the tests; all others in none.
+- Colors and textures that the source leaves over from the emitter before (ropes whose first particle is hidden) are left over here too.
+- **Files are checked** when they are opened (`check.cpp`): sizes, kinds, indices, key order. A broken one is a crash report that says what and where.
+
+### Why not a vertex program
+
+A program could turn one particle into four corners. Each of the four vertices would need the middle, size, sine and cosine, color and corner: 40 bytes, 160 a particle against 96.
+It would save about 55 of a billboard's 190 instructions, but each emitter would load a program of its own, and the layer would need a second kind of vertex program.
+The CPU's way writes less memory. The chip's point sprites end at 64 pixels.
+
+### What it costs
+
+`python3 tests/particle/run.py --only cost`, 1,000 particles in one emitter unless it says otherwise. Draws, words and bytes are from the chip model. Instructions are what the Mac's
+CPU retired for drawing (ARM). There was no console.
+
+| particles | draws | push buffer, words | ring, bytes | instructions |
+|---|---|---|---|---|
+| billboards | 4 | 48 | 96,000 | 131,000 |
+| turned, upright, directed | 4 | 48 | 96,000 | 141,000 to 172,000 |
+| points, lines | 4 | 48 | 96,000 | 152,000, 212,000 |
+| pointing where they fly | 4 | 48 | 96,000 | 217,000 |
+| the same, crossed | 4 | 68 | 192,000 | 248,000 |
+| ropes, 10 of 100; crossed | 10; 20 | 64; 132 | 48,000; 96,000 | 197,000; 388,000 |
+| flipbook, a random picture each, added | 4 | 798 | 96,000 | 220,000 |
+| flipbook, a random picture each, blended | 12 | 5,408 | 96,000 | 428,000 |
+| the same, but one picture is of another format or size | 753 | 6,406 | 96,000 | 2,987,000 |
+| 50 equal emitters | 7 | 66 | 96,000 | 329,000 |
+| 50 emitters of 10 kinds | 50 | 512 | 96,000 | 479,000 |
+
+A step costs 106,000 to 237,000 instructions, and there can be two in a picture.
+
+**On the Xbox, an estimate.** From the compiled Xbox code: the longest way through the loop for one particle, by kind, with turning, without crossing or a moving texture. A cycle for each
+instruction, one more for four-wide ones and for ones that also read memory, 18 to 36 for divisions and roots.
+
+| kind | instructions | cycles | 1,000 at 733 MHz |
+|---|---|---|---|
+| billboard | 190 | 248 | 0.34 ms |
+| upright | 198 | 266 | 0.36 ms |
+| point | 209 | 266 | 0.36 ms |
+| directed | 253 | 422 | 0.58 ms |
+| pointing where it flies | 398 | 718 | 0.98 ms |
+| line | 501 | 760 | 1.04 ms |
+
+Memory comes on top. A particle is read from about 5 cache lines. If each cost 200 cycles, which is an assumption, that would be 1.4 ms; the loop prefetches the next particle, so most
+of it should overlap with the work. Without any help from that, lines and pointing particles would be over 2 ms. Only a console can tell. The GPU's fill cost isn't in this either.
+
+**Over the limit**: the row with 753 draws, at some 4,000 instructions a draw. It needs pictures of different formats or sizes, chosen by chance, blended in order.
+Whether the game has such an effect can only be seen in the real files.
+
 ## Effects that need their own version
 
 | effect | files | approach |
@@ -445,5 +509,8 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 - 3D: `python3 tests/model/run.py` draws made-up converted models with the game's J3D and `DrawBuffer` on the chip model and compares with a plain renderer of its own: rigid,
   skinned with 2 to 15 matrices a batch, strips, billboards, lights, registers, environment maps, every kind of animation, models that share data. It loads every model and
   animation of the made-up packs, then 12,000 damaged files under the address sanitizer. `--seed`, `--pictures`, `--only`.
+- Particles: `python3 tests/particle/run.py` runs the game's JParticle on made-up effect files twice: as Petari has it on a small GX renderer of the test's own, and with our drawing on the
+  chip model. It compares the pictures: every kind of particle, blend, child, animation and 30 random effects. Then two steps a picture, broken files under the address sanitizer, and costs.
+  `--seed`, `--random`, `--pictures`, `--only`.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.
