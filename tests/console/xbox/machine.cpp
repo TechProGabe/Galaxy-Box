@@ -451,8 +451,8 @@ void Machine::observe_at(u32 address, Native f) {
         return true;
     });
 }
-void Machine::observe_too(const std::string& name, Native f) {
-    const u32 at = symbol(name);
+void Machine::observe_too(const std::string& name, Native f) { observe_at_too(symbol(name), std::move(f)); }
+void Machine::observe_at_too(u32 at, Native f) {
     const auto old = traps_.find(at);
     trap(at, [f, before = old == traps_.end() ? nullptr : old->second.f](Thread& t) {
         const bool go_on = !before || before(t);

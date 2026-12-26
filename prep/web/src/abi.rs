@@ -12,6 +12,7 @@ use gxprep_core::pack::format::Kind;
 use gxprep_core::pack::sha1::{hex, DIGEST_SIZE};
 use gxprep_core::pack::{FileMeta, PackWriter, PartSink, SceneList, WriterOptions};
 use gxprep_core::plan::{self, Planned, Source};
+use gxprep_core::xiso::PackImage;
 
 use crate::steps::{self, Extracted, Files, Image};
 
@@ -86,14 +87,46 @@ impl Read for Pulled {
     }
 }
 
-struct Parts;
+struct Saved;
 
-impl PartSink for Parts {
+impl PartSink for Saved {
     fn write_at(&mut self, part: u32, offset: u64, data: &[u8]) -> io::Result<()> {
         // A write that fails later stops the whole job from the page's side.
         unsafe { js::write(part, offset as f64, data.as_ptr(), data.len()) };
         Ok(())
     }
+}
+
+/// Where the pack goes: files of its own, or an Xbox ISO.
+enum Parts {
+    Files(Saved),
+    Image(PackImage<Saved>),
+}
+
+impl PartSink for Parts {
+    fn write_at(&mut self, part: u32, offset: u64, data: &[u8]) -> io::Result<()> {
+        match self {
+            Parts::Files(f) => f.write_at(part, offset, data),
+            Parts::Image(i) => i.write_at(part, offset, data),
+        }
+    }
+}
+
+/// An image that has the program already, which is one of the chosen files.
+fn image(program: u32, part_bytes: u64) -> io::Result<Parts> {
+    let size = Chosen.size(program);
+    let mut image = PackImage::new(Saved, size, part_bytes)?;
+    let mut piece = vec![0; 1 << 20];
+    let mut at = 0;
+    while at < size {
+        let n = (size - at).min(piece.len() as u64) as usize;
+        Chosen.read(program, at, &mut piece[..n]).map_err(|e| {
+            io::Error::other(format!("default.xbe can't be read ({e}). Choose it again"))
+        })?;
+        image.program(at, &piece[..n])?;
+        at += n as u64;
+    }
+    Ok(Parts::Image(image))
 }
 
 thread_local! {
@@ -288,13 +321,20 @@ pub extern "C" fn gx_convert(companion: bool) -> bool {
     ))
 }
 
+/// `program`: which of the chosen files is the `default.xbe` for an Xbox ISO. Negative: no image, the parts themselves.
 #[no_mangle]
-pub extern "C" fn gx_pack_start(part_bytes: f64) -> bool {
+pub extern "C" fn gx_pack_start(part_bytes: f64, program: i32) -> bool {
     let options = WriterOptions {
         part_data_bytes: part_bytes as u64,
         ..WriterOptions::default()
     };
-    let writer = PackWriter::new(Parts, &options);
+    let out = match u32::try_from(program) {
+        Ok(n) => image(n, options.part_data_bytes),
+        Err(_) => Ok(Parts::Files(Saved)),
+    };
+    let writer = out
+        .map_err(|e| e.to_string())
+        .and_then(|out| PackWriter::new(out, &options).map_err(|e| e.to_string()));
     done(writer.map(|w| PACK.set(Some(w))))
 }
 
@@ -323,13 +363,18 @@ pub extern "C" fn gx_pack_finish() -> u32 {
         done(Err::<(), _>("no pack is open"));
         return 0;
     };
-    match writer.finish() {
-        Ok((summary, _)) => {
+    let finished = writer.finish().map_err(|e| e.to_string());
+    let finished = finished.and_then(|(summary, out)| match out {
+        Parts::Files(_) => Ok(summary),
+        Parts::Image(i) => i.finish().map(|_| summary).map_err(|e| e.to_string()),
+    });
+    match finished {
+        Ok(summary) => {
             text(ROOT, &hex(&summary.root));
             summary.files
         }
         Err(e) => {
-            text(ERROR, &e.to_string());
+            text(ERROR, &e);
             0
         }
     }

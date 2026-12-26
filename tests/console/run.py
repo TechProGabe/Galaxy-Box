@@ -767,11 +767,18 @@ def state_hash(s):
         if heaps == "heaps=1":
             # The player's two heaps get 5 MB each at the start, and other threads ask for memory while they are made
             making, _ = s.state(heaps, "making=1")
-            asked = sum(scene == "making" for scene, _, _ in making.heaps)
+            asked = {word: sum(scene == word for scene, _, _ in making.heaps) for word in ("making", "changing")}
             wrong = {name: (n["peak"], most.get(name)) for _, name, n in making.heaps if n["peak"] > most.get(name, 0)}
-            s.say(f"  asked {asked} times more while a heap was being made: {wrong or 'no heap was fuller'}")
-            if wrong or asked < 50:
-                s.fail(f"a heap that isn't finished counts as full: {wrong}")
+            broken = [line for line in making.log if line.startswith("[census]")]
+            s.say(f"  asked more often while a heap was being made or changed, {asked}: {wrong or 'no heap was fuller'}")
+            if wrong or broken or min(asked.values()) < 50:
+                s.fail(f"a heap that isn't finished, or is being changed, is read as if it weren't: {wrong}, {broken}")
+        else:
+            # tools/owner/check_heap.py's runs: play.cpp and the census look at the same functions of the heaps
+            filled, _ = s.state(heaps, "fresh=42c80000")
+            if filled.heaps != measured.heaps:
+                other = next((pair for pair in zip(measured.heaps, filled.heaps) if pair[0] != pair[1]), "their number")
+                s.fail(f"with a word in all new memory the heaps have other numbers: {other}")
 
 
 @step("beside", developer=True)

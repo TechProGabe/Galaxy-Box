@@ -5,7 +5,9 @@ use std::cmp::Ordering;
 use std::io::{self, Write};
 
 use super::*;
+use crate::pack::format::Kind;
 use crate::pack::sha1::{hex, sha1};
+use crate::pack::{FileMeta, MemoryParts, PackWriter, PartSink, WriterOptions};
 
 fn u16_at(d: &[u8], at: usize) -> usize {
     u16::from_le_bytes(d[at..at + 2].try_into().unwrap()) as usize
@@ -437,4 +439,67 @@ fn streams_past_4_gb() {
         writer.write(&buffer[..n]).unwrap();
     }
     assert_eq!(writer.finish().unwrap().0, total);
+}
+
+/// A pack goes into an image while it is written, and comes out as the parts it would have been.
+#[test]
+fn a_pack_written_into_an_image() {
+    /// Every write before the last ones goes on where the one before ended.
+    #[derive(Default)]
+    struct Once {
+        image: MemoryParts,
+        back: usize,
+    }
+    impl PartSink for Once {
+        fn write_at(&mut self, part: u32, offset: u64, data: &[u8]) -> io::Result<()> {
+            assert_eq!(part, 0);
+            let end = self.image.0.first().map_or(0, Vec::len) as u64;
+            self.back += usize::from(offset != end && !data.is_empty());
+            self.image.write_at(0, offset, data)
+        }
+    }
+    fn fill<S: PartSink>(sink: S, files: usize) -> PackWriter<S> {
+        let options = WriterOptions {
+            part_data_bytes: 1 << 20,
+            ..WriterOptions::default()
+        };
+        let mut pack = PackWriter::new(sink, &options).unwrap();
+        for i in 0..files {
+            let path = format!("f{i}");
+            let data = content(&path, 700_001);
+            let meta = FileMeta {
+                path: &path,
+                scene: 0,
+                kind: Kind::RAW,
+                flags: 0,
+            };
+            pack.add(&meta, &mut &data[..]).unwrap();
+        }
+        pack
+    }
+    for (files, program) in [(0, 5000), (1, 4096), (3, 1), (7, 70_000)] {
+        let alone = fill(MemoryParts::default(), files).finish().unwrap().1;
+        let xbe = content("xbe", program);
+        let mut image = PackImage::new(Once::default(), program, 1 << 20).unwrap();
+        for (i, piece) in xbe.chunks(3000).enumerate() {
+            image.program(i as u64 * 3000, piece).unwrap();
+        }
+        let image = fill(image, files).finish().unwrap().1;
+        // Without its directory, this is no disc yet.
+        assert!(image.out.image.0[0][..34 * 2048].iter().all(|b| *b == 0));
+        let out = image.finish().unwrap();
+        // The headers of the pack's parts and the directory are written last.
+        assert_eq!(out.back, alone.0.len() + 1);
+        let disc = Image::open(&out.image.0[0]);
+        assert_eq!(disc.data(disc.find("default.xbe").unwrap()), xbe);
+        for (part, bytes) in alone.0.iter().enumerate() {
+            let name = match part {
+                0 => "GALAXY.GXP".into(),
+                n => format!("GALAXY.{n:03}"),
+            };
+            let found = disc.find(&name).unwrap();
+            assert!(disc.data(found) == &bytes[..], "{name}");
+        }
+        assert_eq!(disc.list(disc.root()).0.len(), alone.0.len() + 1);
+    }
 }

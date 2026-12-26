@@ -183,7 +183,6 @@ fn big_files(mb: usize) -> Vec<File> {
         if left == 0 {
             break;
         }
-        // The writer's file table has room for about 170 files, so these are few and big.
         let size = left.min(10_000_000);
         left -= size;
         let name: &'static str = format!("Stage/S{i:03}.arc").leak();
@@ -210,7 +209,7 @@ fn disc(mut files: Vec<File>) -> Disc {
     Disc::with(files, size / 0x7C00 + 4)
 }
 
-fn write_tree(root: &Path, files: &[(String, Vec<u8>)]) {
+fn write_tree<D: AsRef<[u8]>>(root: &Path, files: &[(String, D)]) {
     for (path, data) in files {
         let to = root.join(path);
         fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -221,16 +220,21 @@ fn write_tree(root: &Path, files: &[(String, Vec<u8>)]) {
 fn write_all(to: &Path, made: &Disc, big: bool) {
     let put = |name: &str, data: &[u8]| fs::write(to.join(name), data).unwrap();
     fs::create_dir_all(to).unwrap();
-    let files = made.files.iter().map(|(p, d)| (p.to_string(), d.clone()));
-    write_tree(&to.join("files"), &files.collect::<Vec<_>>());
+    for (path, data) in &made.files {
+        write_tree(&to.join("files"), &[(path.to_string(), data)]);
+    }
     put("dol.sha1", hex(&sha1(&made.dol)).as_bytes());
     put("test.key", &noise("outer", 16));
-    let mut iso = made.iso();
-    put("disc.iso", &iso);
-    put("disc.rvz", &made.wia(&RVZ));
+    // A full disc isn't held in memory once more.
+    let mut file = fs::File::create(to.join("disc.iso")).unwrap();
+    made.write_iso(&mut file).unwrap();
+    if made.data.len() < 1 << 30 {
+        put("disc.rvz", &made.wia(&RVZ));
+    }
     if big {
         return;
     }
+    let mut iso = made.iso();
     put("wrong.key", &noise("another", 16));
     put("short.iso", &iso[..iso.len() / 2]);
     let mut folder = made.folder();
@@ -265,6 +269,9 @@ fn discs() {
     };
     if let Some(to) = std::env::var_os("GXB_WEB_DISCS") {
         write_all(Path::new(&to), &made, big.is_some());
+    }
+    if big.is_some() {
+        return;
     }
 
     // The page's steps, without the page.

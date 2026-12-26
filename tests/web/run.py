@@ -2,11 +2,12 @@
 """Tests of the prep page (card P07).
 
     python3 tests/web/run.py                 build the page, gxprep and made-up discs, then test the page in Chromium
-    python3 tests/web/run.py --big 410       instead: time and peak memory on one made-up disc with that many MB of files
+    python3 tests/web/run.py --big 410       instead: time and peak memory on one made-up disc with that many MB of files.
+                                             3300 is a full one; needs 25 GB of disk and 8 GB of memory
     python3 tests/web/run.py --shots DIR     keep a picture of every stage
 
 Needs Rust 1.96.0 with wasm32-unknown-unknown, Node 22, and once: npm ci --prefix tests/web, then
-npx --prefix tests/web playwright-core install chromium
+npx --prefix tests/web playwright-core install chromium firefox webkit
 """
 
 import argparse

@@ -26,7 +26,7 @@ TARGET = "wasm32-unknown-unknown"
 
 # In order: later files use what earlier ones define.
 WORKER = ["discard.js", "worker/core.js", "worker/worker.js"]
-SCRIPT = ["discard.js", "save/save.js", "save/folder.js", "save/downloads.js", "pick.js", "job.js", "page.js"]
+SCRIPT = ["discard.js", "save/save.js", "save/folder.js", "save/place.js", "save/kept.js", "pick.js", "job.js", "page.js"]
 
 # Anything not listed is forbidden, and nothing listed reaches the network. Workers get the same policy from the page.
 CSP = ("default-src 'none'; script-src '{script}' 'wasm-unsafe-eval'; worker-src blob:; style-src '{style}'; img-src data:; "

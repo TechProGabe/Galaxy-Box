@@ -175,14 +175,16 @@ impl Disc {
         }
         let dol_at = 0x3000;
         let fst_at = dol_at + dol.len();
-        let mut next = fst_at + 0x1000;
+        // Its size doesn't depend on where the files are.
+        let fst_size = make_fst(&files, &vec![0; files.len()]).len();
+        let mut next = fst_at + fst_size.next_multiple_of(0x1000);
         let mut offsets = Vec::new();
         for (_, data) in &files {
             offsets.push(next);
             next = (next + data.len()).next_multiple_of(0x40);
         }
         let fst = make_fst(&files, &offsets);
-        assert!(fst.len() <= 0x1000 && next < sectors * SECTOR_DATA);
+        assert!(next < sectors * SECTOR_DATA);
 
         let mut data = vec![0; sectors * SECTOR_DATA];
         data[..6].copy_from_slice(b"RMGE01");
@@ -251,13 +253,18 @@ impl Disc {
     }
 
     pub fn iso(&self) -> Vec<u8> {
-        let mut out = self.front.clone();
+        let mut out = Vec::new();
+        self.write_iso(&mut out).unwrap();
+        out
+    }
+
+    pub fn write_iso(&self, out: &mut dyn std::io::Write) -> std::io::Result<()> {
+        out.write_all(&self.front)?;
         for group in self.data.chunks(GROUP_DATA) {
             let sectors = group.len() / SECTOR_DATA;
-            out.extend(seal_group(&sixteen("inner"), &padded(group), sectors).0);
+            out.write_all(&seal_group(&sixteen("inner"), &padded(group), sectors).0)?;
         }
-        out.extend(&self.tail);
-        out
+        out.write_all(&self.tail)
     }
 
     /// `drop` says which 128 KiB blocks of the disc to leave out.
