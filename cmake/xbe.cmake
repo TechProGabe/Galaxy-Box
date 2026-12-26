@@ -55,14 +55,17 @@ function(gxb_link_xbe target)
     -Wl,--whole-archive ${GXB_SDK}/lib/libcompat.lib -Wl,--no-whole-archive
     -Wl,--start-group ${libs} ${GXB_CLANG_LIB}/lib/windows/libclang_rt.builtins-i386.a -Wl,--end-group)
 
+  # imagebld's own file has the path of this folder in it and somebody's logo, so tools/xbe_header.py makes default.xbe from it and deletes it.
   # /LIMITMEM sets the 64 MB flag. /DONTMOUNTUD: we don't use the utility drive, and mounting it may format it.
   add_custom_command(OUTPUT ${out}/default.xbe
     COMMAND ${CMAKE_COMMAND} -E env DOTNET_ROOT=${GXB_DOTNET} ${GXB_RXDK}/tools/imagebld${GXB_EXE}
-            /in:${out}/default.exe /out:${out}/default.xbe /nologo /nolibwarn /LIMITMEM /DONTMOUNTUD
+            /in:${out}/default.exe /out:${out}/imagebld.xbe /nologo /nolibwarn /LIMITMEM /DONTMOUNTUD
             /STACK:${arg_STACK} /TESTID:0x${arg_TITLE_ID} /TESTNAME:${arg_NAME}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/xbe_header.py ${out}/imagebld.xbe ${out}/default.xbe
     COMMAND ${CMAKE_COMMAND} -DXBE=${out}/default.xbe -DTITLE_ID=${arg_TITLE_ID} -DSTACK=${arg_STACK}
             -P ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake
-    DEPENDS ${target} ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake
+    DEPENDS ${target} ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake ${CMAKE_SOURCE_DIR}/tools/xbe_header.py
+            ${CMAKE_SOURCE_DIR}/src/port/splash_simple.cpp  # its letters are in the header's picture
     COMMENT "Making default.xbe" VERBATIM)
   add_custom_target(xbe ALL DEPENDS ${out}/default.xbe)
 endfunction()

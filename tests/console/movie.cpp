@@ -7,6 +7,7 @@
 // At the file select the game is told to play one after the other. Of each: are sound and pictures together as they come out of the
 // machine, are the colors right, does the story go on after it, and is nothing left over. The movies have numbers in their pictures and a
 // beep in each second. With out=, some pictures as PPM.
+#include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>

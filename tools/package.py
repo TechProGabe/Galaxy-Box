@@ -30,6 +30,7 @@ import common  # noqa: E402
 import notices  # noqa: E402
 import setup  # noqa: E402
 import source  # noqa: E402
+import xbe_header  # noqa: E402
 
 OUT = REPO / "dist"
 BUILD = REPO / "build-xbox"
@@ -95,43 +96,13 @@ def make_files(pins, name, tagged, page, texts):
     return {
         "README.txt": readme.encode("utf-8"),
         PAGE: page,
-        XBE: plain_header((BUILD / "default.xbe").read_bytes(), int(git("log", "-1", "--format=%ct"))),
+        XBE: (BUILD / "default.xbe").read_bytes(),
         MUSIC: (BUILD / pins["music"]["file"]).read_bytes(),
         ICON: (REPO / "assets" / "title_image.png").read_bytes(),  # the name that dashboards look for, whatever kind of picture it is
         "LICENSE.txt": notices.read(REPO / "LICENSE").encode("utf-8"),
         "NOTICE.txt": notices.read(REPO / "NOTICE").encode("utf-8"),
         "LICENSES.txt": texts.encode("utf-8"),
     }
-
-
-SIGNATURE, HEADER_SIZE, MADE_AT, CERTIFICATE = (4, 0x104), 0x108, 0x114, 0x118
-DEBUG_PATH, DEBUG_FILE, LOGO, LOGO_SIZE = 0x14C, 0x150, 0x170, 0x174
-
-
-def plain_header(xbe, made_at):
-    """The XBE without what imagebld writes into its header about the computer and the moment: the full path of the EXE and the time, twice.
-
-    The logo comes after the path, so it moves up. imagebld's signature is over all of this and can't be made again; there are zeros
-    instead, as nxdk's cxbe writes them for every program (nxdk 112f0f4a, tools/cxbe/Xbe.cpp). The sections aren't touched."""
-    out = bytearray(xbe)
-    word = lambda at: struct.unpack_from("<I", xbe, at)[0]
-    base, size, first = word(0x104), word(HEADER_SIZE), word(word(0x120) - word(0x104) + 12)  # where the first section begins in the file
-    path, logo, logo_size = word(DEBUG_PATH) - base, word(LOGO) - base, word(LOGO_SIZE)
-    # Only the layout that is known: path, logo, nothing after it.
-    if not (0x178 <= path < logo and xbe.find(b"\0", path) < logo < path + 1100 and logo + logo_size <= size <= logo + logo_size + 3 and size <= first
-            and not any(xbe[size:first])):
-        raise PackageError("the header of default.xbe isn't laid out as RXDK's imagebld did it until now. Look at plain_header()")
-    picture = xbe[logo:logo + logo_size]
-    out[path:first] = bytes(first - path)
-    name = b"default.exe\0"
-    out[path:path + len(name)] = name
-    new_logo = (path + len(name) + 3) & ~3
-    out[new_logo:new_logo + logo_size] = picture
-    out[slice(*SIGNATURE)] = bytes(SIGNATURE[1] - SIGNATURE[0])
-    for at, value in ((HEADER_SIZE, (new_logo + logo_size + 3) & ~3), (MADE_AT, made_at), (word(CERTIFICATE) - base + 4, made_at),
-                      (DEBUG_FILE, base + path), (LOGO, base + new_logo)):
-        struct.pack_into("<I", out, at, value)
-    return bytes(out)
 
 
 def make_zip(files):
@@ -183,7 +154,7 @@ def personal(data, words):
     return None
 
 
-def program_problems(xbe, page, number, commit):
+def program_problems(xbe, page, number, commit, made_at):
     try:
         program = binary.Xbe(xbe)
     except ValueError as error:
@@ -200,17 +171,15 @@ def program_problems(xbe, page, number, commit):
         problems.append(f"is a developer build: it has {', '.join(marks)}")
     # The same test as pickProgram() in prep/web/src/page.js makes before it puts the program into an ISO.
     title = struct.unpack_from("<I", xbe, struct.unpack_from("<I", xbe, 0x118)[0] - program.base + TITLE_AT)[0]
-    path = struct.unpack_from("<I", xbe, DEBUG_PATH)[0] - program.base
-    if xbe[path:xbe.find(b"\0", path)] != b"default.exe" or any(xbe[slice(*SIGNATURE)]):
-        problems.append("still has imagebld's path or signature in its header")
+    problems += [f"isn't fit to be given away: {fault}" for fault in xbe_header.faults(xbe, made_at)]
     known = re.search(rb"TITLE_ID = 0x([0-9a-f]{8});", page)
     if not known or int(known[1], 16) != title:
         problems.append(f"has the title ID {title:08x}, and the page takes only {known[1].decode() if known else 'nothing'}")
     return problems
 
 
-def problems_of(data, number, commit, music_sha256, words, names):
-    """Everything wrong with a finished package. `names`: what has to have a license in it."""
+def problems_of(data, number, commit, made_at, music_sha256, words, names):
+    """Everything wrong with a finished package. `made_at`: the commit's time. `names`: what has to have a license in it."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             rows = z.infolist()
@@ -232,7 +201,7 @@ def problems_of(data, number, commit, music_sha256, words, names):
         problems.append(f"{MUSIC} isn't the song in tools/pins.json")
     if b'id="test-dol">null<' not in files[PAGE]:
         problems.append(f"{PAGE} is one for tests, which takes a made-up disc")
-    problems += [f"{XBE} {problem}" for problem in program_problems(files[XBE], files[PAGE], number, commit)]
+    problems += [f"{XBE} {problem}" for problem in program_problems(files[XBE], files[PAGE], number, commit, made_at)]
     problems += [f"LICENSES.txt has nothing for {name}" for name in notices.missing(files["LICENSES.txt"].decode("utf-8"), names)]
     return problems
 
@@ -279,7 +248,7 @@ def main(argv=None):
         data = args.check.read_bytes()
     else:
         data = make_zip(make_files(pins, name, args.tag is not None, page.read_bytes(), notices.write(parts)))
-    problems = problems_of(data, number, commit, pins["music"]["sha256"], personal_words(), [part.name for part in parts])
+    problems = problems_of(data, number, commit, xbe_header.commit_time(), pins["music"]["sha256"], personal_words(), [part.name for part in parts])
     symbols = (BUILD / "default.map").read_bytes()
     found = personal(symbols, personal_words())
     if found:
