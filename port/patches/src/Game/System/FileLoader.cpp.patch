@@ -1,0 +1,64 @@
+diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
+--- a/src/Game/System/FileLoader.cpp
++++ b/src/Game/System/FileLoader.cpp
+@@ -1,4 +1,5 @@
+ #include "Game/System/FileLoader.hpp"
++#include "Game/System/FileRipper.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+ #include "Game/Util/StringUtil.hpp"
+ #include <JSystem/JKernel/JKRExpHeap.hpp>
+@@ -84,7 +85,9 @@ JKRMemArchive* FileLoader::receiveArchive(const char* pName) {
+ 
+ void FileLoader::receiveAllRequestedFile() {
+     for (u32 i = 0; i < mRequestedFileCount; i++) {
+-        mRequestFileInfos[i].mFileEntry->waitReadDone();
++        if (mRequestFileInfos[i].mFileEntry != nullptr) {
++            mRequestFileInfos[i].mFileEntry->waitReadDone();
++        }
+     }
+ }
+ 
+@@ -97,10 +100,31 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+ }
+ 
+ void FileLoader::clearRequestFileInfo(bool) {
+-    mRequestedFileCount = nullptr;
++    receiveAllRequestedFile();  // the loader's thread may still have some
++    mRequestedFileCount = 0;
++}
++
++static bool isForHeap(const RequestFileInfo& rInfo, JKRHeap* pHeap) {
++    JKRHeap* pOwn = rInfo.mFileEntry != nullptr ? rInfo.mFileEntry->mHeap : nullptr;
++    return pOwn != nullptr && (pOwn == pHeap || MR::getHeapNapa(pOwn) == pHeap || MR::getHeapGDDR3(pOwn) == pHeap);
+ }
+ 
+ void FileLoader::removeHolderIfIsEqualHeap(JKRHeap* pHeap) {
++    // Give up what is still being loaded there, and forget the requests, so that the next scene can make them again.
++    for (s32 i = 0; i < mRequestedFileCount; i++) {
++        if (isForHeap(mRequestFileInfos[i], pHeap)) {
++            mRequestFileInfos[i]._0 = 2;
++            gxbLoadCancel(mRequestFileInfos[i].mFileEntry->mHeap);
++        }
++    }
++    for (s32 i = 0; i < mRequestedFileCount; i++) {
++        if (isForHeap(mRequestFileInfos[i], pHeap)) {
++            mRequestFileInfos[i].mFileEntry->waitReadDone();
++            mRequestFileInfos[i].mFileEntry = nullptr;
++            mRequestFileInfos[i].mFileName[0] = '\0';
++        }
++    }
++
+     mFileHolder->removeIfIsEqualHeap(pHeap);
+     mArchiveHolder->removeIfIsEqualHeap(pHeap);
+ }
+@@ -134,6 +158,10 @@ RequestFileInfo* FileLoader::addRequest(const char* pName) {
+     OSMutex* mutex = &mMutex;
+     OSLockMutex(mutex);
+ 
++    if (mRequestedFileCount >= 0x140) {
++        OSPanic(__FILE__, __LINE__, "Too many files requested at once.");
++    }
++
+     RequestFileInfo* info = &mRequestFileInfos[mRequestedFileCount];
+     mRequestedFileCount++;
+     info->mFileEntry = nullptr;

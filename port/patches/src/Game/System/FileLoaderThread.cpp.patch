@@ -1,0 +1,24 @@
+diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderThread.cpp
+--- a/src/Game/System/FileLoaderThread.cpp
++++ b/src/Game/System/FileLoaderThread.cpp
+@@ -33,6 +33,9 @@ void* FileLoaderThread::run() {
+         case 1:
+             mountArchiveAndStartCreateResource(info);
+             break;
++        default:  // FileLoader::removeHolderIfIsEqualHeap
++            info->mFileEntry->setContext(nullptr, info->mFileEntry->mHeap);
++            break;
+         }
+     }
+ }
+@@ -47,7 +50,9 @@ void FileLoaderThread::loadToMainRAM(RequestFileInfo* pInfo) {
+ void FileLoaderThread::mountArchiveAndStartCreateResource(RequestFileInfo* pInfo) {
+     pInfo->_88 = 1;
+     void* data = ::loadFileUsingRipper(pInfo);
+-    MR::createAndAddArchive(data, pInfo->mFileEntry->mHeap, pInfo->mFileName);
++    if (data != nullptr) {
++        MR::createAndAddArchive(data, pInfo->mFileEntry->mHeap, pInfo->mFileName);
++    }
+     pInfo->mFileEntry->setContext(data, pInfo->mFileEntry->mHeap);
+     pInfo->_88 = 2;
+ }

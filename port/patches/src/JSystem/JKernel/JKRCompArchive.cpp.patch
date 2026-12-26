@@ -1,0 +1,13 @@
+diff --git a/src/JSystem/JKernel/JKRCompArchive.cpp b/src/JSystem/JKernel/JKRCompArchive.cpp
+--- a/src/JSystem/JKernel/JKRCompArchive.cpp
++++ b/src/JSystem/JKernel/JKRCompArchive.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // JKRArchive::mount makes only JKRMemArchive
+ #include "JSystem/JKernel/JKRCompArchive.hpp"
+ #include "JSystem/JKernel/JKRAram.hpp"
+ #include "JSystem/JKernel/JKRAramArchive.hpp"
+@@ -357,3 +358,4 @@ u32 JKRCompArchive::getExpandedResSize(const void* resource) const {
+     const_cast< JKRCompArchive* >(this)->setExpandSize(fileEntry, expandSize);
+     return expandSize;
+ }
++#endif

@@ -1,0 +1,11 @@
+diff --git a/src/Game/System/FileHolder.cpp b/src/Game/System/FileHolder.cpp
+--- a/src/Game/System/FileHolder.cpp
++++ b/src/Game/System/FileHolder.cpp
+@@ -25,6 +25,7 @@ void FileHolderFileEntry::waitReadDone() {
+     if (mState != FILE_HOLDER_STATE_DONE) {
+         OSMessage msg;
+         OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_BLOCK);
++        OSSendMessage(&mQueue, nullptr, OS_MESSAGE_NOBLOCK);  // for another thread that waits for the same file
+         mState = FILE_HOLDER_STATE_DONE;
+     }
+ }

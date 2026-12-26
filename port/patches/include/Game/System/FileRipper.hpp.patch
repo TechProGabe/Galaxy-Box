@@ -1,0 +1,15 @@
+diff --git a/include/Game/System/FileRipper.hpp b/include/Game/System/FileRipper.hpp
+--- a/include/Game/System/FileRipper.hpp
++++ b/include/Game/System/FileRipper.hpp
+@@ -4,6 +4,11 @@
+ 
+ class JKRHeap;
+ 
++// src/sdk/dvd/load.cpp
++void* gxbLoadFile(const char*, u8*, JKRHeap*, bool);
++void gxbLoadCancel(const JKRHeap*);
++void gxbLoadProgramData(JKRHeap*);
++
+ class FileRipper {
+ public:
+     enum AllocDirection { UNK_0 = 0, UNK_1 = 1, UNK_2 = 2 };

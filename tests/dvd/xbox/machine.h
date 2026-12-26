@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Enough of an Xbox to run our own default.xbe up to where it needs the GPU (card S06): its CPU, its kernel's threads, waits, memory
+// and files, a slow disk, and a clock that only moves when something happens, so every run is the same.
+//
+// A test puts functions of its own in place of the program's, by the names in default.map, and can call the program's from a
+// Script, which looks like ordinary code and runs as a thread of the console.
+//
+// No GPU, no sound, no pads. The kernel is only what our program calls; anything else stops with its number.
+#pragma once
+
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "cpu.h"
+
+// gxb_fatal was called, or the program did something it can't.
+struct Stopped : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+class Machine;
+class Script;
+
+struct Thread {
+    Cpu cpu;
+    u32 object = 0, stack_low = 0, stack_high = 0;
+    int base = 8, priority = 8, irql = 0, suspended = 0;
+    enum { kReady, kWaiting, kDone } state = kReady;
+    u32 waits_for = 0;
+    u64 wait_number = 0, turn = 0;
+    bool handle_wait = false;
+    std::string name;
+    std::vector<Script*> scripts;
+};
+
+// Test code as a thread of the console. Only inside of its own function.
+class Script {
+  public:
+    Script(Machine& machine, Thread& thread, std::function<u32(Script&)> body);
+    ~Script();
+
+    Machine& m;
+    Thread& t;
+
+    u32 arg(int i) const;                                           // of the function that this stands for
+    u32 call(u32 function, std::vector<u32> args = {}, u32 self = 0);  // self: `this`
+    u32 call(const std::string& name, std::vector<u32> args = {}, u32 self = 0);
+    u32 string(const std::string& s);                               // on the thread's stack, until the script ends
+    u32 room(u32 bytes);
+    void sleep_ms(u32 ms);                                          // without the game's scheduler knowing
+
+  private:
+    friend class Machine;
+    bool resume();  // runs until the next call or the end; true: there is a call to make
+    void yield();
+
+    std::function<u32(Script&)> body_;
+    std::thread worker_;
+    std::mutex lock_;
+    std::condition_variable turn_;
+    bool mine_ = false, ended_ = false, quit_ = false;
+    std::exception_ptr error_;
+    u32 entry_sp_, sp_, target_ = 0, self_ = 0, result_ = 0;
+    std::vector<u32> args_;
+};
+
+struct File {
+    std::string path;
+    std::vector<u8> bytes;
+};
+
+class Machine {
+  public:
+    explicit Machine(const std::string& build);  // the folder with default.xbe and default.map
+    ~Machine();
+
+    u8* memory;
+    u64 now = 0;  // ns
+    std::vector<std::string> log;
+    bool print = false;
+
+    // The disk: D:\ is a table of files. Each read costs a seek, unless it goes on where the last one ended, and its bytes.
+    std::map<std::string, std::vector<u8>> files;  // "GALAXY.GXP"
+    u64 seek_ns = 12'000'000, bytes_per_second = 12'000'000;
+    std::function<bool(u32 offset, u32 bytes)> disk_good;
+    u32 disk_reads = 0;
+    u64 disk_bytes = 0;
+
+    // The program's names.
+    u32 symbol(const std::string& name) const;  // the whole name or, if only one fits, its start; C names without the first _
+    bool has(const std::string& name) const;
+    std::string name_of(u32 address) const;
+    std::vector<std::string> names_with(const std::string& part) const;
+
+    using Native = std::function<void(Thread&)>;
+    void replace(const std::string& name, std::function<u32(Script&)> body);  // a cdecl function
+    void replace_simple(const std::string& name, std::function<u32(Thread&)> f, int stdcall = 0);  // can't call or wait. stdcall: how many arguments it takes away
+    void observe(const std::string& name, Native f);
+    void observe_at(u32 address, Native f);
+    u32 function(std::function<u32(Script&)> body);                       // a function pointer for the program
+
+    Thread& start(const std::string& name, std::function<u32(Script&)> body, int priority = 8);
+    // Until `done` says so, looking after every change of threads. Throws Stopped, or Fault when all threads wait for each other.
+    void run(const std::function<bool()>& done, u64 limit_ns = 600'000'000'000ull);
+    void after(u64 ns, std::function<void()> f);
+
+    template <class T> T load(u32 at) const {
+        T v;
+        memcpy(&v, memory + at, sizeof v);
+        return v;
+    }
+    template <class T> void store(u32 at, T v) { memcpy(memory + at, &v, sizeof v); }
+    std::string string(u32 at) const { return at ? reinterpret_cast<const char*>(memory + at) : "(null)"; }
+    std::string format(u32 format, u32 args) const;
+    static u32 arg(const Thread& t, int i) {
+        u32 v;
+        memcpy(&v, t.cpu.memory + t.cpu.r[ESP] + 4 + 4 * i, 4);
+        return v;
+    }
+    std::string where(const Thread& t) const;
+    std::string all_threads() const;
+    void say(const std::string& line);
+
+    u32 free_pages = 16384;
+    u32 take_contiguous(u32 bytes, u32 low, u32 high, u32 align);
+    u32 take_virtual(u32 bytes);
+    void commit(u32 at, u32 bytes);
+    Thread* current = nullptr;
+    std::vector<std::unique_ptr<Thread>> threads;
+
+  private:
+    friend class Script;
+    struct Trap {
+        std::function<bool(Thread&)> f;  // true: go on with `original`, false: it changed the thread itself
+        u8 original;
+    };
+    struct Event {
+        u64 at, number;
+        std::function<void()> f;
+        bool operator<(const Event& other) const { return at != other.at ? at < other.at : number < other.number; }
+    };
+    struct Handle {
+        enum { kFile, kThread, kOther } kind;
+        u32 object;
+        std::string path;
+        bool writes;
+    };
+
+    void load_program(const std::string& build);
+    void load_map(const std::string& path);
+    void kernel();
+    void import(int ordinal, int args, std::function<u32(Thread&)> f, bool fast = false);
+    void data(int ordinal, u32 bytes, std::function<void(u32)> fill);
+    void trap(u32 at, std::function<bool(Thread&)> f);
+    void resume_script(Thread& t);
+    void begin_script(Thread& t, std::function<u32(Script&)> body);
+    Thread& new_thread(u32 stack_bytes, u32 tls_bytes);
+    void ready(Thread& t);
+    u32 wait(Thread& t, u32 object, s64 timeout, bool timed, bool by_handle = false);
+    void signal(u32 object);
+    bool take_signal(u32 object);
+    void reschedule() { switch_ = true; }
+    void set_priority(Thread& t, int priority);
+    u32 read_file(Thread& t);
+    void finish(Thread& t);
+
+    std::map<std::string, std::vector<u32>> names_;
+    std::map<u32, std::string> addresses_;
+    std::map<u32, Trap> traps_;
+    std::map<int, u32> exports_;
+    std::set<Event> events_;
+    std::map<u32, Handle> handles_;
+    std::map<u32, u32> blocks_;  // contiguous
+    std::vector<bool> pages_;
+    std::string disk_file_;
+    u64 disk_next_ = 0, disk_free_ = 0;
+    u64 number_ = 0;
+    u32 next_handle_ = 0x100, next_trap_ = 0xFE000000, next_virtual_ = 0x01000000, next_system_ = 0xD0000000, return_trap_ = 0;
+    u32 code_low_ = 0, code_high_ = 0;
+    bool switch_ = false;
+};

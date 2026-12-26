@@ -1,0 +1,35 @@
+diff --git a/src/Game/System/FileRipper.cpp b/src/Game/System/FileRipper.cpp
+--- a/src/Game/System/FileRipper.cpp
++++ b/src/Game/System/FileRipper.cpp
+@@ -15,9 +15,13 @@ namespace {
+ };  // namespace
+ 
+ void FileRipper::setup(u32 size, JKRHeap* pHeap) {
++#ifdef GXB_PORT
++    gxbLoadProgramData(pHeap);  // nothing in the pack is compressed, so there is no buffer
++#else
+     ::sReadBuffer = new (pHeap, 0x40) u8[size];
+     ::sReadBufferEnd = ::sReadBuffer + size;
+     OSInitMutex(&::sDecompMutex);
++#endif
+ }
+ 
+ s32 FileRipper::checkCompressed(const u8* pData) {
+@@ -35,6 +39,9 @@ s32 FileRipper::checkCompressed(const u8* pData) {
+ }
+ 
+ void* FileRipper::loadToMainRAM(const char* fpath, u8* dest, bool decompress, JKRHeap* pHeap, AllocDirection allocDir) {
++#ifdef GXB_PORT
++    return gxbLoadFile(fpath, dest, pHeap, allocDir == 0);
++#else
+     bool alloced = false;
+     s32 compression = 0;
+     u8* copySrc = 0;
+@@ -130,6 +137,7 @@ void* FileRipper::loadToMainRAM(const char* fpath, u8* dest, bool decompress, JK
+         }
+         return 0;
+     }
++#endif
+ }
+ 
+ bool FileRipper::decompressFromDVD(DVDFileInfo* fileInfo, void* dest, u32 readSize, u32 destSize, const u8* currentPos, u32 copySize) {

@@ -1,7 +1,9 @@
 diff --git a/src/JSystem/JKernel/JKRAramArchive.cpp b/src/JSystem/JKernel/JKRAramArchive.cpp
 --- a/src/JSystem/JKernel/JKRAramArchive.cpp
 +++ b/src/JSystem/JKernel/JKRAramArchive.cpp
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,9 @@
++#ifndef GXB_PORT  // JKRArchive::mount makes only JKRMemArchive
+ #include "JSystem/JKernel/JKRDvdFile.hpp"
  #include "JSystem/JKernel/JKRAramArchive.hpp"
  #include "JSystem/JKernel/JKRAram.hpp"
  #include "JSystem/JKernel/JKRCompression.hpp"
@@ -9,3 +11,8 @@ diff --git a/src/JSystem/JKernel/JKRAramArchive.cpp b/src/JSystem/JKernel/JKRAra
  #include "JSystem/JKernel/JKRDvdAramRipper.hpp"
  #include "JSystem/JKernel/JKRHeap.hpp"
  #include "JSystem/JUtility/JUTException.hpp"
+@@ -283,3 +285,4 @@ u32 JKRAramArchive::getExpandedResSize(const void* ptr) const {
+     const_cast< JKRAramArchive* >(this)->setExpandSize(entry, expandSize2);
+     return expandSize2;
+ }
++#endif

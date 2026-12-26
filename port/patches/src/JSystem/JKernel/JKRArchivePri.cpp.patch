@@ -1,0 +1,82 @@
+diff --git a/src/JSystem/JKernel/JKRArchivePri.cpp b/src/JSystem/JKernel/JKRArchivePri.cpp
+--- a/src/JSystem/JKernel/JKRArchivePri.cpp
++++ b/src/JSystem/JKernel/JKRArchivePri.cpp
+@@ -32,12 +32,8 @@ JKRArchive::JKRArchive(s32 entryNum, EMountMode mountMode) {
+ JKRArchive::~JKRArchive() {
+ }
+ 
+-bool JKRArchive::isSameName(CArcName& rName, u32 nameOffset, u16 hash) const {
+-    if (rName.mHash != hash) {
+-        return false;
+-    }
+-
+-    return strcmp(mStringTable + nameOffset, rName.mName) == 0;
++bool JKRArchive::isSameName(CArcName& rName, u32 nameOffset, u32 hash) const {
++    return rName.mHash == hash;  // 32 bits, and the prep tool checks that no two in a folder are the same
+ }
+ 
+ JKRArchive::SDIDirEntry* JKRArchive::findResType(u32 a1) const {
+@@ -65,7 +61,7 @@ JKRArchive::SDIDirEntry* JKRArchive::findDirectory(const char* name, u32 directo
+     for (int i = 0; i < dirEntry->mNrFiles; i++) {
+         if (isSameName(arcName, fileEntry->mNameOffset, fileEntry->mHash)) {
+             if ((fileEntry->mFlag) & 2) {
+-                return findDirectory(name, fileEntry->mDataOffset);
++                return findDirectory(name, fileEntry->mDirIndex);
+             }
+             break;
+         }
+@@ -107,7 +103,7 @@ JKRArchive::SDIFileEntry* JKRArchive::findFsResource(const char* name, u32 direc
+         for (int i = 0; i < dirEntry->mNrFiles; i++) {
+             if (isSameName(arcName, fileEntry->mNameOffset, fileEntry->mHash)) {
+                 if ((fileEntry->mFlag) & 2) {
+-                    return findFsResource(name, fileEntry->mDataOffset);
++                    return findFsResource(name, fileEntry->mDirIndex);
+                 }
+ 
+                 if (name == NULL) {
+@@ -137,7 +133,7 @@ JKRArchive::SDIFileEntry* JKRArchive::findNameResource(const char* pName) const
+     CArcName name;
+     name.store(pName);
+     for (s32 i = 0; i < mInfoBlock->mNrFiles; i++) {
+-        if (isSameName(name, current->mNameOffset, current->mHash)) {
++        if ((current->mFlag & FILE_FLAG_FOLDER) == 0 && isSameName(name, current->mNameOffset, current->mHash)) {
+             return current;
+         }
+ 
+@@ -165,7 +161,7 @@ JKRArchive::SDIFileEntry* JKRArchive::findIdResource(u16 fileID) const {
+         SDIFileEntry* current = mFiles;
+         SDIFileEntry* indexed = &mFiles[fileID];
+ 
+-        if (indexed->mFileID == fileID && (indexed->mFlag & FILE_FLAG_FILE) != 0) {
++        if (fileID < mInfoBlock->mNrFiles && indexed->mFileID == fileID && (indexed->mFlag & FILE_FLAG_FILE) != 0) {
+             return indexed;
+         }
+ 
+@@ -182,11 +178,11 @@ JKRArchive::SDIFileEntry* JKRArchive::findIdResource(u16 fileID) const {
+ }
+ 
+ void JKRArchive::CArcName::store(const char* name) {
+-    mHash = 0;
++    mHash = 0x811C9DC5;
+     s32 length = 0;
+     while (*name) {
+         s32 ch = tolower(*name);
+-        mHash = ch + mHash * 3;
++        mHash = (mHash ^ static_cast< u8 >(ch)) * 0x01000193;
+         if (length < ARRAY_SIZE(mName)) {
+             mName[length++] = ch;
+         }
+@@ -198,11 +194,11 @@ void JKRArchive::CArcName::store(const char* name) {
+ }
+ 
+ const char* JKRArchive::CArcName::store(const char* name, char endChar) {
+-    mHash = 0;
++    mHash = 0x811C9DC5;
+     s32 length = 0;
+     while (*name && *name != endChar) {
+         s32 lch = tolower(static_cast< int >(*name));
+-        mHash = lch + mHash * 3;
++        mHash = (mHash ^ static_cast< u8 >(lch)) * 0x01000193;
+         if (length < ARRAY_SIZE(mName)) {
+             mName[length++] = lch;
+         }

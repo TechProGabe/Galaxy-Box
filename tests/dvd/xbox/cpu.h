@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The Xbox's CPU, as far as our program uses it: a plain interpreter for 32-bit x86 with x87 and SSE (card S06). For tests on a
+// computer that can't run such code itself. It is slow and simple on purpose, about 100 million instructions a second.
+//
+// Doubles are rounded to 53 bits after every x87 operation, which is what the port sets the console to. Not here: MMX, 64-bit x87
+// precision, exceptions, and anything that no code of ours has. An unknown instruction stops with its bytes.
+#pragma once
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#include <functional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+
+using u8 = uint8_t;
+using u16 = uint16_t;
+using u32 = uint32_t;
+using u64 = uint64_t;
+using s8 = int8_t;
+using s16 = int16_t;
+using s32 = int32_t;
+using s64 = int64_t;
+
+struct Fault : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+std::string text(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+enum { EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI };
+
+// An x87 register. A 64-bit integer that was loaded and is only stored again must come out unchanged, so it is kept beside.
+struct Real {
+    double d = 0;
+    bool whole = false;
+    s64 i = 0;
+};
+union Vector {
+    float f[4];
+    u32 u[4];
+    u64 q[2];
+};
+
+struct Cpu {
+    u8* memory = nullptr;  // address 0 of the console's 4 GB
+    u32 r[8] = {};
+    u32 ip = 0, fs = 0;
+    bool cf = false, of = false, df = false, interrupts = true;
+    u32 zr = 1, sr = 1, pr = 1;  // the zero flag is zr == 0, the sign flag bit 31 of sr, parity that of pr's low byte
+    Real st[8];
+    int top = 0;
+    u16 fcw = 0x037F, fsw = 0;
+    u32 mxcsr = 0x1F80;
+    Vector x[8] = {};
+
+    template <class T> T load(u32 at) const {
+        T v;
+        memcpy(&v, memory + at, sizeof v);
+        return v;
+    }
+    template <class T> void store(u32 at, T v) { memcpy(memory + at, &v, sizeof v); }
+
+    void push(u32 v) { store<u32>(r[ESP] -= 4, v); }
+    u32 pop() {
+        u32 v = load<u32>(r[ESP]);
+        r[ESP] += 4;
+        return v;
+    }
+
+    bool zf() const { return zr == 0; }
+    bool sf() const { return sr >> 31; }
+    bool pf() const { return !(__builtin_popcount(pr & 0xFF) & 1); }
+    u32 flags() const { return 2 | cf | pf() << 2 | zf() << 6 | sf() << 7 | interrupts << 9 | df << 10 | of << 11; }
+    void set_flags(u32 v) {
+        cf = v & 1;
+        pr = v & 4 ? 0 : 1;
+        zr = v & 0x40 ? 0 : 1;
+        sr = v & 0x80 ? 0x80000000u : 0;
+        interrupts = v & 0x200;
+        df = v & 0x400;
+        of = v & 0x800;
+    }
+    bool condition(int c) const {
+        bool v;
+        switch (c >> 1) {
+            case 0: v = of; break;
+            case 1: v = cf; break;
+            case 2: v = zf(); break;
+            case 3: v = cf || zf(); break;
+            case 4: v = sf(); break;
+            case 5: v = pf(); break;
+            case 6: v = sf() != of; break;
+            default: v = zf() || sf() != of; break;
+        }
+        return v != (c & 1);
+    }
+
+    // Runs one instruction.
+    void step();
+
+  private:
+    // Of the instruction being run.
+    u32 ea = 0, segment = 0;
+    int reg = 0, rm = 0;
+    bool is_register = false, wide = true;  // wide: 32 bits, not 16
+
+    template <class T> T fetch() {
+        T v = load<T>(ip);
+        ip += sizeof(T);
+        return v;
+    }
+    void modrm() {
+        const u8 b = fetch<u8>();
+        reg = b >> 3 & 7;
+        rm = b & 7;
+        const int mod = b >> 6;
+        is_register = mod == 3;
+        if (is_register) return;
+        u32 at;
+        if (rm == 4) {
+            const u8 sib = fetch<u8>();
+            const int index = sib >> 3 & 7, base = sib & 7;
+            at = base == 5 && mod == 0 ? fetch<u32>() : r[base];
+            if (index != 4) at += r[index] << (sib >> 6);
+        } else if (rm == 5 && mod == 0) {
+            at = fetch<u32>();
+        } else {
+            at = r[rm];
+        }
+        if (mod == 1) at += static_cast<s32>(fetch<s8>());
+        if (mod == 2) at += fetch<u32>();
+        ea = at + segment;
+    }
+
+    template <class T> T get_reg(int n) const {
+        if constexpr (sizeof(T) == 1) return static_cast<T>(n < 4 ? r[n] : r[n - 4] >> 8);
+        return static_cast<T>(r[n]);
+    }
+    template <class T> void set_reg(int n, T v) {
+        if constexpr (sizeof(T) == 1) {
+            if (n < 4) r[n] = (r[n] & ~0xFFu) | static_cast<u8>(v);
+            else r[n - 4] = (r[n - 4] & ~0xFF00u) | static_cast<u32>(static_cast<u8>(v)) << 8;
+        } else if constexpr (sizeof(T) == 2) {
+            r[n] = (r[n] & ~0xFFFFu) | static_cast<u16>(v);
+        } else {
+            r[n] = static_cast<u32>(v);
+        }
+    }
+    template <class T> T get_rm() const { return is_register ? get_reg<T>(rm) : load<T>(ea); }
+    template <class T> void set_rm(T v) {
+        if (is_register) set_reg<T>(rm, v);
+        else store<T>(ea, v);
+    }
+
+    template <class T> void result(T v) { zr = sr = pr = static_cast<u32>(static_cast<s32>(static_cast<std::make_signed_t<T>>(v))); }
+    template <class T> T math(int op, T a, T b);
+    template <class T> T shift(int op, T a, u32 count);
+    template <class T> void group3();
+    template <class T> void strings(u8 op, int repeat);
+    template <class T> void multiply_wide(T b, bool is_signed);
+    void escape_0f(u8 prefix);
+    void sse(u8 op, u8 prefix);
+    void x87(u8 op);
+
+    Real& fp(int i) { return st[(top + i) & 7]; }
+    void fpush(double d) {
+        top = (top - 1) & 7;
+        st[top] = {d};
+    }
+    void fpop() { top = (top + 1) & 7; }
+    double rounded(double v) const { return (fcw >> 8 & 3) == 0 ? static_cast<double>(static_cast<float>(v)) : v; }
+    double to_whole(double v, int mode) const {
+        switch (mode) {
+            case 0: return nearbyint(v);
+            case 1: return floor(v);
+            case 2: return ceil(v);
+            default: return trunc(v);
+        }
+    }
+    double arithmetic(int op, double a, double b) const {
+        switch (op) {
+            case 0: return rounded(a + b);
+            case 1: return rounded(a * b);
+            case 4: return rounded(a - b);
+            case 5: return rounded(b - a);
+            case 6: return rounded(a / b);
+            default: return rounded(b / a);
+        }
+    }
+    void compare_flags(double a, double b) {
+        const bool unordered = a != a || b != b;
+        cf = unordered || a < b;
+        zr = unordered || a == b ? 0 : 1;
+        pr = unordered ? 0 : 1;
+        sr = 0;
+        of = false;
+    }
+    void compare_status(double a, double b) {
+        const bool unordered = a != a || b != b;
+        fsw = static_cast<u16>((fsw & ~0x4700) | (unordered ? 0x4500 : a < b ? 0x0100 : a == b ? 0x4000 : 0));
+    }
+    u16 status() const { return static_cast<u16>((fsw & ~0x3800) | top << 11); }
+    void store_whole(int bytes, bool cut);
+    s32 to_s32(double v, int mode) const {
+        v = to_whole(v, mode);
+        return v >= -2147483648.0 && v < 2147483648.0 ? static_cast<s32>(v) : INT32_MIN;
+    }
+    [[noreturn]] void unknown(u32 from) const;
+};
