@@ -147,10 +147,10 @@ big. The sizes are estimates to start with; M02 to M04 set them from measured pe
 | MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
 | MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
 | MEM2 | `audio.aram` | 3,276,800 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
-| MEM2 | `stationed.gddr` | 10,092,544 | 20,971,520 | `createHeaps` |
+| MEM2 | `stationed.gddr` | 9,699,328 | 20,971,520 | `createHeaps` |
 | MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
 | MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
-| | **MEM1 + MEM2** | 13,107,200 + 31,342,592 = **44,449,792** | | |
+| | **MEM1 + MEM2** | 13,107,200 + 30,949,376 = **44,056,576** | | |
 
 The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Remote library is the game's system heap, since ours
 asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at

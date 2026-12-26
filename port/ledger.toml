@@ -239,7 +239,7 @@ what = "Vertices of the game's own drawing, in 8 fenced parts. Contiguous and wr
 id = "audio"
 owner = "A04"
 kind = "pool"
-budget_kib = 5120
+budget_kib = 5504
 basis = "estimate"
 what = "Sound samples and streams"
 
@@ -260,6 +260,14 @@ basis = "estimate"
 what = "Sound samples, the start of MEM2. The Wii has 14336"
 
 [[line]]
+id = "audio.hw"
+owner = "A01"
+kind = "pool"
+budget_kib = 384
+basis = "estimate"
+what = "What DirectSound takes by itself, outside the game's arenas. Counted from RXDK's source"
+
+[[line]]
 id = "files"
 owner = "S05"
 kind = "pool"
@@ -271,7 +279,7 @@ what = "File reads and decompression"
 id = "stationed"
 owner = "M03"
 kind = "pool"
-budget_kib = 14336
+budget_kib = 13952
 basis = "estimate"
 what = "Always-loaded data"
 
@@ -287,7 +295,7 @@ what = "Its part in MEM1. The Wii has 9216"
 id = "stationed.gddr"
 owner = "M03"
 kind = "pool"
-budget_kib = 9856
+budget_kib = 9472
 basis = "estimate"
 what = "Its part in MEM2. The Wii has 20480"
 
