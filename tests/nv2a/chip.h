@@ -10,6 +10,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <utility>
 
 #include "../gx/recorder.h"
 #include "nv2a/nv2a.h"

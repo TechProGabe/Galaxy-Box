@@ -36,6 +36,7 @@ struct Console : Machine {
             throw Stopped(stopped + "\n    " + where(t, kWhole));
         });
         replace("gxb_crash_guard", [this](Script& s) {
+            s.t.name = string(s.arg(2));
             if (ticks) known(s.t, s.arg(2));
             if (!booted_) {
                 booted_ = true;

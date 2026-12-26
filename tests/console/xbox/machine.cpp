@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace {
 
@@ -366,15 +367,9 @@ std::string Machine::name_of(u32 address) const {
 std::string Machine::where(const Thread& t, int deep) const {
     std::string out = text("%08x %s", t.cpu.ip, name_of(t.cpu.ip).c_str());
     int found = 0;
-    for (u32 at = t.cpu.r[ESP] & ~3u; at < t.stack_high && at >= t.stack_low && found < deep; at += 4) {
-        const u32 v = load<u32>(at);
-        if (!is_code(v) || !is_code(v - 6)) continue;
-        const u8* p = memory + v;
-        if (p[-5] != 0xE8 && !(p[-2] == 0xFF && (p[-1] & 0x38) == 0x10) && !(p[-3] == 0xFF && (p[-2] & 0x38) == 0x10) &&
-            !(p[-6] == 0xFF && (p[-5] & 0x38) == 0x10)) {
-            continue;
-        }
-        out += "\n    " + name_of(v);
+    for (auto frame = t.cpu.frames.rbegin(); frame != t.cpu.frames.rend() && found < deep; ++frame) {
+        if (frame->place < t.cpu.r[ESP] || !is_code(frame->back)) continue;  // returned from, or called by the machine
+        out += "\n    " + name_of(frame->back);
         ++found;
     }
     return out;

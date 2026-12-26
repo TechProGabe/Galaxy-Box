@@ -67,7 +67,7 @@ struct Cpu {
     Real st[8];
     int top = 0;
     u16 fcw = 0x037F, fsw = 0;
-    u32 mxcsr = 0x1F80;
+    u32 mxcsr = 0x1F80, cr0 = 0x80010031;
     Vector x[8] = {};
     u64 mm[8] = {};
     bool mmx = false;  // since the last emms. The console keeps mm in the x87's registers, so nothing of that may run meanwhile
