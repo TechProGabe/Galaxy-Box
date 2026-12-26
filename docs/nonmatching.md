@@ -118,7 +118,6 @@ Read and left for the card that owns the file:
 |---|---|---|
 | `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | G13 |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | whoever handles textures made at run time |
-| `THPSimplePlayerWrapper.cpp:293,474,668` | Sizes from a movie, which stays big-endian | G15 |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
 
@@ -398,7 +397,7 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | file | what | why |
 |---|---|---|
 | `JASDSPInterface` | Boot, render, master volume and waves go to `src/sdk/ax/voices.cpp`. The channel's bus volumes are declared as the array they are, 8 rows and not 1. A filter number of 12 or more is 0 | The mixer is the sound chip. The old declaration was read past its end |
-| `JASAiCtrl` | No mixing in memory. A movie's samples are taken and dropped until G15 | There is no buffer to mix into |
+| `JASAiCtrl` | No mixing in memory. A movie has voices of its own (`src/sdk/thp/sound.cpp`) | There is no buffer to mix into |
 | `JASAudioThread` | A round does all steps that are due by the clock | The Wii's was woken by the DAC |
 | `JASWSParser`, `JASBNKParser` | A bank or wave table is checked before it is read | A damaged pack must end in an error |
 | `JASSeqCtrl`, `JASSeqParser` | Every read checks that the address is in memory. Unknown commands, numbers of things that don't exist, and 16,384 commands without a wait end the track, with a line in the log | The same |
@@ -459,6 +458,16 @@ Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, 
 checked first. `CharWriter` hands its glyphs to `gxb_glyph`, and the text writer flushes them. Nothing is laid out differently; see [renderer.md](renderer.md).
 
 Left alone: `TextWriterBase::CalcLineRectImpl` fetches the character after the last one before it looks for the end. It doesn't use it.
+
+### Movies
+
+Patched by G15 ([audio.md](audio.md#movies-g15)).
+
+| file | what | why |
+|---|---|---|
+| `THPSimplePlayerWrapper` | Not compiled. `src/sdk/thp/game.cpp` has the class, written anew | Its decoder is the Wii's hardware and SDK, and it trusts the sizes in the file |
+| `MoviePlayerSimple` | A movie that isn't there, doesn't open or breaks off counts as over. The buffer is kept while the drive still writes into it, and is given back before the next movie or at the end | The Wii panicked or waited forever, and stopping waited for the drive |
+| `MoviePlayingSequence` | Subtitles and rumble go through every picture number since the last step, once each. A movie that can't be played goes on to the wipe and the end | They were compared with the number that is shown, and a number that is left out was missed |
 
 ## What clang says
 

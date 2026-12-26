@@ -70,7 +70,7 @@ When: seconds since the start, a place, or seconds after a place. A line that wa
 
 ### The test
 
-`python3 tests/console/run.py` boots made-up packs with and without sound files, in about a minute. It fails if
+`python3 tests/console/run.py` boots made-up packs with and without sound files, in about two minutes. It fails if
 
 - the game doesn't get to the file select, or a method, value, texture format or blend turns up that the chip model doesn't know;
 - two runs of the same differ, in pictures, log or sound;
@@ -78,6 +78,8 @@ When: seconds since the start, a place, or seconds after a place. A line that wa
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
+- a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
+  slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling

@@ -62,7 +62,7 @@ void DCZeroRange(void* start, u32 bytes) {
     memset(reinterpret_cast<void*>(first), 0, last - first);
 }
 
-// 16 KB of cache used as memory. Only the movie player turns it on, for the decoder that G15 replaces, and nothing asks for
+// 16 KB of cache used as memory. Only the movie player turns it on, for a decoder that src/sdk/thp/ replaces, and nothing asks for
 // its address, so there is no memory behind it.
 void LCEnable() {}
 void LCDisable() {}

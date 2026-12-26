@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the game on the made-up console with a made-up pack, from its entry point to the file select, and looks at the pictures.
 
-  run.py                 everything below, about a minute
+  run.py                 everything below, about two minutes
   run.py --out DIR       also saves the pictures it looked at
   run.py --update        writes tests/console/pictures/ anew. Look at the pictures first
   run.py --sanitize      the player with the address and undefined-behavior sanitizers. Slow, not in CI
@@ -14,6 +14,7 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - made-up movies through the game's own classes: movie.py, movie.cpp
   - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. What this can't show is in docs/testing.md,
@@ -33,6 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import movie  # noqa: E402
 import play  # noqa: E402
 
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
@@ -122,6 +124,7 @@ def main():
         for name in ("test_painter", "test_cpu"):
             subprocess.run([temp / name], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
         loud, quiet = packs.result()
+        movies = pool.submit(movie.run, temp, options.build, loud)
 
         def run(every, *more, pack=loud, until="file-select+2", script=SCRIPT):
             images = {}
@@ -209,6 +212,9 @@ def main():
             problems.append("two runs without sound data aren't the same")
         if first.voices and first.voices[0]:
             problems.append("there are voices without sound data")
+        text, wrong = movies.result()
+        print(text, end="")
+        problems += wrong
     for problem in problems:
         print("FAILED: " + problem)
     if not problems:

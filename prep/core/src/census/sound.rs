@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn the_list_is_whole() {
         let s = Stages::read();
-        assert_eq!((s.room, s.always.len(), s.player), (2_857_216, 10, 34));
+        assert_eq!((s.room, s.always.len(), s.player), (2_853_120, 10, 34));
         let stages: BTreeSet<_> = s.list.iter().map(|l| l.0).collect();
         let own: Vec<_> = s.list.iter().filter(|l| l.1 == "*").collect();
         assert_eq!((stages.len(), own.len()), (51, 51));
