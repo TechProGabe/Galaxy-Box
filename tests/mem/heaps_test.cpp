@@ -45,8 +45,18 @@ using gxb::host::quit;
 const void* asked[8];
 long asked_bytes[8];
 unsigned asked_count;
+int logged;  // lines of gxb_log
 
 extern "C" {
+void gxb_log(const char* format, ...) {
+    char line[256];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    log_line("%s", line);
+    ++logged;
+}
 void gxb_gpu_let_go(const void* start, long bytes) {
     asked[asked_count % 8] = start, asked_bytes[asked_count % 8] = bytes;
     ++asked_count;
@@ -216,6 +226,54 @@ bool inside(const JKRHeap* heap, int arena) {
     return heap->getStart() >= low && heap->getEnd() <= high;
 }
 
+// An object whose destructor the heap calls, and which looks at another object then.
+struct Watched : JKRDisposer {
+    Watched* peer = nullptr;
+    JKRHeap* where = JKRHeap::findFromRoot(this);
+    u8 room[90000];
+    static int gone;
+    ~Watched() {
+        ++gone;
+        CHECK(where && JKRHeap::findFromRoot(this) == where);
+        CHECK(!peer || (peer->where && JKRHeap::findFromRoot(peer) == peer->where));
+    }
+};
+int Watched::gone;
+
+// scene.napa and scene.gddr take what the other has no room for, and scene.files stays out of it.
+void test_beside(HeapMemoryWatcher* watcher) {
+    JKRHeap* const pair[2] = {watcher->mSceneHeapNapa, watcher->mSceneHeapGDDR};
+    for (int own = 0; own < 2; ++own) {
+        JKRHeap *const heap = pair[own], *const other = pair[1 - own];
+        const s32 before = other->getFreeSize();
+        const int lines = logged;
+        s32 left = 0;
+        void* block;
+        do left = heap->getFreeSize(), block = heap->alloc(100000, own ? -32 : 32);
+        while (JKRHeap::findFromRoot(block) == heap);
+        CHECK(left < 100000 + 32 && heap->getFreeSize() == left);
+        CHECK(JKRHeap::findFromRoot(block) == other && before - other->getFreeSize() >= 100000 && before - other->getFreeSize() < 100064);
+        Watched* const over = new (heap, 4) Watched;
+        CHECK(over->where == other);
+        Watched* const home = new (other, 4) Watched;
+        CHECK(home->where == other);
+        over->peer = home, home->peer = over;
+        CHECK(JKRHeap::findFromRoot(heap->alloc(16, 4)) == heap);  // what fits stays
+        CHECK(!gxbSceneAlloc(heap, 1024 * 1024 + 4, 32));
+        CHECK(!gxbSceneAlloc(watcher->mFileCacheHeap, 16, 4) && !gxbSceneAlloc(watcher->mStationedHeapNapa, 16, 4));
+        CHECK(logged == lines + 1);  // said once, not for every block
+        Watched::gone = 0;
+        if (own) watcher->destroyGameHeap(), watcher->createFileCacheHeapOnGameHeap(0x1040400);
+        else watcher->destroySceneHeap();
+        CHECK(Watched::gone == 2);
+        watcher->createSceneHeapOnGameHeap();
+        // The new pair is where the old one was, and empty
+        CHECK(watcher->mSceneHeapNapa == pair[0] && watcher->mSceneHeapGDDR == pair[1]);
+        for (JKRHeap* fresh : pair) CHECK(static_cast<u32>(fresh->getFreeSize()) == fresh->mSize);
+    }
+    log_line("the scene's two heaps: what one has no room for goes to the other");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -259,6 +317,8 @@ int main(int argc, char** argv) {
     test_unit_heap(watcher->mStationedHeapNapa);
     test_solid_heap(watcher->mSceneHeapNapa);
     test_solid_heap(static_cast<JKRSolidHeap*>(watcher->mSceneHeapGDDR));
+
+    test_beside(watcher);
 
     // Scene after scene, alternating as the game does between keeping its archives and not.
     void* first = nullptr;
