@@ -1,0 +1,99 @@
+# The host build: the port layer as a 32-bit Linux program. Run it through tools/build_host.py, which passes the pinned
+# tools, the Linux libraries and the flags. Included by CMakeLists.txt, which has already listed src/ in GXB_SOURCES.
+#
+# Adding a file:
+#   src/<anything but host, hw, nv2a>/   is in both builds, unchanged. It may include only C headers, gxb/ and its own
+#   src/host/                            is only in this one: H02's gx_record.cpp and stand-ins for hardware
+#   src/hw/, src/nv2a/                   is only in the Xbox build. Name it in one of the two lists below
+if(NOT GXB_HOST_SYSROOT)
+  message(FATAL_ERROR "Build with: python3 tools/build_host.py")
+endif()
+
+# Files in src/hw/ and src/nv2a/ that need no Xbox and are used here as they are.
+set(GXB_HOST_SHARED)
+
+# Xbox-only files, each with what stands in for it here. "none" means nothing here needs it.
+set(GXB_HOST_REPLACED
+  src/hw/main.cpp=src/host/main.cpp  # with files.cpp, log.cpp, pools.cpp for its log, clock and memory
+)
+
+set(xbox_only ${GXB_SOURCES})
+list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
+foreach(pair IN LISTS GXB_HOST_REPLACED)
+  string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
+  set(stand_in ${CMAKE_MATCH_2})
+  if(NOT EXISTS ${CMAKE_SOURCE_DIR}/${CMAKE_MATCH_1} OR NOT (stand_in STREQUAL none OR EXISTS ${CMAKE_SOURCE_DIR}/${stand_in}))
+    message(FATAL_ERROR "cmake/host.cmake: ${pair}: no such file")
+  endif()
+  list(REMOVE_ITEM xbox_only ${CMAKE_MATCH_1})
+endforeach()
+list(REMOVE_ITEM xbox_only ${GXB_HOST_SHARED} "")
+if(xbox_only)  # not an error: whoever adds hardware code shouldn't have to stop for this build
+  message(NOTICE "Not in the host build, and not listed in cmake/host.cmake: ${xbox_only}")
+endif()
+file(GLOB_RECURSE host_sources RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/host/*.c src/host/*.cpp)
+
+# --- flags -----------------------------------------------------------------------------------------
+option(GXB_HOST_ASAN "Address and undefined-behavior checks" OFF)
+set(GXB_HOST_SANITIZE)
+if(GXB_HOST_ASAN)
+  set(GXB_HOST_SANITIZE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+endif()
+set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG -g1")
+set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG -g1")
+
+# Linux's own headers, for everything here. The game's files don't get them (tools/build_host.py --print-flags).
+add_library(gxb_linux INTERFACE)
+target_compile_options(gxb_linux INTERFACE ${GXB_HOST_SANITIZE} -Wall -Wextra
+  "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/="
+  # As options, because CMake leaves out folders that it thinks the compiler searches anyway; -nostdinc says otherwise.
+  "SHELL:-isystem ${GXB_LLVM}/lib/clang/24/include" "SHELL:-isystem ${GXB_HOST_SYSROOT}/include/i386-linux-gnu"
+  "SHELL:-isystem ${GXB_HOST_SYSROOT}/include"
+  $<$<COMPILE_LANGUAGE:CXX>:-std=c++17> $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
+target_include_directories(gxb_linux INTERFACE include src ${CMAKE_BINARY_DIR}/generated)
+
+# As in CMakeLists.txt: gxb_abi for everything with the Xbox's data layout, gxb_port for our own code.
+add_library(gxb_abi INTERFACE)
+target_compile_options(gxb_abi INTERFACE
+  "$<$<COMPILE_LANGUAGE:C>:${GXB_HOST_FLAGS_C}>" "$<$<COMPILE_LANGUAGE:CXX>:${GXB_HOST_FLAGS_CXX}>")
+target_compile_definitions(gxb_abi INTERFACE GXB_HOST=1 GXB_TITLE_ID=0x${GXB_TITLE_ID}u GXB_TITLE_ID_TEXT="${GXB_TITLE_ID}"
+  GXB_DEBUG=0)
+add_library(gxb_port INTERFACE)
+target_link_libraries(gxb_port INTERFACE gxb_abi gxb_linux)
+# -fms-compatibility hides __GNUC__, and then Linux's headers don't parse. This is clang's usual value.
+target_compile_options(gxb_port INTERFACE -fgnuc-version=4.2.1)
+
+# --- program ---------------------------------------------------------------------------------------
+# The one file that shares structs with Linux, so it is built with Linux's own layout. See src/host/linux.h.
+set(linux_layout src/host/linux.cpp)
+list(REMOVE_ITEM host_sources ${linux_layout})
+add_library(gxb_host_linux OBJECT ${linux_layout})
+target_link_libraries(gxb_host_linux PRIVATE gxb_linux)
+target_compile_options(gxb_host_linux PRIVATE -march=pentium3 -nostdinc -fno-pic -fno-exceptions -fno-rtti -D_FILE_OFFSET_BITS=64)
+
+add_executable(galaxybox ${GXB_SOURCES} ${GXB_HOST_SHARED} ${host_sources})
+target_link_libraries(galaxybox PRIVATE gxb_port gxb_host_linux)
+set_source_files_properties(src/host/wide.cpp PROPERTIES COMPILE_OPTIONS -fno-builtin)
+set_target_properties(galaxybox PROPERTIES OUTPUT_NAME galaxybox-host)
+
+add_custom_target(gxb_build_id
+  COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DVERSION=${PROJECT_VERSION} -DKIND=host
+          -DOUT=${CMAKE_BINARY_DIR}/generated/gxb_build_id.h -P ${CMAKE_SOURCE_DIR}/cmake/build_id.cmake
+  BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/gxb_build_id.h
+  COMMENT "Checking the build ID" VERBATIM)
+add_dependencies(galaxybox gxb_build_id)
+
+# Everything is named here, so nothing comes from the computer that builds. A fixed address, the same in every run.
+set(lib ${GXB_HOST_SYSROOT}/lib)
+set(sanitizers)
+if(GXB_HOST_ASAN)
+  set(sanitizers -Wl,--whole-archive ${lib}/libclang_rt.asan-i386.a ${lib}/libclang_rt.asan_static-i386.a -Wl,--no-whole-archive
+    -Wl,--export-dynamic)
+endif()
+set(CMAKE_CXX_LINK_EXECUTABLE
+  "<CMAKE_CXX_COMPILER> <LINK_FLAGS> ${lib}/crt1.o ${lib}/crti.o <OBJECTS> <LINK_LIBRARIES> ${lib}/crtn.o -o <TARGET>")
+target_link_options(galaxybox PRIVATE --target=i686-linux-gnu -nostdlib -no-pie "--ld-path=${GXB_LLVM}/bin/ld.lld${CMAKE_HOST_EXECUTABLE_SUFFIX}"
+  -Wl,--dynamic-linker=${lib}/ld-linux.so.2 -Wl,-rpath,${lib} -Wl,-z,noexecstack)
+target_link_libraries(galaxybox PRIVATE ${sanitizers} ${lib}/libclang_rt.builtins-i386.a
+  ${lib}/libm.so.6 ${lib}/libc.so.6 ${lib}/libc_nonshared.a ${lib}/ld-linux.so.2 ${lib}/libgcc_s.so.1)

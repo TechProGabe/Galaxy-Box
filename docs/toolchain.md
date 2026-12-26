@@ -50,7 +50,8 @@ The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the
 | `cmake/xbe.cmake`, `check_xbe.cmake` | link line and `imagebld`; then the header check: 64 MB flag, stack, title ID, no `.eh_frame` |
 | `cmake/cxxabi.cpp` | the few C++ runtime symbols that are only in `libcpp.lib` |
 | `cmake/build_id.cmake` | version, commit and build kind for the log and the loading screen. A `+` means uncommitted changes |
-| `cmake/opt.cmake`, `petari.cmake`, `host.cmake` | made by O02, D05 and H01; used as soon as they exist. What each may do is at the top of `CMakeLists.txt` |
+| `cmake/host.cmake` | the host build, see [below](#host-build) |
+| `cmake/opt.cmake`, `petari.cmake` | made by O02 and D05; used as soon as they exist. What each may do is at the top of `CMakeLists.txt` |
 
 **Adding a file** under `src/` needs no change anywhere: the build looks for new files each time. `src/host/` is skipped. `src/hw/string.c` and
 anything named `*.nolto.c` or `*.nolto.cpp` is built without LTO, for functions the compiler calls by itself. Objects are linked before the
@@ -213,6 +214,51 @@ pack and are loaded at boot (P05, D06).
 Only Petari's `Game`, `JSystem` and `nw4r` are on the list. Its SDK is rewritten in `src/sdk/`, and RXDK's C library replaces Metrowerks'. If a
 card wants to reuse an SDK file, such as `mtx`, never take these: Bluetooth (`bte`, `wpad`, `wud`), `vf`, `nwc24`, `net`, `nand`, `fs`, `esp`, `euart`, `usb`,
 MetroTRK, NDEV, and RVLFaceLib. That is well over 400 KB of code before counting data.
+
+## Host build
+
+The port layer as a 32-bit Linux program, with the pinned clang and the Xbox build's data layout, so game code can run without a console.
+
+```bash
+python3 tools/build_host.py                   # build-host/release/galaxybox-host; --asan for the sanitizer build
+python3 tools/build_host.py --petari          # the game's files for this target, objects only; paths limit it
+python3 tests/host/test_host.py               # builds both kinds and runs them
+python3 tests/host/test_layout.py [--all]     # struct layouts, Xbox against host
+```
+
+**Where it works.** Linux x64 builds and runs it. A Mac builds it and compares layouts, but can't run it: the run tests are skipped and say
+`NOT RUN`. The program loads its libraries from the cache folder by full path, so build it on the machine that runs it. Needs a kernel that
+runs 32-bit programs; nothing has to be installed.
+
+**Libraries** come from five Debian 13 i386 packages (14 MB: glibc 2.41, kernel headers, libgcc, clang 22's sanitizer runtime), pinned by
+SHA-256 in `src/host/sysroot.json`. They are looked for like the other tools: our mirror, then `snapshot.debian.org`, which `--mirror-only`
+skips.
+
+**Data layout.** Flags come from `cmake/abi_flags.txt` with another target, plus what Windows does by itself (`HOST_FLAGS` in
+`tools/build_host.py`): `-malign-double`, `-fshort-wchar`, `-mms-bitfields`, `-fno-sized-deallocation`. `test_layout.py` has clang print size,
+alignment and offsets of every type for both targets: all 7,759 types in the game's 1,807 files are equal. Two consequences:
+
+- Linux's own structs have the wrong shape under these flags. Only `src/host/linux.cpp` is built with Linux's layout, and no struct with
+  64-bit members crosses `src/host/linux.h`.
+- glibc's wide-character functions expect 32 bits. `src/host/wide.cpp` has 16-bit ones; the build fails if the program imports any other.
+
+**Which files.** `src/` except `src/hw/` and `src/nv2a/` is in both builds, unchanged. `src/host/` is only here. Xbox-only files and what
+replaces them are listed at the top of `cmake/host.cmake`; one that isn't listed gives a notice, not an error. H02 adds
+`src/host/gx_record.cpp`; it is picked up by itself. For the game, D05 gets flags from `build_host.py --print-flags`.
+
+**Memory.** `pool_take("audio", bytes)` takes from a line of `port/ledger.toml`, in whole 4 KB pages. Over budget logs the pool, size asked
+and size free, and ends with code 70. The main stack has its ledger size too, except with `--asan`. Blocks start filled with `0xCD`.
+
+**Math, compared with the console.** Same: `float` in SSE, `double` in x87 rounded to 53 bits (`main` sets `027F` and MXCSR `1F80`), no fused
+multiply-add, same compiler. Known differences, for whoever compares state hashes (H04):
+
+| what | effect |
+|---|---|
+| `sin`, `pow`, `atan2` and the like come from glibc, not RXDK's library | last bits. The biggest one: game code that must match needs one shared version |
+| `rsqrtss` and `rcpss` give each CPU maker's own estimate | the exact versions are fine; O06 must not feed these to the simulation |
+| x87 registers have a wider exponent, and the two builds keep different values in them (LTO, calling convention) | only `double` results near overflow or below 1e-307 |
+| Text from `printf("%f")` | another library's rounding and spelling of infinity |
+| `src/hw/main.cpp` doesn't set the x87 and SSE modes yet | D04 or S02 must, to the same values |
 
 ## Patches
 
