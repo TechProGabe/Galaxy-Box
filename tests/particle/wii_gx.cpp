@@ -180,7 +180,7 @@ Corner seen(const Vertex& v) {
     Corner c;
     c.w = gx.ortho ? 1 : -z;
     c.x = p[0][0] * x + (gx.ortho ? p[0][3] : p[0][2] * z), c.y = p[1][1] * y + (gx.ortho ? p[1][3] : p[1][2] * z), c.z = p[2][2] * z + p[2][3];
-    if (c.w <= 0 || c.z < -c.w) too_near = true, c.w = 1;
+    if (c.w <= 0 || c.z < -c.w || (prim == 0x98 && !(c.z - c.z == 0))) too_near = true, c.w = 1;    /* or no number at all, in a rope */
     c.x = gx.view[0] + (c.x / c.w + 1) / 2 * gx.view[2], c.y = gx.view[1] + (1 - c.y / c.w) / 2 * gx.view[3], c.z = 1 + c.z / c.w;
     for (int i = 0; i < 3; i++) {
         c.s[i] = c.t[i] = 0, c.q[i] = 1;

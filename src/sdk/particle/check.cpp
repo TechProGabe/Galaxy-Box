@@ -193,8 +193,10 @@ const char* gxb_particles_fault(const void* jpc, unsigned size, unsigned* where)
         f.need(b.magic == 'TEX1' && b.size >= sizeof(JPATextureData), "a texture that isn't one", at);
         const u8* const name = f.at<u8>(at + 0xC, 0x14);
         f.need(name[0x13] == 0, "a texture's name without an end", at);
-        const Offset record = Offset{at} + 0x20 + f.at<JPATextureData>(at)->mResTIMG.mImageDataOffset;
-        f.need(f.at<JPATextureData>(at)->mResTIMG.mImageDataOffset && !(record & 3), "a texture without a place", at);
+        const ResTIMG& image = f.at<JPATextureData>(at)->mResTIMG;
+        f.need(!image.mPaletteNum, "a palette, which converted textures don't have", at);
+        const Offset record = Offset{at} + 0x20 + image.mImageDataOffset;
+        f.need(image.mImageDataOffset && !(record & 3), "a texture without a place", at);
         const u8* const texture = f.at<u8>(record, gxb::kTextureRecord);
         f.need(f.good() && gxb::is_texture_record(texture), "a texture without its record", record);
         at += b.size;
@@ -208,7 +210,7 @@ void gxb_check_particles(const void* jpc) {
     OSLockMutex(&JKRFileLoader::sVolumeListMutex);
     for (JSULink<JKRFileLoader>* link = JKRFileLoader::sVolumeList.getFirst(); link; link = link->getNext()) {
         const s32 found = link->getObject()->getResSize(jpc);
-        if (found > 0) size = found;
+        if (found >= 0) size = found;  // -1: not from this one
     }
     OSUnlockMutex(&JKRFileLoader::sVolumeListMutex);
     unsigned where = 0;

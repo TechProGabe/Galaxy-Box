@@ -307,6 +307,8 @@ inline std::vector<Scene> all(const Art& art, uint32_t seed, int random) {
         Effect e = trail(ROPE);
         e.rate = 25, e.along = 9, e.width = 0.5f, e.life = 60, e.sweep = 1;
         m.add("long_rope", {e}).steps = 45;
+        e.rate = 16;                                /* 512: a piece of the ring and one more */
+        m.add("rope_of_512", {e}).steps = 32;
         Scene& s = m.add("oldest_first", {cloud(BILLBOARD, 300), cloud(BILLBOARD, 300)});
         s.effects[1].oldest_first = true;
     }

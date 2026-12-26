@@ -35,8 +35,9 @@ JPA = "src/JSystem/JParticle"
 OVERWRITE = "src/Game/System/Overwrite.cpp"
 REST = ["src/JSystem/JUtility/JUTTexture.cpp", "src/JSystem/JSupport/JSUList.cpp", "src/JSystem/JMath/JMATrigonometric.cpp",
         "src/JSystem/JMath/JMath.cpp"]
-# Angles go round by dropping what doesn't fit 16 bits, on the Wii and with the console's cvttss2si alike.
-CHECKED = [*layout2d.CHECKED, "-fno-sanitize=float-cast-overflow"]
+# Angles go round by dropping what doesn't fit 16 bits, on the Wii and with the console's cvttss2si alike. And a
+# texture's yes or no is a byte of the file, handed on without a look.
+CHECKED = [*layout2d.CHECKED, "-fno-sanitize=float-cast-overflow,bool"]
 
 
 def change(text, pattern, to, count):
@@ -64,6 +65,8 @@ def sources(folder):
             text = original(f"{JPA}/{path.name}") if kind == "old" else path.read_text(encoding="utf-8")
             if path.stem == "JPAResource":
                 text = change(text, r"(JKRAllocFromHeap\(heap, \w+) \* 4, 4\)", r"\1 * sizeof(void*), 8)", 7)
+            if path.stem == "JPABaseShape":         # a width over 255 starts at 0 again on the Wii; ARM would stop at 255
+                text = change(text, r"\(u8\)\((ptcl->mParticleScaleX|25\.0f)", r"(u8)(s32)(\1", 4)
             lists[kind].append(folder / kind / path.name)
             lists[kind][-1].write_text(text, encoding="utf-8")
         # Overwrite.cpp: the start, then JParticle's part

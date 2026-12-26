@@ -13,7 +13,7 @@ extern void (*b_stop)(const char* message);
 /* Bytes that anyone has asked for with `new` or from a heap, both halves of the test together */
 extern unsigned long b_taken;
 
-/* The archive that `file` came from: what it says about its size. 0: it doesn't know the file */
+/* The archive that `file` came from: what it says about its size. */
 void b_archive(const void* file, unsigned size);
 /* EffectSystem::entry: a manager with one file, and its pools */
 void* b_open(const void* jpc, int particles, int emitters);

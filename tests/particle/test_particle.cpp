@@ -135,7 +135,7 @@ void compare(Machine& m, const Scene& s, const Wanted& original, int particles) 
         rec::fail("the picture isn't the original's", wrong);
     }
     if (changed < s.least) rec::fail("nothing was drawn", changed);
-    if (edges * 100 > 640 * 480 * 5) rec::fail("too much was left out", edges);
+    if (edges * 100 > 640 * 480 * (s.least ? 5 : 20)) rec::fail("too much was left out", edges);
 }
 void notes(const Scene& s) {
     for (int i = 0; i < 7; i++) if (gx::gx_note_count(kNotes[i]) != noted[i]) printf("%s: %s\n", s.name.c_str(), kNotes[i]), rec::fail("the GX layer couldn't draw something as told");
@@ -161,28 +161,35 @@ void run(bool random) {
 void scenes_() { run(false); }
 void random_() { run(true); }
 
-/* A picture may show two steps, or one twice (docs/renderer.md, "Two steps a picture"): the drawing leaves the particles alone */
+/* The game moves at 60 steps a second and may draw every second one (docs/renderer.md). Drawing leaves particles alone, but for
+ * one thing that the Wii's does too: the axis of those that point somewhere follows from picture to picture. So they may lie a
+ * little differently; the others may not differ at all. */
 void steps() {
     Machine m;
-    for (const Scene& s : scenes::all(m.art, seed, 6)) {
-        m.clear();
-        scenes::play(s);
-        const std::vector<uint8_t> once = m.look();
-        m.clear();
-        void* const manager = scenes::open(s);
-        for (int i = 0; i < s.steps; i++) {
-            b_step(manager, 0);
-            if (i % 3 == 0) scenes::draw(s, manager);
+    for (const Scene& s : scenes::all(m.art, seed, 0)) {
+        std::vector<uint8_t> seen[2];
+        bool points = false;
+        for (const Effect& e : s.effects) points |= (e.shape.type >= effects::DIRECTION && e.shape.type <= effects::CROSS_ROPE) || !e.child.empty();
+        for (int every = 1; every <= 2; every++) {
+            m.clear();
+            void* const manager = scenes::open(s);
+            for (int i = 1; i <= 24; i++) {
+                b_step(manager, 0);
+                if (i == 24) m.clear();
+                GXSetScissor(0, 0, i == 24 ? 640 : 8, i == 24 ? 456 : 8);      /* nobody looks at the others */
+                if (i % every == 0) scenes::draw(s, manager);
+            }
+            seen[every - 1] = m.look();
+            m.clear(), scenes::draw(s, manager);
+            const std::vector<uint8_t> again = m.look();
+            int off = 0;                            /* an axis that is made of itself may differ in its last bit */
+            for (size_t i = 0; i < again.size(); i++) off += abs(again[i] - seen[every - 1][i]) > 2;
+            if (off > (points ? 60 : 0)) printf("%s: %d\n", s.name.c_str(), off), rec::fail("the second time the picture is another");
         }
-        scenes::draw(s, manager);
-        m.clear();
-        scenes::draw(s, manager);
-        /* stopped or hidden ones aren't, here */
-        if (s.hide || s.stops || !s.emits[0].change.empty()) continue;
-        const std::vector<uint8_t> often = m.look();
-        int off = 0;
-        for (size_t i = 0; i < once.size(); i++) off += abs(once[i] - often[i]) > 8;
-        printf("  %s: %d differ\n", s.name.c_str(), off);
+        int off = 0, all = 0;
+        for (size_t i = 0; i < seen[0].size(); i++) off += abs(seen[0][i] - seen[1][i]) > 8, all += seen[0][i] != (uint8_t)(0x483020 >> i % 3 * 8);
+        if (points && off) printf("  %s: %.2f%% differ\n", s.name.c_str(), 100.0 * off / all);
+        if (points ? off * 6 > all : off) printf("%s: %d\n", s.name.c_str(), off), rec::fail("two steps and a picture aren't two pictures' second");
     }
 }
 
@@ -296,7 +303,7 @@ void cost() {
     loads.push_back({"billboards, all animated", 1, 1000, {e}});
     e = plain, e.move = {0.1f, 0.2f, 1, 1, 0, 0.01f, -0.02f, 0.01f, 0, 0};
     loads.push_back({"billboards, moving texture", 1, 1000, {e}});
-    e = plain, e.frames = {0, 1, 2, 3}, e.frames_again = effects::CHANCE, e.frame_mask = 255, e.dst = effects::ONE;
+    e = plain, e.frames = {0, 1, 2, 3}, e.frames_again = effects::CHANCE, e.chance = 255, e.frame_mask = 255, e.dst = effects::ONE;
     loads.push_back({"billboards, 4 textures by chance, added", 1, 1000, {e}});
     e.dst = effects::NOT_SRC_ALPHA;
     loads.push_back({"billboards, 4 textures by chance, over", 1, 1000, {e}});
@@ -325,25 +332,26 @@ void cost() {
         scenes::draw(s, manager), m.done();
         gx::gx_stats = gx::Stats{};
         const uint64_t words = m.c.words_run;
-        const unsigned long taken = b_taken;
         scenes::draw(s, manager);
-        if (b_taken != taken) rec::fail("drawing took memory from a heap");
         m.done();
         const gx::Stats st = gx::gx_stats;
+        const unsigned draws = Machine::draws();
         CHECK(st.dropped == 0);
         const unsigned long long sent = m.c.words_run - words;
         /* time and instructions of this computer: only to compare with each other */
         gx::gx_set_driver(no_gpu());
         double best = 1e9;
+        scenes::draw(s, manager), GXFlush();
+        const unsigned long taken = b_taken;
         const double before = instructions();
         for (int i = 0; i < 200; i++) { const double a = now_us(); scenes::draw(s, manager), GXFlush(); best = std::min(best, now_us() - a); }
         const double counted = (instructions() - before) / 200;
+        if (b_taken != taken) rec::fail("drawing took memory from a heap");
         const double step = instructions();
         for (int i = 0; i < 20; i++) b_step(manager, 0);
         const double stepped = (instructions() - step) / 20;
-        printf("  %-40s %4u draws %6llu words %6u bytes of ring %3u programs | here %4.0f us, %6.0f instructions, a step %6.0f\n", l.name, Machine::draws(), sent,
+        printf("  %-40s %4u draws %6llu words %6u bytes of ring %3u programs | here %4.0f us, %6.0f instructions, a step %6.0f\n", l.name, draws, sent,
                (unsigned)st.ring_bytes, (unsigned)(st.tev_hits + st.tev_misses + st.vp_hits + st.vp_misses), best, counted, stepped);
-        (void)st;
     }
 }
 

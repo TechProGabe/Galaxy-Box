@@ -97,6 +97,7 @@ struct Job {
     bool moves;                       // the texture moves with the particle's age
     uint8_t extra, stride;
     uint32_t global0, global1;
+    uint32_t emitter0;                // the emitter's own first color, for faded_c0
     float left, top;                  // of the quad, in its own units: it is 50 wide and high
     float uv[8];                      // of its corners, before the texture moves
     Axes eye;
@@ -246,7 +247,7 @@ inline Axes turned(uint32_t type, float s, float c) {
 
 inline uint32_t color0(const Job& j, const Particle& p) {
     if (j.own_c0) return faded(times(word(p.mPrmClr), j.global0), p.mPrmColorAlphaAnm);
-    return j.faded_c0 ? faded(c0, p.mPrmColorAlphaAnm) : c0;
+    return j.faded_c0 ? faded(j.emitter0, p.mPrmColorAlphaAnm) : c0;
 }
 inline uint32_t color1(const Job& j, const Particle& p) { return times(word(p.mEnvClr), j.global1 | 0xFF000000); }
 
@@ -323,6 +324,7 @@ void draw_quads(const Job& j) {
 
             const float sx = wide * p.mParticleScaleX, sy = high * p.mParticleScaleY;
             const V4 middle = j.eye.turn(xyz(p.mPosition)) + j.eye_at;
+            if (!(middle[2] - middle[2] == 0)) continue;  // a force that divided by 0. The Wii drew nothing either
             const V4 color = fourth(color0(j, p));
             const uint32_t second = j.second_c1 ? color1(j, p) : 0;
             const float* uv = j.uv;
@@ -378,6 +380,8 @@ void draw_quads(const Job& j) {
             default: {
                 const V4 way = xyz(p.mVelocity);
                 const float size = size_of(sized ? p.mParticleScaleX * (25.0f * wide) : 25.0f * wide);
+                const V4 squares = way * way;  // TVec3::setLength() gives up here, which left a line without a length
+                if (squares[0] + squares[1] + squares[2] <= JGeometry::TUtil<f32>::epsilon()) continue;
                 if (small(way) || !(size > 0)) continue;
                 const V4 end = middle - j.eye.turn(unit(way) * (25.0f * sy));
                 uint8_t* const next = line(to, j, pixel, middle, end, size, color, second);
@@ -418,10 +422,11 @@ void draw_rope(const Job& j, float left, float right, bool upright) {
     const Node* node = first(j);
     V4 before[2] = {};
     float before_t = 0;
+    uint32_t made = 0;
 
-    for (uint32_t done = 0; done + 1 < count && node;) {
+    for (uint32_t done = 0; done < count && node;) {
         // a rope of several pieces: each starts with the last pair of the one before
-        const uint32_t again = done ? 1 : 0, many = count - done < kRopeMost - 1 ? count - done : kRopeMost - 1;
+        const uint32_t again = made ? 1 : 0, many = count - done < kRopeMost - 1 ? count - done : kRopeMost - 1;
         RingSpan span;
         if (!gxb::gx::ring_get((many + again) * 2 * j.stride, j.stride, &span)) return;
         uint8_t* to = span.cpu;
@@ -433,9 +438,16 @@ void draw_rope(const Job& j, float left, float right, bool upright) {
             }
         };
         if (again) pair(before, before_t);
-        uint32_t made = again;
-        for (uint32_t i = 0; i < many && node; i++, made++) {
+        made = again;
+        for (uint32_t i = 0; i < many && node; i++) {
             Particle& p = const_cast<Particle&>(node->mData);
+            const V4 middle = j.eye.turn(xyz(p.mPosition)) + j.eye_at;
+            const float here = t;
+            t += step;
+            if (!(middle[2] - middle[2] == 0)) {  // as in draw_quads()
+                node = after(j, node);
+                continue;
+            }
             V4 d = direction(j, node);
             d = small(d) ? V4{0, 1, 0, 0} : unit(d);
             V4 side = cross(xyz(p.mBaseAxis), d);
@@ -449,14 +461,12 @@ void draw_rope(const Job& j, float left, float right, bool upright) {
             keep(p.mBaseAxis, axis);
             const float s = JMASSin(p.mRotateAngle), c = JMASCos(p.mRotateAngle), scale = upright ? p.mParticleScaleY : p.mParticleScaleX;
             const V4 across = j.eye.turn(upright ? side * -s + axis * c : side * c + axis * s) * scale;
-            const V4 middle = j.eye.turn(xyz(p.mPosition)) + j.eye_at;
-            before[0] = middle - across * left, before[1] = middle + across * right, before_t = t;
-            pair(before, t);
+            before[0] = middle - across * left, before[1] = middle + across * right, before_t = here;
+            pair(before, here), made++;
             node = after(j, node);
-            t += step;
         }
         done += many;
-        push(j, span, 0, made * 2, GX_TRIANGLESTRIP);
+        if (made > 1) push(j, span, 0, made * 2, GX_TRIANGLESTRIP);
     }
 }
 
@@ -568,15 +578,15 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
         set0 = set1 = !j.own_c0;
     } else if (base->isGlblClrAnm()) {
         j.faded_c0 = alpha && !rope;
-        set0 = set1 = true;
+        set0 = !j.faded_c0, set1 = true;
     } else {
         j.own_c0 = base->isPrmAnm(), j.faded_c0 = !j.own_c0 && alpha, j.own_c1 = base->isEnvAnm();
         set0 = !j.own_c0 && !alpha, set1 = !j.own_c1;
     }
     GXColor first_color = emitter->mPrmClr;
     if (child) child->getPrmClr(&first_color);
-    const uint32_t emitter0 = times(word(first_color), light0);
-    if (set0 || (j.faded_c0 && !rope)) c0 = emitter0;
+    j.emitter0 = times(word(first_color), light0);
+    if (set0) c0 = j.emitter0;
     if (set1) {
         GXColor c = emitter->mEnvClr;
         if (child) child->getEnvClr(&c);
@@ -586,8 +596,7 @@ void gxb_draw_particles(JPAEmitterWorkData* work, bool children) {
     const auto leave = [&] {
         if (!many) return;
         const Particle& end = last(j)->mData;
-        if (j.own_c0) c0 = color0(j, end);
-        else if (j.faded_c0) c0 = faded(emitter0, end.mPrmColorAlphaAnm);
+        c0 = color0(j, end);
         if (j.own_c1) c1 = color1(j, end);
     };
     if (!many || j.shape == kNothing || (rope && many < 2) || !gxb::gx::draw_ready()) {

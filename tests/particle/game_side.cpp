@@ -63,7 +63,7 @@ struct Volume : JKRFileLoader {
     void removeResourceAll() override {}
     bool removeResource(void*) override { return false; }
     bool detachResource(void*) override { return false; }
-    s32 getResSize(const void* p) const override { return p == file && size ? static_cast<s32>(size) : -1; }
+    s32 getResSize(const void* p) const override { return p == file ? static_cast<s32>(size) : -1; }
     s32 countFile(const char*) const override { return 0; }
     JKRArcFinder* getFirstFile(const char*) const override { return nullptr; }
 };
