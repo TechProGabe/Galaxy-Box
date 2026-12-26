@@ -65,6 +65,7 @@ def flags_for(c_file=False, warnings=QUIET):
     flags = abi_flags(c_file) + (["-std=gnu11"] if c_file else CXX_FLAGS)
     flags += [*SAFE_FLAGS, *warnings]
     flags += [f"-D{name}={number}" for name, number in VERSIONS.items()] + [f"-DVERSION={VERSIONS[VERSION]}"]
+    flags += ["-Dswprintf=gxb_swprintf"]  # src/sdk/clib.cpp
     flags += ["-include", (REPO / "include/gxb/compat.h").as_posix(), "-I" + (REPO / "include").as_posix()]
     flags += ["-I" + (PETARI / path).as_posix() for path in INCLUDES]
     # The define keeps clang's SSE headers from asking for RXDK's stdlib.h.

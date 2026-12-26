@@ -109,7 +109,7 @@ DATA = {
 # C++ functions, by hand. {mangled name: definition}
 CPLUSPLUS = {
     "_ZN4nw4r3lyt4PaneC2Ev": """// Only two Picture constructors use it. Neither is on the disc, and nothing calls them.
-GXB_STUB(_ZN4nw4r3lyt4PaneC2Ev) nw4r::lyt::Pane::Pane() { GXB_SAY; Init(); }""",
+GXB_STUB(_ZN4nw4r3lyt4PaneC2Ev) nw4r::lyt::Pane::Pane() { said__ZN4nw4r3lyt4PaneC2Ev(); Init(); }""",
 }
 
 HEAD = """// Stand-ins for the functions the game calls that nobody has written yet. Written by tools/stubs.py; don't edit.
@@ -124,9 +124,18 @@ HEAD = """// Stand-ins for the functions the game calls that nobody has written 
 MACROS = """
 extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 
-#define GXB_STUB(name) __attribute__((weak, noinline, section(".text$gxbstub$" #name)))
+// said_X() is a function of its own because the linker only drops unused code that is inline or in a section named by the
+// compiler. So a stub that lost to a real function leaves nothing behind.
+#define GXB_STUB(name)                                                                      \\
+    inline __attribute__((noinline, section(".text$gxbstub$" #name))) void said_##name() {  \\
+        static bool said;                                                                   \\
+        if (!said) {                                                                        \\
+            said = true;                                                                    \\
+            gxb_log_stub(#name);                                                            \\
+        }                                                                                   \\
+    }                                                                                       \\
+    __attribute__((weak, noinline))
 #define GXB_DATA __attribute__((weak))
-#define GXB_SAY do { static bool said; if (!said) { said = true; gxb_log_stub(__func__); } } while (0)
 
 extern "C" {
 """
@@ -207,7 +216,7 @@ def write_function(name, returns, parameters):
     # Parameters the body doesn't use stay unnamed.
     listed = ", ".join(kind if kind == "..." else declare(kind, given if re.search(rf"\b{given}\b", code) else "")
                        for (kind, _), given in zip(parameters, names))
-    text = f"GXB_STUB({name}) {declare(returns, name)}({listed}) {{ GXB_SAY; {code}".rstrip() + " }"
+    text = f"GXB_STUB({name}) {declare(returns, name)}({listed}) {{ said_{name}(); {code}".rstrip() + " }"
     return text + (f"  // {why}" if comment else "")
 
 

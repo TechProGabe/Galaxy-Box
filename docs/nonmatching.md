@@ -383,7 +383,7 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | irrelevant | Library we drop from the build |
 
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 26 look, 332 unknown, 150 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 25 look, 333 unknown, 150 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -607,11 +607,11 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
-| StarPointerDirector.cpp | look | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 function with no body found: `forceOutsideScreenEdge`; 1 version switch |
 | CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
 | LayoutManager.cpp | unknown | 8,336 | matches no version |
 | MiiSelect.cpp | unknown | 5,480 | matches no version |
 | MoviePlayingSequence.cpp | unknown | 3,720 | matches no version |
+| StarPointerDirector.cpp | unknown | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 version switch |
 | WaterCameraFilter.cpp | unknown | 2,980 | matches no version |
 | StarPointerBlur.cpp | unknown | 2,468 | matches no version |
 | ImageEffectDirector.cpp | unknown | 2,456 | matches no version |

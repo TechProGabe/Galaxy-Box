@@ -70,6 +70,11 @@ foreach(target gxb_game gxb_sdk gxb_stubs)
   target_link_libraries(galaxybox PRIVATE ${target})
 endforeach()
 target_include_directories(gxb_sdk PRIVATE src)
+# Our own code gets warnings again, but Petari's headers don't.
+target_compile_options(gxb_sdk PRIVATE -Wall -Wextra -Wno-unknown-pragmas)
+foreach(prefix revolution JSystem nw4r Game RVLFaceLib)
+  target_compile_options(gxb_sdk PRIVATE --system-header-prefix=${prefix})
+endforeach()
 
 # Nothing calls the game unless GXB_START_GAME is set, so say that it is wanted.
 target_link_options(galaxybox PRIVATE "-Wl,--require-defined=__Z11gxbGameMainv"
