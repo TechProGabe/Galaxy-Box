@@ -348,7 +348,7 @@ struct Actor {
     void draw() { b_draw(buffer, 0), b_draw(buffer, 1); }
     void compare_with(const Model& description, const std::string& name, int allowed = 4) {
         reference3d::Screen want;
-        want.clear(kBack), want.lamp = machine.lamp;
+        want.clear(kBack), want.lamp = machine.lamp, want.eye = machine.eye;
         machine.clear();
         step(), look(), draw();
         reference3d::model(want, description, machine.eye, base, poses, hidden);
@@ -382,7 +382,112 @@ void rigid() {
     a.compare_with("rigid_turned");
 }
 
-const struct { const char* name; void (*f)(); } kTests[] = {{"rigid", rigid}};
+
+/* ---- skinned: one joint or two for a vertex, more matrices than GX has slots, strips ---- */
+Model snake(Machine& m, int reach, bool floats) {
+    Model t;
+    t.textures = {m.art.waves};
+    t.materials = {material("skin", 0)};
+    t.materials[0].light = true;
+    tube(t, 8, 24, 16, 16, reach);
+    t.shapes[0].floats = floats;
+    return t;
+}
+void bend(Actor& a, int turn) {
+    a.poses.clear();
+    for (size_t i = 0; i < a.model.joints.size(); i++) {
+        Pose p = a.model.joints[i].pose;
+        p.turn = {{turn / 3, (int)i * 200, i ? turn : 0}};
+        a.poses.push_back(p);
+    }
+}
+/* Through an animation of one frame, so that the game's joints get the reference's poses */
+void move_joints(Actor& a, int turn) {
+    bend(a, turn);
+    std::vector<JointTracks> all;
+    for (const Pose& p : a.poses) {
+        JointTracks j;
+        for (size_t k = 0; k < 3; k++) j[k] = {{0, p.scale[k], 0}}, j[3 + k] = {{0, (float)p.turn[k], 0}}, j[6 + k] = {{0, p.place[k], 0}};
+        all.push_back(j);
+    }
+    b_move(a.data, b_animation(a.machine.load(models::joints_keyed(10, all))));
+}
+void skinned() {
+    for (const int reach : {2, 5, 10, 15}) {        /* 10 is what GX has; the PC tool goes to 16 with what fits the vertex programs */
+        Machine m;
+        const Model t = snake(m, reach, reach == 5);
+        Actor a(m, t);
+        a.place({{{1, 1, 1}}, {{0, 5000, 0}}, {{10, -90, 60}}});
+        a.compare_with("skinned_" + std::to_string(reach));
+        move_joints(a, 2600);
+        a.compare_with("skinned_" + std::to_string(reach) + "_bent");
+    }
+}
+void strips() {
+    Machine m;
+    Model t;
+    t.textures = {m.art.bars};
+    t.joints = {{"root", -1, {}, {0}}};
+    t.materials = {material("strip", 0)};
+    t.shapes = {ball(60, 23, 11, 0, true)};
+    t.shapes[0].floats = true;
+    Actor a(m, t);
+    a.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 100}}});
+    a.compare_with("strips");
+}
+void billboards() {
+    Machine m;
+    Model t;
+    t.textures = {m.art.waves, m.art.bars};
+    t.joints = {{"root", -1, {}, {}}, {"flat", 0, {{{1.5f, 1, 1}}, {{5000, 9000, 1000}}, {{-50, 0, 0}}}, {0}}, {"upright", 0, {{{1, 1, 1}}, {{0, 12000, 0}}, {{50, 0, 0}}}, {1}}};
+    t.materials = {material("flat", 0), material("upright", 1)};
+    t.materials[0].cull = t.materials[1].cull = 0;
+    t.shapes = {card(35, 35, 1), card(25, 50, 2)};
+    t.shapes[0].type = GXB_MTX_BILLBOARD, t.shapes[1].type = GXB_MTX_Y_BILLBOARD;
+    Actor a(m, t);
+    CHECK(b_joint_type(a.data, 1) == 1 && b_joint_type(a.data, 2) == 2);
+    a.place({{{1, 1, 1}}, {{1000, 3000, 500}}, {{0, 0, 80}}});
+    a.compare_with("billboards");
+}
+/* ---- what a material can say ---- */
+void materials() {
+    Machine m;
+    Model t = toys(m);
+    t.materials[0].light = true, t.materials[0].ambient = {{40, 60, 80, 255}};
+    t.materials[1].move = {2, 1.5f, 0.25f, 0.125f, 6000};
+    t.materials[1].registers = true, t.materials[1].c0 = {{200, 255, 90, 255}}, t.materials[1].k0 = {{255, 180, 220, 255}};
+    t.materials[2].texture = -1, t.materials[2].mode = 1, t.materials[2].vertex_color = false, t.materials[2].color = {{200, 90, 30, 255}};
+    t.materials[2].light = true;
+    for (const char* kind : {"bdl4", "bmd3"}) {
+        t.kind = kind;
+        /* As the game opens a .bmd, its materials have no ambient color of their own: the light's stays */
+        if (t.kind[1] == 'm') GXSetChanAmbColor(4, GXColor{50, 50, 50, 255}), t.materials[0].ambient = {{50, 50, 50, 255}};
+        Actor a(m, t);
+        a.place({{{1.5f, 1.5f, 1.5f}}, {{1000, 2000, 3000}}, {{0, -20, 100}}});
+        a.compare_with("materials_" + t.kind);
+    }
+}
+void surroundings() {
+    for (const bool skin : {false, true}) {
+        Machine m;
+        Model t;
+        if (skin) t = snake(m, 10, false), t.materials[0].light = false;
+        else {
+            t.joints = {{"root", -1, {}, {0}}};
+            t.materials = {material("mirror", 0)};
+            t.shapes = {ball(60, 24, 12, 0)};
+        }
+        t.textures = {m.art.bars};
+        t.materials[0].source = 1, t.materials[0].mapping = 6;
+        Actor a(m, t);
+        if (skin) move_joints(a, 2600);
+        a.place({{{1, 1, 1}}, {{3000, 5000, 2000}}, {{10, skin ? -90.0f : 0.0f, 80}}});
+        a.compare_with(skin ? "surroundings_skinned" : "surroundings");
+    }
+}
+
+const struct { const char* name; void (*f)(); } kTests[] = {{"rigid", rigid}, {"skinned", skinned}, {"strips", strips}, {"billboards", billboards},
+    {"materials", materials}, {"surroundings", surroundings}};
 
 } /* namespace */
 

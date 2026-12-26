@@ -266,9 +266,9 @@ inline void write_materials(const Model& m, Bytes& f) {
     });
     each(0x2C, [&](const Material& x) { f.raw(x.ambient.data(), 4); });
     table(f, b, 0x34, [&] { f.u8(0), f.u8(1); });
-    each(0x38, [&](const Material& x) { f.u8(x.source == 4 ? 1 : 0), f.u8(x.source), f.u8(30), f.u8(255); });
+    each(0x38, [&](const Material& x) { f.u8(1), f.u8(x.source), f.u8(30), f.u8(255); });
     each(0x40, [&](const Material& x) {
-        f.u8(x.source == 4 ? 1 : 0), f.u8(x.mapping), f.u16(0xFFFF);
+        f.u8(1), f.u8(x.mapping), f.u16(0xFFFF);
         f.f32(0.5f), f.f32(0.5f), f.f32(0.5f), f.f32(x.move.sx), f.f32(x.move.sy);
         f.u16(x.move.turn), f.u16(0xFFFF), f.f32(x.move.tx), f.f32(x.move.ty);
         for (int k = 0; k < 16; k++) f.f32(k % 5 ? 0.0f : 1.0f);

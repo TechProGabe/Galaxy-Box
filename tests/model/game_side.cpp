@@ -252,7 +252,8 @@ bool ActorLightCtrl::isSameLight(const ActorLightCtrl*) const { return true; }
 void ActorLightCtrl::loadLight() const {}
 
 J3DModel* ModelManager::getJ3DModel() const { return reinterpret_cast<J3DModel*>(const_cast<ModelManager*>(this)); }
-JKRHeap* JKRHeap::sCurrentHeap;
+alignas(JKRHeap) static u8 heap[sizeof(JKRHeap)];
+JKRHeap* JKRHeap::sCurrentHeap = reinterpret_cast<JKRHeap*>(heap);
 s32 JKRHeap::getTotalFreeSize() { return 0; }
 
 namespace MR {

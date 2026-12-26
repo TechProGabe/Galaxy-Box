@@ -20,6 +20,7 @@ struct Corner { double x, y, z, w; Color c; double u, v; };
 struct Screen {
     double wide = 1.4, tall = 1.0, near = 10, far = 10000;      /* the projection's slopes */
     Lamp lamp;
+    Matrix eye;                                     /* when the model was opened */
     std::vector<Color> pixels = std::vector<Color>(640 * 480);
     std::vector<double> depth = std::vector<double>(640 * 480);
     std::vector<uint8_t> edge = std::vector<uint8_t>(640 * 480);
@@ -123,7 +124,12 @@ struct Screen {
                 /* the texture's own matrix, around its middle */
                 const double turn = m.move.turn * 3.14159265358979323846 / 32768, cr = cos(turn), sr = sin(turn), x = v.u - 0.5, y = v.v - 0.5;
                 double tu = m.move.sx * (cr * x - sr * y) + 0.5 + m.move.tx, tv = m.move.sy * (sr * x + cr * y) + 0.5 + m.move.ty;
-                if (m.source == 1) tu = n[0] * 0.5 + 0.5, tv = -n[1] * 0.5 + 0.5;      /* a picture of the surroundings */
+                if (m.source == 1) {
+                    /* A picture of the surroundings, by the normal as the camera sees it. A stiff shape's matrix is in the list made when
+                     * the model was opened: the camera of then, without the model's own turns (docs/model-format.md, "MAT3") */
+                    const Point q = s.skinned ? n : unit(eye.at({{v.n[0], v.n[1], v.n[2]}}, 0));
+                    tu = q[0] * 0.5 + 0.5, tv = -q[1] * 0.5 + 0.5;
+                }
                 return project(p, c, tu, tv);
             };
             const size_t n = b.index.size();
