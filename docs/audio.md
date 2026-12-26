@@ -308,8 +308,8 @@ by up to 1.6 dB less. Remote sounds have their own row, and Effects doesn't touc
 
 ## Movies (G15)
 
-`src/sdk/thp/` plays the game's movies (THP: a JPEG picture and a piece of ADPCM sound for each frame). The files stay as they are on the disc, big-endian. **It has run on a Mac with models of
-the chips and the drive and with made-up movies, not on a console and with no real file.**
+`src/sdk/thp/` plays the game's movies (THP: a JPEG picture and a piece of ADPCM sound for each frame). The files stay as they are on the disc, big-endian. On the owner's console two of the real
+ones (640x368, 59.94 pictures a second) ran at full speed with sound: 30 pictures a second shown, `waits` at most 1, `bad=0`. They had dark dashes, see "In the game" in [renderer.md](renderer.md); the change for that hasn't been on a console yet.
 
 | | |
 |---|---|
@@ -332,7 +332,7 @@ the chips and the drive and with made-up movies, not on a console and with no re
 ## Tests
 
 `python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music;
-streams with a model of the drive; the samples of all stages, with a look at every block that a voice plays; and the reverb against the mixer's sums, 20 minutes of clocks that differ, the Remote, and 14,000 damaged tables and phrases. `python3 tests/thp/run.py` is for the movies, and `tests/console/movie.py` plays them through the game's own classes. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
+streams with a model of the drive; the samples of all stages, with a look at every block that a voice plays; and the reverb against the mixer's sums, 20 minutes of clocks that differ, the Remote, and 14,000 damaged tables and phrases. `python3 tests/thp/run.py` is for the movies, and `tests/console/movie.py` plays them through the game's own classes, and fails if a picture is drawn before the processor's cache was written back. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
 
 With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 

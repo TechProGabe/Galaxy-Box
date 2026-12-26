@@ -134,6 +134,7 @@ struct Cpu {
     // Told when the CPU refuses a division, with words for a person. Nothing has changed then, and `ip` is at the instruction, as when
     // the chip calls the kernel. None: a Fault.
     std::function<void(const std::string& what)> divide_error;
+    static inline std::function<void()> written_back;  // told of each wbinvd: there is no cache here
 
     // Runs one instruction.
     void step();
