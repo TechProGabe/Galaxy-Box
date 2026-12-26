@@ -34,6 +34,26 @@ on the hard drive and they are made during the next load, so only a first visit 
 overscan. Widescreen works as on the Wii: the same 640 pixels stretched, with a wider camera and layout. The game
 has this built in, so set its own 16:9 switch from the Xbox's setting.
 
+**Where the picture goes (U09).** A TV hides the edges of what it gets, and an Xbox's 640 columns are wider on it than a Wii's. In
+microseconds of a 480i line:
+
+| | 640 columns take |
+|---|---|
+| Wii, 4:3 and 16:9 | 49.63 and 50.81 |
+| Xbox with the Conexant or the Focus chip | 52.42 and 53.33 |
+| Wii and Xbox, 480p (a line is half as long) | about the same |
+
+So in 480i the game's picture is drawn 608 columns wide at 4:3 (the game's own layouts are 608 units wide) and 620 at 16:9, 4 columns
+left of the middle; in 480p it keeps all 640. `core::picture_area()` in `include/gxb/video_core.h` has the numbers. The picture isn't
+drawn and then made smaller: the GX layer's target (`gx::Target`) scales viewports, scissors, clears and the sources of copies, so it
+costs no pass and no memory, and there are 5% fewer pixels. With width and height at 100% and no move it is pixel for pixel as it was.
+
+- A copy of the screen has the size of what was drawn, and the game's 0 to 1 still spans it. Bends are scaled in the same way.
+  `tests/nv2a` draws every test page at 600 x 450 too, and both halves of the cells must agree there.
+- A copy that is used one to one is 608 columns wide, so its pixels still fall on pixels.
+- Clears of the picture aren't at multiples of 16 pixels any more.
+- What the CPU draws (loading, options, the crash screen) is not moved. It is inside columns 52 to 588 and lines 39 to 441.
+
 ## TEV to combiners
 
 `src/gx/tev/`. Fill a `State`, `canonicalize()` it, look up `hash()`, and `compile()` when it is new. The result is 1 to 4 passes with

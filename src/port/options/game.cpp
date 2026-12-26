@@ -14,6 +14,7 @@
 #include "gxb/options.h"
 #include "gxb/pack.h"
 #include "gxb/shaders.h"
+#include "gxb/video.h"
 #include "gxb/watchdog.h"
 #include "hw/video.h"
 #include "sdk/wpad/remote.h"
@@ -96,6 +97,7 @@ void between() {
     if (!wanted || gxb_save_busy()) return;  // during a save it opens when the save has ended
     wanted = false;
     gxb_options_hold(&kGame);
+    gxb_video_borders();
 }
 
 }  // namespace

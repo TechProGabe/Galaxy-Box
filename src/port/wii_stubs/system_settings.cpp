@@ -3,19 +3,21 @@
 // The values are those of Petari's revolution/sc.h, which can't be included here: this side has RXDK's headers.
 #ifndef GXB_HOST
 #include <xtl.h>
+
+#include "gxb/video.h"
 #endif
 
 namespace {
 
 #ifdef GXB_HOST  // fixed, so that every run is the same
-const bool kProgressive = false, kWide = false;
+bool progressive() { return false; }
+bool wide() { return false; }
 unsigned char language() { return 1; }
 unsigned char sound() { return 1; }
-bool video_flag(bool value) { return value; }
 #else
-const DWORD kProgressive = XC_VIDEO_FLAGS_HDTV_480p, kWide = XC_VIDEO_FLAGS_WIDESCREEN;
-
-bool video_flag(DWORD flag) { return (XGetVideoFlags() & flag) != 0; }
+// What the screen was opened with: the port's settings, the cable and the dashboard have had their say there.
+bool progressive() { return gxb_video()->progressive != 0; }
+bool wide() { return gxb_video()->wide != 0; }
 
 // The USA disc has three languages. Any other would send the game to files that don't exist.
 unsigned char language() {
@@ -41,8 +43,8 @@ extern "C" {
 
 unsigned char SCGetLanguage() { return language(); }
 unsigned char SCGetSoundMode() { return sound(); }
-unsigned char SCGetAspectRatio() { return video_flag(kWide); }             // 1 is 16:9
-unsigned char SCGetProgressiveMode() { return video_flag(kProgressive); }  // the game also asks VIGetDTVStatus
+unsigned char SCGetAspectRatio() { return wide(); }               // 1 is 16:9
+unsigned char SCGetProgressiveMode() { return progressive(); }  // the game also asks VIGetDTVStatus
 unsigned char SCGetEuRgb60Mode() { return 1; }                             // a PAL console runs at 60 Hz too
 
 // A library telling the Wii's system which version it is.

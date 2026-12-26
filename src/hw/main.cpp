@@ -287,6 +287,10 @@ static void run(void*) {
 
     gxb_pad_start();
 
+    // Before the screen, which two of them choose the mode of. Never stops the boot: what can't be read is the default.
+    gxb_settings_load();
+    gxb_settings_apply();
+
     if (!gxb::video::open(kDraws)) {
         Sleep(3000);
         quit_to_dashboard("no video mode");
@@ -296,9 +300,6 @@ static void run(void*) {
         gxb_log("fpu: Direct3D changed the rounding mode, set back");
         gxb_float_mode_set();
     }
-
-    gxb_settings_load();  // never stops the boot: what can't be read is the default
-    gxb_settings_apply();
 
     char text[64];
     show_step(logging ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);

@@ -25,10 +25,18 @@ void gxb_video_on_blank(void (*fn)(int), int arg);
 
 /* For the game's main thread, once it draws: */
 
-void gxb_video_place(int width, int height);  /* the size of the game's picture. It goes in the middle of the screen */
+void gxb_video_place(int width, int height);  /* the size of the game's picture. Where it goes: gxb_video_adjust() */
 void gxb_video_black(void);                   /* black until the next picture. Nothing before the first one */
 void gxb_video_next(void);                    /* right before a picture goes to the driver */
 unsigned gxb_video_gpu_wait_us(void);         /* how long the CPU waited for the GPU in the last picture */
+
+/* Where the game's picture is on the screen, in pixels of 640x480. What is beside it is black. */
+typedef struct GxbVideoArea { int x, y, width, height; } GxbVideoArea;
+GxbVideoArea gxb_video_area(void);
+/* The settings: percent of the picture's size, 0 for the port's own choice, and pixels to the right and down. From the next picture on;
+ * call it only between two pictures. The game knows nothing of it: the GX layer draws, clears and copies in that area. */
+void gxb_video_adjust(int width, int height, int across, int down);
+void gxb_video_borders(void);                 /* somebody drew over all of the screen: black beside the picture again, with the next one */
 
 /* Pictures that stayed on the screen for 1, 2, 3 and 4 or more vertical blanks since the last call. */
 void gxb_video_shown(unsigned blanks[4]);

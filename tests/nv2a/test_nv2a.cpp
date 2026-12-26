@@ -625,6 +625,54 @@ void bend_ways() {
     CHECK(!w.begin(file, sizeof file) && w.now == 0 && !w.begin(file, 3));
 }
 
+void smaller(Setup& t, picture::Screen& screen) {
+    constexpr float K = 0.9375f;
+    constexpr int X = 28, Y = 16;
+    gx::gx_set_target(gx::Target{X, Y, K, K, 640, 480, 16777215.0f, 0});
+    std::fill(screen.color.begin(), screen.color.end(), 0);      /* src/hw/video.cpp does that beside the picture */
+    int bad = 0, cells_seen = 0;
+    nv2a::test_draw(0, 0, ""), t.c.finish();
+    for (unsigned page = 0; page < nv2a::test_pages(); page++) {
+        const bool counting = !strcmp(nv2a::test_name(page), "VISIBILITY COUNTS"), bent = page == nv2a::test_bent_page();
+        nv2a::bend_copy = bent ? nv2a::BEND_565 : nv2a::BEND_LINEAR;
+        screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;
+        for (int i = counting ? 0 : 1; i < 2; i++) nv2a::test_draw(page, 1.3f, "");
+        const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
+        t.c.finish();
+        if (!pictures.empty()) screen.save(shown, pictures + "/small" + std::to_string(page) + ".ppm");
+        unsigned n;
+        const nv2a::TestCell* const cells = nv2a::test_cells(&n);
+        for (unsigned i = 0; i < n; i++) {
+            const nv2a::TestCell& c = cells[i];
+            const int x0 = X + c.x * 15 / 16, y0 = Y + (int)((float)c.y * K) + 1, w = c.w * 15 / 16, h = (int)((float)c.h * K) - 2;
+            int wrong = 0, worst = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    const picture::Rgba8 a = screen.look(shown, x0 + x, y0 + y), b = screen.look(shown, x0 + w + x, y0 + y);
+                    const int off = std::max({abs(a.r - b.r), abs(a.g - b.g), abs(a.b - b.b)});
+                    wrong += off > c.tolerance, worst = std::max(worst, off);
+                }
+            cells_seen++;
+            /* These compare with what is right for a square of 64 pixels only: the smaller level of a texture, two pixels made one, a count */
+            static const char* const other[] = {"MIPMAPS", "LOD BIAS +1", "MAX LOD 2", "TEX MATRIX", "COPY HALF", "I8 HALF", "COUNT PIXELS"};
+            bool skip = false;
+            for (const char* o : other) skip |= !strcmp(c.label, o);
+            if (skip || wrong <= w * h / 20) continue;
+            printf("  smaller, %s, %s: %d of %d pixels differ, by up to %d (allowed %d)\n", nv2a::test_name(page), c.label, wrong, w * h, worst, c.tolerance);
+            bad++;
+        }
+        for (int y = 0; y < 480; y++)                             /* nothing beside it */
+            for (int x = 0; x < 640; x++) {
+                const bool inside = x >= X && x < X + 600 && y >= Y && y < Y + 450;
+                const picture::Rgba8 a = screen.look(shown, x, y);
+                if (!inside && (a.r | a.g | a.b)) rec::fail("something was drawn beside the picture", x, y);
+            }
+    }
+    printf("  a picture of 600 x 450: %d cells of %d differ\n", bad, cells_seen);
+    CHECK(!bad);
+    gx::gx_set_target(gx::Target{0, 0, 1, 1, 640, 480, 16777215.0f, 0});
+}
+
 /* The owner's test pages, drawn by the model: both halves of every cell must agree */
 void pages() {
     static std::vector<uint8_t> memory(nv2a::kTestMemory);
@@ -704,6 +752,9 @@ void pages() {
             screen.both_sides = true, page--;
         }
     }
+    /* The same pages as a picture of 600 x 450 inside the screen (U09): the state layer's target puts it there. A cell's halves are 60
+     * columns apart then, still whole ones. Everything that reads a copy, bends it, looks through it or asks for a pixel is on them */
+    smaller(t, screen);
     /* and while the vertices drift through the whole ring: 120 pictures are more than eight rounds of it */
     t.c.m.on_draw = [&](const rec::Nv& nv, const rec::DrawCall& d) { for (const uint32_t i : d.index) picture::Screen::fetch(t.c, nv, i); };
     for (unsigned page = 0; page < nv2a::test_pages(); page++) {

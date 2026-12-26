@@ -6,9 +6,18 @@
 #include "gxb/pad.h"
 #include "gxb/post.h"
 #include "gxb/settings.h"
+#include "gxb/video.h"
 #include "sdk/wpad/remote.h"
 
+namespace {
+int percent(int id) {  // 0: auto
+    const int value = gxb_setting(id);
+    return value == gxb::setting_info(id).max ? 0 : value;
+}
+}  // namespace
+
 void gxb_settings_apply(void) {
+    gxb_video_adjust(percent(GXB_SET_PICTURE_WIDTH), percent(GXB_SET_PICTURE_HEIGHT), gxb_setting(GXB_SET_PICTURE_ACROSS), gxb_setting(GXB_SET_PICTURE_DOWN));
 #ifndef GXB_HOST  // the host build has no pads and no sound
     gxb_pad_set_rumble_strength(gxb_setting(GXB_SET_RUMBLE));
     gxb_pad_set_dead_zone(gxb_setting(GXB_SET_DEAD_ZONE));
