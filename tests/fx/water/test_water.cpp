@@ -152,10 +152,6 @@ double instructions() {
     return 0;
 }
 
-// The contour is where a sum is equal to a number. That needs the chip's 8 bits; the picture's fractions are never equal
-template <class S> auto eight_bits(S& s, int) -> decltype(s.rounding = NvRounding::kNearest, void()) { s.rounding = NvRounding::kNearest; }
-template <class S> void eight_bits(S&, long) {}
-
 struct Picture { std::vector<uint8_t> rgb, edge; };
 void keep(const std::string& name, const Picture& p) {
     std::ofstream f(folder + "/" + name, std::ios::binary);
@@ -207,7 +203,7 @@ void backdrop(bool wide) {
 void run(const Scene& s) {
     printf("%s\n", s.name);
     Machine m(s.wide);
-    eight_bits(m.screen, 0);
+    m.screen.rounding = NvRounding::kNearest;    // the contour is where a sum is equal to a number, which fractions never are
     if (blind) m.c.m.on_draw = [](const rec::Nv&, const rec::DrawCall&) {}, m.c.on_immediate = [](chip::Chip&) {};
     m.c.m.regions.push_back({art->pixels.gpu, (uint8_t*)gxb_test_memory + art->pixels.gpu, kSeen - art->pixels.gpu});
     memset(&w_scene, 0, sizeof w_scene);

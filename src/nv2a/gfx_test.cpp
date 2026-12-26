@@ -9,6 +9,7 @@
 #include "gxb/gpu.h"
 #include "gxb/mesh.h"
 #include "gxb/texture.h"
+#include "gxb/water.h"
 #include "nv2a/gfx_test_font.h"
 #include "nv2a/nv2a.h"
 #include "sdk/gx/backend.h"
@@ -966,6 +967,130 @@ void page_copies(float) {
     answer(p, want);
 }
 
+Texture water_waves, water_bends;
+
+// --- page: water --------------------------------------------------------------------------------------------------
+// An up and down that repeats after 1, from -1 to 1
+float wave(float at) {
+    const float x = at - floorf(at), y = x < 0.5f ? x * 4 - 1 : 3 - x * 4;
+    return y * (1.5f - 0.5f * y * y);
+}
+unsigned strips[256], strips_long, one_strip[24], one_strip_long;
+constexpr int kAcross = 24, kDown = 8;       // of the big water
+unsigned sea[600], sea_long;
+
+void page_water(float seconds) {
+    if (!sea_long) {
+        strips_long = gxb_water_grid(strips, 256, 9, 9, 0), one_strip_long = gxb_water_grid(one_strip, 24, 2, 9, 0);
+        sea_long = gxb_water_grid(sea, 600, kAcross + 1, kDown + 1, 1);
+    }
+    const auto grid = [](Place p) {          // the points of 8 x 8 squares, columns first
+        GxbWaterPoint* v = gxb_water_points(81);
+        for (int i = 0; v && i < 81; i++, v++)
+            *v = {p.x + static_cast<float>(i / 9) * 8, p.y + static_cast<float>(i % 9) * 8, 0, gxb_water_white(255), static_cast<float>(i / 9), static_cast<float>(i % 9)};
+        return v != nullptr;
+    };
+    const auto squares = [] {
+        textured(), use(0, textures[T_8888]);
+        gxb_water_coord(0, 0, 0.125f, 0.125f, 0, 0);
+        GXSetCullMode(GX_CULL_BACK);         // the strips are one long one, and a strip's triangles turn in turn
+    };
+    const auto same_colors = [](Place p) { tev_answer(p, [](Rgba c, int) { return c; }); };
+
+    Place p = cell("LONG STRIP", 3);
+    squares();
+    if (grid(p)) gxb_water_draw(GXB_WATER_COLOR, strips, strips_long);
+    same_colors(p);
+    p = cell("8 STRIPS", 3);
+    squares();
+    if (grid(p)) for (unsigned i = 0; i < 8; i++) gxb_water_draw_from(GXB_WATER_COLOR, i * 9, one_strip, one_strip_long);
+    same_colors(p);
+
+    // two steps are kept apart by one of 255: half of an even number, compared with 20
+    p = cell("CONTOUR", 2);
+    GXSetNumTevStages(3);
+    GXSetTevKColor(GX_KCOLOR0, gx_color(kWhite)), GXSetTevKColorSel(1, GX_TEV_KCSEL_K0);
+    GXSetTevColor(GX_TEVREG0, GXColor{200, 200, 200, 20});
+    for (int i = 1; i < 3; i++) {
+        GXSetTevDirect(i), GXSetTevSwapMode(i, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GXSetTevOrder(i, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    }
+    stage(1, GX_CC_ZERO, GX_CC_KONST, GX_CC_CPREV, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_DIVIDE_2);
+    stage(2, GX_CC_CPREV, GX_CC_A0, GX_CC_C0, GX_CC_CPREV, GX_TEV_COMP_R8_EQ, GX_TB_ZERO, GX_CS_SCALE_1);
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) {
+        const uint8_t half = static_cast<uint8_t>(16 + (i & 7)), shown = half == 20 ? 220 : half;
+        box(p.x + static_cast<float>(i & 7) * 8, p.y + static_cast<float>(i >> 3) * 8, 8, 8, {static_cast<uint8_t>(half * 2), static_cast<uint8_t>(half * 2), static_cast<uint8_t>(half * 2), 255});
+        want[i] = {shown, shown, shown, 255};
+    }
+    plain();
+    answer(p, want);
+
+    // the specks under water: every one its own alpha
+    p = cell("SPECKS", 3);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    textured(GX_MODULATE), use(0, textures[T_GRAY]);
+    GXSetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+    blended();
+    if (GxbWaterPoint* v = gxb_water_points(16 * 4)) {
+        for (int i = 0; i < 64; i++, v++) {
+            const int k = i / 4, c = i & 3;
+            *v = {p.x + static_cast<float>((k & 3) * 16 + (c == 1 || c == 2 ? 16 : 0)), p.y + static_cast<float>((k >> 2) * 16 + (c >= 2 ? 16 : 0)), 0,
+                  gxb_water_white(static_cast<uint8_t>(k * 17)), 0, 0};
+        }
+        gxb_water_quads(GXB_WATER_COLOR, 64);
+    }
+    for (int i = 0; i < 64; i++) want[i] = {255, 255, 255, static_cast<uint8_t>(((i >> 4) * 4 + (i & 7) / 2) * 17)};
+    plain();
+    answer(p, want, &kGray);
+
+    // The ocean's material over most of the page: two waves, their contour, and the picture behind it, bent. The time in the last line
+    // is what it costs.
+    const float left = 32, top = 134, wide = 576, high = 236;
+    for (int i = 0; i < 48; i++) {
+        const Rgba c = patches(static_cast<uint32_t>(i % 12) * 7 / 11, static_cast<uint32_t>(i / 12) * 2 + (i & 1));
+        box(left + static_cast<float>(i % 12) * 48, top + static_cast<float>(i / 12) * 59, 48, 59, {c.r, c.g, c.b, 255});
+    }
+    GXSetTexCopySrc(0, 0, 640, 480), GXSetTexCopyDst(640, 480, GX_TF_RGB565, GX_FALSE);
+    GXCopyTex(copy_name[0], GX_FALSE);
+    use(0, water_waves, GX_REPEAT, GX_REPEAT, GX_LINEAR, GX_LINEAR), use(1, water_bends, GX_REPEAT, GX_REPEAT, GX_LINEAR, GX_LINEAR);
+    GXTexObj screen;
+    GXInitTexObj(&screen, copy_name[0], 640, 480, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&screen, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&screen, GX_TEXMAP2);
+    const float t = seconds * 0.05f;
+    gxb_water_coord(0, 0, 0.21f, 0.23f, t, 0), gxb_water_coord(1, 1, 0.17f, 0.19f, 0, -t), gxb_water_coord(2, 2, 0.3f, 0.3f, -t, t);
+    const f32 straight[2][4] = {{1 / 640.0f, 0, 0, 0}, {0, 1 / 480.0f, 0, 0}};
+    GXLoadTexMtxImm(straight, GX_TEXMTX0 + 9, GX_MTX2x4);
+    GXSetTexCoordGen2(GX_TEXCOORD0 + 3, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0 + 9, GX_FALSE, GX_PTIDENTITY);
+    GXSetNumTexGens(4), GXSetNumTevStages(4);
+    for (int i = 0; i < 4; i++) GXSetTevDirect(i), GXSetTevSwapMode(i, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevOrder(0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0), GXSetTevOrder(1, GX_TEXCOORD0 + 1, GX_TEXMAP0, GX_COLOR0A0);
+    GXSetTevOrder(2, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0), GXSetTevOrder(3, GX_TEXCOORD0 + 3, GX_TEXMAP2, GX_COLOR0A0);
+    GXSetTevColor(GX_TEVREG0, GXColor{40, 40, 40, 40}), GXSetTevColor(GX_TEVREG1, GXColor{118, 215, 255, 255});
+    stage(0, GX_CC_TEXC, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    stage(1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_CPREV, GX_CC_ZERO, GX_TEV_ADD, GX_TB_ZERO, GX_CS_DIVIDE_2);
+    stage(2, GX_CC_CPREV, GX_CC_A0, GX_CC_C0, GX_CC_CPREV, GX_TEV_COMP_R8_EQ, GX_TB_ZERO, GX_CS_SCALE_1);
+    stage(3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_C1, GX_CC_CPREV, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1);
+    const f32 bend[2][3] = {{0.1f, 0, 0}, {0, 0.1f, 0}};
+    GXSetNumIndStages(1);
+    GXSetIndTexOrder(0, GX_TEXCOORD0 + 2, GX_TEXMAP1), GXSetIndTexCoordScale(0, 0, 0), GXSetIndTexMtx(1, bend, 0);
+    GXSetTevIndWarp(3, 0, GX_TRUE, GX_FALSE, 1);
+    blended();
+    if (GxbWaterPoint* v = gxb_water_points((kAcross + 1) * (kDown + 1))) {
+        for (int x = 0; x <= kAcross; x++)
+            for (int y = 0; y <= kDown; y++, v++) {
+                const float s = static_cast<float>(x), u = static_cast<float>(y);
+                *v = {left + s * (wide / kAcross), top + 14 + u * ((high - 20) / kDown) + wave(s * 0.13f + seconds * 0.3f) * 5, 0,
+                      gxb_water_white(y == 0 ? 60 : 255), s, u};
+            }
+        gxb_water_draw(GXB_WATER_COLOR, sea, sea_long);
+    }
+    GXSetNumIndStages(0), GXSetTevDirect(3);
+    gxb_copy_done(copy_name[0]);
+    plain();
+}
+
 // --- page: depth and alpha ---------------------------------------------------------------------------------------
 constexpr Rgba kFilled = {70, 110, 200, 255};
 void depth_steps(Place p) {                              // eight columns, nearest at the left
@@ -1364,6 +1489,7 @@ const Page pages[] = {
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT IS A PICTURE IN FOUR MIXED UP QUARTERS.", "NO PURPLE IN THE TWO COPY CELLS."}},
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
+    {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "THIN PALE LINES DRIFT, NO TEARS, NO BLACK."}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
     {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
@@ -1385,6 +1511,14 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
     for (const auto& p : plain_ones) make(&textures[p.at], p.format, 8, 8, patches);
     textures[T_PADDED].record.src_width = textures[T_PADDED].record.src_height = 6;
     textures[T_PADDED].record.flags |= GXB_TEX_PADDED;
+    make(&water_waves, A8R8G8B8, 32, 32, [](uint32_t x, uint32_t y) {
+        const uint8_t v = clamp8(130 + 45 * wave(static_cast<float>(x + y) / 32) + 45 * wave(static_cast<float>(y) / 32));
+        return Rgba{v, v, v, v};
+    });
+    make(&water_bends, A8Y8, 32, 32, [](uint32_t x, uint32_t y) {
+        const uint8_t v = clamp8(128 + 100 * wave(static_cast<float>(y) / 32));
+        return Rgba{v, v, v, clamp8(128 + 100 * wave(static_cast<float>(x) / 32))};
+    });
     make(&textures[T_OBLONG], A8R8G8B8, 16, 4, patches);
     make(&textures[T_STEPS], A8R8G8B8, 4, 4, steps);
     make(&textures[T_ADD], A8R8G8B8, 8, 8, [](uint32_t, uint32_t) { return Rgba{10, 6, 0, 255}; });
