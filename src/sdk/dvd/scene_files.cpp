@@ -40,6 +40,12 @@ union Slot {
 Slot* slots;  // free ones
 bool made;
 char last[64];  // the file that took memory in scene.files or scene.gddr last
+u32 files_there;  // that took memory in scene.files since it was made
+
+// What the game makes of a file (models, the headers of pictures) lies beside it, and is made after most files are there. Measured with the
+// real files in five stages, December 2026: 7,553 to 10,420 bytes a file on average. By the number of files it varies the least, by their
+// size more, by their part for the processor the most. The number also stays right when files share pictures.
+constexpr u32 kObjectsOfAFile = 12 * 1024;
 
 u32 room_in(JKRHeap* heap, u32 align) {
     const u32 most = heap ? heap->getMaxAllocatableSize(static_cast<int>(align)) : 0;
@@ -209,10 +215,14 @@ u8* take_for_scene(const char* name, u32 bytes, u32 bytes_in_scene, int align, J
     JKRHeap* objects = heaps->mSceneHeapNapa;  // ends with the scene, as scene.gddr does
     if (objects) objects->lock();
     const u32 in_files = room_in(files, alignment), in_scene = room_in(scene, alignment), in_objects = room_in(objects, alignment);
-    // For what the game makes of these files, in the same heap: a tenth to a seventh of the files' size in the first two real stages.
-    // The Wii's game kept 3%.
-    const u32 keep = files->mSize / 9;
-    if (in_files >= bytes && in_files - bytes >= keep) heap = files;
+    if (files->getTotalFreeSize() == static_cast<s32>(files->mSize)) files_there = 0;  // a new one: the last went with its stage
+    // For what the game makes of these files, this one too. The Wii's game kept 3% of the heap.
+    const u32 most = files->mSize / 9, by_files = (files_there + 1) * kObjectsOfAFile, least = by_files < most ? by_files : most;
+    const u32 beside = scene ? scene->mSize / 9 : 0;
+    // scene.files is the only one of the scene's heaps that no other helps out, so it keeps the larger part while scene.gddr has room
+    if (in_files >= bytes && in_files - bytes >= most) heap = files;
+    else if (in_scene >= bytes_in_scene && in_scene - bytes_in_scene >= beside) heap = scene;
+    else if (in_files >= bytes && in_files - bytes >= least) heap = files;
     else if (in_scene >= bytes_in_scene) heap = scene;
     else if (in_files >= bytes) heap = files;
     else if (in_objects >= bytes) heap = objects;
@@ -224,8 +234,9 @@ u8* take_for_scene(const char* name, u32 bytes, u32 bytes_in_scene, int align, J
     files->unlock();
     if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free, scene.gddr %lu and scene.napa %lu", name, bytes, in_files, in_scene, in_objects);
     snprintf(last, sizeof last, "%s", name);
-    if (heap == files && in_files - bytes < keep) gxb_log("[load] %s takes room that scene.files keeps for objects: %lu bytes of %lu, scene.gddr has %lu", name, bytes, in_files, in_scene);
-    if (heap == scene) gxb_log("[load] %s goes to scene.gddr: %lu bytes, scene.files has %lu free", name, bytes, in_files);
+    if (heap == files) ++files_there;
+    if (heap == files && in_files - bytes < least) gxb_log("[load] %s takes room that scene.files keeps for objects: %lu bytes of %lu, scene.gddr has %lu", name, bytes, in_files, in_scene);
+    if (heap == scene) gxb_log("[load] %s goes to scene.gddr: %lu bytes, scene.files has %lu free with %lu files", name, bytes, in_files, files_there);
     if (heap == objects) gxb_log("[load] %s goes to scene.napa: %lu bytes of %lu, scene.files has %lu free, scene.gddr %lu", name, bytes, in_objects, in_files, in_scene);
     return block;
 }

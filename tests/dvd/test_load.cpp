@@ -473,6 +473,50 @@ u32 test_rooms(Script& s) {
         scene.lies_in(one, Scene::kFiles);
         scene.end(false);
     });
+    // Less than a ninth would stay free in the first heap. It goes to the other while a ninth of that stays free, else to the first if 12 KB
+    // for each file stay there, else to the other after all.
+    run([&](Scene& scene) {
+        need(large > 9 * 16 * 1024, "the made-up pack has no archive that is large enough for this");
+        const struct { u32 files, gddr, which; } cases[] = {{16 * 1024, large, Scene::kGddr}, {16 * 1024, 1024, Scene::kFiles}, {8 * 1024, 1024, Scene::kGddr}};
+        for (const auto& one_case : cases) {
+            scene.open(Scene::kFiles, large + one_case.files);
+            scene.start(large + one_case.gddr);
+            scene.request(one);
+            scene.lies_in(one, one_case.which);
+            scene.end(false);
+        }
+    });
+    // The 24 largest, one after another. A stage with room in the other heap is laid out as if there were only the ninth. In one without, files
+    // that would have gone there come to the first, and 12 KB for each stay free.
+    u32 sum = 0;
+    const size_t many = std::min<size_t>(24, by_size.size());
+    for (size_t i = 0; i < many; ++i) sum += takes[by_size[i]];
+    for (const bool tight : {false, true}) {
+        run([&](Scene& scene) {
+            const u32 size = sum / 10 * 7, ninth = size / 9, unsure = 1024;  // the room for an archive isn't only its own
+            scene.open(Scene::kFiles, size);
+            scene.start(tight ? sum / 10 * 4 : 2 * sum);
+            u32 first = 0, other = 0, more = 0;
+            for (size_t i = 0; i < many; ++i) {
+                const Archive& a = *by_size[i];
+                const u32 before = scene.room(scene.heap(Scene::kFiles));
+                scene.request(a);
+                need(scene.receive(a), "it isn't there");
+                const u32 after = scene.room(scene.heap(Scene::kFiles));
+                const bool here = before - after > takes[&a] / 2;
+                scene.lies_in(a, here ? Scene::kFiles : Scene::kGddr);
+                ++(here ? first : other);
+                if (here && after + unsure < ninth) {
+                    ++more;
+                    need(after + unsure >= first * 12 * 1024, text("%u bytes are left for %u files", after, first));
+                }
+                if (!here && !tight) need(before < takes[&a] + ninth + unsure, a.path + " should be in the first heap, which had room");
+            }
+            need(first && other && (more != 0) == tight, text("%u files in the first heap, %u of them by the 12 KB, %u in the other", first, more, other));
+            printf("rooms: a stage %s: %u files in scene.files, %u of them in what is kept free otherwise, %u in scene.gddr\n", tight ? "that is tight" : "with room", first, more, other);
+            scene.end(false);
+        });
+    }
     // Two wait, and there is room for one in each: a ninth of the first heap is kept free (scene_files.cpp). Then the same stage again, ten times over: what is in the first heap stays, the other comes
     // again, and nothing gets less.
     run([&](Scene& scene) {

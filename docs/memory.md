@@ -197,11 +197,12 @@ free in both and the last file. It stays so until the memory is split anew and t
 **Two heaps for a scene's files.** `scene.files` outlives the scene when the same stage starts again; `scene.gddr` doesn't. The Wii chose when a file was asked for, by how full `scene.files` was then. But the memory is taken when the file's turn
 comes, so with a full stage a file could be sent to a heap without room for it. Now the choice is made when the memory is taken, by size:
 
-1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there. The Wii's game kept 3%, but the first two real stages needed 11% and 14% of the files' size.
-2. Else `scene.gddr`, if it fits. The log says so: `[load] <file> goes to scene.gddr`.
-3. Else `scene.files`, if it fits at all.
-4. Else `scene.napa`, if it fits.
-5. Else the game stops, with the file's name, its size and what is free in all three.
+1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there, and no other heap helps this one out. The Wii's game kept 3%.
+2. Else `scene.gddr`, if a ninth of that stays free. The log says so: `[load] <file> goes to scene.gddr`.
+3. Else `scene.files`, if 12 KB stay free for each file in it. In five real stages the game made 7,553 to 10,420 bytes of objects a file on average (December 2026, files counted by the census).
+4. Else `scene.gddr`, then `scene.files`, if it fits at all.
+5. Else `scene.napa`, if it fits.
+6. Else the game stops, with the file's name, its size and what is free in all three.
 
 What the game makes of the files lies beside them. If that doesn't fit, the log says `[load] the files of <stage> and what is made of them don't fit`, with the free bytes of both heaps and the last file, and the game stops with the heap's name.
 
