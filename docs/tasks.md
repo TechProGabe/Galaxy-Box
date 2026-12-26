@@ -21,7 +21,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
 | ☑ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices, and every helper in "Math helpers with no body" in [nonmatching.md](nonmatching.md) | `port/patches/**/{MathUtil,JMath,J3D*}*`, `port/patches/**/JGeometry/`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
-| ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)) | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
+| ☐ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)). Compile `layout_asserts.cpp` with `-DGXB_GAME_BUILD` at `-O2`; add `-fno-strict-bool` to the game flags | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
 | ☐ | **D06** | Load the three `main.dol` tables from the pack | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☐ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)), and `JMapInfo`'s `bool*` getter, which must read the column's own width | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
@@ -40,7 +40,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **P07** | The page: drop, check, pick, progress, done. WASM and workers inside one HTML file | `prep/web/` | P01, P02 | Playwright run from `file://` with zero network requests |
 | ☐ | **P08** | Writing 2 GB and more in Chrome and Edge; split downloads for Safari and Firefox; test on a default-settings Mac and PC. **OWNER** confirms | `prep/web/src/save/` | P07 | No security prompt on either system; memory stays under 1 GB |
 | ☐ | **P09** | `census` report | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report |
-| ☐ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
+| ☐ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
 | ☐ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
 
 ## S. System layer
@@ -52,7 +52,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
 | ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`) | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens; a pack flag for files inside archives, so their table entries (about 0.5 MB, a guess) can be dropped at boot | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed |
-| ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
+| ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
 | ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, written to a new file and then swapped; save icon | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save |
 | ☐ | **S08** | Video modes, frame pacing, two steps per draw | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
 
@@ -96,7 +96,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md` |
-| ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
+| ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
 | ☐ | **A03** | Streams | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
 | ☐ | **A04** | Sample cache per scene, 5 MB | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
 | ☐ | **A05** | Reverb, Remote-speaker sounds, stuck-chip message | `src/hw/audio_fx.cpp` | A02 | As in the audio doc |

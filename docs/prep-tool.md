@@ -224,7 +224,8 @@ the files in it. `pack --raw` stores files unconverted, for test packs: without 
 | I4, I8, IA4, IA8 | 8- or 16-bit luminance formats, or DXT where the error is small |
 | Odd-sized textures | resized to powers of two unless drawn 1:1 |
 | Tables (BCSV), collision (KCL), particles (JPC), text (BMG), layouts (BRLYT, BRLAN), fonts (BRFNT), cameras | little-endian, same layout |
-| Sound banks and sequences | little-endian; samples to Xbox ADPCM with loop points realigned |
+| Sound banks | little-endian; samples to Xbox ADPCM with loop points realigned |
+| Sequences | copied unchanged, big-endian: the game reads them a byte at a time and jumps around in them |
 | Streamed music (AST) | Xbox ADPCM, interleaved for streaming |
 | Movies (THP) | kept as is; the console decodes them |
 | Data from `main.dol` (three tables, built-in font) | extracted to files |
@@ -341,7 +342,7 @@ as numbers (`'lyt1'`, `'FLD1'`) are swapped too; `ANDOCANM`, `MESGbmg1` and `THP
 
 | file | left out or changed | needs a patch |
 |---|---|---|
-| `.kcl` | padding at the end; bit 0 of the first word is set | yes, S06 or whoever ports `KCollision.cpp` |
+| `.kcl` | padding at the end; bit 0 of the first word is set | done, D07 |
 | `.jpc` | texels, palettes. Each `TEX1` block is 0x40 bytes, its `ResTIMG` leads to a [texture record](texture-format.md#files) behind the last block | one line, G09 |
 | `.bmg` | `FLI1` (never read), text that no message uses | see below |
 | `.brlyt`, `.brlan` | `usd1`, `pat1`, `pah1`: the game skips them | no |

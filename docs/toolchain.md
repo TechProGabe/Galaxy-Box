@@ -168,9 +168,9 @@ clang's built-in ones. RXDK's headers are not on the path, so including one by m
 
 | what | who |
 |---|---|
-| Bit-fields start at the other end; see [nonmatching.md](nonmatching.md#bitfields-read-as-whole-words) | D07 |
-| A derived class may start inside its base's padding, which Metrowerks may not do. Check types with a base class that are read from disc | D07 |
-| `JASSeqReader::read16` and `read24` read big-endian words in place. `read24` stays wrong even if the data is swapped | A cards |
+| Bit-fields start at the other end; see [nonmatching.md](nonmatching.md#bitfields-read-as-whole-words) | Done in D07; the places left are in the table there |
+| A derived class may start inside its base's padding, which Metrowerks may not do. Check types with a base class that are read from disc | Done in D07: `src/port/layout_asserts.cpp` |
+| `JASSeqReader::read16` and `read24` read big-endian words in place | Done in D07: they swap as they read, and sequences stay big-endian |
 | `f32` to `s32` too large: the Wii gives `0x7FFFFFFF`, x86 `0x80000000`. NaN: both `0x80000000`. `f32` to `u32` below zero: the Wii gives 0 | D08 |
 | `__frsqrte` returns the exact value, not the Wii's 12-bit estimate, so results after the refining step can differ in the last bits | D04, O06 |
 | Multiply-add rounds twice instead of once. `double` math runs on the x87 unit: set it to 53-bit precision at boot | D04, S02 |
