@@ -80,12 +80,21 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/galaxy-box/tools
-          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.json') }}
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.json', 'src/host/sysroot.json') }}
 
       - name: Set up the toolchain
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/setup.py --mirror-only
+
+      - name: Host build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/build_host.py --mirror-only
+          python3 tests/host/test_host.py
+          python3 tests/host/test_layout.py
+          python3 tools/build_host.py --petari
 
       - name: Math tests against the original assembly
         run: python3 tests/math/test_math.py
