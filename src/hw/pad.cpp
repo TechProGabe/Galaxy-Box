@@ -15,6 +15,7 @@
 #include "gxb/clock.h"
 #include "gxb/log.h"
 #include "gxb/pad.h"
+#include "gxb/prof.h"
 #include "gxb/pad_core.h"
 
 namespace {
@@ -125,6 +126,7 @@ void gxb_pad_start() {
     XInitDevices(1, &types);
 #if GXB_DEVELOPER
     gxb_autopad_start();
+    gxb_prof_start();
 #endif
 }
 
