@@ -153,7 +153,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes. *Built, `memcpy` too; waiting for the times from a console: Test 2 in [first-boot.md](first-boot.md)* |
 | ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
 | ☑ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
-| ☐ | **O15** | `XanimePlayer::isRun`: Mario asks for animations by name, 82,000 instructions a picture, most of it hashing names that never change. About 260 calls. More of the kind in [performance.md](performance.md) | `port/patches/src/Game/{Animation,Player}/` | O14 | State hash unchanged; a tenth or less |
+| ☑ | **O15** | `XanimePlayer::isRun`: Mario asks for animations by name, 82,000 instructions a picture, most of it hashing names that never change. About 260 calls. More of the kind in [performance.md](performance.md) | `port/patches/src/Game/{Animation,Player}/` | O14 | State hash unchanged; a tenth or less |
 
 ## Q. Whole game
 
