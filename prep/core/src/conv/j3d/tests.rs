@@ -525,7 +525,7 @@ fn textures_of_offsets_are_never_compressed() {
 }
 
 /// One track: these textures of the model, on this map of this material.
-fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
+pub(crate) fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
     let mut b = BlockMaker::new(b"TPT1", 0x20);
     b.set(0xC, 2, 1);
     b.table(0x10, &[0, textures.len() as u8, 0, 1, map, 0xFF, 0, 0]);
@@ -542,17 +542,24 @@ fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
     file(b"J3D1btp1", &[b.finish()])
 }
 
-/// An animation in the same archive puts a texture on the map that the indirect stage reads.
-#[test]
-fn animated_offsets_are_marked() {
-    use crate::conv::rarc::tests::{rarc, Node::File};
-    use crate::conv::yaz0::tests::compress_yaz0;
+/// A model with one material, its name, and the map that its indirect stage reads.
+pub(crate) fn bending_model() -> (Vec<u8>, String, u8) {
     let model = build(&mixed(attribute_sets()[1].1.clone(), 5));
     let materials = pattern::materials(&model).unwrap();
     let [(material, maps)] = &materials[..] else {
         panic!("{materials:?}");
     };
-    let (material, map) = (std::str::from_utf8(material).unwrap(), maps[0]);
+    let material = String::from_utf8(material.clone()).unwrap();
+    (model, material, maps[0])
+}
+
+/// An animation in the same archive puts a texture on the map that the indirect stage reads.
+#[test]
+fn animated_offsets_are_marked() {
+    use crate::conv::rarc::tests::{rarc, Node::File};
+    use crate::conv::yaz0::tests::compress_yaz0;
+    let (model, material, map) = bending_model();
+    let material = &material[..];
     let marked_in = |model: Vec<u8>, animation: Vec<u8>| {
         let source = rarc(&[File(b"a.bdl", model), File(b"a.btp", animation)]);
         let mut out = Vec::new();

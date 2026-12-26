@@ -18,7 +18,7 @@ mod swap;
 #[cfg(test)]
 mod testkit;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod vertex;
 
 use super::{ConvertError, Converter, Emit, Input, Output};

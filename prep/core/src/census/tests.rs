@@ -366,3 +366,27 @@ fn a_material_becomes_a_state() {
     let modulate = "010e77000000000003000000000000008ffa47750010100c1c0004e4e4000000";
     assert_eq!(line, format!("{modulate} 1 material"));
 }
+
+/// The whole way from a disc to the report: textures that an animation puts on a map that an indirect stage reads.
+#[test]
+fn animated_offsets_are_counted() {
+    use crate::conv::j3d::tests::{bending_model, texture_animation};
+    use crate::conv::rarc::tests::{rarc, Node::File};
+    let (model, material, map) = bending_model();
+    let track = |map| texture_animation(&material, map, &[0, 1]);
+    let whole = rarc(&[File(b"a.bdl", model), File(b"a.btp", track(map))]);
+    let other = rarc(&[File(b"b.btp", track(map)), File(b"c.btp", track(map + 1))]);
+    let mut disc = disc(&[("ObjectData/a.arc", &whole), ("ObjectData/b.arc", &other)]);
+    let census = Census::take(&mut disc, &SceneList::default(), &mut |_, _| {}).unwrap();
+    let report = census.report(CHECKED);
+    let line = report.lines().find(|l| l.contains("(.btp)")).unwrap();
+    for words in [
+        "3 tracks. 1 of them put 2 textures",
+        "1 pairs of an animation",
+        "1 materials, 1 of them with an indirect stage; 1 tracks have",
+        "0 files could not be read",
+    ] {
+        assert!(line.contains(words), "{words}: {line}");
+    }
+    assert!(census.bends().contains("b.arc/b.btp"), "{}", census.bends());
+}
