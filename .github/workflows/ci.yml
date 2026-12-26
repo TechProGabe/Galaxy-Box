@@ -186,6 +186,7 @@ jobs:
         run: |
           GXB_START_GAME=1 python3 tools/build.py
           RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
+          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py
 
       # Last, because the later steps and the upload take whichever build ran last.
       - name: Build the XBE

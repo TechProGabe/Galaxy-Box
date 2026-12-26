@@ -127,8 +127,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☑ | **H01** | 32-bit Linux build of the port layer. Needs `-fshort-wchar` for message text | `src/host/`, `cmake/host.cmake` | D02 | Runs in CI |
-| ☐ | **H02** | Game loop in the host build with GX recording. Made-up scene: `gxfixture --size stage` ([README](../tests/fixtures/gen/README.md)) | `src/host/gx_record.cpp` | H01, D05, S06 | Boots a made-up scene in CI |
-| ☐ | **H03** | Scripted input and stage select | `src/port/autopad.cpp` | I02 | Any stage from a script |
+| ☑ | **H02** | Game loop in the host build with GX recording. Made-up scene: `gxfixture --size stage` ([README](../tests/fixtures/gen/README.md)) | `tests/console/`, `tools/play.py` | H01, D05, S06 | Boots a made-up scene in CI. Done with `default.xbe` itself on a made-up console, not in the host build |
+| ☐ | **H03** | Scripted input and stage select. The pad script reader is `tests/console/pad_script.h` and needs only the C library | `src/port/autopad.cpp` | I02 | Any stage from a script |
 | ☐ | **H04** | State hash and compare tool. Compile the host with `-ffp-contract=off` | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found |
 | ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
 | ☐ | **H06** | Owner scripts | `tools/owner/` | H02 | One command each on Mac and Windows |
