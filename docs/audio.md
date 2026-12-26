@@ -221,7 +221,7 @@ Always there: banks 0 to 8 and 11, and 34 for the player. The stages, from the g
 | SkullShark | 14 19 9 | - | - |
 | CocoonEx, TeresaMario2D, BreakDownPlanet, CubeBubbleExLv1, CubeBubbleExLv2, FlipPanelEx, SnowCapsule | - | - | - |
 
-**Only the real files can say how much of this fits.** No size of a bank is known here; `gxprep census` lists them, with the sum for each stage. The numbers below come from made-up banks with many short waves and a few long ones, all 41 different stages in turn with
+**Only the real files can say how much of this fits.** The census of the real disc (P12) says: every stage needs 12.4 to 13.5 MB, 435 to 472% of the room, 12.4 MB of it for the banks that are always loaded. So the scheme below is always at work, in every stage. The numbers below come from made-up banks with many short waves and a few long ones, all 41 different stages in turn with
 notes all the time, and the drive of the streams' simulation:
 
 | a stage has | notes that waited | at most | missed | the game waits for up to |

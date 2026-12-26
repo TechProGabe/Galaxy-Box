@@ -156,6 +156,19 @@ The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Re
 asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at
 once, which is what we want. No heap grows, and there is no page file; Prime-X's swap file is a last resort (M08).
 
+**What the real disc says** (P12: `gxprep census` on the owner's disc, December 2026). Files only: what the game's classes allocate for them comes on top. Not measured on a console.
+
+| | the Wii's files | ours | room |
+|---|---|---|---|
+| `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 4,587,520: fits |
+| `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 9,699,328: **7.7 MB short** |
+| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 | shares 1,966,080 that the Wii filled with the small one: **770,720 more** |
+| the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
+
+- `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
+- The sequences were compressed inside the archive on the Wii, and each was unpacked when it was played. We unpack everything.
+- All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
+
 **DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 384 KiB, taken from `stationed.gddr`, which had room since S08 stopped allocating
 the Wii's three frame buffers. **Counted from RXDK's source, not measured** (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`):
 
