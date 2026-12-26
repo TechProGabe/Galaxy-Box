@@ -22,6 +22,9 @@ pack, until, pad, more = open(sys.argv[2]).read().split()[0], sys.argv[3], open(
 def heap(scene, name, has, peak):
     print(f"heap {scene} {name} has={has} size={has} peak={peak} peak_files=100 used={peak} files=100 free=5 piece=5 blocks=3")
 if pack == "killed": sys.exit(3)
+if pack == "narrow" and not more:
+    print("failed 1.0 s: OUT OF MEMORY, heap stationed.gddr, FOR alignment 32, ASKED 64 BYTES, 10 free, 10 in one piece, SCENE boot")
+    sys.exit(1)
 print("log [load] /A.arc: 10 bytes in 1 files, 0 disk reads, 0 ms")
 print("log [script] place logo")
 print("point 0.500 logo")
@@ -143,6 +146,8 @@ class Case(unittest.TestCase):
                       [(r["target"], r["more_room"], r["scene"], r["name"], r["has"], r["peak"]) for r in rows])
         self.measure("good", "stages")
         self.assertIn("2 of 2 play", (self.out / "overview.txt").read_text(encoding="utf-8"))
+        # Not even the title fits: the list is there all the same
+        self.assertIn("3 targets", self.measure("narrow", "all", "--no-more-room")[1])
         with self.assertRaisesRegex(SystemExit, "no such stage. They have AGalaxy BGalaxy"):
             self.measure("good", "CGalaxy:all")
 

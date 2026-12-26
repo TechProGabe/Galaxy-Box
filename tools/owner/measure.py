@@ -211,11 +211,11 @@ class Runner:
         os.replace(new, path)
 
     def stages(self):
-        """The stages in the pack's tables, which takes a run to the title."""
+        """The stages in the pack's tables. The game reads them right after the logo; with more room, so that a full heap can't get in the way."""
         path = self.options.out / "stages.json"
         there = self.before(path)
         if not there:
-            result = self.once(Target("title"), self.options.out / "stages", False)[0]
+            result = self.once(Target("title"), self.options.out / "stages", True)[0]
             there = result.stages
             if not there:
                 sys.exit(f"the list of stages can't be had: got to {got_to(result)}, {result.failed or 'and it has none'}")
