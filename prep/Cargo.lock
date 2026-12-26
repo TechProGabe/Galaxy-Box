@@ -85,6 +85,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gxprep-web"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "bzip2",
+ "gxprep-core",
+ "lzma-rust2",
+ "ruzstd",
+]
+
+[[package]]
 name = "inout"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

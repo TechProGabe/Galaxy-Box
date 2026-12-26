@@ -1,0 +1,9 @@
+{
+  "name": "galaxy-box-page-tests",
+  "description": "Only for tests/web. The page itself uses no npm package.",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "engines": { "node": ">=22" },
+  "devDependencies": { "playwright-core": "1.63.0" }
+}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{csp}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>Galaxy-Box Prep</title>
+<!-- Galaxy-Box, GPL-3.0-only. Built by prep/web/build.py; version {{version}}. -->
+<link rel="icon" href="data:image/png;base64,{{icon}}">
+<style>{{style}}</style>
+</head>
+<body>
+<header>
+  <img src="data:image/png;base64,{{logo}}" width="1024" height="256" alt="Galaxy-Box">
+  <h1>Prep: make the game pack</h1>
+  <p>Galaxy-Box plays the game from your own disc. This page checks your copy of the disc (the "dump") and turns it into
+    files that the Xbox can load.</p>
+  <p class="promise"><strong>Nothing is uploaded.</strong> All the work happens on this computer, and it works without
+    internet.</p>
+</header>
+
+<main>
+<p id="too-old">This page needs a newer browser with JavaScript turned on. Use the current Chrome or Edge.</p>
+
+<div id="tool" hidden>
+<p id="test-page" hidden>This is a test version. It accepts a made-up disc.</p>
+
+<ol id="steps" aria-label="Steps">
+  <li aria-current="step">Choose</li>
+  <li>Check</li>
+  <li>Build</li>
+  <li>Copy</li>
+</ol>
+
+<section id="choose" aria-labelledby="choose-title">
+  <h2 id="choose-title" tabindex="-1">Choose your dump</h2>
+  <p id="choose-note" role="status"></p>
+  <div id="drop">
+    <p class="big">Drop your dump here</p>
+    <p>or</p>
+    <p class="buttons">
+      <button type="button" id="pick-file">Choose a file</button>
+      <button type="button" id="pick-folder" class="quiet">Choose a folder</button>
+    </p>
+  </div>
+  <p>You need the <strong>USA version</strong> of the disc, <strong>RMGE01</strong>. These work:</p>
+  <ul>
+    <li><strong>.rvz</strong> or <strong>.wia</strong>, made with Dolphin. This is the easiest.</li>
+    <li>The <strong>folder</strong> that Dolphin's "Extract Entire Disc" makes. Your browser may call choosing a folder an
+      "upload". It isn't: nothing leaves this computer.</li>
+    <li><strong>.iso</strong> or <strong>.wbfs</strong>, if you also have your own console's key file. Drop in both together.
+      Without a key file, open the dump in Dolphin, right-click it, choose Convert File and pick RVZ.</li>
+  </ul>
+</section>
+
+<section id="working" aria-labelledby="working-title" hidden>
+  <h2 id="working-title" tabindex="-1">Checking your dump</h2>
+  <p id="working-text"></p>
+  <progress id="bar" max="1" aria-labelledby="working-title"></progress>
+  <p id="amount"></p>
+  <p id="said" class="only-read" role="status"></p>
+  <p class="buttons"><button type="button" id="cancel" class="quiet">Cancel</button></p>
+</section>
+
+<section id="ready" aria-labelledby="ready-title" hidden>
+  <h2 id="ready-title" tabindex="-1">Your dump is good</h2>
+  <p id="disc"></p>
+  <ul id="notes"></ul>
+  <fieldset>
+    <legend>What do you want to make?</legend>
+    <label><input type="radio" name="kind" checked> <span><strong>Hard drive folder</strong><br>Files to copy to the Xbox
+      with FTP.</span></label>
+    <label class="off"><input type="radio" name="kind" disabled> <span><strong>Xbox ISO</strong><br>Not in this version
+      yet.</span></label>
+  </fieldset>
+  <p class="if-folder">Next, your browser asks for a folder to save in. Pick an empty one on a drive with 5 GB free, and allow
+    this page to save there.</p>
+  <p class="if-downloads">This browser can't save straight into a folder, so at the end you get the pack as several files to
+    save one by one. With a full disc, Chrome or Edge is the better choice.</p>
+  <p id="ready-problem" class="alert" role="alert"></p>
+  <p class="buttons">
+    <button type="button" id="build"><span class="if-folder">Pick a folder and build</span><span class="if-downloads">Build
+      the pack</span></button>
+    <button type="button" id="not-this" class="quiet">Choose another dump</button>
+  </p>
+</section>
+
+<section id="done" aria-labelledby="done-title" hidden>
+  <h2 id="done-title" tabindex="-1">Your game pack is ready</h2>
+  <p id="done-text"></p>
+  <ul id="downloads" class="plain"></ul>
+  <p><strong>Now copy it to the Xbox:</strong> put all the GALAXY files into the folder that holds Galaxy-Box's
+    <code>default.xbe</code>. If your FTP program has a transfer type, choose <strong>binary</strong>.</p>
+  <details>
+    <summary>Details, for reporting a problem</summary>
+    <p>Files in the pack: <span id="count"></span></p>
+    <p>Pack hash: <code id="root"></code></p>
+  </details>
+  <p class="buttons"><button type="button" id="restart" class="quiet">Start again</button></p>
+</section>
+
+<section id="problem" aria-labelledby="problem-title" hidden>
+  <h2 id="problem-title" tabindex="-1">That can't be used</h2>
+  <p id="problem-text" class="alert" role="alert"></p>
+  <p id="problem-next"></p>
+  <p class="buttons">
+    <button type="button" id="add-key">Choose your key file</button>
+    <button type="button" id="another">Choose another dump</button>
+    <button type="button" id="again" class="quiet">Try again</button>
+  </p>
+</section>
+
+<input type="file" id="file" aria-label="Disc image, and key file if it needs one" multiple hidden>
+<input type="file" id="folder" aria-label="Folder of an extracted disc" webkitdirectory hidden>
+<input type="file" id="key" aria-label="Key file" hidden>
+</div>
+</main>
+
+<footer>
+  <p>Galaxy-Box prep tool {{version}}. Free software under the GNU GPL, version 3 only. It isn't made or approved by Nintendo or
+    Microsoft.</p>
+</footer>
+
+<script type="application/json" id="test-dol">null</script>
+<script type="text/plain" id="wasm">{{wasm}}</script>
+<script type="text/plain" id="worker">{{worker}}</script>
+<script>{{script}}</script>
+</body>
+</html>

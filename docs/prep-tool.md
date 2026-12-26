@@ -28,12 +28,43 @@ Checked with Chromium on Linux, page opened as a local `file://`:
 | Web Workers from inline code | yes |
 | Shared memory between workers | no, so each worker gets its own copy and passes buffers |
 | Browser private storage (OPFS) | no on `file://`; don't depend on it |
+| Reading a dropped folder | only through `getAsFileSystemHandle`; the older `webkitGetAsEntry` fails on `file://` |
 
 Rules that follow: one HTML file with the WASM and scripts inside it, no network requests at all
 (enforced with a Content-Security-Policy), no shared-memory threads. Chrome and Edge are the supported
 browsers. Safari and Firefox have no save picker, so they get the pack as several smaller downloads; the
 XBE already reads split packs. P08 tests a downloaded copy on a real Mac and a real PC with security settings
 at their defaults.
+
+## The page
+
+`python3 prep/web/build.py` makes `build-prep/Galaxy-Box Prep.html`, 1.2 MB. The same sources, `Cargo.lock` and Rust version give the same bytes,
+wherever the repo is; `tests/web/run.py` builds it in two folders and compares. Mac, Linux and Windows haven't been compared with each other. Nothing in it comes from npm, and the interface to the
+WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
+
+- **Workers**: one reader, and up to four converters. The reader opens the dump, checks it, sends files out and puts the results into the pack in the planned order,
+  so the pack doesn't depend on which converter is first. It is the pack that `gxprep pack` makes of a folder with the disc's files and
+  `main.dol`, byte for byte. The tests compare without `main.dol`, because its converter takes only the real one.
+- **Memory**: the dump is read in 1 MiB slices. While building, at most 64 MiB is on its way, or one file if that is bigger, plus 16 MiB waiting to be saved.
+  A converter that grew past 96 MiB starts afresh. Used buffers are given back at once (`src/discard.js`): the browser itself waits too long.
+- **Measured** with `python3 tests/web/run.py --big 410`, all processes of Chromium 1243 on a Mac together, about 290 MB of it for the empty page:
+
+  | made-up disc | check | build |
+  |---|---|---|
+  | ISO, 411 MB, saved to a folder | 381 MB | 681 MB |
+  | RVZ, 365 MB, saved to a folder | 383 MB | 502 to 673 MB |
+  | RVZ, 365 MB, as downloads | 384 MB | 831 MB |
+
+  With 1.2 GB on the disc, checking and saving to a folder took no more (384 MB and 686 MB), but downloads took 1.6 GB: the browser holds the whole pack.
+  "To a folder" was measured with a stand-in that throws the data away, because a test can't click the browser's folder window. P08 measures the real one.
+
+- **Saving** is behind `openSave()` in `src/save/save.js`, which says what P08 has to keep. For now: a folder in Chrome and Edge, a list of 512 MiB downloads elsewhere.
+- **Messages** from the core are shown whole and unchanged. A key file can be added after the message that asks for one; it is read once and not kept.
+- **Tests**: `tests/web/test_page.mjs` opens the built page in Chromium from `file://` and fails on any request or console message. The only
+  difference from the page players get is one line that holds the SHA-1 of the made-up disc's program; players' pages have `null` there.
+- Not there yet: the Xbox ISO choice is shown but off until P11.
+
+Only Chromium has run it so far. What it needs from a browser on `file://`: workers from `blob:` addresses, WebAssembly under a policy with `'wasm-unsafe-eval'`, and `FileReaderSync`.
 
 ## Input
 
