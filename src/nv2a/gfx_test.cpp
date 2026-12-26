@@ -875,7 +875,7 @@ void page_copies(float) {
         {"RED", GX_CTF_R8, false, COLOR, 2, [](Rgba c) { return gray(c.r); }},
         {"GREEN", GX_CTF_G8, false, COLOR, 2, [](Rgba c) { return gray(c.g); }},
         {"BLUE", GX_CTF_B8, false, COLOR, 2, [](Rgba c) { return gray(c.b); }},
-        {"DEPTH IS BLACK", GX_TF_Z8, true, COLOR, 0, [](Rgba) { return kBlack; }},
+        {"DEPTH", GX_TF_Z8, true, COLOR, 0, [](Rgba) { return kBlack; }},
     };
     static char names[4][32];                            // so that the copies of one picture share memory, too
     const auto patch = [](Place p) {
@@ -907,7 +907,7 @@ void page_copies(float) {
     // a whole screen, as the game takes one: only this cell's part of it is drawn
     for (int i = 0; i < 2; i++) {
         const int format = i ? GX_TF_RGBA8 : GX_TF_RGB565;
-        const Place p = cell(i ? "SCREEN RGBA8" : "SCREEN RGB565", 9);
+        const Place p = cell(i ? "SCREEN 8888" : "SCREEN 565", 9);
         patch(p);
         GXSetTexCopySrc(0, 0, 640, 480);
         GXSetTexCopyDst(640, 480, format, GX_FALSE);
@@ -919,7 +919,7 @@ void page_copies(float) {
         gxb_copy_done(names[0]);
     }
     // a copy of a copy, half the size
-    Place p = cell("COPY OF A COPY", 9);
+    Place p = cell("COPY TWICE", 9);
     patch(p);
     GXSetTexCopySrc(static_cast<u16>(p.x), static_cast<u16>(p.y), kHalf, kHigh);
     GXSetTexCopyDst(kHalf, kHigh, GX_TF_RGB565, GX_FALSE);
@@ -930,7 +930,7 @@ void page_copies(float) {
     draw_texture(p);
     wanted(p, same);
     // the copy clears what it took, but only what may be written: here not the blue and red below it, only alpha
-    p = cell("CLEAR ALPHA ONLY", 2);
+    p = cell("CLEAR ALPHA", 2);
     patch(p);
     GXSetCopyClear(GXColor{0, 0, 0, 0}, 0xFFFFFF);
     GXSetColorUpdate(GX_FALSE);
@@ -1153,7 +1153,7 @@ const Page pages[] = {
     {"TEXTURE FORMATS", page_formats, {HALVES, "8 BY 8 SHARP SQUARES. NO SHIFT BY HALF A SQUARE,", "NO SWAPPED COLORS."}},
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
     {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
-    {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN RGBA8 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
+    {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 

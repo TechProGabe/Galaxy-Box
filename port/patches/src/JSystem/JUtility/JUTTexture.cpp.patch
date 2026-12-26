@@ -1,0 +1,20 @@
+diff --git a/src/JSystem/JUtility/JUTTexture.cpp b/src/JSystem/JUtility/JUTTexture.cpp
+--- a/src/JSystem/JUtility/JUTTexture.cpp
++++ b/src/JSystem/JUtility/JUTTexture.cpp
+@@ -2,9 +2,16 @@
+ #include "JSystem/JUtility/JUTPalette.hpp"
+ #include "JSystem/JUtility/JUTTexture.hpp"
+ 
++#ifdef GXB_PORT
++JUTTexture::JUTTexture(int width, int height, GXTexFmt format, bool copyOnly) {
++    mFlag = mFlag & 2 | 1;
++    // The first texel's address stays the copy's name
++    u32 bufSize = copyOnly ? 32 : GXGetTexBufferSize(width, height, format, GX_FALSE, 1);
++#else
+ JUTTexture::JUTTexture(int width, int height, GXTexFmt format) {
+     mFlag = mFlag & 2 | 1;
+     u32 bufSize = GXGetTexBufferSize(width, height, format, GX_FALSE, 1);
++#endif
+ 
+     ResTIMG* texBuf = reinterpret_cast< ResTIMG* >(new (sizeof(ResTIMG)) u8[bufSize + sizeof(ResTIMG)]);
+     _3C = texBuf;

@@ -1,0 +1,23 @@
+diff --git a/src/Game/Util/DrawUtil.cpp b/src/Game/Util/DrawUtil.cpp
+--- a/src/Game/Util/DrawUtil.cpp
++++ b/src/Game/Util/DrawUtil.cpp
+@@ -23,6 +23,9 @@
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/gx/GXTransform.h>
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ static u8 sTexImgObj[] ATTRIBUTE_ALIGN(32) = {0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF,
+                                               0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF, 0,    0xFF,
+@@ -384,6 +387,9 @@ namespace MR {
+             GXTexCoord2f32(1.0f, 1.0f);
+         }
+         GXEnd();
++#ifdef GXB_PORT
++        gxb_copy_done(MR::getScreenAlphaTexture(0)->mImage);
++#endif
+ 
+         GXSetDstAlpha(GX_FALSE, 0);
+         GXSetAlphaUpdate(GX_FALSE);

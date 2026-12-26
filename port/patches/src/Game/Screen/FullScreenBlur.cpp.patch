@@ -1,0 +1,37 @@
+diff --git a/src/Game/Screen/FullScreenBlur.cpp b/src/Game/Screen/FullScreenBlur.cpp
+--- a/src/Game/Screen/FullScreenBlur.cpp
++++ b/src/Game/Screen/FullScreenBlur.cpp
+@@ -6,6 +6,9 @@
+ #include "Game/Util/PlayerUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/JUtility/JUTTexture.hpp>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace MR {
+     void drawFullScreenBlur(f32 param1) {
+@@ -19,9 +22,11 @@ namespace MR {
+ 
+         JUTTexture texture = JUTTexture(MR::getScreenResTIMG(), 0);
+ 
++#ifndef GXB_PORT  // our frame buffer ends where the picture does, see below
+         GXSetScissorBoxOffset(0, 1584);
+         TDDraw::drawTexture(TVec2f(0.0f, 0.0f), &texture, TVec2f((screenWidth / 640.0f) * 128.0f, 64.0f));
+         GXSetScissorBoxOffset(0, 0);
++#endif
+         GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
+         GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+ 
+@@ -33,7 +38,11 @@ namespace MR {
+         GXColorS10 color2 = {0, 0, 0, param4};
+         GXSetTevColorS10(GX_TEVREG0, color2);
+         TDDraw::drawTexture(TVec2f(-param2, -param2), MR::getFullScreenBlurTexture(), TVec2f(screenWidth + param2 * 2.0f, 456.0f + param2 * 2.0f));
++#ifdef GXB_PORT
++        gxb_copy_again(texture.mImage, MR::getFullScreenBlurTexture()->mImage, 128, 64, GX_TF_RGB565);
++#else
+         MR::nonFilteredCapture(MR::getFullScreenBlurTexture(), 0, 464);
++#endif
+         MR::loadProjectionMtx();
+         MR::loadViewMtx();
+     }

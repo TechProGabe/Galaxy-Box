@@ -1,0 +1,27 @@
+diff --git a/src/Game/Screen/BloomEffectSimple.cpp b/src/Game/Screen/BloomEffectSimple.cpp
+--- a/src/Game/Screen/BloomEffectSimple.cpp
++++ b/src/Game/Screen/BloomEffectSimple.cpp
+@@ -4,6 +4,10 @@
+ #include "Game/Screen/ImageEffectResource.hpp"
+ #include "Game/Screen/ImageEffectSystemHolder.hpp"
+ #include "Game/Util/DrawUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#include <JSystem/JUtility/JUTTexture.hpp>
++#endif
+ 
+ namespace {
+     // static const s32 sLen = _;
+@@ -89,6 +93,12 @@ void BloomEffectSimple::draw() const {
+     ImageEffectLocalUtil::drawTexture(_20, 4, 0, 255, ImageEffectLocalUtil::TexDrawType_0);
+     const u8 alpha = 255.0f * mIntensity * getFadeIntensity();
+     ImageEffectLocalUtil::drawTexture(_28, 1, 0, alpha, ImageEffectLocalUtil::TexDrawType_1);
++#ifdef GXB_PORT
++    JUTTexture* const done[] = {_18, _1C, _20, _24, _28, _2C};
++    for (u32 i = 0; i < ARRAY_SIZE(done); i++) {
++        gxb_copy_done(done[i]->mImage);
++    }
++#endif
+ }
+ 
+ void ::TexSpec::set(JUTTexture* pParam1, s32 param2, s32 param3, GXTexFmt param4) {

@@ -1,0 +1,35 @@
+diff --git a/src/Game/Screen/WaterCameraFilter.cpp b/src/Game/Screen/WaterCameraFilter.cpp
+--- a/src/Game/Screen/WaterCameraFilter.cpp
++++ b/src/Game/Screen/WaterCameraFilter.cpp
+@@ -21,6 +21,9 @@
+ #include <revolution/gx/GXRegs.h>
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/gx/GXTransform.h>
++#ifdef GXB_PORT
++#include "gxb/gpu.h"
++#endif
+ 
+ namespace NrvWaterCameraFilter {
+     NEW_NERVE(WaterCameraFilterNrvAir, WaterCameraFilter, Air);
+@@ -63,7 +66,11 @@ namespace {
+ 
+ void WaterCameraFilter::initScreenTex() {
+     MR::CurrentHeapRestorer restorer(MR::getSceneHeapGDDR3());
++#ifdef GXB_PORT
++    mScreenTex = new JUTTexture(::getFrameBufferWidth(), ::getScreenHeight(), GX_TF_RGB565, true);
++#else
+     mScreenTex = new JUTTexture(::getFrameBufferWidth(), ::getScreenHeight(), GX_TF_RGB565);
++#endif
+ }
+ 
+ void WaterCameraFilter::exeAirToWater() {
+@@ -149,6 +156,9 @@ void WaterCameraFilter::draw() const {
+     }
+ 
+     GXEnd();
++#ifdef GXB_PORT
++    gxb_copy_done(mScreenTex->mImage);
++#endif
+ 
+     MR::loadProjectionMtx();
+     MR::loadViewMtx();

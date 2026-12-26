@@ -1,0 +1,16 @@
+diff --git a/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp b/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp
+--- a/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/JUTTexture.hpp
+@@ -42,7 +42,12 @@ public:
+     /// @param width The width of the texture, in pixels.
+     /// @param height The height of the texture, in pixels.
+     /// @param format The type of the texture.
++#ifdef GXB_PORT
++    /// @param copyOnly Only GXCopyTex ever writes the texels, so there is no memory for them: the renderer keeps copies itself.
++    JUTTexture(int width, int height, GXTexFmt format, bool copyOnly = false);
++#else
+     JUTTexture(int width, int height, GXTexFmt format);
++#endif
+ 
+     /// @brief Creates a new `JUTTexture`.
+     /// @param pTIMG TODO.
