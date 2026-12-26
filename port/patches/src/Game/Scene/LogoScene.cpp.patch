@@ -1,0 +1,27 @@
+diff --git a/src/Game/Scene/LogoScene.cpp b/src/Game/Scene/LogoScene.cpp
+--- a/src/Game/Scene/LogoScene.cpp
++++ b/src/Game/Scene/LogoScene.cpp
+@@ -71,7 +71,11 @@ void LogoScene::init() {
+         initNerve(GET_NERVE_ANON(LogoSceneCensorshipFadein));
+     } else
+ #endif
++#ifdef GXB_PORT
++        initNerve(GET_NERVE_ANON(LogoSceneWaitReadDoneSystemArchive));  // no wrist strap screen
++#else
+         initNerve(GET_NERVE_ANON(LogoSceneStrapFadein));
++#endif
+ 
+     SceneFunction::createHioBasicNode(this);
+     SceneFunction::initForNameObj();
+@@ -232,9 +236,11 @@ void LogoScene::exeDeactive() {
+ }
+ 
+ void LogoScene::initLayout() {
++#ifndef GXB_PORT
+     mStrapLayout = MR::createSimpleLayout("ストラップ着用画面", "WiiRemoteStrap", 1);
+     mStrapLayout->kill();
+ 
++#endif
+     mLogoFader = new LogoFader("ロゴフェーダ");
+     mLogoFader->initWithoutIter();
+     mLogoFader->setBlank();

@@ -1,0 +1,13 @@
+diff --git a/src/Game/NPC/MiiFaceIconHolder.cpp b/src/Game/NPC/MiiFaceIconHolder.cpp
+--- a/src/Game/NPC/MiiFaceIconHolder.cpp
++++ b/src/Game/NPC/MiiFaceIconHolder.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no Miis
+ #include "Game/NPC/MiiFaceIconHolder.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NPC/MiiFaceIcon.hpp"
+@@ -35,3 +36,4 @@ namespace MR {
+         getMiiFaceIconHolder()->registerIcon(pIcon);
+     }
+ };  // namespace MR
++#endif

@@ -1,0 +1,60 @@
+diff --git a/src/Game/Screen/MiiSelectIcon.cpp b/src/Game/Screen/MiiSelectIcon.cpp
+--- a/src/Game/Screen/MiiSelectIcon.cpp
++++ b/src/Game/Screen/MiiSelectIcon.cpp
+@@ -71,6 +71,7 @@ void MiiSelectIcon::appear(const FileSelectIconID& rIconID) {
+         MR::hidePane(this, "MiiIcon");
+         MR::showPane(this, "MarioIcon");
+         setNerve(GET_NERVE_ANON(MiiSelectIconNrvWait));
++#ifndef GXB_PORT
+     } else if (rIconID.isMii()) {
+         MR::hideLayout(this);
+         mIcon->setIndex(rIconID.getMiiIndex());
+@@ -86,6 +87,7 @@ void MiiSelectIcon::appear(const FileSelectIconID& rIconID) {
+         MR::hidePane(this, "MarioIcon");
+         MR::showPane(this, "MiiIcon");
+         setNerve(GET_NERVE_ANON(MiiSelectIconNrvCreate));
++#endif
+     }
+ 
+     mIsMiiDummy = false;
+@@ -173,6 +175,7 @@ bool MiiSelectIcon::isPointing() const {
+ }
+ 
+ void MiiSelectIcon::exeCreate() {
++#ifndef GXB_PORT
+     if (MR::isFirstStep(this)) {
+         mIcon->requestToMakeIcon();
+     }
+@@ -180,6 +183,7 @@ void MiiSelectIcon::exeCreate() {
+     if (mIcon->mIsCreated) {
+         setNerve(GET_NERVE_ANON(MiiSelectIconNrvWait));
+     }
++#endif
+ }
+ 
+ void MiiSelectIcon::exeWait() {
+@@ -237,20 +241,24 @@ void MiiSelectIcon::createButton() {
+ }
+ 
+ void MiiSelectIcon::createFaceImageObj() {
++#ifndef GXB_PORT
+     nw4r::lyt::TexMap* pTexMap;
+ 
+     mIcon =
+         new MiiFaceIcon(128, 128, MiiFaceRecipe(RFLDataSource_Official, 0, RFLResolution_256, RFLExpFlag_Normal | RFLExpFlag_Blink), "Miiアイコン");
+     mIcon->initWithoutIter();
+ 
++#endif
+     GXTexObj texObj;
+     MR::getLytTexMap(this, "PicMario", 0)->Get(&texObj);
+ 
+     mFellowTexMap = new nw4r::lyt::TexMap(texObj);
++#ifndef GXB_PORT
+     mMiiTexMap = MR::createLytTexMap(reinterpret_cast< ResTIMG* >(mIcon->mImageBuffer));
+     pTexMap = mMiiTexMap;
+ 
+     MR::replacePaneTexture(this, "ShaMii", pTexMap, 0);
+     MR::replacePaneTexture(this, "PicMii", pTexMap, 0);
+     MR::replacePaneTexture(this, "PicMiiShine", pTexMap, 0);
++#endif
+ }

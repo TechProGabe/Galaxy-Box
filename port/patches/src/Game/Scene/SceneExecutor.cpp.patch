@@ -1,0 +1,13 @@
+diff --git a/src/Game/Scene/SceneExecutor.cpp b/src/Game/Scene/SceneExecutor.cpp
+--- a/src/Game/Scene/SceneExecutor.cpp
++++ b/src/Game/Scene/SceneExecutor.cpp
+@@ -230,7 +230,9 @@ void SceneFunction::executeDrawListOpa() {
+     CategoryList::execute(MR::DrawType_KirairaChain);
+     CategoryList::execute(MR::DrawType_WaterPlant);
+     CategoryList::execute(MR::DrawType_BigBubbleGoal);
++#ifndef GXB_PORT
+     CategoryList::execute(MR::DrawType_MiiFacePartsHolder);
++#endif
+     CategoryList::execute(MR::DrawType_AstroDomeOrbit);
+     MR::loadLightPlayer();
+     CategoryList::execute(MR::DrawType_Player);

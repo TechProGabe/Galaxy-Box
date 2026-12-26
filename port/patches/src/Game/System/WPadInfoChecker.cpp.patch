@@ -1,0 +1,13 @@
+diff --git a/src/Game/System/WPadInfoChecker.cpp b/src/Game/System/WPadInfoChecker.cpp
+--- a/src/Game/System/WPadInfoChecker.cpp
++++ b/src/Game/System/WPadInfoChecker.cpp
+@@ -18,7 +18,9 @@ void WPadInfoChecker::successGetInfo() {
+ }
+ 
+ void WPadInfoChecker::startCheck() {
++#ifndef GXB_PORT
+     WPADGetInfoAsync(mPad->mChannel, &mPadInfo, WPad::getInfoCallback);
++#endif
+ 
+     mCheckInfoFrame = ::sCheckInfoInterval;
+ }

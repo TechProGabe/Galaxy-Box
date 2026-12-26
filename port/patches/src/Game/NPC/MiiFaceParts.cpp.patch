@@ -1,0 +1,13 @@
+diff --git a/src/Game/NPC/MiiFaceParts.cpp b/src/Game/NPC/MiiFaceParts.cpp
+--- a/src/Game/NPC/MiiFaceParts.cpp
++++ b/src/Game/NPC/MiiFaceParts.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no Miis
+ #include "Game/NPC/MiiFaceParts.hpp"
+ #include "Game/LiveActor/Nerve.hpp"
+ #include "Game/NPC/MiiFaceRecipe.hpp"
+@@ -114,3 +115,4 @@ bool MiiFaceParts::tryChangeExpression(u32 expression) {
+ 
+     return true;
+ }
++#endif

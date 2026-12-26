@@ -1,0 +1,185 @@
+diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
+--- a/src/Game/Map/FileSelector.cpp
++++ b/src/Game/Map/FileSelector.cpp
+@@ -71,9 +71,11 @@ namespace {
+         return -1;
+     }
+ 
++#ifndef GXB_PORT
+     MiiFacePartsHolder* getMiiFacePartsHolder() {
+         return MR::getSceneObj< MiiFacePartsHolder >(SceneObj_MiiFacePartsHolder);
+     }
++#endif
+ };  // namespace
+ 
+ namespace NrvFileSelector {
+@@ -290,7 +292,9 @@ void FileSelector::createFileItems() {
+     _98 = new TVec3f[USER_FILE_NUM]();
+ 
+     calcBasePos(0.0f);
++#ifndef GXB_PORT
+     MR::createSceneObj(SceneObj_MiiFacePartsHolder);
++#endif
+ 
+     FileSelectItemDelegator< FileSelector >* pDelegator = new FileSelectItemDelegator< FileSelector >(this, &FileSelector::notifyItem);
+ 
+@@ -725,6 +729,7 @@ namespace {
+ 
+         if (pSelector->mUserFile[id - 1].getIconId(&tempIconId)) {
+             iconId.setFellowID(pSelector->getUserFileFellowID(id));
++#ifndef GXB_PORT
+         } else if (pSelector->mUserFile[id - 1].getMiiId(&tempMiiId)) {
+             if (::getMiiFacePartsHolder()->isError()) {
+                 pItem->_146 = true;
+@@ -735,6 +740,7 @@ namespace {
+             } else {
+                 pItem->_146 = true;
+             }
++#endif
+         }
+ 
+         pItem->forceChange(iconId, pSelector->_CC[id - 1]);
+@@ -769,6 +775,7 @@ FileSelectIconID::EFellowID FileSelector::getUserFileFellowID(s32 id) const {
+     return FileSelectIconID::Mario;
+ }
+ 
++#ifndef GXB_PORT
+ bool FileSelector::isUserFileMiiIdValid(s32 id) const {
+     RFLCreateID createId;
+     u16 index;
+@@ -795,6 +802,8 @@ u16 FileSelector::getUserFileMiiIndex(s32 id) const {
+     return 0;
+ }
+ 
++#endif
++
+ bool FileSelector::isUserFileCorrupted(s32 id) const {
+     id--;
+ 
+@@ -830,14 +839,17 @@ void FileSelector::storeSetMiiIdUserFile(s32 id, const FileSelectIconID& rIconId
+         u32 fellowId = rIconId.getFellowID() + 1;
+ 
+         GameSequenceFunction::storeMiiOrIconIdUserFileSequence(id, nullptr, &fellowId);
++#ifndef GXB_PORT
+     } else {
+         getMiiId(mMiiId, rIconId);
+         GameSequenceFunction::storeMiiOrIconIdUserFileSequence(id, mMiiId, nullptr);
++#endif
+     }
+ 
+     GameSequenceFunction::startSaveAllUserFileSequence();
+ }
+ 
++#ifndef GXB_PORT
+ void FileSelector::getMiiId(RFLCreateID* pCreateId, const FileSelectIconID& rIconId) const {
+     RFLAdditionalInfo additionalInfo;
+     u16 index = rIconId.getMiiIndex();
+@@ -847,6 +859,8 @@ void FileSelector::getMiiId(RFLCreateID* pCreateId, const FileSelectIconID& rIco
+     }
+ }
+ 
++#endif
++
+ void FileSelector::getIconId(FileSelectIconID* pIconId, s32 id) const {
+     u32 iconId;
+     RFLCreateID miiId;
+@@ -855,10 +869,12 @@ void FileSelector::getIconId(FileSelectIconID* pIconId, s32 id) const {
+         FileSelectIconID::EFellowID fellowId = getUserFileFellowID(id);
+ 
+         pIconId->setFellowID(fellowId);
++#ifndef GXB_PORT
+     } else if (mUserFile[id - 1].getMiiId(&miiId) && isUserFileMiiIdValid(id)) {
+         u16 miiIndex = getUserFileMiiIndex(id);
+ 
+         pIconId->setMiiIndex(miiIndex);
++#endif
+     } else {
+         pIconId->setFellowID(FileSelectIconID::Mario);
+     }
+@@ -942,6 +958,9 @@ void FileSelector::exeTitle() {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    setNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd));
++#else
+     if (::getMiiFacePartsHolder()->isInitEnd()) {
+         if (::getMiiFacePartsHolder()->isError()) {
+             setNerve(GET_NERVE(FileSelector, FileSelectorNrvRFLError));
+@@ -951,6 +970,7 @@ void FileSelector::exeTitle() {
+     } else {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvRFLWait));
+     }
++#endif
+ }
+ 
+ void FileSelector::exeTitleEnd() {
+@@ -986,9 +1006,11 @@ void FileSelector::exeRFLWait() {
+         mSysInfoWindowMini->appear("RFL_01", SysInfoWindow::Type_Blocking, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
+     }
+ 
++#ifndef GXB_PORT
+     if (!::getMiiFacePartsHolder()->isInitEnd()) {
+         return;
+     }
++#endif
+ 
+     if (!mSysInfoWindowMini->isWait()) {
+         return;
+@@ -1044,8 +1066,10 @@ void FileSelector::exeFileConfirmStart() {
+ 
+     if (isUserFileCorrupted(_B4->_140)) {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileBroken));
++#ifndef GXB_PORT
+     } else if (_B4->_146 != 0) {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileConfirmMiiDeleteWarningStart));
++#endif
+     } else {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileConfirm));
+     }
+@@ -1357,7 +1381,11 @@ void FileSelector::exeCopySaveMii() {
+     if (MR::isFirstStep(this)) {
+         RFLCreateID createId;
+ 
++#ifdef GXB_PORT  // _146, "this Mii is gone", is never set
++        if (mUserFile[_B4->_140 - 1].getMiiId(&createId)) {
++#else
+         if (_B4->_146 && mUserFile[_B4->_140 - 1].getMiiId(&createId)) {
++#endif
+             GameSequenceFunction::storeMiiOrIconIdUserFileSequence(_B4->_140, &createId, nullptr);
+             GameSequenceFunction::startSaveAllUserFileSequence();
+         } else {
+@@ -1489,6 +1517,9 @@ void FileSelector::exeMiiSelect() {
+         }
+     }
+ 
++#ifdef GXB_PORT
++    if (mMiiSelect->isSelected()) {
++#else
+     if (mMiiSelect->isDummySelected()) {
+         MR::startSystemSE("SE_SY_FILE_SEL_MII_SELECTED");
+         mMiiSelect->disappear();
+@@ -1499,6 +1530,7 @@ void FileSelector::exeMiiSelect() {
+ 
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvMiiInfoStart));
+     } else if (mMiiSelect->isSelected()) {
++#endif
+         MR::startSystemSE("SE_SY_FILE_SEL_MII_SELECTED");
+         mMiiSelect->disappear();
+ 
+@@ -1613,11 +1645,15 @@ void FileSelector::exeMiiCreateDemo() {
+ 
+     mMiiSelect->getSelectedID(&iconId);
+ 
++#ifdef GXB_PORT
++    setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileConfirm));
++#else
+     if (iconId.isMii()) {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvMiiCaution));
+     } else {
+         setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileConfirm));
+     }
++#endif
+ }
+ 
+ void FileSelector::exeMiiCaution() {

@@ -1,0 +1,120 @@
+diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.cpp
+--- a/src/Game/Screen/PowerStarList.cpp
++++ b/src/Game/Screen/PowerStarList.cpp
+@@ -193,10 +193,12 @@ namespace NrvPowerStarList {
+     NEW_NERVE(PowerStarListNrvDisappear, PowerStarList, Disappear);
+     NEW_NERVE(PowerStarListNrvPageNext, PowerStarList, PageNext);
+     NEW_NERVE(PowerStarListNrvPagePrev, PowerStarList, PagePrev);
++#ifndef GXB_PORT
+     NEW_NERVE(PowerStarListNrvCaptureStart, PowerStarList, CaptureStart);
+     NEW_NERVE(PowerStarListNrvCaptureConfirm, PowerStarList, CaptureConfirm);
+     NEW_NERVE(PowerStarListNrvCaptureWait, PowerStarList, CaptureWait);
+     NEW_NERVE(PowerStarListNrvCaptureSend, PowerStarList, CaptureSend);
++#endif
+ };  // namespace NrvPowerStarList
+ 
+ PowerStarList::PowerStarList()
+@@ -224,7 +226,9 @@ void PowerStarList::init(const JMapInfoIter& rIter) {
+         MR::setFollowTypeAdd(this, pPaneName);
+     }
+ 
++#ifndef GXB_PORT
+     MR::createAdaptorAndConnectToWiiMessageBoard("全パワースターリスト(伝言板用描画)", MR::Functor(this, &PowerStarList::drawForMessageBoardCapture));
++#endif
+ 
+     mArrowUpButtonCtrl = createButtonController("ArrowUpButton", "BoxButton1_00");
+     mArrowDownButtonCtrl = createButtonController("ArrowDownButton", "BoxButton1_01");
+@@ -239,11 +243,17 @@ void PowerStarList::init(const JMapInfoIter& rIter) {
+     MR::setTextBoxGameMessageRecursive(this, "PageNumber", "AllStarList_Page");
+     MR::setTextBoxGameMessageRecursive(this, "Photo", "AllStarList_Page");
+     MR::hidePaneRecursive(this, "Photo");
++#ifdef GXB_PORT  // no message board to send a picture to
++    MR::hidePaneRecursive(this, "Capture");
++#else
+     MR::createOdhConverter();
++#endif
+     initNerve(GET_NERVE(PowerStarList, PowerStarListNrvWait));
+ 
++#ifndef GXB_PORT
+     mMailMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cMailMessageID)) + FileSelectFunc::getMiiNameBufferSize();
+     mMailMessage = new wchar_t[mMailMessageLength];
++#endif
+ }
+ 
+ void PowerStarList::calcAnim() {
+@@ -258,6 +268,7 @@ void PowerStarList::appear() {
+     setNerve(GET_NERVE(PowerStarList, PowerStarListNrvAppear));
+ }
+ 
++#ifndef GXB_PORT
+ void PowerStarList::drawForMessageBoardCapture() {
+     MR::showPaneRecursive(this, "Photo");
+ 
+@@ -285,6 +296,8 @@ void PowerStarList::drawForMessageBoardCapture() {
+     calcAnim();
+ }
+ 
++#endif
++
+ bool PowerStarList::isAppearing() const {
+     return isNerve(GET_NERVE(PowerStarList, PowerStarListNrvAppear));
+ }
+@@ -294,8 +307,12 @@ bool PowerStarList::isExecCapture() const {
+         return false;
+     }
+ 
++#ifdef GXB_PORT
++    return false;
++#else
+     return isNerve(GET_NERVE(PowerStarList, PowerStarListNrvCaptureStart)) || isNerve(GET_NERVE(PowerStarList, PowerStarListNrvCaptureConfirm)) ||
+            isNerve(GET_NERVE(PowerStarList, PowerStarListNrvCaptureWait)) || isNerve(GET_NERVE(PowerStarList, PowerStarListNrvCaptureSend));
++#endif
+ }
+ 
+ void PowerStarList::control() {
+@@ -320,7 +337,9 @@ ButtonPaneController* PowerStarList::createButtonController(const char* pParam1,
+ void PowerStarList::resetButtonAll() {
+     mArrowUpButtonCtrl->forceToWait();
+     mArrowDownButtonCtrl->forceToWait();
++#ifndef GXB_PORT
+     mCaptureButtonCtrl->forceToWait();
++#endif
+ }
+ 
+ void PowerStarList::updateButtonAppearance() {
+@@ -739,9 +758,11 @@ void PowerStarList::exeAppear() {
+         pController->appear();
+         pController->_24 = false;
+ 
++#ifndef GXB_PORT
+         pController = mCaptureButtonCtrl;
+         pController->appear();
+         pController->_24 = false;
++#endif
+ 
+         updateButtonAppearance();
+         MR::startAnim(this, "Appear", 0);
+@@ -766,8 +787,10 @@ void PowerStarList::exeWait() {
+         setNerve(GET_NERVE(PowerStarList, PowerStarListNrvPageNext));
+     } else if (mPageNo > 0 && (mArrowUpButtonCtrl->trySelect() || MR::testCorePadButtonUp(0) || MR::testSubPadStickTriggerUp(0))) {
+         setNerve(GET_NERVE(PowerStarList, PowerStarListNrvPagePrev));
++#ifndef GXB_PORT
+     } else if (mCaptureButtonCtrl->trySelect()) {
+         setNerve(GET_NERVE(PowerStarList, PowerStarListNrvCaptureStart));
++#endif
+     }
+ }
+ 
+@@ -811,6 +834,7 @@ void PowerStarList::exePagePrev() {
+     }
+ }
+ 
++#ifndef GXB_PORT
+ void PowerStarList::exeCaptureStart() {
+     if (MR::isFirstStep(this)) {
+         MR::startSystemSE("SE_SY_GALAMAP_CAPTURE");
+@@ -874,3 +898,4 @@ void PowerStarList::exeCaptureSend() {
+         setNerve(GET_NERVE(PowerStarList, PowerStarListNrvWait));
+     }
+ }
++#endif

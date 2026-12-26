@@ -1,0 +1,270 @@
+diff --git a/src/Game/Map/FileSelectItem.cpp b/src/Game/Map/FileSelectItem.cpp
+--- a/src/Game/Map/FileSelectItem.cpp
++++ b/src/Game/Map/FileSelectItem.cpp
+@@ -43,7 +43,9 @@ namespace {
+     NEW_NERVE(FileSelectItemNrvExistWait, FileSelectItem, ExistWait);
+     NEW_NERVE(FileSelectItemNrvFormat, FileSelectItem, Format);
+     NEW_NERVE(FileSelectItemNrvChangeFellow, FileSelectItem, ChangeFellow);
++#ifndef GXB_PORT
+     NEW_NERVE(FileSelectItemNrvChangeMii, FileSelectItem, ChangeMii);
++#endif
+ 
+     bool checkCollisionOfPointAndCylinder(const TVec3f& rVec1, const TVec3f& rVec2, const TVec3f& rVec3, f32 f1) {
+         f32 length = rVec3.length();
+@@ -121,10 +123,14 @@ FileSelectItem::FileSelectItem(s32 a1, bool a2, const FileSelectIconID& rID, con
+ 
+ void FileSelectItem::init(const JMapInfoIter& rIter) {
+     MR::connectToSceneMapObjMovement(this);
++#ifndef GXB_PORT
+     MR::createSceneObj(SceneObj_MiiFacePartsHolder);
++#endif
+     createNew();
+     createFellows();
++#ifndef GXB_PORT
+     createMii();
++#endif
+     createNumber();
+     MR::initStarPointerTarget(this, 1000.0f, TVec3f(0.0f, 900.0f, 0.0f));
+     MR::invalidateClipping(this);
+@@ -141,12 +147,16 @@ void FileSelectItem::appear() {
+         mPlanetMapObj->makeActorAppeared();
+         setNerve(GET_NERVE_ANON(FileSelectItemNrvNewWait));
+     } else {
++#ifdef GXB_PORT
++        appearFellowModel();
++#else
+         if (mIconID->isMii()) {
+             killAllModels();
+             mFaceParts->makeActorAppeared();
+         } else {
+             appearFellowModel();
+         }
++#endif
+ 
+         setNerve(GET_NERVE_ANON(FileSelectItemNrvExistWait));
+     }
+@@ -166,7 +176,9 @@ void FileSelectItem::makeActorDead() {
+         mModels[i]->makeActorDead();
+     }
+ 
++#ifndef GXB_PORT
+     mFaceParts->makeActorDead();
++#endif
+ }
+ 
+ bool FileSelectItem::isNew() const {
+@@ -186,11 +198,15 @@ void FileSelectItem::format() {
+ void FileSelectItem::change(const FileSelectIconID& rID, bool a2) {
+     mIconID->set(rID);
+ 
++#ifdef GXB_PORT
++    setNerve(GET_NERVE_ANON(FileSelectItemNrvChangeFellow));
++#else
+     if (rID.isMii()) {
+         setNerve(GET_NERVE_ANON(FileSelectItemNrvChangeMii));
+     } else {
+         setNerve(GET_NERVE_ANON(FileSelectItemNrvChangeFellow));
+     }
++#endif
+ 
+     deleteCompleteEffect();
+     _147 = a2;
+@@ -201,6 +217,9 @@ void FileSelectItem::change(const FileSelectIconID& rID, bool a2) {
+ void FileSelectItem::forceChange(const FileSelectIconID& rID, bool a2) {
+     deleteCompleteEffect();
+     mIconID->set(rID);
++#ifdef GXB_PORT
++    appearFellowModel();
++#else
+     if (rID.isMii()) {
+         mFaceParts->changeFaceModel(MiiFaceRecipe(RFLDataSource_Official, mIconID->getMiiIndex(), RFLResolution_256, 33));
+         killAllModels();
+@@ -208,6 +227,7 @@ void FileSelectItem::forceChange(const FileSelectIconID& rID, bool a2) {
+     } else {
+         appearFellowModel();
+     }
++#endif
+ 
+     _147 = a2;
+     emitCompleteEffect();
+@@ -335,6 +355,7 @@ void FileSelectItem::exeChangeFellow() {
+     }
+ }
+ 
++#ifndef GXB_PORT
+ void FileSelectItem::exeChangeMii() {
+     if (MR::isFirstStep(this)) {
+     }
+@@ -373,6 +394,8 @@ void FileSelectItem::exeChangeMii() {
+     }
+ }
+ 
++#endif
++
+ void FileSelectItem::control() {
+     updatePointing();
+     updateRotate();
+@@ -403,7 +426,9 @@ void FileSelectItem::control() {
+         mModels[i]->mScale.setAll< f32 >(30.0f * mScaleCtrl->getScale());
+     }
+ 
++#ifndef GXB_PORT
+     mFaceParts->mScale.setAll< f32 >(27.0f * mScaleCtrl->getScale());
++#endif
+ 
+     mBlinkCtrl->updateNerve();
+ 
+@@ -426,6 +451,7 @@ void FileSelectItem::createFellows() {
+     }
+ }
+ 
++#ifndef GXB_PORT
+ void FileSelectItem::createMii() {
+     if (_8C || !mIconID->isMii()) {
+         mFaceParts = MiiFacePartsHolder::createPartsFromDefault("Miiフェイス", 0);
+@@ -441,6 +467,8 @@ void FileSelectItem::createMii() {
+     mFaceParts->makeActorDead();
+ }
+ 
++#endif
++
+ void FileSelectItem::createNumber() {
+     _A0 = new FileSelectNumber("ファイル番号");
+     _A0->initWithoutIter();
+@@ -717,7 +745,9 @@ void FileSelectItem::killAllModels() {
+         mModels[i]->makeActorDead();
+     }
+ 
++#ifndef GXB_PORT
+     mFaceParts->makeActorDead();
++#endif
+ }
+ 
+ void FileSelectItem::emitOpen() {
+@@ -731,9 +761,11 @@ void FileSelectItem::emitOpen() {
+         }
+     }
+ 
++#ifndef GXB_PORT
+     if (!MR::isDead(mFaceParts)) {
+         MR::emitEffect(mFaceParts, "Open");
+     }
++#endif
+ }
+ 
+ void FileSelectItem::emitVanish() {
+@@ -747,9 +779,11 @@ void FileSelectItem::emitVanish() {
+         }
+     }
+ 
++#ifndef GXB_PORT
+     if (!MR::isDead(mFaceParts)) {
+         MR::emitEffect(mFaceParts, "Vanish");
+     }
++#endif
+ }
+ 
+ void FileSelectItem::emitCopy() {
+@@ -763,9 +797,11 @@ void FileSelectItem::emitCopy() {
+         }
+     }
+ 
++#ifndef GXB_PORT
+     if (!MR::isDead(mFaceParts)) {
+         MR::emitEffect(mFaceParts, "Copy");
+     }
++#endif
+ }
+ 
+ void FileSelectItem::emitCompleteEffect() {
+@@ -779,9 +815,11 @@ void FileSelectItem::emitCompleteEffect() {
+         }
+     }
+ 
++#ifndef GXB_PORT
+     if (!MR::isDead(mFaceParts)) {
+         MR::emitEffect(mFaceParts, "Complete");
+     }
++#endif
+ }
+ 
+ void FileSelectItem::deleteCompleteEffect() {
+@@ -789,7 +827,9 @@ void FileSelectItem::deleteCompleteEffect() {
+         mModels[i]->deleteCompleteEffect();
+     }
+ 
++#ifndef GXB_PORT
+     MR::deleteEffect(mFaceParts, "Complete");
++#endif
+ }
+ 
+ namespace FileSelectItemSub {
+@@ -884,12 +924,14 @@ namespace FileSelectItemSub {
+             mItem->mModels[mItem->mIconID->getFellowID()]->blink();
+         }
+ 
++#ifndef GXB_PORT
+         if (getNerveStep() % 8 < 4) {
+             mItem->mFaceParts->changeExpressionBlink();
+ 
+         } else {
+             mItem->mFaceParts->changeExpressionNormal();
+         }
++#endif
+ 
+         if (mItem->mIconID->isFellow()) {
+             FileSelectIconID::EFellowID id = mItem->mIconID->getFellowID();
+@@ -900,19 +942,24 @@ namespace FileSelectItemSub {
+             }
+         }
+ 
++#ifndef GXB_PORT
+         if (mItem->mIconID->isMii()) {
+             if (MR::isGreaterEqualStep(this, 40)) {
+                 mItem->mFaceParts->changeExpressionNormal();
+                 setNerve(GET_NERVE_DIRECT(FileSelectItemSub, BlinkControllerNrvOpen));
+             }
+         }
++#endif
+     }
+ 
+     void BlinkController::shut() {
+         if (!mItem->_8C) {
++#ifndef GXB_PORT
+             if (mItem->mIconID->isMii()) {
+                 mItem->mFaceParts->changeExpressionBlink();
+-            } else {
++            } else
++#endif
++            {
+                 mItem->mModels[mItem->mIconID->getFellowID()]->blinkOnce();
+             }
+         }
+@@ -920,9 +967,12 @@ namespace FileSelectItemSub {
+ 
+     void BlinkController::open() {
+         if (!mItem->_8C) {
++#ifndef GXB_PORT
+             if (mItem->mIconID->isMii()) {
+                 mItem->mFaceParts->changeExpressionNormal();
+-            } else {
++            } else
++#endif
++            {
+                 mItem->mModels[mItem->mIconID->getFellowID()]->open();
+             }
+         }
+@@ -930,9 +980,12 @@ namespace FileSelectItemSub {
+ 
+     void BlinkController::sleep() {
+         if (!mItem->_8C) {
++#ifndef GXB_PORT
+             if (mItem->mIconID->isMii()) {
+                 mItem->mFaceParts->changeExpressionBlink();
+-            } else {
++            } else
++#endif
++            {
+                 mItem->mModels[mItem->mIconID->getFellowID()]->close();
+             }
+         }

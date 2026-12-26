@@ -1,0 +1,19 @@
+diff --git a/src/Game/System/WPadHolder.cpp b/src/Game/System/WPadHolder.cpp
+--- a/src/Game/System/WPadHolder.cpp
++++ b/src/Game/System/WPadHolder.cpp
+@@ -160,6 +160,7 @@ void MR::setWPadHolderModeGame() {
+     pWPadHolder->mMode = WPAD_SENSOR_BAR_POS_TOP;
+ }
+ 
++#ifndef GXB_PORT  // for the HOME menu
+ void MR::getHBMKPadData(HBMKPadData* pPadData, s32 chan) {
+     u32 type;
+     s32 err = WPADProbe(chan, &type);
+@@ -178,6 +179,7 @@ void MR::getHBMKPadData(HBMKPadData* pPadData, s32 chan) {
+         break;
+     }
+ }
++#endif
+ 
+ void MR::setAutoSleepTimeWiiRemote(bool isLongAutoSleep) {
+     u8 minute = isLongAutoSleep ? 15 : 5;

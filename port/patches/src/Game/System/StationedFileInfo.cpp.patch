@@ -1,0 +1,63 @@
+diff --git a/src/Game/System/StationedFileInfo.cpp b/src/Game/System/StationedFileInfo.cpp
+--- a/src/Game/System/StationedFileInfo.cpp
++++ b/src/Game/System/StationedFileInfo.cpp
+@@ -682,11 +682,13 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE_LAYOUT,
+             "/LayoutData/AirMeter.arc",
+         },
++#ifndef GXB_PORT
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE_LAYOUT,
+             "/LayoutData/BatteryInfo.arc",
+         },
++#endif
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE_LAYOUT,
+@@ -872,6 +874,7 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE_LAYOUT,
+             "/LayoutData/YellowChipCounter.arc",
+         },
++#ifndef GXB_PORT
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_FILE,
+@@ -887,6 +890,7 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_FILE,
+             "/HomeButton2/config.txt",
+         },
++#endif
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT,
+@@ -897,11 +901,13 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT,
+             "/StageData/ObjNameTable.arc",
+         },
++#ifndef GXB_PORT
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE,
+             "/ObjectData/ErrorMessageImage.arc",
+         },
++#endif
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE,
+@@ -917,6 +923,7 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT_RESOURCE_LAYOUT,
+             "/LayoutData/TimeUp.arc",
+         },
++#ifndef GXB_PORT
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_FILE,
+@@ -937,6 +944,7 @@ namespace {
+             MR::StationedFileInfo::LOAD_TYPE_FILE,
+             "/LayoutData/HomeButton.arc",
+         },
++#endif
+         {
+             MR::StationedFileInfo::HEAP_TYPE_GDDR,
+             MR::StationedFileInfo::LOAD_TYPE_MOUNT,

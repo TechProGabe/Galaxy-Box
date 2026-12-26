@@ -357,7 +357,7 @@ From a tool, not a read. A scratch copy of all 508 game and engine objects went 
 
 - Game: `Dodoryu.cpp:812,833`, `LavaStrangeRock.cpp:138`, `NormalMapBase.cpp:430,880`, `Rock.cpp:606`, `Shellfish.cpp:317`, `SpiderThread.cpp:237`,
   `StarPieceMother.cpp:148`, `TreasureBoxCracked.cpp:358`, `J3DModelX.cpp:245`, `MarioActorParts.cpp:184`, `MarioEffect.cpp:467`, `MarioSwim.cpp:1026`,
-  `StaffRoll.cpp:209,445`, `HomeButtonMenuWrapper.cpp:45`, `FurShader.cpp:84,92,176`, `ModelUtil.cpp:29,440`, `MtxUtil.cpp:878`.
+  `StaffRoll.cpp:209,445`, `FurShader.cpp:84,92,176`, `ModelUtil.cpp:29,440`, `MtxUtil.cpp:878`.
 - JSystem: `JASAramStream.cpp:665`, `JASChannel.cpp:397`, `JKRCompArchive.cpp:185`, `JKRDecomp.cpp:145,218`, `JKRDvdAramRipper.cpp:131`.
 
 `&` inside `|` without brackets, so the order may not be what was meant: `SpinDriverPathStorage.cpp:53,138`, `ModelUtil.cpp:20`.
@@ -382,8 +382,12 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | replaced | Wii SDK or Metrowerks runtime. Our own layer or a stub takes its place |
 | irrelevant | Library we drop from the build |
 
+The script reads the sources with our patches in. "No body found" and "much less source" for `PowerStarList`, `MiiSelect`,
+`MiiFacePartsHolder`, `KinopioAstro`, `FileSelector`, `GameSequenceFunction` and `HomeButtonMenuWrapper` are code that card D09 cut on
+purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not something Petari lacks.
+
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 25 look, 333 unknown, 150 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 32 look, 328 unknown, 148 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -606,10 +610,11 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
+| PowerStarList.cpp | look | 8,316 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN; 5 functions with no body found: `drawForMessageBoardCapture`, `exeCaptureStart` |
 | THPSimplePlayerWrapper.cpp | look | 6,864 | matches no version; 8 functions differ between USA and KOR; 2 TODO/FIXME; 12 version switches |
+| MiiSelect.cpp | look | 5,480 | matches no version; much less source than machine code: `collectValidMiiIndex` |
 | CustomTagProcessor.cpp | unknown | 16,768 | matches no version; 9 functions differ between USA and KOR; 15 version switches |
 | LayoutManager.cpp | unknown | 8,336 | matches no version |
-| MiiSelect.cpp | unknown | 5,480 | matches no version |
 | MoviePlayingSequence.cpp | unknown | 3,720 | matches no version |
 | StarPointerDirector.cpp | unknown | 3,472 | matches no version; 4 functions differ between USA and KOR; 1 version switch |
 | WaterCameraFilter.cpp | unknown | 2,980 | matches no version |
@@ -624,7 +629,6 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | GalaxyMap.cpp | low | 10,000 | identical on KOR; 8 functions differ on USA, the .cpp has 8 version switches; also JPN |
 | StarPointerLayout.cpp | low | 9,680 | identical on KOR; 3 functions differ on USA, the .cpp has 7 version switches; also JPN; 1 TODO/FIXME |
 | ScenarioSelectLayout.cpp | low | 8,672 | identical on KOR; 2 functions differ on USA, the .cpp has 2 version switches; also JPN |
-| PowerStarList.cpp | low | 8,316 | identical on KOR; 3 functions differ on USA, the .cpp has 3 version switches; also JPN |
 | GalaxyMapController.cpp | low | 7,484 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
 | StaffRoll.cpp | low | 7,304 | identical on KOR; 3 functions differ on USA, the .cpp has 4 version switches; also JPN |
 | MeterLayout.cpp | low | 4,560 | identical on KOR, and every USA function has the same size; links a decomp.me scratch |
@@ -660,6 +664,8 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 |---|---|---|---|
 | PenguinRacer.cpp | look | 5,912 | matches no version; 1 TODO/FIXME |
 | PenguinSkater.cpp | look | 5,440 | matches no version; 1 TODO/FIXME |
+| MiiFacePartsHolder.cpp | look | 3,436 | matches no version; 9 functions with no body found: `reinitCharModel`, `isInitEnd` |
+| KinopioAstro.cpp | look | 2,976 | matches no version; 2 functions differ between USA and KOR; 1 function with no body found: `sendLetter`; 3 version switches |
 | TicoFat.cpp | unknown | 11,064 | matches no version |
 | Syati.cpp | unknown | 9,424 | matches no version |
 | NPCActor.cpp | unknown | 7,384 | matches no version |
@@ -675,11 +681,9 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | PenguinCoach.cpp | unknown | 3,880 | matches no version |
 | RosettaDemoAstroDome.cpp | unknown | 3,608 | matches no version; 1 TODO/FIXME |
 | Penguin.cpp | unknown | 3,568 | matches no version |
-| MiiFacePartsHolder.cpp | unknown | 3,436 | matches no version |
 | Rosetta.cpp | unknown | 3,204 | matches no version |
 | TalkState.cpp | unknown | 3,196 | matches no version; 1 TODO/FIXME |
 | RosettaDemoHeavensDoor.cpp | unknown | 3,032 | matches no version |
-| KinopioAstro.cpp | unknown | 2,976 | matches no version; 2 functions differ between USA and KOR; 3 version switches |
 | HoneyBee.cpp | unknown | 2,688 | matches no version |
 | ButlerMap.cpp | unknown | 2,508 | matches no version |
 | TicoShop.cpp | unknown | 1,792 | matches no version |
@@ -745,9 +749,9 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
+| FileSelector.cpp | look | 17,176 | matches no version; 3 functions differ between USA and KOR; 2 functions with no body found: `isUserFileMiiIdValid`, `getUserFileMiiIndex`; 3 version switches |
 | RaceManager.cpp | look | 8,764 | matches no version; 1 TODO/FIXME |
 | WaterPlant.cpp | look | 4,804 | matches no version; 1 TODO/FIXME |
-| FileSelector.cpp | unknown | 17,176 | matches no version; 3 functions differ between USA and KOR; 3 version switches |
 | OceanSphere.cpp | unknown | 12,476 | matches no version |
 | WaterRoad.cpp | unknown | 11,644 | matches no version; links a decomp.me scratch |
 | KCollision.cpp | unknown | 11,120 | matches no version |
@@ -784,6 +788,8 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 |---|---|---|---|
 | Overwrite.cpp | look | 11,996 | matches no version; 2 TODO/FIXME |
 | GameDataFunction.cpp | look | 5,104 | matches no version; 1 function differs between USA and KOR; 1 TODO/FIXME; 2 version switches |
+| GameSequenceFunction.cpp | look | 3,044 | identical on KOR, and every USA function has the same size; 1 function with no body found: `getNWC24Messenger`; much less source than machine code: `requestPrepareResetNWC24`, `resetNWC24` |
+| HomeButtonMenuWrapper.cpp | look | 396 | matches no version; 8 functions with no body found: `setupRsoHomeButtonMenu`, `HBMCreate` |
 | StorySequenceExecutor.cpp | unknown | 6,832 | matches no version |
 | GameSystemSceneController.cpp | unknown | 5,372 | matches no version; 1 function differs between USA and KOR; 2 version switches |
 | MainLoopFramework.cpp | unknown | 5,124 | matches no version |
@@ -799,9 +805,7 @@ a text search. `python3 tools/nonmatching.py write` rebuilds it after Petari's p
 | LayoutHolder.cpp | unknown | 1,728 | identical on JPN; 2 version switches |
 | DrawBufferHolder.cpp | unknown | 1,384 | matches no version; 1 TODO/FIXME |
 | GameSequenceDirector.cpp | unknown | 784 | matches no version |
-| HomeButtonMenuWrapper.cpp | unknown | 396 | matches no version |
 | StarPointerOnOffController.cpp | low | 4,516 | identical on KOR, and every USA function has the same size; also JPN |
-| GameSequenceFunction.cpp | low | 3,044 | identical on KOR, and every USA function has the same size |
 | GameSystemResetAndPowerProcess.cpp | low | 2,380 | identical on KOR, and every USA function has the same size |
 | DrawSyncManager.cpp | low | 1,780 | identical on KOR; 1 function differs on USA, the .cpp has 1 version switch; also JPN |
 | AudSystemWrapper.cpp | low | 1,364 | identical on KOR, and every USA function has the same size |

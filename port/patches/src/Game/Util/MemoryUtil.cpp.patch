@@ -1,0 +1,17 @@
+diff --git a/src/Game/Util/MemoryUtil.cpp b/src/Game/Util/MemoryUtil.cpp
+--- a/src/Game/Util/MemoryUtil.cpp
++++ b/src/Game/Util/MemoryUtil.cpp
+@@ -32,11 +32,13 @@ void MR::NewDeleteAllocator::free(MEMAllocator* pAllocator, void* pPtr) {
+     delete static_cast< u8* >(pPtr);
+ }
+ 
++#ifndef GXB_PORT
+ MEMAllocator* MR::getHomeButtonLayoutAllocator() {
+     JKRHeapAllocator< 0 >::sHeap = SingletonHolder< HeapMemoryWatcher >::get()->mHomeButtonLayoutHeap;
+ 
+     return &JKRHeapAllocator< 0 >::sAllocator;
+ }
++#endif
+ 
+ JKRHeap* MR::getCurrentHeap() {
+     return JKRHeap::sCurrentHeap;

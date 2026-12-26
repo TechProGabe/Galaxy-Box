@@ -1,0 +1,13 @@
+diff --git a/src/Game/Screen/odh.cpp b/src/Game/Screen/odh.cpp
+--- a/src/Game/Screen/odh.cpp
++++ b/src/Game/Screen/odh.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // made pictures for the message board
+ #include "Game/Screen/odh.hpp"
+ 
+ static const u8 sZigZag[] = {
+@@ -597,3 +598,4 @@ u32 CArGBAOdh::EmitBit(s32 bits, s32 count, SArCDJ_HuffmanRequest* pRequest) {
+ 
+     return 0;
+ }
++#endif

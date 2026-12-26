@@ -1,0 +1,13 @@
+diff --git a/src/Game/NWC24/NWC24Function.cpp b/src/Game/NWC24/NWC24Function.cpp
+--- a/src/Game/NWC24/NWC24Function.cpp
++++ b/src/Game/NWC24/NWC24Function.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no message board
+ #include "Game/NWC24/NWC24Function.hpp"
+ #include "Game/NWC24/UTF16Util.hpp"
+ #include "Game/System/GameDataFunction.hpp"
+@@ -69,3 +70,4 @@ namespace MR {
+         return MR::getGameMessageDirect(pMessageId);
+     }
+ };  // namespace MR
++#endif

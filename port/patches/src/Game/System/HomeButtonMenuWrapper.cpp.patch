@@ -1,0 +1,13 @@
+diff --git a/src/Game/System/HomeButtonMenuWrapper.cpp b/src/Game/System/HomeButtonMenuWrapper.cpp
+--- a/src/Game/System/HomeButtonMenuWrapper.cpp
++++ b/src/Game/System/HomeButtonMenuWrapper.cpp
+@@ -1,3 +1,4 @@
++#ifndef GXB_PORT  // no HOME menu
+ #include "Game/System/HomeButtonMenuWrapper.hpp"
+ #include "Game/Util/FileUtil.hpp"
+ #include "Game/Util/MemoryUtil.hpp"
+@@ -90,3 +91,4 @@ void RSO::HBMStartBlackOut() {
+ 
+ void _unresolved(void) {
+ }
++#endif
