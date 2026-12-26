@@ -147,11 +147,12 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O06** | SSE math kernels | `src/math/sse/` | D04, O05 | State hash unchanged or difference approved |
 | ☐ | **O07** | Skip visual work on undrawn steps | `src/port/frame_skip.cpp` | S08, H04 | State hash unchanged |
 | ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |
-| ☐ | **O09** | Draw cost: merged shapes, recorded push buffers. First: let the GPU call each batch's commands where they lie (they end in a return): copying indices is about 522 of 664 KB a picture in G06's test scene. Then cull with `cull_center` and `cull_radius`. In `resolve()` of `src/sdk/gx/draw.cpp`, a new picture alone needs no new program: about 17% fewer instructions for particles with random pictures | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
+| ☐ | **O09** | Draw cost. The GPU calls each batch's commands where they lie, shapes outside the picture aren't sent, and registers that don't change cost nothing: the made-up stage draws with 42% of the instructions it took. Merged shapes and recorded models weren't needed | `src/sdk/gx/{draw,hw,stream}.cpp` | G06 | Draw time at or under 7 ms. *Built; waiting for the owner: the graphics test's pages SPINNING MODEL and SKINNED MESH in [first-boot.md](first-boot.md) look as before, then the time in a real stage (O01)* |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate. `CaptureScreenDirector` copies the screen in every picture (0.57 ms), also when nobody reads it: copy at the first use. Many overlapping shadow volumes: a pixel budget, nearest first | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
 | ☐ | **O11** | 60 fps mode. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/frame.cpp` | Q04 | Stretch |
 | ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |
 | ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
+| ☐ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
 
 ## Q. Whole game
 
