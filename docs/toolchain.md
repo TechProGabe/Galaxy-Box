@@ -86,7 +86,8 @@ Things that cost time:
   the full path of the EXE, which can contain your user name. F06 needs to deal with all three.
 - SDK headers come in with `-isystem`, which hides their own warnings.
 - `-fprofile-generate` needs a small runtime of our own, and the toolchain has no `llvm-profdata`. Both are solved: see PGO in
-  [performance.md](performance.md).
+  [performance.md](performance.md). The tool has its own pin, `port/pgo/tool.json`, and its own mirror release, `pgo-1`: `python3 tools/pgo.py --make-mirror`
+  collects the files, and `--mirror-only` works as in `setup.py`.
 - More traps, found by Team Resurgent's ports: [lessons](lessons-from-rxdk-ports.md#traps-with-this-toolchain).
 
 ## Developing on Mac and Windows
