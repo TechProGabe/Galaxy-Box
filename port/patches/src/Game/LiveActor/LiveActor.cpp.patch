@@ -1,13 +1,12 @@
 diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 --- a/src/Game/LiveActor/LiveActor.cpp
 +++ b/src/Game/LiveActor/LiveActor.cpp
-@@ -20,9 +20,17 @@
+@@ -20,9 +20,16 @@
  #include "Game/Util/ActorSensorUtil.hpp"
  #include "Game/Util/LiveActorUtil.hpp"
  #include "Game/Util/MemoryUtil.hpp"
 +#if GXB_DEVELOPER
 +#include "gxb/autopad.h"
-+#include "gxb/clock.h"
 +#include "gxb/log.h"
 +#endif
  #include "Game/Util/ModelUtil.hpp"
@@ -19,7 +18,7 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
  
  LiveActor::LiveActor(const char* pName)
      : NameObj(pName), mPosition(0.0f, 0.0f, 0.0f), mRotation(0.0f, 0.0f, 0.0f), mScale(1.0f, 1.0f, 1.0f), mVelocity(0.0f, 0.0f, 0.0f),
-@@ -101,7 +109,71 @@ void LiveActor::makeActorDead() {
+@@ -101,7 +108,71 @@ void LiveActor::makeActorDead() {
      MR::disconnectToDrawTemporarily(this);
  }
  
@@ -59,15 +58,15 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
 +    const u32* start = reinterpret_cast< const u32* >(&rStart);
 +    const u32* byNerve = reinterpret_cast< const u32* >(&rNerve);
 +    const u32* last = reinterpret_cast< const u32* >(&v);
-+    u16 x87[14];  // fnstenv: what a leftover of MMX or of an interrupt looks like is in the tag word, x87[4]
-+    __asm__ volatile("fnstenv %0\n\tfldenv %0" : "=m"(x87));
++    unsigned control, tags, sse;
++    const bool isModeSet = gxb_autopad_float(&control, &tags, &sse);
 +    gxb_log("[bind] %s, %08x, table %08x, nerve %08x, step %d: velocity %.1f %.1f %.1f, position %.1f %.1f %.1f, gravity %.2f %.2f %.2f", pActor->mName,
 +            static_cast< u32 >(reinterpret_cast< uintptr_t >(pActor)), *reinterpret_cast< const u32* >(pActor),
 +            nerve != nullptr ? *reinterpret_cast< const u32* >(nerve) : 0, pSpine != nullptr ? pSpine->mStep : 0, v.x, v.y, v.z, p.x, p.y, p.z, g.x,
 +            g.y, g.z);
-+    gxb_log("[bind] its velocity when the step began %08x %08x %08x, after the nerve %08x %08x %08x, now %08x %08x %08x; floating point %s, x87 %04x %04x",
++    gxb_log("[bind] its velocity when the step began %08x %08x %08x, after the nerve %08x %08x %08x, now %08x %08x %08x; floating point %s, x87 %04x %04x, sse %04x",
 +            start[0], start[1], start[2], byNerve[0], byNerve[1], byNerve[2], last[0], last[1], last[2],
-+            gxb_float_mode_ok() ? "as set" : "NOT AS SET", x87[0], x87[4]);
++            isModeSet ? "as set" : "NOT AS SET", control, tags, sse);
 +    gxb_log("[bind] in %s", where);
 +}
 +
@@ -91,7 +90,7 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
      if (mModelManager != nullptr && !mFlag.mIsStoppedAnim) {
          mModelManager->update();
  
-@@ -130,12 +202,18 @@ void LiveActor::movement() {
+@@ -130,12 +201,18 @@ void LiveActor::movement() {
          return;
      }
  
@@ -110,7 +109,7 @@ diff --git a/src/Game/LiveActor/LiveActor.cpp b/src/Game/LiveActor/LiveActor.cpp
      updateBinder();
  
      if (mEffectKeeper != nullptr) {
-@@ -180,6 +258,11 @@ void LiveActor::calcAnmMtx() {
+@@ -180,6 +257,11 @@ void LiveActor::calcAnmMtx() {
  }
  
  void LiveActor::calcViewAndEntry() {

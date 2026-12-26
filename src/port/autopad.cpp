@@ -60,7 +60,15 @@ void write(HANDLE& file, const void* data, unsigned bytes) {
     file = INVALID_HANDLE_VALUE;
 }
 
+// The scenes in the order of play, and the steps of the last one, for gxb_autopad_where
+struct {
+    char stage[32];
+    int scenario;
+} here, before;
+unsigned scenes, steps;
+
 void step() {
+    ++steps;
     gxb_autopad_step();
     if (!on) return;
     const unsigned long long before = gxb_time_ns();
@@ -139,6 +147,27 @@ void gxb_autopad_scene(unsigned number, const char* scene, const char* stage) {
 void gxb_autopad_details(const char* line, unsigned length) {
     if (details == INVALID_HANDLE_VALUE) details = create(GXB_DATA_DIR "\\state.txt");
     write(details, line, length);
+}
+
+void gxb_autopad_begins(const char* name, int scenario) {
+    before = here;
+    snprintf(here.stage, sizeof here.stage, "%s", name);
+    here.scenario = scenario;
+    ++scenes;
+    steps = 0;
+}
+
+unsigned gxb_autopad_where(char* where, unsigned size) {
+    snprintf(where, size, "%s:%d, step %u, after %s:%d", here.stage, here.scenario, steps, before.stage[0] ? before.stage : "nothing", before.scenario);
+    return scenes;
+}
+
+int gxb_autopad_float(unsigned* control, unsigned* tags, unsigned* sse) {
+    unsigned short old[14];  // fnstenv masks the exceptions, so it is loaded again
+    __asm__ volatile("fnstenv %0\n\tfldenv %0\n\tstmxcsr %1" : "=m"(old), "=m"(*sse));
+    *control = old[0];
+    *tags = old[4];
+    return gxb_float_mode_ok();
 }
 
 void gxb_autopad_place(const char* name) {
