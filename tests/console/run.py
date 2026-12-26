@@ -17,6 +17,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - in the file select, the left stick moves the pointer as the right one does: the same pictures to the byte
   - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
@@ -468,7 +469,7 @@ def the_start(s):
 @step("options")
 def options_screen(s):
     """The options screen over the file select."""
-    _, images, _ = s.start()
+    plain, images, _ = s.start()
     count = len(images)
     opened, more, took = s.run(1, until="file-select+3.5", script=OPTIONS)
     s.say(f"the options screen: {len(opened.stills)} pictures of it, {len(opened.pictures)} of the game, in {took:.1f} s")
@@ -483,9 +484,27 @@ def options_screen(s):
     said = [line for line in opened.log if line in ("[options] open", "[settings] saved", "[options] closed")]
     if said != ["[options] open", "[settings] saved", "[options] closed"]:
         s.fail(f"the options screen didn't open, save and close: {said}")
-    other = next((n for n in range(1, count + 1) if images[n] != more.get(n)), None)
+    # From where the logo scene has loaded its files. How many pictures come before that depends on when exactly that is: the loading
+    # screen's, and black ones, which the_start() looks at
+    ours, theirs = (next(p[0] for p in run.pictures if p[1] >= run.points["file-select-loads"]) for run in (plain, opened))
+    other = next((n for n in range(ours, count + 1) if images[n] != more.get(n - ours + theirs)), None)
     if other:
         s.fail(f"after the options screen, picture {other} isn't what it is without")
+
+
+@step("menu-stick")
+def menu_stick(s):
+    """In the file select the left stick moves the pointer exactly as the right one does."""
+    moved = {side: s.run(1, script=SCRIPT + f"file-select+0.6 stick {side} -0.5 0.4\nfile-select+0.9 stick {side} 0 0\n")[1]
+             for side in ("left", "right")}
+    still = s.start()[1]
+    other = sum(image != still.get(number) for number, image in moved["left"].items())
+    s.say(f"either stick moves the pointer in the file select: {len(moved['left'])} pictures, {other} not as without")
+    s.save("menu-stick", moved["left"][max(moved["left"])])
+    if moved["left"] != moved["right"]:
+        s.fail("the left stick doesn't do in the file select what the right one does")
+    if not other:
+        s.fail("the left stick does nothing in the file select")
 
 
 @step("silent")
