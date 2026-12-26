@@ -7,6 +7,8 @@
 #undef private
 #include <Game/LiveActor/LiveActor.hpp>
 #include <Game/Animation/AnmPlayer.hpp>
+#include <Game/LiveActor/MaterialCtrl.hpp>
+#include <Game/LiveActor/MirrorCamera.hpp>
 #include <Game/LiveActor/ModelManager.hpp>
 #include <Game/MapObj/NormalMapBase.hpp>
 #include <Game/Scene/SceneObjHolder.hpp>
@@ -16,6 +18,7 @@
 #include <Game/System/GameSystemObjHolder.hpp>
 #include <Game/Util/CameraUtil.hpp>
 #include <Game/Util/DirectDraw.hpp>
+#include <Game/Util/DrawUtil.hpp>
 #include <Game/Util/FurCtrl.hpp>
 #include <Game/Util/FurDrawer.hpp>
 #include <Game/Util/FurMulti.hpp>
@@ -46,6 +49,9 @@ template <class T> T* blank() {
 f32 fovy = 45;
 FurDrawManager* fur;
 TVec3f lights[2];
+TProj3f projection;
+MirrorCamera* mirror;
+JUTTexture* screen;
 }  // namespace
 
 extern "C" {
@@ -74,6 +80,32 @@ void* g_texture(const void* record, unsigned width, unsigned height, unsigned fo
 }
 
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height) { TDDraw::tileConversion8(texels, width, height); }
+
+void g_screen(void* d, const char* name) {
+    J3DModelData* const data = static_cast<J3DModelData*>(d);
+    if (!screen) screen = new JUTTexture(640, 456, GX_TF_RGB565, true);
+    for (u16 i = 0; i < data->getTexture()->getNum(); i++)
+        if (!__builtin_strcmp(data->getTextureName()->getName(i), name)) data->getTexture()->setResTIMG(i, *screen->mTIMG);
+}
+void g_capture() { screen->capture(0, 0, GX_TF_RGB565, false, 0); }
+void g_projection(const float matrix[4][4]) { __builtin_memcpy(projection.mMtx, matrix, 64); }
+void* g_setter(void* model, int m) {
+    J3DModel* const j = static_cast<ModelManager*>(model)->getJ3DModel();
+    return m ? static_cast<MaterialCtrl*>(new MirrorReflectionMtxSetter(j, nullptr)) : new ViewProjmapEffectMtxSetter(j->getModelData());
+}
+void g_update(void* setter) { static_cast<MaterialCtrl*>(setter)->update(); }
+void g_mirror(void* data, float view[3][4], float normal[3], float position[3]) {
+    mirror = new MirrorCamera("");
+    mirror->setMirrorMapInfo(static_cast<J3DModelData*>(data));
+    mirror->movement();
+    __builtin_memcpy(view, mirror->mViewMtx.toMtxPtr(), 48);
+    for (int k = 0; k < 3; k++) normal[k] = (&mirror->_18.x)[k], position[k] = (&mirror->_C.x)[k];
+}
+void g_mirror_end() {
+    MR::clearZBuffer();
+    GXColor c = {0, 0, 255, 0};
+    MR::fillScreen(c);
+}
 
 void* g_normal(void* model, const float at[3], const float turn[3], const float scale[3], const float light_a[3], const float light_b[3], int back_light) {
     NormalMapBase* const n = new NormalMapBase("");
@@ -171,7 +203,7 @@ extern "C" void OSLockMutex(OSMutex*) {}
 extern "C" void OSUnlockMutex(OSMutex*) {}
 void AnmPlayerBase::reflectFrame() {}
 void AnmPlayerBase::update() {}
-NameObj* SceneObjHolder::getObj(int) const { return fur; }
+NameObj* SceneObjHolder::getObj(int id) const { return id == SceneObj_MirrorCamera ? static_cast<NameObj*>(mirror) : fur; }
 
 namespace MR {
 SceneObjHolder* getSceneObjHolder() {
@@ -179,6 +211,7 @@ SceneObjHolder* getSceneObjHolder() {
     return reinterpret_cast<SceneObjHolder*>(holder);
 }
 void connectToScene(NameObj*, int, int, int, int) {}
+bool isEqualString(const char* a, const char* b) { return !__builtin_strcmp(a, b); }
 bool isClipped(const LiveActor*) { return false; }
 bool isDead(const LiveActor*) { return false; }
 bool isHiddenModel(const LiveActor*) { return false; }
@@ -187,6 +220,10 @@ void loadLight(int) {}
 s32 getJointNum(const LiveActor* actor) { return actor->mModelManager->getJ3DModel()->getModelData()->getJointNum(); }
 J3DJoint* getJoint(const LiveActor* actor, u16 n) { return actor->mModelManager->getJ3DModel()->getModelData()->getJointNodePointer(n); }
 MtxPtr getJointMtx(const LiveActor* actor, int n) { return actor->mModelManager->getJ3DModel()->getAnmMtx(n); }
+bool isPlayerInAreaObj(const char*) { return true; }
+const TProj3f& getCameraProjectionMtx() { return projection; }
+const TPos3f& getMirrorCameraViewMtx() { return getMirrorCamera()->mViewMtx; }
+const TPos3f& getMirrorModelTexMtx() { return getMirrorCamera()->mModelTexMtx; }
 const TPos3f& getCameraViewMtx() { return reinterpret_cast<const TPos3f&>(j3dSys.mViewMtx); }
 TVec3f getCamZdir() { return TVec3f(j3dSys.mViewMtx[2][0], j3dSys.mViewMtx[2][1], j3dSys.mViewMtx[2][2]); }
 void loadViewMtx() { GXLoadPosMtxImm(j3dSys.mViewMtx, GX_PNMTX0), GXSetCurrentMtx(GX_PNMTX0); }

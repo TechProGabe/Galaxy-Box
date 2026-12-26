@@ -31,6 +31,7 @@ struct Screen {
     uint64_t written = 0;                      /* of those, the ones whose color or alpha changed hands */
     uint64_t reads = 0;                        /* of a texture, one a unit and pixel */
     uint64_t passes = 0;                       /* draws */
+    NvRounding rounding = NvRounding::kFloat;  /* kNearest: each combiner result in 8 bits, for a compare that needs one exact number */
 
     void attach(Chip& c) {
         c.m.regions.push_back({chip::COLOR_A, color.data(), (uint32_t)color.size()});
@@ -288,7 +289,7 @@ struct Screen {
         const Nv& nv = d.nv;
         pixels++;
         NvCombiners k;
-        k.rounding = NvRounding::kFloat;
+        k.rounding = rounding;
         memset(k.r, 0, sizeof k.r);
         const auto sat = [](double v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
         const auto fog = argb(opt(nv, 0x02A8));      /* its order is A B G R */

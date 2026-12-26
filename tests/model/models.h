@@ -6,6 +6,7 @@
 #define GXB_TESTS_MODEL_MODELS_H
 #include <math.h>
 
+#include <algorithm>
 #include <array>
 #include <functional>
 
@@ -85,6 +86,10 @@ struct Material {
     bool registers = false;                         /* times register 0, times constant 0 */
     std::array<int, 4> c0 = {{255, 255, 255, 255}};
     Color8 k0 = {{255, 255, 255, 255}};
+    bool projected = false;                         /* its matrix has three rows, and the texture is found by dividing */
+    std::array<float, 6> bend = {};                 /* the texture is moved by the second one, which is where the vertices say; */
+    int bend_power = 0;                             /* the matrix times 2 to this. No bend: all 0 */
+    bool bends() const { return second >= 0 && std::any_of(bend.begin(), bend.end(), [](float v) { return v != 0; }); }
 };
 struct Joint { std::string name; int parent; Pose pose; std::vector<int> shapes; };   /* a shape's number is its material's */
 struct Envelope { std::vector<std::pair<int, float>> parts; };
@@ -250,11 +255,12 @@ inline void write_materials(const Model& m, Bytes& f) {
             const size_t at = f.size();
             for (int k = 0; k < 0x14C; k++) f.u8(0xFF);
             const auto one = [&](size_t offset, size_t value) { f.set(at + offset, (uint16_t)value); };
-            const uint8_t first[8] = {(uint8_t)x.mode, (uint8_t)i, 0, (uint8_t)(x.texture >= 0), (uint8_t)x.registers, 0, (uint8_t)(x.mode == 4), 0};
+            const uint8_t first[8] = {(uint8_t)x.mode, (uint8_t)i, 0, (uint8_t)(x.bends() ? 2 : x.texture >= 0), (uint8_t)x.registers, 0, (uint8_t)(x.mode == 4), 0};
             memcpy(&f.b[at], first, 8);
             one(0x08, i), one(0x0C, i * 2), one(0x0E, i * 2 + 1), one(0x14, i);
             if (x.texture >= 0) one(0x28, i), one(0x48, i), one(0x84, i);
             if (x.second >= 0) one(0x86, n + i);
+            if (x.bends()) one(0x2A, n);
             one(0xBC, x.texture >= 0 ? 0 : 1), one(0xE4, x.texture >= 0 ? 0 : 1), one(0x104, 0);
             if (x.registers) one(0xBE, 2), one(0xC0, 2), one(0xE6, 2), one(0xE8, 3), one(0x106, 0), one(0x108, 0);
             for (size_t k = 0; k < 4; k++) one(0x94 + k * 2, i), one(0xDC + k * 2, i), one(0x124 + k * 2, 0);
@@ -263,6 +269,18 @@ inline void write_materials(const Model& m, Bytes& f) {
     });
     table(f, b, 0x10, [&] { for (size_t i = 0; i < n; i++) f.u16((int)i); });
     table(f, b, 0x14, [&] { std::vector<std::string> l; for (const auto& x : m.materials) l.push_back(x.name); names(f, l); });
+    if (std::any_of(m.materials.begin(), m.materials.end(), [](const Material& x) { return x.bends(); })) each(0x18, [&](const Material& x) {
+        const size_t at = f.size();
+        for (int v : {(int)x.bends(), (int)x.bends(), 255, 255, 1, 1, 255, 255}) f.u8(v);      /* one of coordinate 1 and map 1 */
+        for (int k = 0; k < 12; k++) f.u8(255);
+        for (int k = 0; k < 3; k++) {
+            for (float v : x.bend) f.f32(v);
+            for (int v : {x.bend_power, 255, 255, 255}) f.u8(v);
+        }
+        for (int k = 0; k < 4; k++) for (int v : {0, 0, 255, 255}) f.u8(v);
+        for (int k = 0; k < 16; k++) for (int v : {0, 0, k || !x.bends() ? 0 : 7, k || !x.bends() ? 0 : 1, 0, 0, 0, 0, 0, 255, 255, 255}) f.u8(v);
+        while (f.size() < at + 0x138) f.u8(0);
+    });
     each(0x1C, [&](const Material& x) { f.u32((uint32_t)x.cull); });
     each(0x20, [&](const Material& x) { f.raw(x.color.data(), 4); });
     table(f, b, 0x24, [&] { f.u8(1); });
@@ -274,10 +292,13 @@ inline void write_materials(const Model& m, Bytes& f) {
         }
     });
     each(0x2C, [&](const Material& x) { f.raw(x.ambient.data(), 4); });
-    table(f, b, 0x34, [&] { f.u8(0), f.u8(1); });
-    each(0x38, [&](const Material& x) { f.u8(1), f.u8(x.source), f.u8(30), f.u8(255); });
+    table(f, b, 0x34, [&] { f.u8(0), f.u8(1), f.u8(2); });
+    table(f, b, 0x38, [&] {
+        for (const Material& x : m.materials) f.u8(!x.projected), f.u8(x.source), f.u8(30), f.u8(255);
+        for (int v : {1, 4, 60, 255}) f.u8(v);
+    });
     each(0x40, [&](const Material& x) {
-        f.u8(1), f.u8(x.mapping), f.u16(0xFFFF);
+        f.u8(!x.projected), f.u8(x.mapping), f.u16(0xFFFF);
         f.f32(0.5f), f.f32(0.5f), f.f32(0.5f), f.f32(x.move.sx), f.f32(x.move.sy);
         f.u16(x.move.turn), f.u16(0xFFFF), f.f32(x.move.tx), f.f32(x.move.ty);
         for (int k = 0; k < 16; k++) f.f32(k % 5 ? 0.0f : 1.0f);

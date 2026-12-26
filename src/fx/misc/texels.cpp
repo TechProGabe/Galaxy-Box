@@ -62,6 +62,12 @@ void reorder(T* texel, unsigned count, const Order& order) {
     }
 }
 
+// The NV2A wants its texels on a multiple of 128 bytes, and the record comes first
+uint32_t texels_at(const void* record) {
+    constexpr uint32_t head = sizeof(GxbTexture);
+    return head + (0u - gxb_gpu_address(record) - head) % 128;
+}
+
 }  // namespace
 
 extern "C" void gxb_texels_tiled(void* image, unsigned width, unsigned height, unsigned format, int half) {
@@ -74,9 +80,8 @@ extern "C" void gxb_texels_tiled(void* image, unsigned width, unsigned height, u
     make_order(&order, width, height, 8 / size, half != 0);
     if (size == 1) reorder(static_cast<uint8_t*>(image), width * height, order);
     else reorder(static_cast<uint16_t*>(image), width * height, order);
-    // The NV2A wants its texels on a multiple of 128 bytes, and the record comes first
     uint8_t* const start = static_cast<uint8_t*>(image);
-    uint8_t* const texels = start + sizeof(GxbTexture) + (0u - gxb_gpu_address(start) - static_cast<uint32_t>(sizeof(GxbTexture))) % 128;
+    uint8_t* const texels = start + texels_at(start);
     memmove(texels, start, bytes);
     GxbTexture t = {};
     t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1;
@@ -103,4 +108,25 @@ extern "C" void gxb_texels_swap_gb(void* image) {
         p[i] = again(p[i + 1]), p[i + 1] = again(blue), p[i + 2] = 0, p[i + 3] = again(p[i + 3]);
     }
     gxb_mem_cpu_wrote(p, t->pixel_size);
+}
+
+extern "C" unsigned gxb_texels_copy_bytes(const void* image) {
+    const GxbTexture* const t = static_cast<const GxbTexture*>(image);
+    if (!image || t->magic != GXB_TEX_MAGIC) return 0;
+    const uint32_t format = t->nv_format >> 8 & 0xFF;
+    if ((format >= 0x0B && format <= 0x0F) || t->gx_palette != 0xFF) return 0;
+    return t->pixel_size + GXB_TEXELS_ROOM;
+}
+
+extern "C" void gxb_texels_copy(void* to, const void* image) {
+    if (!gxb_texels_copy_bytes(image)) {
+        gxb_log("texels: this texture can't be copied");
+        return;
+    }
+    GxbTexture t = *static_cast<const GxbTexture*>(image);
+    uint8_t* const texels = static_cast<uint8_t*>(to) + texels_at(to);
+    memcpy(texels, gxb_gpu_cached(t.rt_gpu_address), t.pixel_size);
+    t.rt_gpu_address = gxb_gpu_address(texels);
+    memcpy(to, &t, sizeof t);
+    gxb_mem_cpu_wrote(to, t.pixel_size + GXB_TEXELS_ROOM);
 }

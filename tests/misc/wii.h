@@ -43,6 +43,7 @@ struct Wii {
     std::vector<double> depth;
     std::vector<uint8_t> edge;
     std::map<uint32_t, Image> images;                 /* converted textures, as they were before anybody bent with them */
+    Image copied[8];                                  /* the maps that are copies of the screen, for one draw */
     uint64_t drawn = 0;
     unsigned draws = 0;
     double most_bend = 0;                             /* the farthest a texture was moved, in texels */
@@ -64,6 +65,7 @@ struct Wii {
         const GxbTexture* r = static_cast<const GxbTexture*>(hw.image[m]);
         const bool file = r && r->magic == GXB_TEX_MAGIC;
         const uint32_t size = hw.bp[map_reg(0x88, m)];
+        if (!file && copied[m].w) return copied[m];
         if (!file) {                                  /* a copy of the screen: what ours has there, so that only the drawing is compared */
             TexQuery q = {};
             q.image = r, q.width = (uint16_t)(bits(size, 0, 10) + 1), q.height = (uint16_t)(bits(size, 10, 10) + 1), q.format = (uint8_t)bits(size, 20, 4);
@@ -72,7 +74,7 @@ struct Wii {
             r = hw.drv->texture(q);
             if (!r) fail("a texture nobody knows", (long)m);
         }
-        Image& i = images[r->rt_gpu_address];
+        Image& i = file ? images[r->rt_gpu_address] : copied[m];
         if (file && i.w) return i;
         i = Image{};
         i.w = r->src_width, i.h = r->src_height;
@@ -179,7 +181,7 @@ struct Wii {
         const auto f = [&](unsigned at) { return (double)as_float(x[at]); };
         const bool flat = x[0x26];
         c.w = flat ? 1 : -eye[2];
-        if (c.w <= 0) fail("a vertex behind the eye");
+        if (!c.w) c.w = -1e-9;
         const double cx = f(0x20) * eye[0] + f(0x21) * (flat ? 1 : eye[2]), cy = f(0x22) * eye[1] + f(0x23) * (flat ? 1 : eye[2]), cz = f(0x24) * eye[2] + f(0x25);
         const double left = bits(hw.bp[0x59], 0, 10) * 2.0, top = bits(hw.bp[0x59], 10, 10) * 2.0;
         c.x = hw.target.x + (f(0x1D) - left + f(0x1A) * cx / c.w) * hw.target.sx;
@@ -337,7 +339,28 @@ struct Wii {
             color[i][k] = (int)std::min(255.0, std::max(0.0, floor(v + 0.5)));
         }
     }
+    /* What is behind the eye goes. x, y and z are divided by w already */
     void triangle(const tev::State& state, const Corner& a, const Corner& b, const Corner& c) {
+        const Corner* const v[3] = {&a, &b, &c};
+        const double eye = 1e-3;
+        if (a.w >= eye && b.w >= eye && c.w >= eye) return inside(state, a, b, c);
+        std::vector<Corner> out;
+        for (int i = 0; i < 3; i++) {
+            const Corner &p = *v[i], &q = *v[(i + 1) % 3];
+            if (p.w >= eye) out.push_back(p);
+            if ((p.w >= eye) == (q.w >= eye)) continue;
+            const double k = (eye - p.w) / (q.w - p.w);
+            const auto divided = [&](double x, double y) { return (x * p.w + (y * q.w - x * p.w) * k) / eye; };
+            const auto mixed = [&](double x, double y) { return x + (y - x) * k; };
+            Corner m;
+            m.x = divided(p.x, q.x), m.y = divided(p.y, q.y), m.z = divided(p.z, q.z), m.w = eye;
+            for (int n = 0; n < 8; n++) for (int j = 0; j < 3; j++) m.st[n][j] = mixed(p.st[n][j], q.st[n][j]);
+            for (int n = 0; n < 2; n++) for (int j = 0; j < 4; j++) m.col[n][j] = mixed(p.col[n][j], q.col[n][j]);
+            out.push_back(m);
+        }
+        for (size_t i = 1; i + 1 < out.size(); i++) inside(state, out[0], out[i], out[i + 1]);
+    }
+    void inside(const tev::State& state, const Corner& a, const Corner& b, const Corner& c) {
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);       /* above 0: clockwise, GX's front */
         const unsigned cull = bits(hw.bp[0], 14, 2);
         if (fabs(area) < 1e-9 || (cull & 1 && area < 0) || (cull & 2 && area > 0)) return;
@@ -373,6 +396,7 @@ struct Wii {
     void draw(const Source& s) {
         if (!on) return;
         draws++;
+        for (Image& i : copied) i = Image{};
         if (bits(hw.bp[0xF1], 21, 3)) fail("fog isn't in this reference");
         std::vector<uint32_t> n;
         unsigned prim;

@@ -121,6 +121,7 @@ struct Machine {
     Art art;
     chip::Chip c{1024 * 1024 / 4, 256 * 1024};
     picture::Screen screen;
+    std::vector<uint8_t> pool = std::vector<uint8_t>(1740 * 1024);     /* the ledger's line for screen copies */
     uint32_t shapes_used = 0;
     Matrix eye;
     Lamp lamp;
@@ -131,7 +132,7 @@ struct Machine {
         c.m.regions.push_back({kShapes, (uint8_t*)gxb_test_memory + kShapes, kShapeBytes});
         c.m.regions.push_back({kHeap, (uint8_t*)gxb_test_memory + kHeap, kEnd - kHeap});
         gx::gx_stats = gx::Stats{};
-        nv2a::start(chip::config(c));
+        nv2a::start(chip::config(c, pool.data(), (uint32_t)pool.size()));
         GXInit(take(gx::kFifoUsed + 64, 32), gx::kFifoUsed + 64);
         gx::gx_set_target(gx::Target{0, 12, 1, 1, 640, 480, 16777215.0f, 0});
         GXSetViewport(0, 0, 640, 456, 0, 1), GXSetScissor(0, 0, 640, 456);

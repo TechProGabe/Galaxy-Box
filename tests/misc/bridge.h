@@ -16,6 +16,19 @@ void g_fovy(float degrees);
 /* ---- textures of the CPU ---- */
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height);       /* TDDraw::tileConversion8, after the texels are written in rows */
 
+/* ---- haze and mirrors ---- */
+/* The game's own CaptureScreenDirector takes the picture into a texture like this one, and puts it in place of a model's texture of
+ * that name, as DisplayListMaker::checkTexture and MR::initMirrorReflection do */
+void g_screen(void* data, const char* name);
+void g_capture(void);
+void g_projection(const float matrix[4][4]);
+/* What the model's texture matrices are made of: ViewProjmapEffectMtxSetter, or MirrorReflectionMtxSetter if `mirror` */
+void* g_setter(void* model, int mirror);
+void g_update(void* setter);              /* before b_change */
+/* MirrorCamera with the plane of that model's first vertex. The view that it draws the mirror's picture with */
+void g_mirror(void* data, float view[3][4], float normal[3], float position[3]);
+void g_mirror_end(void);                  /* GameScene::drawMirror after the copy */
+
 /* ---- normal maps ---- */
 /* NormalMapBase with this model, ready to draw. lights: the way to each, in the world */
 void* g_normal(void* model, const float at[3], const float turn[3], const float scale[3], const float light_a[3], const float light_b[3],

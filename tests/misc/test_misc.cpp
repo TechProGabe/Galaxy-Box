@@ -170,10 +170,83 @@ void random() {
         if (gx::gx_note_count(name.c_str()) != count) rec::fail(("the layer left something out: " + name).c_str());
 }
 
+/* ---- what bends or mirrors the picture so far ---- */
+constexpr unsigned kChanges = 0x4020000 | 0x200;      /* DisplayListMaker's, for "IndDummy" and matrices that depend on the camera */
+/* What is seen through the haze or in the mirror */
+Model scenery(Machine& m) {
+    Model t;
+    t.joints = {{"root", -1, {}, {0, 1, 2}}};
+    t.textures = {fresh(m, "checks", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); }), m.art.waves};
+    t.materials = {material("Wall", 0), material("Ball", 1), material("Ball2", 1)};
+    t.shapes = {card(500, 380, 0), ball(70, 24, 16, 0), ball(40, 24, 16, 0)};
+    for (auto& v : t.shapes[0].v) v.p[2] -= 300;
+    for (auto& v : t.shapes[1].v) v.p[0] -= 120, v.p[1] += 90;
+    for (auto& v : t.shapes[2].v) v.p[0] += 130, v.p[1] += 60, v.p[2] += 80;
+    return t;
+}
+/* The camera's matrix: what the machine gives to GX */
+void projection(bool wide) {
+    const reference3d::Screen s;
+    const float n = (float)s.near, f = (float)s.far;
+    const float p[4][4] = {{(float)(1 / s.wide) * (wide ? 0.75f : 1), 0, 0, 0}, {0, (float)(1 / s.tall), 0, 0}, {0, 0, -n / (f - n), -f * n / (f - n)}, {0, 0, -1, 0}};
+    GXSetProjection(p, GX_PERSPECTIVE), g_projection(p);
+}
+
+/* Below the camera, cut into n parts along its length */
+Shape ground(float w, float d, int n) {
+    Shape s = card(w, d, 0);
+    const std::vector<Vertex> c = s.v;
+    Batch b = s.batches[0];
+    b.index.clear(), s.v.clear();
+    for (int i = 0; i <= n; i++)
+        for (int k = 0; k < 2; k++) {
+            const float t = (float)i / (float)n;
+            Vertex v = c[(size_t)k];
+            v.p = {{c[(size_t)k].p[0], -100, 2 * d * t - d}}, v.n = {{0, 1, 0}}, v.u = (float)k, v.v = t * 4;
+            if (i) for (int at : {-2, -1, 0, -1, 1, 0}) if (!k) b.index.push_back((uint16_t)(i * 2 + at));
+            s.v.push_back(v);
+        }
+    s.batches = {b};
+    return s;
+}
+/* A board or a ball that shows the screen's copy where it stands, bent by a map that moves: HeatHazeEffect's ShimmerBoard, and what
+ * most things with "IndDummy" are */
+void haze() {
+    for (int kind = 0; kind < 6; kind++) {                /* a board, one that leans, a ball, the board at 16:9, a floor that goes on behind the camera */
+        Machine m;
+        Model behind = scenery(m), front;
+        front.joints = {{"root", -1, {}, {0}}};
+        front.textures = {fresh(m, "IndDummy", 8, 8, files::A8R8G8B8, GX_TF_RGBA8, [](int, int) { return 0xFFFF00FFu; }),
+                          fresh(m, "haze", 32, 32, files::A8Y8, GX_TF_IA8, [](int x, int y) { return offsets(x, y, 32); })};
+        front.materials = {material("Haze", 0)};
+        Material& x = front.materials[0];
+        x.vertex_color = false, x.source = 0, x.mapping = 0x80 | 9, x.projected = true, x.second = 1, x.bend = {{0.1f, 0.03f, 0, -0.03f, 0.1f, 0}}, x.bend_power = 1;
+        front.shapes = {kind == 5 ? ground(400, 1000, 10) : kind == 4 ? ground(400, 1000, 1) : kind == 2 ? ball(120, 32, 24, 0) : card(260, 200, 0)};
+        Actor b(m, behind), f(m, front, kChanges);
+        g_screen(f.data, "IndDummy");
+        void* const setter = g_setter(f.made, 0);
+        m.camera({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, -400}}}), projection(kind == 3);
+        Drawing d(m);
+        b.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), b.step(), b.look(), b.draw();
+        g_capture();
+        f.place({{{1, 1, 1}}, {{0, kind == 1 ? 9000 : 0, 0}}, {{0, 0, 150}}}), f.step(), g_update(setter), f.look(), f.draw();
+        const char* const names[] = {"haze_board", "haze_leaning", "haze_ball", "haze_wide", "haze_floor", "haze_floor_cut"};
+        d.compare(names[kind], 8, kind == 4 ? 1000000 : 400);
+        CHECK(real.most_bend > 5);
+    }
+}
+
 /* ---- textures that the CPU writes ---- */
 void texels() {
     Machine m;
     std::mt19937 rng(seed);
+    /* a second copy of a converted one, for a texture that bends itself */
+    const GxbTexture& whole = m.art.waves->record;
+    CHECK(gxb_texels_copy_bytes(&whole) == whole.pixel_size + GXB_TEXELS_ROOM && !gxb_texels_copy_bytes(nullptr));
+    const GxbTexture* const again = (const GxbTexture*)take(gxb_texels_copy_bytes(&whole), 32);
+    gxb_texels_copy(const_cast<GxbTexture*>(again), &whole);
+    CHECK(again->rt_gpu_address % 128 == 0 && again->rt_gpu_address != whole.rt_gpu_address && again->nv_format == whole.nv_format);
+    CHECK(!memcmp(gxb_gpu_cached(again->rt_gpu_address), gxb_gpu_cached(whole.rt_gpu_address), whole.pixel_size));
     for (int turn = 0; turn < 60; turn++) {
         const unsigned w = 8u << rng() % 6, h = 4u << rng() % 7, bytes = 1 + rng() % 2, half = bytes == 2 && rng() % 2;
         uint8_t* const p = (uint8_t*)take(w * h * bytes + GXB_TEXELS_ROOM, 32);
@@ -412,7 +485,7 @@ void fewer() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

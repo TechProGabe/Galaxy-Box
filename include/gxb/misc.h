@@ -26,6 +26,12 @@ void gxb_texels_tiled(void* image, unsigned width, unsigned height, unsigned for
 /* NormalMapBase::swapColorGB, for a converted texture: green and blue change places, red goes */
 void gxb_texels_swap_gb(void* image);
 
+/* A second copy of a converted texture, for one that is bent by itself: bending rewrites the texels it reads offsets from, so the
+ * same ones can't be the picture too. `to` is 32-byte aligned memory that the GPU can read, of the bytes the first call says (0: not
+ * a texture that can be copied: compressed, or with a palette). The copy goes where a texture's image goes, for the offsets. */
+unsigned gxb_texels_copy_bytes(const void* image);
+void gxb_texels_copy(void* to, const void* image);
+
 /* --- fur: src/fx/misc/fur.cpp ---
  *
  * The game draws a furry shape again and again, each time a little larger. It keeps a copy of all positions for each of these
