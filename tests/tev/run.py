@@ -9,6 +9,9 @@
   run.py --float             combiners at full precision, as xemu runs them, instead of 1/255 steps
   run.py --sanitize          with the address and undefined-behavior sanitizers
 
+Without --states it first compiles states over differently filled stacks, with tev.cpp built without optimization, which
+keeps every read of memory that nothing wrote. The answers must be the same.
+
 CXX picks the compiler. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import os
@@ -32,15 +35,27 @@ def main():
         args.remove("--sanitize")
         flags += ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
     with tempfile.TemporaryDirectory() as tmp:
-        obj = os.path.join(tmp, "tev.o")
-        exe = os.path.join(tmp, "test_tev.exe")
         # the compiler itself builds with the console's restrictions, the test around it does not
-        for cmd in ([cxx, *flags, "-fno-exceptions", "-fno-rtti", "-c", os.path.join(SRC, "tev.cpp"), "-o", obj],
-                    [cxx, *flags, os.path.join(HERE, "test_tev.cpp"), obj, "-o", exe]):
-            r = subprocess.run(cmd)
+        small = ["-fno-exceptions", "-fno-rtti"]
+        test = os.path.join(tmp, "test_tev.o")
+        jobs = [[os.path.join(HERE, "test_tev.cpp"), "-o", test]]
+        programs = []
+        for name, extra, options in (("repeat", ["-O0"], ["--repeat"]), ("tev", [], args)):
+            if name == "repeat" and "--states" in args:
+                continue
+            obj = os.path.join(tmp, name + ".o")
+            jobs.append([os.path.join(SRC, "tev.cpp"), "-o", obj, *small, *extra])
+            programs.append((obj, os.path.join(tmp, name + ".exe"), options))
+        for job in jobs:
+            r = subprocess.run([cxx, *flags, "-c", *job])
             if r.returncode:
                 return r.returncode
-        return subprocess.run([exe, *args]).returncode
+        for obj, exe, options in programs:
+            r = subprocess.run([cxx, *flags, test, obj, "-o", exe])
+            r = r if r.returncode else subprocess.run([exe, *options])
+            if r.returncode:
+                return r.returncode
+        return 0
 
 
 if __name__ == "__main__":

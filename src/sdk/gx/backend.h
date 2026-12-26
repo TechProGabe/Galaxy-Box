@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What the GX state layer needs from the graphics card's driver (G03, src/nv2a/), and what the rest of the port may
+ * ask of the layer. The layer writes NV097 methods itself; the driver owns the push buffer, memory, targets and
+ * presenting. Tests use a recording driver, tests/gx/recorder.h.
+ *
+ * Nothing here is called per vertex, and nothing allocates. All calls come from the thread that draws, except
+ * gx_poll(), which one other context may call. */
+#ifndef GXB_GX_BACKEND_H
+#define GXB_GX_BACKEND_H
+
+#include "libc.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "gxb/mesh.h"
+#include "gxb/texture.h"
+
+namespace gxb {
+namespace gx {
+
+/* GXCopyTex or GXCopyDisp. Everything drawn so far has been pushed. The driver makes sure of the rest: that the
+ * GPU has finished writing the source before it reads it. Clearing afterwards is the layer's work. */
+struct Copy {
+    const void* dest;      /* the game's pointer. It is the texture's name from now on: see Driver.texture */
+    uint16_t x, y, w, h;   /* source, target pixels */
+    uint16_t tex_w, tex_h; /* what the game believes it gets */
+    uint8_t display;       /* 1: GXCopyDisp, the frame is ready to show */
+    uint8_t format;        /* GXTexFmt; bit 4 set: depth */
+    uint8_t half;          /* averaged down to half size */
+    uint8_t gamma;         /* GXGamma */
+};
+
+/* A texture the game made itself, so its pointer doesn't lead to a GxbTexture: a copy of the screen, or texels
+ * written by the CPU. */
+struct TexQuery {
+    const void* image;
+    const void* palette;   /* NULL without one */
+    uint16_t width, height, palette_entries;
+    uint8_t format, palette_format;
+};
+
+struct Driver {
+    /* --- push buffer --- */
+    uint32_t* (*room)(uint32_t words); /* where to write next, with contiguous room. At most kMaxRoom */
+    void (*pushed)(uint32_t* end);     /* the layer wrote up to here */
+    void (*kick)();                    /* let the GPU run what is pushed */
+
+    /* --- fences: numbers of points in the push buffer --- */
+    uint32_t (*fence)();               /* after everything pushed so far */
+    bool (*passed)(uint32_t fence);
+    void (*wait)(uint32_t fence);      /* kicks first */
+
+    /* --- vertices --- */
+    uint8_t* ring;                     /* write-combined, only ever written, in order */
+    uint32_t ring_gpu;                 /* its address for NV097_SET_VERTEX_DATA_ARRAY_OFFSET */
+    uint32_t ring_size;                /* a multiple of 4096; kRingSize is what the game needs */
+
+    /* --- textures and copies --- */
+    const GxbTexture* (*texture)(const TexQuery& q); /* NULL: don't know it. Filters and wrap modes in the answer
+                                                        are replaced by the game's */
+    void (*copy)(const Copy& c);
+
+    /* --- may be NULL --- */
+    bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
+    void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
+};
+
+enum {
+    kMaxRoom = 512,
+    /* The game's own drawing is about 1,000 particles of 4 vertices x 24 bytes, ropes, water rings and layouts:
+     * under 200 KB a frame by the counts in its source. Two frames can be in flight. To be measured (stats). */
+    kRingSize = 512 * 1024,
+    /* Program caches and scratch, taken from the start of the block the game passes to GXInit for the FIFO, which
+     * has no other use here */
+    kFifoUsed = 48 * 1024 + 40 * 1024 + 25600
+};
+
+/* The part of the target that stands for GX's embedded frame buffer. */
+struct Target {
+    float x, y;            /* where EFB pixel 0, 0 is */
+    float sx, sy;          /* target pixels per EFB pixel */
+    uint16_t width, height;
+    float zmax;            /* 2^24 - 1, or 2^16 - 1 */
+    uint8_t dither;        /* 16-bit colors: do what GXSetDither says */
+};
+
+void gx_set_driver(const Driver* d);   /* before GXInit. NULL: calls keep state, draws are dropped and logged */
+void gx_set_target(const Target& t);   /* default: 640 x 480, one to one, Z24 */
+/* Display lists hold physical addresses, cut to 29 bits for textures. base holds the rest. Default: that of the
+ * block passed to GXInit. */
+void gx_set_memory(uintptr_t base);
+
+/* Somebody else used the GPU. Call GXFlush() before they do: a draw may still be waiting for one to join it. */
+void gx_state_lost();                            /* any state: everything is sent again */
+void gx_constants_lost(unsigned row, unsigned n); /* only vertex constants, as D3D8's viewport does (0, 2) */
+
+/* Calls the draw-done and draw-sync callbacks that are due. From the vertical blank, or anywhere outside GX calls. */
+void gx_poll();
+
+/* --- converted meshes (G06) ---
+ * Draws with GX's current state, but vertices and indices that are ready in GPU memory. */
+struct Mesh {
+    const GxbMeshLayout* layout;
+    uint32_t gx_attrs;       /* GxbMeshShape.gx_attrs */
+    uint32_t gpu;            /* address of vertex 0 */
+    uint16_t slots;          /* bit n: palette slot n is used. 1 without PNMTXIDX, then GXSetCurrentMtx's matrix */
+    const uint32_t* words;   /* push-buffer words that begin, index and end; copied once per pass */
+    uint32_t nwords;
+};
+/* Palette slots hold 3x4 matrices. Slots 0 to 9 are GX_PNMTX0 to 9; 10 to 15 exist only here. */
+void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]);
+void gx_draw_mesh(const Mesh& m);
+
+/* --- counters and the census --- */
+struct Stats {
+    uint32_t draws, joined, vertices, dropped;      /* joined: added to the draw before */
+    uint32_t words;                                 /* pushed */
+    uint32_t tev_hits, tev_misses, tev_evicted;
+    uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
+    uint32_t ring_waits, ring_bytes;
+};
+extern Stats gx_stats;
+
+/* What is being drawn, for the census and logs: a string that stays valid. */
+void gx_name(const char* name);
+/* One line per TEV state as tests/tev/run.py --states reads: hex, times used, name. States that fell out of the
+ * cache go to the same function when that happens, so set it before drawing; gx_census_flush writes the rest. */
+void gx_set_census(void (*line)(const char* text));
+void gx_census_flush();
+
+/* How often a named note (notes.def, or a stubbed call) came up; only the first is logged. For tests. */
+uint32_t gx_note_count(const char* name);
+
+} /* namespace gx */
+} /* namespace gxb */
+#endif

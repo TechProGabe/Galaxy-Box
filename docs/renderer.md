@@ -180,6 +180,74 @@ a light exactly at a vertex gives no diffuse light, where GX without attenuation
 
 Whether some instruction orders stall is unknown to us; the counts above are what we optimize. O10 can measure it.
 
+## GX state layer
+
+`src/sdk/gx/` defines the GX and GD functions the game links against (card G05). [calls.def](../src/sdk/gx/calls.def)
+lists every one: done, done in part, rightly nothing, or a stub that logs its name once.
+
+```
+GX calls (api, frame) ─┬─ SDK copy of the registers ─┐
+GD calls (gd) ─ game's display lists ── run_list ────┼─► hw: GX registers + dirty bits ─► draw ─► push buffer
+GXPosition.., raw FIFO bytes (stream) ───────────────┘      vertices ─► ring ───────────────┘
+```
+
+- **One path for state.** Calls, lists and FIFO bytes all end in the same register image. As in the SDK, some registers
+  are written at once and some with the next draw, and a list changes the chip but not the SDK's copy of it.
+- **A word is sent only if the GPU doesn't have it.** Dirty bits decide what is worked out again; then every state word and
+  constant row is compared with what was last sent. In the random test that is 58 words a pass instead of 331.
+- **Draws join** when nothing changed and the primitive is a list (quads, triangles, lines, points).
+- **Vertices** go to the ring as floats, whatever the format. Streams are big-endian, as GX reads them; arrays set with
+  `GXSetArray` are the game's own memory, so little-endian. Quads, fans and strips are drawn as they are.
+- **Several passes:** up to 16 primitives of a draw that reads the frame buffer are drawn one by one through all passes.
+  Larger ones go pass by pass, which is wrong only where the draw overlaps itself, and are logged (`tev_overlap`).
+- **Textures** are `GxbTexture` records ([texture.h](../include/gxb/texture.h)); the pointer in the `GXTexObj` leads to one. The
+  sampler words come from the game's `GXTexObj` by the converter's rules. Any other pointer (a screen copy, texels made by the CPU)
+  is asked of the driver.
+
+### What the driver has to provide (G03)
+
+[backend.h](../src/sdk/gx/backend.h) is the contract: push-buffer room, fences, the vertex ring, textures by pointer, copies.
+The layer writes NV097 methods itself. The driver owns the targets, `CONTROL0`, the depth format and presenting. Order:
+`gx_set_driver`, `gx_set_target`, then the game's `GXInit`.
+
+Until there is a driver every call is safe: state is kept, draws and copies are dropped, waits return at once. The log says so
+once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other note.
+
+- Call `GXFlush()` before anything else uses the GPU, `gx_state_lost()` after it. `gx_constants_lost(0, 2)` if only
+  D3D8's viewport rows were overwritten.
+- Call `gx_poll()` once a frame or from the vertical blank: it runs the draw-done and draw-sync callbacks.
+- `gx_load_slot` and `gx_draw_mesh` draw converted meshes with GX's current state (G06).
+
+### Memory
+
+| what | bytes | where |
+|---|---|---|
+| TEV programs | 49,136 | start of the block the game gives `GXInit` for the FIFO |
+| Vertex programs | 40,960 | the same |
+| Scratch for the generator | 25,600 | the same |
+| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame`) |
+| Static data | 13,787 | no single object over 6 KB |
+| Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
+
+The FIFO block is 512 KB and 115,712 of it are used. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
+again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
+measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
+
+### Not as on GX
+
+Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): constant destination alpha, indirect textures, Z textures other than
+`clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma, turning clipping
+off, repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
+worked back from the registers, which hold about 11 bits of it.
+
+`gx_set_census` writes each TEV state as a line for `python3 tests/tev/run.py --states FILE --list`.
+
+`python3 tests/gx/run.py` checks all of it on a PC (`--sanitize` too): random calls against a slow reference on a small model of the
+NV2A, the same calls with everything sent again, evictions, a ring that wraps under a slow GPU, lists, and that every call in
+Petari's source is listed and has Petari's signature. The builds use Petari's headers directly; `libc.h` evens out its C headers, whose `uint32_t` is another
+type than in `src/gx/`. The model checks words, not pixels: nothing here has run on a console yet.
+
 ## Effects that need their own version
 
 | effect | files | approach |
@@ -202,5 +270,6 @@ pink. A state with no translation is a logged error with a plain fallback, not a
 ## Tests
 
 - TEV to combiners: compare a software TEV with a software combiner model over random states and every state in the census.
+- GX state layer: `python3 tests/gx/run.py`, see above.
 - Vertex programs: `python3 tests/vp/test_vp.py` runs generated code in a small interpreter against reference math.
 - Screens: frame dumps from test builds, compared by the owner with a Wii or Dolphin capture. Captures stay out of the repo.

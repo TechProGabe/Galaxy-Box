@@ -1,0 +1,1203 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A draw: GX registers -> TEV program, vertex programs, constants, textures and state words -> push buffer.
+ *
+ * What a word costs is decided twice. The dirty bits say which parts have to be worked out again; then every
+ * word is compared with what the GPU has (Sent, and the stale bits of the constants) and sent only if it differs.
+ * So a wrong dirty bit can only make a draw too expensive or show old state, never mix states.
+ *
+ * Method numbers and most facts about the hardware: docs/renderer.md. */
+#include "cache.h"
+#include "hw.h"
+
+namespace gxb {
+namespace gx {
+
+namespace {
+
+/* ---- push buffer ---- */
+
+/* The state methods whose last value is remembered, packed. Everything else is a command. */
+struct Range { uint16_t first, last, at; };
+constexpr Range kRanges[] = {
+    {0x0260, 0x03BC, 0},      /* combiner inputs, fog, clip windows, blending, depth, culling, factors, ... */
+    {0x043C, 0x043C, 88},     /* point size */
+    {0x09C0, 0x09C8, 89},     /* fog parameters */
+    {0x0A60, 0x0ADC, 92},     /* combiner factors and more inputs */
+    {0x1720, 0x179C, 124},    /* vertex arrays */
+    {0x17BC, 0x17C0, 156},    /* logic operation */
+    {0x1B00, 0x1BFC, 158},    /* textures */
+    {0x1E20, 0x1E7C, 222},    /* final combiner factors, outputs, stage programs */
+    {0x1E94, 0x1E98, 246},
+};
+enum { kSent = 248 };
+constexpr unsigned place(unsigned method) {
+    for (const Range& r : kRanges)
+        if (method >= r.first && method <= r.last) return r.at + (method - r.first) / 4;
+    return kSent;
+}
+
+uint32_t sent[kSent];
+uint32_t known[(kSent + 31) / 32];
+
+struct Push {
+    uint32_t *p, *end, *head;
+    uint32_t method, count;       /* of the open run */
+    uint32_t next;                /* the method that would extend it; 1: none */
+} out;
+
+struct Pending {                  /* a draw that the next one may join */
+    uint32_t prim, first, count;
+} pending;
+
+void close_run() {
+    if (out.count) *out.head = out.count << 18 | out.method;
+    out.count = 0;
+    out.next = 1;
+}
+void chunk(uint32_t words) {      /* contiguous room, for words that belong together */
+    if (out.p && out.p + words <= out.end) return;
+    close_run();
+    if (out.p) hw.drv->pushed(out.p);
+    out.p = hw.drv->room(kMaxRoom);
+    out.end = out.p + kMaxRoom;
+}
+void done() {                     /* the driver may use the push buffer again */
+    if (!out.p) return;
+    close_run();
+    hw.drv->pushed(out.p);
+    out.p = nullptr;
+}
+void raw(uint32_t v) {
+    *out.p++ = v;
+    gx_stats.words++;
+}
+
+void push_pending();
+
+void method(uint32_t m, uint32_t v) {
+    if (pending.count) push_pending();
+    if (m != out.next || out.p == out.end) {
+        close_run();
+        chunk(2);
+        out.head = out.p++;
+        out.method = m;
+        gx_stats.words++;
+    }
+    raw(v);
+    out.count++;
+    out.next = m + 4;
+}
+
+inline void set_at(unsigned at, uint32_t m, uint32_t v) {
+    uint32_t& k = known[at >> 5];
+    if (k >> (at & 31) & 1 && sent[at] == v) return;
+    k |= 1u << (at & 31);
+    sent[at] = v;
+    method(m, v);
+}
+/* a constant method's place is found by the compiler */
+template <unsigned M> inline void set(uint32_t v) {
+    constexpr unsigned at = place(M);
+    static_assert(at < kSent, "method outside kRanges");
+    set_at(at, M, v);
+}
+template <unsigned M> inline void set_n(unsigned i, uint32_t v) {
+    constexpr unsigned at = place(M);
+    static_assert(at < kSent, "method outside kRanges");
+    set_at(at + i, M + i * 4, v);
+}
+
+/* ---- vertices in the ring ---- */
+
+enum { SEGMENTS = 8 };
+struct Ring {
+    uint32_t at;
+    uint32_t fence[SEGMENTS];
+    uint8_t open, waiting;        /* segments written since their fence; segments whose fence may not have passed */
+    bool moved;                   /* the GPU may have cached what was there before */
+} ring;
+
+/* ---- what was worked out ---- */
+
+enum { K_ALIAS, K_PROGRAM, K_VP };
+Cache tev_cache, vp_cache;
+VpWork* work;
+
+struct Texture {                  /* of a map */
+    uint32_t offset, format, address, control0, control1, filter, rect;
+    float s, t;                   /* what coordinates of 0..1 are multiplied by */
+    bool blue, ok;
+};
+struct PassVp {
+    VpKey key;
+    VpUnits units;
+    uint32_t hash;
+    uint8_t nunits;
+};
+struct Loaded { uint32_t serial; uint8_t start, n; };
+
+struct Made {
+    tev::State raw;               /* the registers as the compiler wants them, not canonical */
+    uint8_t classes[4];           /* raw.reg before textures and canonical form; same thing, kept for comparing */
+    uint8_t maps;                 /* textures raw reads */
+    Texture tex[8];
+    uint32_t state_hash;
+    PassVp vp[tev::kMaxPasses];
+    VpState vs;
+    uint32_t attrs;               /* of the last draw */
+    uint8_t pos_frac, tex_frac[8];
+    uint16_t slots;
+    bool fog_on, fog_flat, valid;
+    bool k_dirty, units_dirty;
+    bool words_dirty;             /* registers that send_pass turns into state words */
+    float ztex;                   /* constant depth, < 0: off */
+    uint8_t scissor_empty;
+    bool setup_done;
+    uint32_t vb_base, vb_stride;
+    bool vb_valid;
+    Loaded loaded[16];
+    uint8_t load_at;              /* next free instruction slot */
+    uint32_t start;               /* TRANSFORM_PROGRAM_START as sent, ~0 unknown */
+} made;
+
+/* The program the raw state led to. Its address is good until the next TEV miss, which sets it again. */
+const tev::Program* program;
+
+VpRow rows[192];                  /* vertex constants */
+uint32_t stale[6];                /* rows the GPU doesn't have */
+
+void (*census)(const char*);
+
+/* ---- constants ---- */
+
+/* Runs f, which writes rows first..first+n, and marks those that changed. */
+template <class F> void put_rows(unsigned first, unsigned n, F f) {
+    VpRow old[12];
+    memcpy(old, rows + first, n * sizeof(VpRow));
+    f();
+    for (unsigned i = 0; i < n; i++)
+        if (memcmp(old[i], rows[first + i], sizeof(VpRow))) stale[(first + i) >> 5] |= 1u << ((first + i) & 31);
+}
+
+void put_matrix(unsigned slot, const float* pos, const float* nrm) {
+    put_rows(VPC_POS + slot * 3, 3, [&] { memcpy(rows[VPC_POS + slot * 3], pos, 48); });
+    put_rows(VPC_NRM + slot * 3, 3, [&] {
+        for (unsigned i = 0; i < 3; i++) {
+            memcpy(rows[VPC_NRM + slot * 3 + i], nrm + i * 3, 12);
+            rows[VPC_NRM + slot * 3 + i][3] = 0;
+        }
+    });
+}
+
+const float* xfm(unsigned at) { return (const float*)(const void*)(hw.xfm + at); }
+
+void put_slot(unsigned slot, unsigned index) {     /* GX index, or 0xFE for the slots GX doesn't have */
+    if (hw.slot_src[slot] == index) return;
+    hw.slot_src[slot] = (uint8_t)index;
+    if (index == 0xFE) put_matrix(slot, hw.extra_pos[slot - 10][0], hw.extra_nrm[slot - 10][0]);
+    else put_matrix(slot, xfm(XF_MTX + index * 4), xfm(XF_NRM + (index & 31) * 3));
+}
+
+void projection(float p[4][4], float* far) {
+    const uint32_t* const x = hw.xf + 0x20;
+    memset(p, 0, 64);
+    const bool ortho = x[6];
+    p[0][0] = as_float(x[0]);
+    p[1][1] = as_float(x[2]);
+    p[2][2] = as_float(x[4]);
+    p[2][3] = as_float(x[5]);
+    p[0][ortho ? 3 : 2] = as_float(x[1]);
+    p[1][ortho ? 3 : 2] = as_float(x[3]);
+    p[3][ortho ? 3 : 2] = ortho ? 1.0f : -1.0f;
+    const float f = p[2][2] != 0 ? p[2][3] / p[2][2] : 0;
+    *far = f > 0 ? f : 1e30f;
+}
+
+void put_view(float* far) {
+    float p[4][4];
+    projection(p, far);
+    const uint32_t* const v = hw.xf + 0x1A;
+    const float sx = as_float(v[0]), sy = as_float(v[1]), sz = as_float(v[2]), oz = as_float(v[5]);
+    const float left = (float)bits(hw.bp[0x59], 0, 10) * 2, top = (float)bits(hw.bp[0x59], 10, 10) * 2;
+    const float x = as_float(v[3]) - left - sx, y = as_float(v[4]) - top + sy;
+    const Target& t = hw.target;
+    put_rows(VPC_PROJ, 4, [&] {
+        vp_put_proj(rows, p, t.x + x * t.sx, t.y + y * t.sy, 2 * sx * t.sx, -2 * sy * t.sy, (oz - sz) * (1.0f / 16777216.0f),
+                    oz * (1.0f / 16777216.0f), t.zmax);
+    });
+}
+
+/* Depth from a constant texture: z / w of every vertex is that depth. */
+void put_constant_depth(float z) {
+    put_rows(VPC_PROJ + 2, 1, [&] {
+        for (unsigned i = 0; i < 4; i++) rows[VPC_PROJ + 2][i] = rows[VPC_PROJ + 3][i] * z;
+    });
+}
+
+void put_light(unsigned n) {
+    const uint32_t* const w = hw.xfm + XF_LIGHT + n * 16;
+    VpLight l;
+    memcpy(l.a, w + 4, 12);
+    memcpy(l.k, w + 7, 12);
+    memcpy(l.pos, w + 10, 12);
+    memcpy(l.dir, w + 13, 12);
+    for (unsigned i = 0; i < 4; i++) l.color[i] = (uint8_t)(w[3] >> (24 - i * 8));
+    VpRow old[3];
+    memcpy(old, rows + VPC_LIGHT + n * 3, sizeof old);
+    unsigned one = 0;
+    put_rows(VPC_ATTN + (n >> 2) * 6, 6, [&] { one = vp_put_light(rows, (int)n, l); });
+    for (unsigned i = 0; i < 3; i++)
+        if (memcmp(old[i], rows[VPC_LIGHT + n * 3 + i], sizeof(VpRow)))
+            stale[(VPC_LIGHT + n * 3 + i) >> 5] |= 1u << ((VPC_LIGHT + n * 3 + i) & 31);
+    made.vs.ang_one = (uint8_t)((made.vs.ang_one & ~(1u << n)) | (one & 1) << n);
+    made.vs.dist_one = (uint8_t)((made.vs.dist_one & ~(1u << n)) | (one >> 1 & 1) << n);
+}
+
+/* ---- textures ---- */
+
+unsigned map_reg(unsigned base, unsigned m) { return base + (m & 3) + (m >> 2) * 0x20; }
+
+void resolve_texture(unsigned m) {
+    Texture& t = made.tex[m];
+    const float old_s = t.s, old_t = t.t;
+    t = Texture{};
+    t.s = t.t = 1;
+    const uint32_t mode0 = hw.bp[map_reg(0x80, m)], mode1 = hw.bp[map_reg(0x84, m)], size = hw.bp[map_reg(0x88, m)];
+    const GxbTexture* r = (const GxbTexture*)hw.image[m];
+    if (!r || ((uintptr_t)r & 3) || r->magic != GXB_TEX_MAGIC || r->version != GXB_TEX_VERSION) {
+        TexQuery q = {};
+        q.image = r;
+        q.width = (uint16_t)(bits(size, 0, 10) + 1);
+        q.height = (uint16_t)(bits(size, 10, 10) + 1);
+        q.format = (uint8_t)bits(size, 20, 4);
+        if (q.format >= 8 && q.format <= 10)
+            if (const Palette* p = hw_palette_of(m)) {
+                q.palette = p->p;
+                q.palette_entries = p->entries;
+                q.palette_format = (uint8_t)bits(hw.bp[map_reg(0x98, m)], 10, 2);
+            }
+        r = hw.drv->texture ? hw.drv->texture(q) : nullptr;
+        if (!r) note(N_tex_unknown, q.width, q.height, q.format);
+    }
+    if (r && !r->rt_gpu_address) {
+        note(N_tex_no_pixels, r->width, r->height);
+        r = nullptr;
+    }
+    if (r) {
+        const uint32_t ws = mode0 & 3, wt = bits(mode0, 2, 2);
+        const bool odd = r->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
+        static const uint8_t wrap[4] = {3, 1, 2, 3};
+        static const uint8_t min_gx[8] = {0, 2, 4, 0, 1, 3, 5, 1};      /* the register's code -> GXTexFilter */
+        if (odd && (ws || wt)) note(N_tex_repeat, ws, wt);
+        if (bits(mode0, 19, 2) || bits(mode0, 21, 1)) note(N_tex_clamp, mode0);
+        const unsigned f = min_gx[bits(mode0, 5, 3)];
+        const unsigned min = r->levels == 1 && f >= 2 ? (f & 1) + 1 : r->flags & GXB_TEX_MIPS_MADE ? 4 : f + 1;
+        const auto lod = [&](uint32_t v) { return v > r->dropped * 16u ? (v - r->dropped * 16u) * 16 : 0; };  /* 1/16 -> 1/256 */
+        t.offset = r->rt_gpu_address;
+        t.format = r->nv_format;
+        t.address = (odd ? 3u | 3u << 8 : wrap[ws] | (uint32_t)wrap[wt] << 8) | 3u << 16;
+        t.filter = ((uint32_t)((int32_t)(int8_t)bits(mode0, 9, 8) * 8) & 0x1FFF) | 0x2000 | min << 16 | (bits(mode0, 4, 1) + 1) << 24;
+        t.control0 = 1u << 30 | lod(mode1 & 0xFF) << 18 | (r->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(bits(mode1, 8, 8))) << 6;
+        t.control1 = r->nv_control1;
+        t.rect = r->nv_image_rect;
+        t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
+        t.ok = true;
+        if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
+        else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
+    }
+    if (t.s != old_s || t.t != old_t) hw.dirty |= D_TEXGEN;
+}
+
+/* ---- TEV ---- */
+
+void log_state(const tev::State& s, uint32_t count, const char* name) {
+    if (!census) return;
+    char line[2 * sizeof(tev::State) + 96], *p = line;
+    const uint8_t* const b = (const uint8_t*)&s;
+    for (size_t i = 0; i < tev::state_size(s); i++) {
+        *p++ = "0123456789abcdef"[b[i] >> 4];
+        *p++ = "0123456789abcdef"[b[i] & 15];
+    }
+    *p++ = ' ';
+    char digits[10];
+    int n = 0;
+    do digits[n++] = (char)('0' + count % 10); while (count /= 10);
+    while (n) *p++ = digits[--n];
+    *p++ = ' ';
+    for (int i = 0; name && name[i] && i < 80; i++) *p++ = name[i];
+    *p = 0;
+    census(line);
+}
+
+void tev_evicted(Entry* e) {
+    if (e->kind != K_PROGRAM) return;
+    gx_stats.tev_evicted++;
+    tev::State s;
+    memset(&s, 0, sizeof s);
+    memcpy(&s, e->key(), e->key_size);
+    log_state(s, e->count, e->name);
+}
+void vp_evicted(Entry*) { gx_stats.vp_evicted++; }
+
+uint8_t reg_class(const int16_t* v, int n) {
+    bool pos = true, neg = true;
+    for (int i = 0; i < n; i++) pos &= v[i] >= 0 && v[i] <= 255, neg &= v[i] <= 0 && v[i] >= -255;
+    return pos ? tev::kRegUnsigned : neg ? tev::kRegNegative : tev::kRegMixed;
+}
+
+bool classes_changed() {
+    bool changed = false;
+    for (int r = 0; r < 4; r++) {
+        const uint8_t c = (uint8_t)(reg_class(hw.reg[r], 3) | reg_class(hw.reg[r] + 3, 1) << 2);
+        changed |= c != made.classes[r];
+        made.classes[r] = c;
+    }
+    return changed;
+}
+
+/* Registers -> tev::State. A stage that doesn't read its texture or color doesn't name it, so textures left over
+ * from another material are never looked at. */
+void read_tev() {
+    tev::State& s = made.raw;
+    const uint32_t* const b = hw.bp;
+    memset(&s, 0, sizeof s);
+    s.nstages = (uint8_t)(bits(b[0], 10, 4) + 1);
+    const unsigned format = bits(b[0x43], 0, 3);
+    const bool alpha = format == GX_PF_RGBA6_Z24;     /* only this one stores alpha; reading it elsewhere gives 1 */
+    s.flags = (uint8_t)((made.fog_on ? tev::kFog : 0) | (b[0x40] & 1 ? tev::kZTest : 0) |
+                        (bits(b[0x40], 4, 1) ? tev::kZWrite : 0) | (bits(b[0x41], 3, 1) ? tev::kColorWrite : 0) |
+                        (alpha && bits(b[0x41], 4, 1) ? tev::kAlphaWrite : 0));
+    s.acomp = (uint8_t)(bits(b[0xF3], 16, 3) | bits(b[0xF3], 19, 3) << 4);
+    s.alogic = (uint8_t)bits(b[0xF3], 22, 2);
+    s.aref0 = (uint8_t)b[0xF3];
+    s.aref1 = (uint8_t)(b[0xF3] >> 8);
+    unsigned src = bits(b[0x41], 8, 3), dst = bits(b[0x41], 5, 3);
+    if (!alpha) {
+        static const uint8_t opaque[8] = {0, 1, 2, 3, 4, 5, 1, 0};
+        src = opaque[src], dst = opaque[dst];
+    }
+    const bool subtract = bits(b[0x41], 11, 1), blend = b[0x41] & 1;
+    s.blend = blend ? (subtract ? tev::kBlendSubtract : tev::kBlendBlend) : bits(b[0x41], 1, 1) ? tev::kBlendLogic : tev::kBlendNone;
+    s.blend_fac = (uint8_t)(src | dst << 4);
+    s.zfunc = (uint8_t)bits(b[0x40], 1, 3);
+    s.logic = (uint8_t)bits(b[0x41], 12, 4);
+    memcpy(s.reg, made.classes, 4);
+    if (alpha && bits(b[0x42], 8, 1) && bits(b[0x41], 4, 1)) note(N_dst_alpha, b[0x42] & 0xFF);
+
+    uint8_t swap[4];
+    for (int i = 0; i < 4; i++)
+        swap[i] = (uint8_t)((b[0xF6 + i * 2] & 15) | (b[0xF7 + i * 2] & 15) << 4);
+    made.maps = 0;
+    for (unsigned i = 0; i < s.nstages; i++) {
+        tev::Stage& t = s.st[i];
+        const uint32_t c = b[0xC0 + i * 2], a = b[0xC1 + i * 2];
+        const uint32_t order = b[0x28 + i / 2] >> (i & 1 ? 12 : 0), sel = b[0xF6 + i / 2] >> (i & 1 ? 14 : 4);
+        t.c_ab = (uint8_t)(bits(c, 12, 4) | bits(c, 8, 4) << 4);
+        t.c_cd = (uint8_t)(bits(c, 4, 4) | bits(c, 0, 4) << 4);
+        t.a_ab = (uint8_t)(bits(a, 13, 3) | bits(a, 10, 3) << 4);
+        t.a_cd = (uint8_t)(bits(a, 7, 3) | bits(a, 4, 3) << 4);
+        /* bias 3 marks a compare: its scale field and subtract bit say which one */
+        const auto op = [](uint32_t v) { return bits(v, 16, 2) == 3 ? 8 + bits(v, 20, 2) * 2 + bits(v, 18, 1) : bits(v, 18, 1); };
+        const auto result = [](uint32_t v) {
+            const uint32_t range = bits(v, 16, 2) == 3 ? 0 : bits(v, 16, 2) | bits(v, 20, 2) << 2;
+            return (uint8_t)(range | bits(v, 19, 1) << 4 | bits(v, 22, 2) << 5);
+        };
+        t.op = (uint8_t)(op(c) | op(a) << 4);
+        t.c_out = result(c);
+        t.a_out = result(a);
+        t.kcsel = (uint8_t)bits(sel, 0, 5);
+        t.kasel = (uint8_t)bits(sel, 5, 5);
+        const auto reads = [&](unsigned from, unsigned to, unsigned from_a) {   /* any input that is one of these */
+            for (unsigned k = 0; k < 4; k++) {
+                const unsigned x = (k < 2 ? t.c_ab : t.c_cd) >> (k & 1) * 4 & 15, y = (k < 2 ? t.a_ab : t.a_cd) >> (k & 1) * 4 & 7;
+                if (x == from || x == to || y == from_a) return true;
+            }
+            return false;
+        };
+        const unsigned map = bits(order, 0, 3);
+        t.tex = tev::kNoTex;
+        if (bits(order, 6, 1) && reads(8, 9, 4)) t.tex = (uint8_t)(map | bits(order, 3, 3) << 4), made.maps |= (uint8_t)(1u << map);
+        static const uint8_t ras[8] = {4, 5, 6, 6, 6, 7, 8, 6};
+        t.ras = reads(10, 11, 5) ? ras[bits(order, 7, 3)] : 6;
+        t.ras_swz = swap[bits(a, 0, 2)];
+        t.tex_swz = swap[bits(a, 2, 2)];
+        /* an indirect stage moves this stage's coordinate if it has a matrix or adds the one before */
+        const uint32_t ind = b[0x10 + i];
+        if (bits(b[0], 16, 3) && (bits(ind, 9, 4) || bits(ind, 20, 1) || bits(ind, 7, 2))) t.flags = tev::kStageIndirect;
+    }
+}
+
+/* What the textures themselves change in the state */
+void apply_textures() {
+    tev::State& s = made.raw;
+    for (unsigned i = 0; i < s.nstages; i++) {
+        tev::Stage& t = s.st[i];
+        if (t.tex == tev::kNoTex) continue;
+        const Texture& x = made.tex[t.tex & 7];
+        if (!x.ok) t.tex = tev::kNoTex;
+        /* intensity in all four channels, but the unit returns alpha 1 */
+        else if (x.blue) t.tex_swz = 0 | 1 << 2 | 2 << 4 | 2 << 6;
+    }
+}
+
+const tev::Program* find_program() {
+    using namespace tev;
+    const State& raw = made.raw;
+    const uint32_t raw_hash = hash(raw), raw_size = (uint32_t)state_size(raw);
+    State canon;
+    if (Entry* const e = tev_cache.find(raw_hash, &raw, raw_size, K_ALIAS)) {
+        memset(&canon, 0, sizeof canon);
+        memcpy(&canon, e->data(), e->size - (uint32_t)(e->data() - (uint8_t*)e));
+    } else {
+        /* canonicalize() tries every alpha against the alpha compare, too slow to do for each material */
+        canon = raw;
+        canonicalize(&canon);
+        const uint32_t n = (uint32_t)state_size(canon);
+        if (Entry* const a = tev_cache.add(raw_hash, &raw, raw_size, K_ALIAS, n, nullptr)) memcpy(a->data(), &canon, n);
+    }
+    const uint32_t h = hash(canon), size = (uint32_t)state_size(canon);
+    made.state_hash = h;
+    if (Entry* const e = tev_cache.find(h, &canon, size, K_PROGRAM)) {
+        gx_stats.tev_hits++;
+        return (const Program*)e->data();
+    }
+    gx_stats.tev_misses++;
+    Program p;
+    compile(canon, &p);
+    if (p.status == kFallback) note(N_tev_fallback, p.error, p.split_error, p.why, h);
+    else if (p.status == kApprox) note(N_tev_approx, p.why, p.max_error, h);
+    const uint32_t bytes = (uint32_t)(offsetof(Program, pass) + p.npasses * sizeof(Pass));
+    Entry* const e = tev_cache.add(h, &canon, size, K_PROGRAM, bytes, current_name());
+    if (!e) {
+        note(N_tev_too_big);
+        return nullptr;
+    }
+    memcpy(e->data(), &p, bytes);
+    return (const Program*)e->data();
+}
+
+/* ---- vertex programs ---- */
+
+void read_channels() {
+    for (unsigned i = 0; i < 4; i++) {
+        const uint32_t v = hw.xf[0x0E + i];
+        VpChanState& c = made.vs.chan[i];
+        c.mat_vtx = v & 1;
+        c.enable = v >> 1 & 1;
+        c.light_mask = (uint8_t)(bits(v, 2, 4) | bits(v, 11, 4) << 4);
+        c.amb_vtx = v >> 6 & 1;
+        c.diff_fn = (uint8_t)bits(v, 7, 2);
+        c.attn_fn = !(v >> 9 & 1) ? VP_AF_NONE : v >> 10 & 1 ? VP_AF_SPOT : VP_AF_SPEC;
+    }
+    const uint32_t n = bits(hw.xf[0x09], 0, 2);
+    made.vs.nchans = (uint8_t)(n > 2 ? 2 : n);
+}
+
+unsigned tex_matrix(unsigned coord) { return bits(hw.mtx_index[coord >> 2], coord < 4 ? 6 + coord * 6 : (coord - 4) * 6, 6); }
+enum { IDENTITY = 60, POST_IDENTITY = GX_PTIDENTITY - GX_PTTEXMTX0 };
+
+const float (*post_matrix(unsigned coord))[4] {
+    unsigned at = bits(hw.xf[0x50 + coord], 0, 6);
+    if (at > 61) at = 61;
+    return (const float(*)[4])xfm(XF_POST + at * 4);
+}
+
+void read_texgen(unsigned n) {
+    const uint32_t v = hw.xf[0x40 + n], dual = hw.xf[0x50 + n];
+    VpGenState& g = made.vs.gen[n];
+    g = VpGenState{};
+    static const uint8_t source[16] = {VP_TG_POS, VP_TG_NRM, VP_TG_COLOR0, VP_TG_BINRM, VP_TG_TANGENT, 4, 5, 6, 7, 8, 9, 10, 11, 4, 4, 4};
+    switch (bits(v, 4, 3)) {
+    case 1:
+        g.type = (uint8_t)(VP_TG_BUMP0 + bits(v, 15, 3));
+        g.src = (uint8_t)(VP_TG_TEXCOORD0 + bits(v, 12, 3));
+        break;
+    case 2: case 3:
+        g.type = VP_TG_SRTG;
+        g.src = (uint8_t)(VP_TG_COLOR0 + bits(v, 4, 1));
+        break;
+    default:
+        g.type = v >> 1 & 1 ? VP_TG_MTX3x4 : VP_TG_MTX2x4;
+        g.src = source[bits(v, 7, 4)];
+    }
+    if (g.src > VP_TG_TEXCOORD6) g.type = VP_TG_SRTG;     /* colors go through as they are */
+    g.normalize = bits(dual, 8, 1);
+    g.has_post = bits(dual, 0, 6) != POST_IDENTITY;
+    if (g.has_post) g.post_q = vp_post_q(post_matrix(n));
+    g.identity = tex_matrix(n) == IDENTITY;
+    g.per_vertex = made.attrs >> (GX_VA_TEX0MTXIDX + n) & 1;
+}
+
+/* What a coordinate is multiplied by for one texture: the chip scales by the size in the SU registers, which is
+ * normally the texture's own, and converted textures may count differently. */
+void unit_scale(unsigned coord, unsigned map, float* s, float* t) {
+    const uint32_t size = hw.bp[map_reg(0x88, map)];
+    const uint32_t w = bits(size, 0, 10) + 1, h = bits(size, 10, 10) + 1;
+    const uint32_t cw = (hw.bp[0x30 + coord * 2] & 0xFFFF) + 1, ch = (hw.bp[0x31 + coord * 2] & 0xFFFF) + 1;
+    *s = made.tex[map].s, *t = made.tex[map].t;
+    if (cw != w) note(N_tex_scale, coord, cw, w), *s *= (float)cw / (float)w;
+    if (ch != h) *t *= (float)ch / (float)h;
+}
+
+const tev::Pass& pass_of(unsigned i) { return program->pass[i]; }
+
+unsigned unit_count(const tev::Pass& p) {
+    unsigned n = 0;
+    for (unsigned u = 0; u < tev::kMaxUnits; u++)
+        if (p.unit[u] != tev::kNoTex) n = u + 1;
+    return n;
+}
+
+/* The state of a pass's unit u with its scale folded in: into the matrix, or the post matrix where the program
+ * needs the matrix's result unscaled (normalizing) or has no single matrix. */
+bool scaled(const VpGenState& g, float s, float t) { return (s != 1 || t != 1) && g.type != VP_TG_SRTG; }
+
+void resolve_vp() {
+    VpState vs = made.vs;
+    vs.attrs = made.attrs;
+    vs.xform = VPX_GX;
+    vs.pos_scaled = made.pos_frac != 0;
+    vs.fog_type = made.fog_on ? hw_fog_now().type : 0;
+    vs.fog_flat = made.fog_flat;
+    vs.fog_range = made.fog_on && bits(hw.bp[0xE8], 10, 1);
+    for (unsigned i = 0; i < program->npasses; i++) {
+        const tev::Pass& p = pass_of(i);
+        PassVp& v = made.vp[i];
+        vs.colors = p.ras_used & 3;
+        v.nunits = vs.ncoords = (uint8_t)unit_count(p);
+        memcpy(vs.gen, made.vs.gen, sizeof vs.gen);
+        /* Two units can use one coordinate with different scales. The program only has to know that there is one,
+         * and scaling a coordinate that didn't need it is harmless. */
+        for (unsigned u = 0; u < v.nunits; u++) {
+            const uint8_t unit = p.unit[u];
+            const unsigned c = unit == tev::kNoTex ? 0 : unit >> 4 & 7;
+            vs.coord[u] = (uint8_t)c;
+            if (unit == tev::kNoTex) continue;
+            float s, t;
+            unit_scale(c, unit & 7, &s, &t);
+            VpGenState& g = vs.gen[c];
+            if (!scaled(g, s, t)) {
+                if (g.type == VP_TG_SRTG && (s != 1 || t != 1)) note(N_tex_scale, c, as_word(s), 0);
+                continue;
+            }
+            if (g.has_post || g.normalize || g.per_vertex) g.has_post = 1;
+            else g.identity = 0;
+        }
+        const VpError err = vp_resolve(vs, &v.key, &v.units);
+        if (err) note(N_vp_error, err, vs.attrs);
+        if (v.units.approx) note(N_vp_approx, v.units.approx, vs.attrs);
+        v.hash = vp_hash(v.key);
+    }
+}
+
+/* Runs f, which writes one unit's matrix rows and maybe its post rows. */
+template <class F> void put_unit_rows(unsigned u, F f) {
+    VpRow post[3];
+    memcpy(post, rows + VPC_POST + u * 3, sizeof post);
+    put_rows(VPC_TEXGEN + u * 3, 3, f);
+    for (unsigned i = VPC_POST + u * 3, n = 0; n < 3; i++, n++)
+        if (memcmp(post[n], rows[i], sizeof(VpRow))) stale[i >> 5] |= 1u << (i & 31);
+}
+
+void put_units(const tev::Pass& p, const PassVp& v) {
+    static const float unity[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+    for (unsigned u = 0; u < v.nunits; u++) {
+        const uint8_t unit = p.unit[u];
+        if (unit == tev::kNoTex) continue;
+        const unsigned n = v.units.gen[u];
+        const VpGenState& g = made.vs.gen[n];
+        float s, t, m[3][4], post[3][4];
+        unit_scale(unit >> 4 & 7, unit & 7, &s, &t);
+        memcpy(m, g.identity ? unity[0] : xfm(XF_MTX + tex_matrix(n) * 4), g.type == VP_TG_MTX2x4 && !g.identity ? 32 : 48);
+        if (g.type == VP_TG_MTX2x4) m[2][0] = m[2][1] = m[2][2] = 0, m[2][3] = 1;      /* its third result is 1 */
+        memcpy(post, g.has_post ? post_matrix(n)[0] : unity[0], sizeof post);
+        bool has_post = g.has_post;
+        if (scaled(g, s, t)) {
+            const bool in_post = g.has_post || g.normalize || g.per_vertex;
+            float(*const at)[4] = in_post ? post : m;
+            for (unsigned i = 0; i < 4; i++) at[0][i] *= s, at[1][i] *= t;
+            has_post |= in_post;
+        }
+        float fraction = 1;       /* of the source's integers */
+        if (g.src == VP_TG_POS) fraction = as_float((127u - made.pos_frac) << 23);
+        else if (g.src >= VP_TG_TEX0 && g.src <= VP_TG_TEX7) fraction = as_float((127u - made.tex_frac[g.src - VP_TG_TEX0]) << 23);
+        put_unit_rows(u, [&] { vp_put_unit(rows, (int)u, v.key.unit[u], m, has_post ? post : nullptr, fraction); });
+    }
+}
+
+/* ---- what the GPU is told ---- */
+
+void setup() {                    /* once after somebody else used it; the driver sets targets and CONTROL0 */
+    static const uint32_t fixed[][2] = {
+        {0x0314, 0},              /* lighting: our programs do it */
+        {0x03B8, 1},              /* SPECULAR_ENABLE: without it oD1 never reaches the combiners */
+        {0x0294, 0x00020001},     /* LIGHT_CONTROL: separate specular, with its own alpha */
+        {0x0328, 0},              /* skinning */
+        {0x032C, 0},              /* stencil test */
+        {0x0318, 0},              /* point parameters: fixed size */
+        {0x037C, 0x1D01},         /* smooth shading */
+        {0x03A0, 0x0900},         /* front faces are clockwise, as GX's are once y points down */
+        {0x02B4, 0},              /* window clip rectangles include */
+        {0x029C, 0x2601},         /* fog: the factor is oFog.x, through LINEAR with (1, 1, 0) */
+        {0x02A0, 0},
+        {0x09C0, 0x3F800000}, {0x09C4, 0x3F800000}, {0x09C8, 0},
+        {0x1E78, 0},              /* no unit reads another's result */
+        {0x1E94, 6},              /* vertex programs, constants 0..191 */
+        {0x1E98, 0},              /* which don't write constants */
+    };
+    for (const auto& f : fixed) set_at(place(f[0]), f[0], f[1]);
+    method(0x1D78, 0x10);         /* depth past near and far is clamped, as GX's is; w still clips */
+}
+
+void send_program(const PassVp& v) {
+    const VpProgram* p;
+    Entry* e = vp_cache.find(v.hash, &v.key, sizeof v.key, K_VP);
+    if (e) {
+        gx_stats.vp_hits++;
+    } else {
+        gx_stats.vp_misses++;
+        VpProgram made_now;
+        const VpStats before = vp_stats;
+        const VpError err = vp_generate(v.key, &made_now, work);
+        if (err) note(N_vp_error, err);
+        if (vp_stats.lights_dropped != before.lights_dropped) note(N_vp_lights, made_now.lights_dropped);
+        const uint32_t bytes = (uint32_t)offsetof(VpProgram, words) + made_now.n * 16u;
+        e = vp_cache.add(v.hash, &v.key, sizeof v.key, K_VP, bytes, nullptr);
+        memcpy(e->data(), &made_now, bytes);        /* fits: the block is many times the longest program */
+    }
+    p = (const VpProgram*)e->data();
+
+    Loaded* at = nullptr;
+    for (Loaded& l : made.loaded)
+        if (l.n && l.serial == e->serial) at = &l;
+    if (!at) {
+        gx_stats.vp_uploads++;
+        if (made.load_at + p->n > VP_MAX_INSNS) made.load_at = 0;
+        const unsigned from = made.load_at, to = from + p->n;
+        for (Loaded& l : made.loaded) {
+            if (l.n && l.start < to && l.start + l.n > from) l.n = 0;
+            if (!l.n && !at) at = &l;
+        }
+        if (!at) at = &made.loaded[0];
+        *at = Loaded{e->serial, (uint8_t)from, (uint8_t)p->n};
+        made.load_at = (uint8_t)to;
+        method(0x1E9C, from);
+        for (unsigned i = 0; i < p->n * 4u; i++) {
+            if (!(i & 31)) close_run();             /* 32 words of window, then from its start again */
+            method(0x0B00 + (i & 31) * 4, p->words[i]);
+        }
+    }
+    if (made.start != at->start) method(0x1EA0, made.start = at->start);
+
+    /* constants it reads and the GPU doesn't have */
+    uint32_t want[6];
+    for (unsigned i = 0; i < 6; i++) want[i] = p->reads[i];
+    if (v.key.xform == VPM_PALETTE) {               /* slot 0 stands for all that are in use */
+        static const uint8_t bases[2] = {VPC_POS, VPC_NRM};
+        for (const unsigned base : bases) {
+            unsigned read = 0;
+            for (unsigned i = 0; i < 3; i++) read |= (want[(base + i) >> 5] >> ((base + i) & 31) & 1) << i, want[(base + i) >> 5] &= ~(1u << ((base + i) & 31));
+            for (unsigned slot = 0; slot < SLOTS; slot++)
+                for (unsigned i = 0; i < 3; i++)
+                    if (made.slots >> slot & 1 && read >> i & 1) want[(base + slot * 3 + i) >> 5] |= 1u << ((base + slot * 3 + i) & 31);
+        }
+    }
+    unsigned after = ~0u, run = 0;                  /* the row the load pointer is at; rows since it was set */
+    for (unsigned w = 0; w < 6; w++)
+        for (uint32_t left = want[w] & stale[w]; left; left &= left - 1) {
+            const unsigned r = w * 32 + (unsigned)__builtin_ctz(left);
+            if (r != after) method(0x1EA4, r), run = 0;
+            for (unsigned i = 0; i < 4; i++) method(0x0B80 + (run & 7) * 16 + i * 4, as_word(rows[r][i]));
+            after = r + 1, run++;
+            stale[w] &= ~(1u << (r & 31));
+        }
+}
+
+void send_raster() {
+    const uint32_t* const b = hw.bp;
+    static const uint32_t cull[4] = {0x0404, 0x0405, 0x0404, 0x0408};     /* the register's order: none, back, front, both */
+    const uint32_t c = bits(b[0], 14, 2);
+    set<0x0308>(c != 0);
+    if (c) set<0x039C>(cull[c]);
+    const Target& t = hw.target;
+    /* scissor registers count from 342, like the viewport's offsets */
+    const int ox = (int)bits(b[0x59], 0, 10) * 2, oy = (int)bits(b[0x59], 10, 10) * 2;
+    const float x0 = t.x + (float)((int)bits(b[0x20], 12, 11) - ox) * t.sx, y0 = t.y + (float)((int)bits(b[0x20], 0, 11) - oy) * t.sy;
+    const float x1 = t.x + (float)((int)bits(b[0x21], 12, 11) + 1 - ox) * t.sx, y1 = t.y + (float)((int)bits(b[0x21], 0, 11) + 1 - oy) * t.sy;
+    const auto edge = [](float v, int limit) { return v <= 0 ? 0 : v >= (float)limit ? limit : (int)(v + 0.5f); };
+    const int l = edge(x0, t.width), r = edge(x1, t.width), top = edge(y0, t.height), bottom = edge(y1, t.height);
+    made.scissor_empty = l >= r || top >= bottom;
+    if (!made.scissor_empty)
+        for (unsigned i = 0; i < 8; i++) set_n<0x02C0>(i, (uint32_t)l | (uint32_t)(r - 1) << 16);   /* a pixel in any of the eight passes */
+    if (!made.scissor_empty)
+        for (unsigned i = 0; i < 8; i++) set_n<0x02E0>(i, (uint32_t)top | (uint32_t)(bottom - 1) << 16);
+    /* both count sixths of a pixel, the NV2A eighths */
+    set<0x0380>((bits(b[0x22], 0, 8) * 8 + 3) / 6);
+    set<0x043C>((bits(b[0x22], 8, 8) * 8 + 3) / 6);
+    set<0x0310>(t.dither && bits(b[0x41], 2, 1));
+}
+
+void send_words(unsigned index) {
+    using namespace tev;
+    const Pass& p = pass_of(index);
+    const PassVp& v = made.vp[index];
+
+    /* alpha compare, depth, blending */
+    set<0x0300>(p.afunc != 7);
+    if (p.afunc != 7) {
+        set<0x033C>(0x200u + p.afunc);
+        set<0x0340>(p.aref);
+        if (bits(hw.bp[0x43], 6, 1) && p.flags & kZWrite) note(N_z_before_tex, hw.bp[0xF3]);
+    }
+    set<0x030C>(p.flags & kZTest ? 1 : 0);
+    if (p.flags & kZTest) set<0x0354>(0x200u + p.zfunc);
+    set<0x035C>(p.flags & kZWrite ? 1 : 0);
+    set<0x0358>((p.flags & kColorWrite ? 0x00010101u : 0) | (p.flags & kAlphaWrite ? 0x01000000u : 0));
+    static const uint16_t src[8] = {0, 1, 0x306, 0x307, 0x302, 0x303, 0x304, 0x305};
+    static const uint16_t dst[8] = {0, 1, 0x300, 0x301, 0x302, 0x303, 0x304, 0x305};
+    const bool blend = p.blend == kBlendBlend || p.blend == kBlendSubtract;
+    set<0x0304>(blend);
+    if (blend) {
+        const bool subtract = p.blend == kBlendSubtract;         /* destination - source, factors ignored */
+        set<0x0344>(subtract ? 1 : src[p.blend_fac & 7]);
+        set<0x0348>(subtract ? 1 : dst[p.blend_fac >> 4 & 7]);
+        set<0x0350>(subtract ? 0x800B : 0x8006);
+    }
+    set<0x17BC>(p.blend == kBlendLogic);
+    if (p.blend == kBlendLogic) set<0x17C0>(0x1500u + bits(hw.bp[0x41], 12, 4));
+
+    /* combiners */
+    for (unsigned i = 0; i < p.ncombiners; i++) {
+        set_n<0x0260>(i, p.alpha_icw[i]);
+        set_n<0x0AC0>(i, p.color_icw[i]);
+        set_n<0x0AA0>(i, p.alpha_ocw[i]);
+        set_n<0x1E40>(i, p.color_ocw[i]);
+    }
+    set<0x1E60>(p.control);
+    uint32_t cw0 = p.cw0, cw1 = p.cw1;
+    if (made.fog_on) fog_words(p, &cw0, &cw1);
+    set<0x0288>(cw0);
+    set<0x028C>(cw1);
+    set<0x02A4>(made.fog_on);
+    if (made.fog_on) {
+        const uint32_t f = hw.bp[0xF2];                          /* blue in the low byte; the method wants red there */
+        set<0x02A8>(bits(f, 16, 8) | (f & 0xFF00) | (f & 0xFF) << 16 | 0xFF000000u);
+    }
+    const auto constant = [](uint16_t rgb, uint16_t a) {
+        uint8_t c[4] = {0, 0, 0, 0};
+        if (rgb) load_const(rgb, hw.reg, hw.konst, c);
+        if (a) load_const(a, hw.reg, hw.konst, c);
+        return (uint32_t)c[3] << 24 | (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
+    };
+    for (unsigned i = 0; i < p.ncombiners; i++) {
+        if (p.cref[i][0] | p.cref[i][1]) set_n<0x0A60>(i, constant(p.cref[i][0], p.cref[i][1]));
+        if (p.cref[i][2] | p.cref[i][3]) set_n<0x0A80>(i, constant(p.cref[i][2], p.cref[i][3]));
+    }
+    if (p.fref[0] | p.fref[1]) set<0x1E20>(constant(p.fref[0], p.fref[1]));
+    if (p.fref[2] | p.fref[3]) set<0x1E24>(constant(p.fref[2], p.fref[3]));
+
+    /* textures */
+    uint32_t stages = 0;
+    for (unsigned u = 0; u < kMaxUnits; u++) {
+        if (p.unit[u] == kNoTex) {
+            set_n<0x1B0C>(u * 16, 0);
+            continue;
+        }
+        const Texture& t = made.tex[p.unit[u] & 7];
+        set_n<0x1B00>(u * 16, t.offset);
+        set_n<0x1B04>(u * 16, t.format);
+        set_n<0x1B08>(u * 16, t.address);
+        set_n<0x1B0C>(u * 16, t.control0);
+        if (t.rect) set_n<0x1B10>(u * 16, t.control1), set_n<0x1B1C>(u * 16, t.rect);
+        set_n<0x1B14>(u * 16, t.filter);
+        stages |= 1u << u * 5;                                   /* 2D, divided by q */
+    }
+    set<0x1E70>(stages);
+
+    if (made.units_dirty || program->npasses > 1) put_units(p, v);
+}
+
+void send_pass(unsigned index) {
+    if (made.words_dirty || made.units_dirty || program->npasses > 1) send_words(index);
+    send_program(made.vp[index]);
+}
+
+/* ---- primitives ---- */
+
+enum { NV_POINTS = 1, NV_LINES, NV_LINE_LOOP, NV_LINE_STRIP, NV_TRIANGLES, NV_STRIP, NV_FAN, NV_QUADS };
+struct Prim { uint8_t nv, each, first; };   /* each: vertices of a separate primitive, 0: connected. first: vertices of the first */
+const Prim& prim_of(unsigned gx) {
+    static const Prim p[8] = {{NV_QUADS, 4, 4}, {NV_QUADS, 4, 4}, {NV_TRIANGLES, 3, 3}, {NV_STRIP, 0, 3},
+                              {NV_FAN, 0, 3}, {NV_LINES, 2, 2}, {NV_LINE_STRIP, 0, 2}, {NV_POINTS, 1, 1}};
+    return p[gx >> 3 & 7];
+}
+
+void push_draw(uint32_t nv, uint32_t first, uint32_t count) {
+    const uint32_t n = (count + 255) / 256;
+    close_run();
+    chunk(n + 5);
+    raw(1u << 18 | 0x17FC), raw(nv);
+    raw(0x40000000u | n << 18 | 0x1810);
+    for (uint32_t left = count; left; first += 256) {
+        const uint32_t k = left < 256 ? left : 256;
+        raw((k - 1) << 24 | first);
+        left -= k;
+    }
+    raw(1u << 18 | 0x17FC), raw(0);
+}
+
+void push_pending() {
+    const Pending d = pending;
+    pending.count = 0;
+    push_draw(d.prim, d.first, d.count);
+}
+
+/* Primitive i of a draw by itself */
+void push_one(const Prim& p, uint32_t first, uint32_t i) {
+    if (p.each) return push_draw(p.nv, first + i * p.each, p.each);
+    if (p.nv == NV_LINE_STRIP) return push_draw(NV_LINES, first + i, 2);
+    /* odd triangles of a strip turn the other way */
+    const uint32_t a = p.nv == NV_FAN ? first : first + i + (i & 1), b = p.nv == NV_FAN ? first + i + 1 : first + i + !(i & 1);
+    const uint32_t c = first + i + 2;
+    close_run();
+    chunk(8);
+    raw(1u << 18 | 0x17FC), raw(NV_TRIANGLES);
+    raw(1u << 18 | 0x1800), raw(a | b << 16);
+    raw(1u << 18 | 0x1808), raw(c);
+    raw(1u << 18 | 0x17FC), raw(0);
+}
+
+/* Ready-made words, one run of data at a time: the driver may put a jump between two chunks, and the GPU doesn't
+ * take one inside a run. */
+void push_words(const uint32_t* w, uint32_t n) {
+    close_run();
+    while (n > 1) {
+        uint32_t head = *w++, left = head >> 18 & 0x7FF;
+        if (left > --n) left = n;
+        n -= left;
+        while (left) {
+            const uint32_t k = left < kMaxRoom ? left : kMaxRoom - 1u;
+            chunk(k + 1);
+            raw((head & ~(0x7FFu << 18)) | k << 18);
+            memcpy(out.p, w, k * 4);
+            out.p += k, w += k, left -= k;
+            gx_stats.words += k;
+            if (!(head >> 30)) head += k * 4;              /* else every word goes to the same method */
+        }
+    }
+}
+
+/* Lines and points can add a fraction to the coordinates of their far corners, for textured sprites. */
+void look_at_offsets(unsigned prim) {
+    const uint32_t lp = hw.bp[0x22];
+    const bool point = prim == GX_POINTS;
+    if (!bits(lp, point ? 19 : 16, 3)) return;
+    for (unsigned c = 0; c < 8; c++)
+        if (bits(hw.bp[0x30 + c * 2], point ? 19 : 18, 1)) return note(N_tex_offsets, prim, lp, c);
+}
+
+void send_vertices(const Source& s, uint32_t* first) {
+    uint32_t base = s.gpu;
+    *first = 0;
+    /* keep the arrays where they are and count from there, if the new vertices line up with the old ones */
+    if (s.prim && made.vb_valid && s.stride == made.vb_stride && s.gpu >= made.vb_base) {
+        const uint32_t off = s.gpu - made.vb_base;
+        if (off % s.stride == 0 && off / s.stride + s.count <= 0xFFFF) base = made.vb_base, *first = off / s.stride;
+    }
+    if (ring.moved) {
+        method(0x1710, 0);        /* BREAK_VERTEX_BUFFER_CACHE: it goes by address */
+        ring.moved = false;
+    }
+    made.vb_base = base;
+    made.vb_stride = s.stride;
+    made.vb_valid = true;
+    for (unsigned i = 0; i < 16; i++)
+        set_n<0x1760>(i, s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
+    for (unsigned i = 0; i < 16; i++)
+        if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
+}
+
+/* ---- everything a draw needs, worked out ---- */
+
+void read_ztexture() {
+    const uint32_t f4 = hw.bp[0xF4], f5 = hw.bp[0xF5], op = bits(f5, 2, 2);
+    float z = -1;
+    if (op) {
+        bool constant = false;
+        /* the texture is the last stage's. The game has one use: a 4x4 texture of one depth, to clear with a quad */
+        const unsigned last = bits(hw.bp[0], 10, 4), map = hw.bp[0x28 + last / 2] >> (last & 1 ? 12 : 0) & 7;
+        const uint32_t size = hw.bp[map_reg(0x88, map)];
+        const uint32_t* const w = (const uint32_t*)hw.image[map];
+        if (op == GX_ZT_REPLACE && (f5 & 3) == 2 && (size & 0xFFFFFF) == (3u | 3u << 10 | 6u << 20) && w && !((uintptr_t)w & 3)) {
+            constant = (w[0] & 0xFFFF) == w[0] >> 16 && (w[8] & 0xFFFF) == w[8] >> 16;
+            for (unsigned i = 1; i < 8; i++) constant &= w[i] == w[0] && w[8 + i] == w[8];
+            /* 16 pairs of (unused, high), then 16 of (middle, low), written as words by the game */
+            z = (float)(((w[0] & 0xFF) << 16 | (w[8] & 0xFFFF)) + (f4 & 0xFFFFFF)) * (1.0f / 16777215.0f);
+        }
+        if (!constant) z = -1, note(N_ztexture, op, f5 & 3, f4);
+    }
+    if (z != made.ztex) made.ztex = z, hw.dirty |= D_VIEW | D_FOG;
+}
+
+/* Works out what changed and sends what doesn't depend on the pass. False: there is nothing to draw with. */
+bool resolve(const Source& s) {
+    bool passes = false;          /* the vertex programs' keys have to be made again */
+    if (!made.valid) {
+        memset(&made.vs, 0, sizeof made.vs);
+        made.valid = true;
+        made.ztex = -1;
+        passes = true;
+    }
+    uint8_t fraction[9] = {};
+    if (s.tex_frac) memcpy(fraction, s.tex_frac, 8);
+    if (s.attrs != made.attrs || s.pos_frac != made.pos_frac || memcmp(fraction, made.tex_frac, 8)) {
+        made.attrs = s.attrs;
+        made.pos_frac = s.pos_frac;
+        memcpy(made.tex_frac, fraction, 8);
+        hw.dirty |= D_TEXGEN;
+        made.k_dirty = passes = true;
+    }
+    made.slots = s.slots;
+    if (hw.dirty & (D_TEV | D_REG | D_RASTER | D_FOG | D_ZTEX)) made.words_dirty = true;
+
+    if (hw.dirty & (D_ZTEX | D_TEX)) read_ztexture();        /* D_TEX: its texture may have changed */
+    if (hw.dirty & D_FOG) {
+        const bool on = bits(hw.bp[0xF1], 21, 3) != 0;
+        if (on != made.fog_on) made.fog_on = on, hw.dirty |= D_TEV;
+        passes = true;            /* its curve and range adjustment are in the key */
+    }
+    if (hw.dirty & D_REG && classes_changed()) hw.dirty |= D_TEV;
+
+    const bool textures = hw.dirty & D_TEX && hw.tex_dirty & made.maps;
+    if (hw.dirty & D_TEV || textures || !program) {
+        made.words_dirty = true;
+        const tev::Program* const old = program;
+        read_tev();
+        for (unsigned m = 0; m < 8; m++)
+            if (made.maps & hw.tex_dirty & 1u << m) resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+        apply_textures();
+        program = find_program();
+        if (!program) return false;
+        if (program != old || hw.dirty & D_TEV) passes = true;
+    }
+    if (hw.dirty & (D_TEXGEN | D_TEXMTX)) {
+        for (unsigned n = 0; n < 8; n++) read_texgen(n);
+        made.units_dirty = passes = true;
+    }
+    if (hw.dirty & D_CHAN) read_channels(), passes = true;
+    if (hw.dirty & (0xFFu * D_LIGHT)) {
+        const uint8_t a = made.vs.ang_one, k = made.vs.dist_one;
+        for (unsigned n = 0; n < 8; n++)
+            if (hw.dirty & D_LIGHT << n) put_light(n);
+        if (a != made.vs.ang_one || k != made.vs.dist_one) passes = true;
+    }
+    if (hw.dirty & D_COLOR)
+        put_rows(VPC_CHAN, 4, [] {
+            for (unsigned c = 0; c < 2; c++)
+                for (unsigned amb = 0; amb < 2; amb++) {
+                    const uint32_t v = swap32(hw.xf[(amb ? 0x0A : 0x0C) + c]);        /* red first in memory */
+                    vp_put_color(rows, (int)(VPC_CHAN + c * 2 + amb), (const uint8_t*)&v);
+                }
+        });
+    if (made.k_dirty) put_rows(VPC_K, 1, [] { vp_put_k(rows, made.pos_frac, 1); }), made.k_dirty = false;
+    if (hw.dirty & (D_VIEW | D_FOG)) {
+        float far;
+        put_view(&far);
+        if (made.fog_on) {
+            const Fog& f = hw_fog_now();
+            put_rows(VPC_FOG, 3, [&] {
+                made.fog_flat = vp_put_fog(rows, f.type, f.start, f.end, f.near, f.far, hw.target.zmax, far);
+            });
+        }
+        if (made.ztex >= 0) put_constant_depth(made.ztex * hw.target.zmax);
+        passes = true;
+    }
+    if (s.attrs & GXB_GX_PNMTXIDX) {
+        for (unsigned i = 0; i < SLOTS; i++)
+            if (s.slots >> i & 1) put_slot(i, i < 10 ? i * 3 : 0xFE);
+    } else {
+        put_slot(0, hw.mtx_index[0] & 63);
+    }
+    if (passes) resolve_vp(), made.units_dirty = true;
+    if (hw.dirty & D_RASTER) send_raster();
+    hw.dirty = hw.tex_dirty ? D_TEX : 0;
+    return !made.scissor_empty;
+}
+
+} /* namespace */
+
+bool draw_ready() {
+    if (!hw.drv || !tev_cache.ready()) {
+        note(hw.drv ? N_no_caches : N_no_driver);
+        return false;
+    }
+    return true;
+}
+
+void draw(const Source& s) {
+    if (!draw_ready()) return;
+    if (!s.words) {
+        if (s.count < prim_of(s.prim).first) return;       /* GX draws nothing either */
+        if (s.prim >= GX_LINES) look_at_offsets(s.prim);
+    }
+    if (!made.setup_done) setup(), made.setup_done = true;
+    if (!resolve(s)) {
+        gx_stats.dropped++;
+        return done();
+    }
+    gx_stats.draws++;
+    gx_stats.vertices += s.count;
+    uint32_t first;
+    send_vertices(s, &first);
+    const Prim& p = prim_of(s.prim);
+    const unsigned passes = program->npasses;
+    if (s.words) {
+        for (unsigned i = 0; i < passes; i++) {
+            send_pass(i);
+            if (pending.count) push_pending();
+            push_words(s.words, s.nwords);
+        }
+        if (program->overlap) note(N_tev_overlap, s.nwords, made.state_hash);
+    } else {
+        const uint32_t n = p.each ? s.count / p.each : s.count - p.first + 1;     /* primitives */
+        if (passes > 1 && program->overlap && n > 1 && n <= 16) {
+            /* the passes of one primitive before the next one, as GX blends */
+            for (uint32_t k = 0; k < n; k++)
+                for (unsigned i = 0; i < passes; i++) send_pass(i), push_one(p, first, k);
+        } else {
+            if (passes > 1 && program->overlap && n > 1) note(N_tev_overlap, s.count, made.state_hash);
+            for (unsigned i = 0; i < passes; i++) {
+                send_pass(i);
+                const uint32_t count = p.each ? n * p.each : s.count;
+                if (passes == 1 && pending.count && p.each && pending.prim == p.nv && pending.first + pending.count == first) {
+                    pending.count += count;
+                    gx_stats.joined++;
+                } else {
+                    if (pending.count) push_pending();
+                    pending = Pending{p.nv, first, count};
+                }
+                if (passes > 1) push_pending();
+            }
+        }
+    }
+    made.units_dirty = made.words_dirty = false;
+    done();
+}
+
+void draw_flush() {
+    if (!pending.count || !hw.drv) return;
+    push_pending();
+    done();
+}
+
+void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
+    /* GX clears what the update switches let it write */
+    const uint32_t mode = hw.bp[0x41];
+    uint32_t what = 0;
+    if (bits(mode, 3, 1)) what |= 0x70;
+    if (bits(mode, 4, 1)) what |= 0x80;
+    if (bits(hw.bp[0x40], 4, 1)) what |= 3;     /* depth, and stencil with it: GX has none */
+    if (!what || !hw.drv || !c.w || !c.h) return;
+    draw_flush();
+    method(0x1D98, c.x | (uint32_t)(c.x + c.w - 1) << 16);
+    method(0x1D9C, c.y | (uint32_t)(c.y + c.h - 1) << 16);
+    if (what & 3) method(0x1D8C, hw.target.zmax > 65535.0f ? depth << 8 : depth >> 8);
+    if (what & 0xF0) method(0x1D90, rgba >> 8 | rgba << 24);
+    method(0x1D94, what);
+    method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
+    done();
+}
+
+void gx_state_lost() {
+    memset(known, 0, sizeof known);
+    memset(stale, 0xFF, sizeof stale);
+    memset(made.loaded, 0, sizeof made.loaded);
+    made.start = ~0u;
+    made.setup_done = made.vb_valid = false;
+    made.words_dirty = true;
+    hw.dirty |= D_RASTER;
+}
+
+void gx_constants_lost(unsigned row, unsigned n) {
+    for (; n-- && row < 192; row++) stale[row >> 5] |= 1u << (row & 31);
+}
+
+void draw_reset() {
+    pending.count = 0;
+    out = Push{};
+    out.next = 1;
+    memset(&ring, 0, sizeof ring);
+    memset(rows, 0, sizeof rows);
+    memset(&made, 0, sizeof made);
+    program = nullptr;
+    gx_state_lost();
+}
+
+bool draw_setup(uint8_t* mem, uint32_t size) {
+    const uint32_t skip = (uint32_t)(-(uintptr_t)mem & 15);
+    if (!mem || size < (uint32_t)kFifoUsed + skip) return false;
+    mem += skip;
+    work = (VpWork*)mem;
+    mem += sizeof(VpWork);
+    tev_cache.init(mem, 48 * 1024 - 16, tev_evicted);
+    vp_cache.init(mem + 48 * 1024 - 16, 40 * 1024, vp_evicted);
+    return true;
+}
+
+void gx_set_census(void (*line)(const char*)) { census = line; }
+void gx_census_flush() {
+    tev_cache.each([](Entry* e) {
+        if (e->kind != K_PROGRAM) return;
+        tev::State s;
+        memset(&s, 0, sizeof s);
+        memcpy(&s, e->key(), e->key_size);
+        log_state(s, e->count, e->name);
+        e->count = 0;
+    });
+}
+
+/* ---- the ring ---- */
+
+bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
+    const Driver& d = *hw.drv;
+    const uint32_t segment = d.ring_size / SEGMENTS;
+    if (bytes > d.ring_size / 2) {
+        note(N_ring_too_small, bytes, d.ring_size);
+        return false;
+    }
+    (void)stride;
+    uint32_t at = ring.at;
+    const bool wrapped = at + bytes > d.ring_size;
+    if (wrapped) at = 0;
+    const unsigned from = at / segment, to = (at + bytes - 1) / segment;
+    unsigned mine = 0;            /* the segments of this draw, which isn't pushed yet */
+    for (unsigned i = from; i <= to; i++) mine |= 1u << i;
+    if (const unsigned left = wrapped ? ring.open : ring.open & ~mine) {
+        /* everything that reads the segments left behind has been drawn */
+        draw_flush();
+        const uint32_t f = d.fence();
+        for (unsigned i = 0; i < SEGMENTS; i++)
+            if (left >> i & 1) ring.fence[i] = f;
+        ring.waiting |= (uint8_t)left;
+        ring.open &= (uint8_t)~left;
+    }
+    for (unsigned i = from; i <= to; i++) {
+        if (ring.open >> i & 1) continue;
+        if (ring.waiting >> i & 1 && !d.passed(ring.fence[i])) {
+            gx_stats.ring_waits++;
+            d.wait(ring.fence[i]);
+        }
+        ring.waiting &= (uint8_t)~(1u << i);
+        ring.open |= (uint8_t)(1u << i);
+        ring.moved = true;
+    }
+    ring.at = at + bytes;
+    gx_stats.ring_bytes += bytes;
+    span->cpu = d.ring + at;
+    span->gpu = d.ring_gpu + at;
+    return true;
+}
+
+} /* namespace gx */
+} /* namespace gxb */
