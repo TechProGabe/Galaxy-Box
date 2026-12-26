@@ -175,7 +175,8 @@ Little-endian 32-bit words, packed in batch order with no gaps:
 | `addTexMtxIndexInDL`, `addTexMtxIndexInVcd`, `downFracVtx` | do nothing |
 
 Loops over groups (`J3DShape`, `J3DModelX::shapeDrawFast`, `NormalMapBase::drawShape`) keep their form. Code that loads slots by hand and draws group 0
-(`KirairaChain`, `PlantLeaf`, `ShadowVolumeFlatModel`) works while its model has one batch; G06 should assert that.
+(`KirairaChain`, `PlantLeaf`, `ShadowVolumeFlatModel`) works while its model has one batch. `gxb::model::check_one_batch` ends the program
+with the model's name if it has more: the matrices are loaded once, by the game, so the other batches would have none.
 
 **Order of work for a shape**, after its material:
 

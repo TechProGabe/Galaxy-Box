@@ -41,7 +41,8 @@ texture coordinate generators, so G06 calls it once after creating a material. A
 
 **Checked again on the console.** J3D checks nothing, so its loaders first call `gxb::model::check_model` and `check_animation` (`src/sdk/model/check.cpp`): one walk over
 tables, counts and numbers. A damaged file ends the program with the block's name instead of a crash later. It refuses a little more than the PC tool: a material or
-shape that isn't in `INF1`'s list or is there twice, 255 stages, a cull mode, filter or `bool` out of range, flags 0x10 and 0x100 in `INF1`. All of these make the Wii's code
+shape that isn't in `INF1`'s list or is there twice, 255 stages, a cull mode, filter or `bool` out of range, flags 0x10 and 0x100 in `INF1`,
+fog whose near plane is behind the camera, fewer blended matrices than envelopes, a new material whose number is below one before it. All of these make the Wii's code
 read or write outside its memory too, so no real file should have them. That is a guess until a real disc has been through it.
 
 **Indirect data** (`MAT3` + 0x18) is one record per material, not per init data entry, and is only there if its offset is more than 4 past the name table's,
