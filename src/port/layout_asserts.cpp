@@ -8,7 +8,7 @@
 // Sizes and offsets are the ones in Petari's comments. The nw4r types have none there; for those they follow from the
 // readers' strides and the file format. A type with a `bool` in it is safe only if the pack stores 0 or 1.
 //
-// Not here: archives are read as the list in docs/prep-tool.md (below), not as RARC. Meshes have their own checks in
+// Not here: archives have a list of the prep tool's instead of RARC, see src/sdk/dvd/archive.h. Meshes have their own checks in
 // include/gxb/mesh.h. Movies (THP) stay big-endian and belong to src/sdk/thp/. JPAResourceHeader and CMapInfoScan are
 // declared inside their .cpp files and checked there.
 #ifdef GXB_GAME_BUILD
@@ -457,46 +457,6 @@ LAYOUT(SaveDataFileHeader, 0x10, F(mCheckSum, 0x0) F(mVersion, 0x4) F(mUserFileI
 LAYOUT(SaveDataFileInfo, 0x10, F(mName, 0x0) F(mOffset, 0xC));
 LAYOUT(SaveDataFile, 0x20, F(mHeader, 0x0) F(mInfo, 0x10));
 LAYOUT(BinaryDataChunkHolderChunkData, 0x10, F(mSignature, 0x0) F(mHash, 0x4) F(mChunkSize, 0x8) F(mData, 0xC));
-
-// Archives: the list the prep tool writes instead of RARC (docs/prep-tool.md, "Archives"). Nothing reads it yet.
-// S06 should move these to the header it reads them with.
-
-struct ArchiveList {
-    char magic[4];
-    u16 version;
-    u16 folder_count;
-    u16 entry_count;
-    u16 part_count;
-    u32 names_size;
-    u32 sectors;
-    u32 root_name;
-    u32 cpu_size;
-    u32 gpu_size;
-};
-LAYOUT(ArchiveList, 32, F(names_size, 0x0C) F(gpu_size, 0x1C));
-
-struct ArchiveFolder {
-    u32 tag;
-    u16 first_entry;
-    u16 entry_count;
-    u16 wii_count;
-    u16 reserved;
-};
-LAYOUT(ArchiveFolder, 12, F(wii_count, 0x08));
-
-struct ArchiveEntry {
-    u32 name_hash;
-    u32 name;
-    u32 size;
-    union {
-        u32 sector;
-        void* address;
-    } data;
-    u16 id;
-    u8 attr;
-    u8 flags;
-};
-LAYOUT(ArchiveEntry, 20, F(data, 0x0C) F(id, 0x10) F(flags, 0x13));
 
 // Alignment and member types the layouts above lean on. Some x86 targets align 8-byte types to 4.
 

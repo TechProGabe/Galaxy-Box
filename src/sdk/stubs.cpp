@@ -44,32 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- S06: disc and archives (23) ---
-
-GXB_STUB(ARCChangeDir) BOOL ARCChangeDir(ARCHandle*, const char*) { said_ARCChangeDir(); return 0; }
-GXB_STUB(ARCClose) BOOL ARCClose(ARCFileInfo*) { said_ARCClose(); return 0; }
-GXB_STUB(ARCCloseDir) BOOL ARCCloseDir(ARCDir*) { said_ARCCloseDir(); return 0; }
-GXB_STUB(ARCConvertPathToEntrynum) s32 ARCConvertPathToEntrynum(ARCHandle*, const char*) { said_ARCConvertPathToEntrynum(); return -1; }  // not found; 0 is the root folder
-GXB_STUB(ARCFastOpen) BOOL ARCFastOpen(ARCHandle*, s32, ARCFileInfo*) { said_ARCFastOpen(); return 0; }
-GXB_STUB(ARCGetLength) u32 ARCGetLength(ARCFileInfo*) { said_ARCGetLength(); return 0; }
-GXB_STUB(ARCGetStartAddrInMem) void* ARCGetStartAddrInMem(ARCFileInfo*) { said_ARCGetStartAddrInMem(); return nullptr; }
-GXB_STUB(ARCInitHandle) BOOL ARCInitHandle(void*, ARCHandle*) { said_ARCInitHandle(); return 0; }
-GXB_STUB(ARCOpenDir) BOOL ARCOpenDir(ARCHandle*, const char*, ARCDir*) { said_ARCOpenDir(); return 0; }
-GXB_STUB(ARCReadDir) BOOL ARCReadDir(ARCDir*, ARCDirEntry*) { said_ARCReadDir(); return 0; }
-GXB_STUB(DVDCancel) s32 DVDCancel(DVDCommandBlock*) { said_DVDCancel(); return 0; }
-GXB_STUB(DVDClose) BOOL DVDClose(DVDFileInfo*) { said_DVDClose(); return 0; }
-GXB_STUB(DVDCloseDir) BOOL DVDCloseDir(DVDDir*) { said_DVDCloseDir(); return 0; }
-GXB_STUB(DVDConvertPathToEntrynum) s32 DVDConvertPathToEntrynum(const char*) { said_DVDConvertPathToEntrynum(); return -1; }  // not found; 0 is the root folder
-GXB_STUB(DVDFastOpen) BOOL DVDFastOpen(s32, DVDFileInfo*) { said_DVDFastOpen(); return 0; }
-GXB_STUB(DVDGetCommandBlockStatus) s32 DVDGetCommandBlockStatus(const DVDCommandBlock*) { said_DVDGetCommandBlockStatus(); return 0; }
-GXB_STUB(DVDGetDriveStatus) s32 DVDGetDriveStatus() { said_DVDGetDriveStatus(); return 0; }
-GXB_STUB(DVDInit) void DVDInit() { said_DVDInit(); }
-GXB_STUB(DVDOpen) BOOL DVDOpen(const char*, DVDFileInfo*) { said_DVDOpen(); return 0; }
-GXB_STUB(DVDOpenDir) BOOL DVDOpenDir(const char*, DVDDir*) { said_DVDOpenDir(); return 0; }
-GXB_STUB(DVDReadAsyncPrio) BOOL DVDReadAsyncPrio(DVDFileInfo*, void*, s32, s32, DVDCallback, s32) { said_DVDReadAsyncPrio(); return 0; }
-GXB_STUB(DVDReadDir) BOOL DVDReadDir(DVDDir*, DVDDirEntry*) { said_DVDReadDir(); return 0; }
-GXB_STUB(DVDReadPrio) s32 DVDReadPrio(DVDFileInfo*, void*, s32, s32, s32) { said_DVDReadPrio(); return -3; }  // canceled: with any other error the game tries again forever
-
 // --- S07: saves (9) ---
 
 GXB_STUB(NANDCheck) s32 NANDCheck(u32, u32, u32*) { said_NANDCheck(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked

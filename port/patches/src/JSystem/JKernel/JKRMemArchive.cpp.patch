@@ -1,7 +1,134 @@
 diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemArchive.cpp
 --- a/src/JSystem/JKernel/JKRMemArchive.cpp
 +++ b/src/JSystem/JKernel/JKRMemArchive.cpp
-@@ -222,7 +222,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
+@@ -19,7 +19,7 @@ JKRMemArchive::JKRMemArchive(long entryNum, EMountDirection mountDir) : JKRArchi
+     }
+ 
+     mLoaderType = RARC_MAGIC;
+-    mLoaderName = mStringTable + mDirs->mNameOffset;
++    mLoaderName = mStringTable + mInfoBlock->mRootName;
+ 
+     prependVolumeList(&mLoaderLink);
+ 
+@@ -54,7 +54,7 @@ void JKRMemArchive::fixedInit(long entryNum) {
+ }
+ 
+ bool JKRMemArchive::mountFixed(void* a1, JKRMemBreakFlag breakFlag) {
+-    if (check_mount_already(reinterpret_cast< s32 >(a1)) != nullptr) {
++    if (a1 == nullptr || check_mount_already(reinterpret_cast< s32 >(a1)) != nullptr) {
+         return false;
+     }
+ 
+@@ -64,11 +64,10 @@ bool JKRMemArchive::mountFixed(void* a1, JKRMemBreakFlag breakFlag) {
+         return false;
+     }
+ 
+-    SDIDirEntry* firstDir = mDirs;
+     char* stringTable = mStringTable;
+ 
+     mLoaderType = RARC_MAGIC;
+-    mLoaderName = stringTable + firstDir->mNameOffset;
++    mLoaderName = stringTable + mInfoBlock->mRootName;
+ 
+     prependVolumeList(&mLoaderLink);
+ 
+@@ -88,51 +87,32 @@ bool JKRMemArchive::open(long entryNum, EMountDirection mountDir) {
+     _6C = false;
+     mMountDir = mountDir;
+ 
+-    if (mountDir == MOUNT_DIRECTION_1) {
+-        u32 size;
+-
+-        void* pData = JKRDvdRipper::loadToMainRAM(entryNum, nullptr, EXPAND_SWITCH_UNKNOWN1, 0, mHeap, JKRDvdRipper::ALLOC_DIRECTION_FORWARD, 0,
+-                                                  reinterpret_cast< int* >(&_5C), &size);
+-
+-        mHeader = reinterpret_cast< RarcHeader* >(pData);
+-
+-        if (pData != nullptr) {
+-            DCInvalidateRange(pData, size);
+-        }
+-    } else {
+-        u32 size;
+-
+-        void* pData = JKRDvdRipper::loadToMainRAM(entryNum, nullptr, EXPAND_SWITCH_UNKNOWN1, 0, mHeap, JKRDvdRipper::ALLOC_DIRECTION_BACKWARD, 0,
+-                                                  reinterpret_cast< int* >(&_5C), &size);
+-
+-        mHeader = reinterpret_cast< RarcHeader* >(pData);
+-
+-        if (pData != nullptr) {
+-            DCInvalidateRange(pData, size);
+-        }
+-    }
++    mHeader = reinterpret_cast< RarcHeader* >(gxbLoadArchive(entryNum, mHeap, mountDir == MOUNT_DIRECTION_1));
++    _5C = 0;
+ 
+     if (mHeader == nullptr) {
+         mMountMode = MOUNT_MODE_0;
+     } else {
+-        mInfoBlock = reinterpret_cast< RarcInfoBlock* >(reinterpret_cast< u8* >(mHeader) + mHeader->mHeaderSize);
+-        mDirs = reinterpret_cast< SDIDirEntry* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mDirOffset]);
+-        mFiles = reinterpret_cast< SDIFileEntry* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mFileOffset]);
+-        mStringTable = reinterpret_cast< char* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mStringTableOffset]);
+-        mFileDataStart = reinterpret_cast< u8* >(mHeader->mFileDataOffset + (reinterpret_cast< u32 >(mHeader) + mHeader->mHeaderSize));
++        openList();
+         _6C = true;
+     }
+ 
+     return mMountMode != MOUNT_MODE_0;
+ }
+ 
++void JKRMemArchive::openList() {
++    mInfoBlock = reinterpret_cast< RarcInfoBlock* >(mHeader);
++    if (memcmp(mInfoBlock->mMagic, "GXAR", 4) != 0) {
++        OSPanic(__FILE__, __LINE__, "This isn't an archive.");
++    }
++    mDirs = reinterpret_cast< SDIDirEntry* >(mInfoBlock + 1);
++    mFiles = reinterpret_cast< SDIFileEntry* >(mDirs + mInfoBlock->mNrDirs);
++    mStringTable = reinterpret_cast< char* >(mFiles + mInfoBlock->mNrFiles + mInfoBlock->mNrParts);
++}
++
+ bool JKRMemArchive::open(void* pData, unsigned long a2, JKRMemBreakFlag breakFlag) {
+     mHeader = reinterpret_cast< RarcHeader* >(pData);
+-    mInfoBlock = reinterpret_cast< RarcInfoBlock* >(reinterpret_cast< u8* >(mHeader) + mHeader->mHeaderSize);
+-    mDirs = reinterpret_cast< SDIDirEntry* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mDirOffset]);
+-    mFiles = reinterpret_cast< SDIFileEntry* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mFileOffset]);
+-    mStringTable = reinterpret_cast< char* >(&reinterpret_cast< u8* >(mInfoBlock)[mInfoBlock->mStringTableOffset]);
+-    mFileDataStart = reinterpret_cast< u8* >(mHeader->mFileDataOffset + (reinterpret_cast< u32 >(mHeader) + mHeader->mHeaderSize));
++    openList();
+     _6C = breakFlag == JKR_MEM_BREAK_FLAG_1;
+     mHeap = JKRHeap::findFromRoot(pData);
+     _5C = 0;
+@@ -141,10 +121,6 @@ bool JKRMemArchive::open(void* pData, unsigned long a2, JKRMemBreakFlag breakFla
+ }
+ 
+ void* JKRMemArchive::fetchResource(SDIFileEntry* pFile, unsigned long* pSize) {
+-    if (pFile->mFileData == nullptr) {
+-        pFile->mFileData = mFileDataStart + pFile->mDataOffset;
+-    }
+-
+     if (pSize != nullptr) {
+         *pSize = pFile->mDataSize;
+     }
+@@ -172,7 +148,7 @@ void* JKRMemArchive::fetchResource(void* pData, unsigned long dataSize, SDIFileE
+             compression = JKR_COMPRESSION_SZP;
+         }
+ 
+-        size = fetchResource_subroutine(mFileDataStart + pFile->mDataOffset, size, reinterpret_cast< u8* >(pData), dataSize, compression);
++        size = fetchResource_subroutine(static_cast< u8* >(pFile->mFileData), size, reinterpret_cast< u8* >(pData), dataSize, compression);
+     }
+ 
+     if (pSize != nullptr) {
+@@ -207,8 +183,7 @@ bool JKRMemArchive::removeResource(void* pResource) {
+         return false;
+     }
+ 
+-    file->mFileData = nullptr;
+-    return true;
++    return true;  // the address stays: the file is part of the archive
+ }
+ 
+ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long srcSize, unsigned char* pDst, unsigned long dstSize, int compression) {
+@@ -222,7 +197,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
  
          return srcSize;
      case JKR_COMPRESSION_SZP:
@@ -10,7 +137,7 @@ diff --git a/src/JSystem/JKernel/JKRMemArchive.cpp b/src/JSystem/JKernel/JKRMemA
          u32 size = JKRDecompExpandSize(pSrc);
  
          if (size > dstSize) {
-@@ -231,6 +231,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
+@@ -231,6 +206,7 @@ s32 JKRMemArchive::fetchResource_subroutine(unsigned char* pSrc, unsigned long s
  
          JKRDecomp::orderSync(pSrc, pDst, size, 0);
          return size;
