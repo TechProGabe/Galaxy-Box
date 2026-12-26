@@ -34,11 +34,17 @@ struct Console : Machine {
         replace_simple("XapiSetupPerTitleDriveLetters", [](Thread&) { return 0; });
         replace_simple("XMountUtilityDrive@4", [](Thread&) { return 1; }, 1);
         replace_simple("gxb::nv2a::device_start(unsigned int)", [](Thread&) { return 1; });  // no GPU: the GX layer counts what it would draw
+        // Metrowerks prints nothing for %s with a null pointer, and LayoutHolder and ResourceHolder count on it. RXDK prints "(null)".
+        // Until src/sdk/clib.cpp has a printf that agrees: take that text out of the program.
+        const u32 from = load<u32>(0x10104), size = load<u32>(0x1010C);
+        for (u32 at = from; at < from + size - 7; ++at) {
+            if (memcmp(memory + at, "(null)", 7) == 0) memory[at] = 0;
+        }
+        // G07's: layouts still ask for the Wii's kind of picture file, and TPLGet is a stub that gives none.
+        replace_simple("nw4r::lyt::TexMap::ReplaceImage(TPLPalette*, unsigned long)", [](Thread&) { return 0; }, 2);
         // S08's: until then VIWaitForRetrace returns at once, and then no thread below the main one ever runs.
         replace("VIWaitForRetrace", [this](Script& s) {
-            const u32 level = s.call("OSDisableInterrupts");
             s.call("OSSleepThread", {vi_queue});
-            s.call("OSRestoreInterrupts", {level});
             return 0;
         });
     }

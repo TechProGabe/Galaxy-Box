@@ -392,7 +392,7 @@ std::string Machine::format(u32 at, u32 args) const {
             out += text("%08x", next());
         } else if (kind == 's') {
             const u32 s = next();
-            add("", s ? reinterpret_cast<const char*>(memory + s) : "(null)");
+            add("", s ? reinterpret_cast<const char*>(memory + s) : "");
         } else if (strchr("fgeE", kind)) {
             const double v = load<double>(args);
             args += 8;
