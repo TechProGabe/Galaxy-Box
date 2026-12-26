@@ -12,7 +12,7 @@
 #define GXB_POOL(id, bytes) (bytes)
 
 // Which parts of the game's memory have a size that the compiler must know. The rest is read from the ledger.
-#define GXB_MEM_ARAM_BYTES (3200u * 1024u)  // audio.aram; src/sdk/mem/pools.cpp checks that they agree
+#define GXB_MEM_ARAM_BYTES (3128u * 1024u)  // audio.aram; src/sdk/mem/pools.cpp checks that they agree
 
 // --- addresses ---------------------------------------------------------------------------------------------------------
 // The Xbox has one memory for CPU and GPU. Contiguous memory is at 0x80000000 + its physical address, which is where the Wii

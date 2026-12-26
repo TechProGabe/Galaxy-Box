@@ -1,7 +1,7 @@
-//! Yaz0 and Yay0, the two compressions `JKRDecomp` knows. The pack holds the file inside; the console never
-//! decompresses these.
+//! Yaz0 and Yay0, the two compressions `JKRDecomp` knows. The pack holds the file inside, so the console has nothing to
+//! unpack. The one exception, sequences, is [`Converter::stays_packed`].
 
-use super::{be, convert, ConvertError, Converter, Emit, Input};
+use super::{be, claim, convert, ConvertError, Converter, Emit, Input, Output};
 
 /// The Wii has 88 MB, so nothing it loads whole is bigger than this. Sizes in the file are never trusted beyond it.
 pub const MAX_SIZE: usize = 64 << 20;
@@ -27,8 +27,32 @@ impl Converter for Compressed {
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
         let data = decompress(input.data).map_err(|e| input.bad(self.name(), e))?;
-        convert(&input.nested(input.path, &data)?, emit)
+        let inside = input.nested(input.path, &data)?;
+        // Unpacked first in any case, so a damaged file is noticed here and not while the game runs.
+        if input.depth == 0
+            || !stays_packed(input.data)
+            || !claim(input.list, &inside)?.stays_packed()
+        {
+            return convert(&inside, emit);
+        }
+        convert(&inside, &mut |o| {
+            if o.data != data {
+                return Err(input.bad(
+                    self.name(),
+                    "conversion changes it, so it can't stay packed",
+                ));
+            }
+            emit(Output {
+                data: input.data.to_vec(),
+                ..o
+            })
+        })
     }
+}
+
+/// The console has an unpacker for Yaz0 only.
+pub fn stays_packed(data: &[u8]) -> bool {
+    data.starts_with(b"Yaz0")
 }
 
 pub fn is_compressed(data: &[u8]) -> bool {

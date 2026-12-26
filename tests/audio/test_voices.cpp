@@ -187,6 +187,23 @@ void pool() {
     for (int i = 0; i < 10; ++i) gxb_audio_set(voice, &sound);
     gxb_audio_stats(&stats);
     CHECK(stats.writes == writes, "%u writes for nothing", stats.writes - writes);
+    // One number changed: one write. The master volume is in it as soon as the voice is set again, with the same sound too.
+    const GxbSound steps[] = {{0x1200, 1000, 1000, 0}, {0x1200, 5000, 1000, 0}, {0x1200, 5000, 3000, 0}, {0x1200, 5000, 3000, 900}, {0x1200, 5000, 3000, 900}};
+    gxb_audio_set(voice, &steps[0]);
+    gxb_audio_set(voice, &steps[0]);
+    for (int i = 1; i < 5; ++i) {
+        if (i == 4) gxb_audio_master(0x800);
+        gxb_audio_stats(&stats);
+        const unsigned before = stats.writes;
+        gxb_audio_set(voice, &steps[i]);
+        gxb_audio_set(voice, &steps[i]);
+        gxb_audio_stats(&stats);
+        CHECK(stats.writes == before + 1, "step %d: %u writes", i, stats.writes - before);
+    }
+    const ChipModel::Voice &heard = chip.voices[voice], &fresh = chip.voices[gxb_audio_start(&tone, &steps[4])];
+    CHECK(heard.step == fresh.step && heard.gain[0] == fresh.gain[0] && heard.gain[1] == fresh.gain[1] && heard.filter == fresh.filter,
+          "a voice that got there step by step sounds different");
+    gxb_audio_master(0x1000);
     printf("64 voices, 16 replaced in every step: none missing, no wait\n");
 }
 

@@ -16,7 +16,7 @@ namespace JASDsp { struct TChannel; }
 // --- sample memory: the Wii's ARAM -------------------------------------------------------------------------------------------
 // The first GXB_MEM_ARAM_BYTES of MEM2. An address in it is an offset, as on the Wii: below 0x04000000, or the game takes it for
 // a pointer. The first bytes are ours, so 0 is never the address of a sample: 4,096 of silence, then the oscillators' waves.
-// At the end are the rings of two streams, 20 blocks each. All between is for samples: 2,853,120 bytes.
+// At the end are the rings of two streams, 20 blocks each. All between is for samples: 2,779,392 bytes.
 #define GXB_ARAM_RESERVED 0x5000u
 #define GXB_STREAM_RING (20u * 0x2760u)
 #define GXB_ARAM_STREAMS (GXB_MEM_ARAM_BYTES - 2u * GXB_STREAM_RING)

@@ -42,6 +42,27 @@ def fnv(name):
     return value
 
 
+def yaz0(data):
+    """What is in it. Written from the format, not from our two unpackers."""
+    size, at, out = struct.unpack_from(">I", data, 4)[0], 16, bytearray()
+    while True:
+        flags, at = data[at], at + 1
+        for bit in range(7, -1, -1):
+            if len(out) >= size:
+                assert len(out) == size
+                return bytes(out)
+            if flags >> bit & 1:
+                out.append(data[at])
+                at += 1
+                continue
+            link, at = data[at] << 8 | data[at + 1], at + 2
+            count = (link >> 12) + 2
+            if count == 2:
+                count, at = data[at] + 0x12, at + 1
+            for _ in range(count):
+                out.append(out[-1 - (link & 0xFFF)])
+
+
 def archive(data, list_at, size, out):
     """Writes the files of the list at `list_at`, from docs/prep-tool.md, "Archives"."""
     magic, version, folder_count, entry_count, part_count, names_size, _, _, _, _ = struct.unpack_from("<4s4H5I", data, list_at)
@@ -74,6 +95,10 @@ def archive(data, list_at, size, out):
         at = base + sector * SECTOR
         assert " " not in paths[i]
         out.append(f"F {paths[i]} {at} {bytes_} {ident} {attributes} {flags >> 2 & 1} {flags & 1}")
+        packed = data[at:at + bytes_]
+        assert (attributes & 0x84 == 0x84) == (packed[:4] == b"Yaz0"), paths[i]
+        if attributes & 0x84:
+            out.append(f"U {yaz0(packed).hex()}")
         out += [f"P {name} {where} {n}" for name, where, n in parts.get(i, [])]
         if flags & 4:
             out.append("N")
@@ -96,6 +121,8 @@ def expected(folder, out):
             archive(data, HEAD + sector * SECTOR, len(content), lines)
         elif not any(path.endswith(end) for end in ("/pixels", "/vertices", "/commands")):
             lines.append(f"L {path} {HEAD + sector * SECTOR} {len(content)}")
+    if folder.name == "tiny":
+        assert sum(line.startswith("U ") for line in lines) == 2, "the two sequences should be packed"
     lines += [f"D {name}" for name in sorted(stages)]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     against_manifest(folder, lines)

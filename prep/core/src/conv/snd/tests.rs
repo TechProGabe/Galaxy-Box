@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::conv::bcsv::tests::Random;
+use crate::conv::yaz0::tests::{compress_yay0, compress_yaz0};
 use crate::conv::{convert, Companions};
 use adpcm::SAMPLES;
 use fit::{Fit, Sound};
@@ -334,6 +335,22 @@ fn small_files() {
     let on_the_disc = "audiores/seqs/jaiseq.arc/smg_made.szs";
     assert_eq!(run(on_the_disc, &sequence, None).unwrap(), sequence);
     assert!(run("audiores/made.szs", &sequence, None).is_err());
+    // Packed inside an archive it stays so, and only there.
+    let packed = compress_yaz0(&sequence);
+    assert_eq!(run(on_the_disc, &packed, None).unwrap(), sequence);
+    let mut out = Vec::new();
+    let archive = Input::new("audiores/seqs/jaiseq.arc", b"");
+    let mut inside = |data: &[u8]| {
+        convert(&archive.nested(on_the_disc, data)?, &mut |o| {
+            out.push(o);
+            Ok(())
+        })
+    };
+    inside(&packed).unwrap();
+    inside(&compress_yay0(&sequence)).unwrap(); // the console can't unpack this one
+    assert!(inside(&packed[..packed.len() - 1]).is_err());
+    assert_eq!((&out[0].data, &out[1].data), (&packed, &sequence));
+    assert_eq!(out[0].kind, Kind::SEQUENCE);
 }
 
 /// Samples of one channel in the order the game's ring gets them: every block, then again from the loop's start.

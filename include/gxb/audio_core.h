@@ -132,10 +132,17 @@ public:
     void set(int number, const GxbSound& sound) {
         if (!valid(number)) return;
         Voice& voice = voices_[number];
+        // The logarithms cost 0.7 us a voice on the console, and in most steps most voices stay as they are.
+        const GxbSound& last = voice.asked;
+        const bool all = voice.fresh || voice.master != master_;
+        if (!all && sound.pitch == last.pitch && sound.left == last.left && sound.right == last.right && sound.cutoff == last.cutoff) return;
         // Compared as the chip sees them: most of the game's small steps are none there.
-        const int pitch = pitch_units(sound.pitch);
-        const int left = volume_units(sound.left, master_), right = volume_units(sound.right, master_);
-        const int filter = filter_units(sound.cutoff);
+        const int pitch = !all && sound.pitch == last.pitch ? voice.pitch : pitch_units(sound.pitch);
+        const int left = !all && sound.left == last.left ? voice.left : volume_units(sound.left, master_);
+        const int right = !all && sound.right == last.right ? voice.right : volume_units(sound.right, master_);
+        const int filter = !all && sound.cutoff == last.cutoff ? voice.filter : filter_units(sound.cutoff);
+        voice.asked = sound;
+        voice.master = master_;
         if (voice.fresh || pitch != voice.pitch) chip_.pitch(number, voice.pitch = pitch), ++stats_.writes;
         if (voice.fresh || left != voice.left || right != voice.right) {
             chip_.volume(number, voice.left = left, voice.right = right);
@@ -235,7 +242,9 @@ private:
         bool loops, fresh, held, changes;
         uint16_t wait;
         uint32_t since;
-        int pitch, left, right, filter;
+        int pitch, left, right, filter;  // what the chip has
+        GxbSound asked;                  // and what that was made from
+        uint32_t master;
     };
 
     bool valid(int number) const {

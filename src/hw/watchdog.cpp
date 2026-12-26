@@ -15,6 +15,7 @@
 // The LED registers and patterns are from Prime-X, xbox/src/hw/xhw_led.c (429ece07, GPL-3.0-or-later).
 #include "gxb/watchdog.h"
 
+#include "gxb/audio.h"
 #include "gxb/crash.h"
 #include "gxb/log.h"
 #include "gxb/report.h"
@@ -168,6 +169,7 @@ bool wake_watchdog() {
 
 void report_crash() {
     led(kLedCrash);
+    gxb_audio_rest();
     write_box("crashed", true);
     say_crash();
     log_copy("crash.log");

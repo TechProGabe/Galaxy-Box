@@ -146,7 +146,7 @@ big. The sizes are estimates to start with; M02 to M04 set them from measured pe
 | MEM1 | `audio.heap` | 1,966,080 | 1,966,080 | same |
 | MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
 | MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
-| MEM2 | `audio.aram` | 3,276,800 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
+| MEM2 | `audio.aram` | 3,203,072 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
 | MEM2 | `stationed.gddr` | 9,699,328 | 20,971,520 | `createHeaps` |
 | MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
 | MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
@@ -162,25 +162,27 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 |---|---|---|---|
 | `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 4,587,520: fits |
 | `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 9,699,328: **7.7 MB short** |
-| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 | shares 1,966,080 that the Wii filled with the small one: **770,720 more** |
+| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 when this was counted. Since then its files stay packed, so about what the Wii has; the next census says | shares 1,966,080, as on the Wii |
 | the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
 
 - `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
-- The sequences were compressed inside the archive on the Wii, and each was unpacked when it was played. We unpack everything.
+- The sequences are compressed inside the archive, and each is unpacked when it is played, into one of the blocks of 56,000 bytes that the game has for that. So it is here again.
 - All files of the disc that are loaded whole: 353,490,336 bytes on the Wii, 359,828,000 here, 1.8% more.
 
-**DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 384 KiB, taken from `stationed.gddr`, which had room since S08 stopped allocating
-the Wii's three frame buffers. **Counted from RXDK's source, not measured** (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`):
+**DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
+264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.
 
-| what | KB | where |
+| what | KB | where (RXDK-Libs `1c4b97e1`, `libs/libdsound/dsound/`) |
 |---|---|---|
-| Voices, notifiers, page tables, HRTF tables, output buffers | 200 | `mcpxcore.cpp`, `AllocateApuMemory`: 8 + 24 + 4 + 32 + 20 + 16 + 64 + 8 + 8 + 4 + 4 + 4 + 4 |
-| Mixing processor's work memory and its page table | 56 | same, `GPSCRATCH`; sizes from `tools_inc/dsp.h` |
-| Encoder's work memory (Dolby Digital) | 76 | same, `EPSCRATCH`; `epdsp.cpp`, `AC3GetTotalScratchSize` |
-| About 550 bytes for each of 84 buffers (80 of ours, 4 of its own), from the kernel's pool | 45 | the classes in `dsapi.h`, `mcpbuf.h`, `mcpvoice.h`, estimated |
-| | **377** | |
+| Voices, notifiers, page tables, HRTF tables, output buffers | 208 | `mcpxcore.cpp`, `AllocateApuMemory` |
+| Mixing processor's work memory and its page table | 56 | same, `GPSCRATCH` |
+| Encoder's work memory (Dolby Digital) and its page table | 80 | same, `EPSCRATCH`; `epdsp.cpp`, `AC3GetTotalScratchSize` |
+| A table of 40,964 bytes for the page heap, and the objects of 80 voices, about 800 bytes each | 102 | the kernel's pool |
 
-The real number is in `boot.log` after the first start with sound: `audio: free memory ... KB before, ... KB after`. It says `TOO SMALL` when the line isn't enough.
+**None of it can be made smaller with a setting:** every size is a constant in the library. The largest piece that we never use is a page table of 64 KB for stream buffers, which the chip is told the address of
+and which no code of the library touches. It could share its place with something else, but only a console could show that the chip leaves it alone.
+
+`boot.log` says it at each start: `audio: free memory ... KB before, ... KB after`, and `TOO SMALL` when the line isn't enough.
 
 **Addresses.** Contiguous memory is at `0x80000000` plus its physical address, as on the Wii, so every pointer into the game's heaps has
 its top bit set. Pointers to statics and to `gxb_mem_take_pages()` don't, and the GPU can't read those. `gxb_gpu_address()` gives what the

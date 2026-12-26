@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn the_list_is_whole() {
         let s = Stages::read();
-        assert_eq!((s.room, s.always.len(), s.player), (2_853_120, 10, 34));
+        assert_eq!((s.room, s.always.len(), s.player), (2_779_392, 10, 34));
         let stages: BTreeSet<_> = s.list.iter().map(|l| l.0).collect();
         let own: Vec<_> = s.list.iter().filter(|l| l.1 == "*").collect();
         assert_eq!((stages.len(), own.len()), (51, 51));
@@ -273,6 +273,6 @@ mod tests {
         sounds.sizes.remove("14_0.aw");
         let needs = stages.needs(&sounds);
         assert_eq!(find(&needs, "OceanRingGalaxy", "*"), (with(10 + 11), 1));
-        assert!(stages.fits(2_763_960) && !stages.fits(2_763_961));
+        assert!(stages.fits(2_692_536) && !stages.fits(2_692_537));
     }
 }

@@ -250,10 +250,15 @@ impl Folder {
             }
             "sequence" => {
                 let looped = i.flag("loop");
+                let packed = i.flag("packed");
                 for n in &i.names {
                     let how = if looped { "over and over" } else { "once" };
                     let about = format!("sequence of four notes and drums, {how}");
-                    self.add(format!("{n}.bms"), sound::sequence(looped), about);
+                    let data = sound::sequence(looped);
+                    match packed {
+                        true => self.add(format!("{n}.szs"), yaz0(&data), about + ", in Yaz0"),
+                        false => self.add(format!("{n}.bms"), data, about),
+                    }
                 }
             }
             "phrases" => {

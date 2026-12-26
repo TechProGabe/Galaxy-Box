@@ -7,6 +7,7 @@
 2. order      constructors that run before the game starts are in the order of the original program
 3. range      the game's code lies in one piece between the marks, and nothing else does: src/hw/crash.cpp lets it divide by 0
 4. overwrites Overwrite.cpp and OverwriteJAudio.cpp won over the JSystem functions they replace
+5. sound      DirectSound's library uses our names for `new` and three kernel calls (cmake/xbe.cmake). With the game's `new` it can't start
 """
 import re
 import sys
@@ -78,11 +79,18 @@ def check_overwrites(pieces):
                 yield f"{piece.section} comes from {source_of(piece) or piece.file}, not from {path}"
 
 
+def check_sound(pieces):
+    """The linker drops what nobody uses, so a name that is there is used. llvm-objcopy says nothing about a name that it didn't find."""
+    there = {piece.section.partition("$")[2] for piece in pieces if piece.size}
+    return [f"DirectSound doesn't use gxb_dsound_{name}: cmake/xbe.cmake renames something that its library no longer has"
+            for name in ("new", "delete", "pool", "contiguous", "connect") if f"gxb_dsound_{name}" not in there]
+
+
 def main(folder):
     pieces = binary.read_map((Path(folder) / "default.map").read_text("utf-8", "replace"))
     problems = list(check_strings((Path(folder) / "default.exe").read_bytes()))
     wrong_order, files = check_order(pieces, [path for _, path in parse_petari.wanted_sources()])
-    problems += wrong_order + check_range(pieces) + list(check_overwrites(pieces))
+    problems += wrong_order + check_range(pieces) + list(check_overwrites(pieces)) + check_sound(pieces)
     if problems:
         print("\n".join(f"check_link: {problem}" for problem in problems[:20]))
         return 1

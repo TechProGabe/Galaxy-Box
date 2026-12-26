@@ -61,6 +61,15 @@ class CheckLink(unittest.TestCase):
         self.assertEqual(len(list(check_link.check_overwrites([piece(theirs, section)]))), 1)
 
 
+    def test_directsounds_own_memory(self):
+        ours = "CMakeFiles/gxb_nolto.dir/src/hw/audio_memory.nolto.cpp.obj"
+        there = [piece(ours, ".text$gxb_dsound_new"), piece(ours, ".text$gxb_dsound_delete"),
+                 *(piece(ours, f".data$gxb_dsound_{name}") for name in ("pool", "contiguous", "connect"))]
+        self.assertEqual(check_link.check_sound(there), [])
+        self.assertEqual(len(check_link.check_sound(there[1:])), 1)
+        self.assertEqual(len(check_link.check_sound([])), 5)
+
+
 class LinkOrder(unittest.TestCase):
     def test_original_order(self):
         order = {"src/A.cpp": 0, "src/B.cpp": 1, "src/C.cpp": 2}
