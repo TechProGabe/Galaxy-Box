@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [patience=S] [wall=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [patience=S] [wall=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -10,6 +10,7 @@
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
 // less: one heap gets this size, for tests.
+// freed: memory that the game gives back to its heaps is filled with this byte. Whoever still uses it then fails, and not only now and then.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
@@ -38,8 +39,11 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <unistd.h>
 
@@ -53,6 +57,9 @@
 #include "second.h"
 
 static Console* the_console;
+
+// For freed=: JKRHeap, as in census.cpp, and the head of a block of a JKRExpHeap: 'HM' while it's in use, its size at 4.
+enum : u32 { kStart = 0x30, kEnd = 0x34, kBlock = 16, kInUse = 0x484D };
 
 extern "C" void gxb_log(const char* format, ...) {  // of the sound chip's model
     char words[300];
@@ -96,6 +103,7 @@ int main(int argc, char** argv) {
     int heaps = 0;
     double patience = 0, wall = 0;
     std::string less;
+    int freed = -1;
     std::string poke, prof;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
@@ -106,6 +114,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
+        if (!strncmp(argv[i], "freed=", 6)) freed = atoi(argv[i] + 6) & 255;
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
@@ -179,6 +188,30 @@ int main(int argc, char** argv) {
         k.observe("gxb_autopad_record", [&](Thread& t) {
             states.append(reinterpret_cast<const char*>(k.memory + k.load<u32>(t.cpu.r[ESP] + 4)), sizeof(GxbStateRecord));
         });
+    }
+    std::map<Thread*, std::vector<u32>> emptying;  // heaps, the innermost last
+    std::set<u32> emptied_at;
+    if (freed >= 0) {
+        k.observe("JKRExpHeap::do_free(void*)", [&](Thread& t) {
+            const u32 heap = t.cpu.r[ECX], at = Machine::arg(t, 0);
+            if (at < k.load<u32>(heap + kStart) + kBlock || at >= k.load<u32>(heap + kEnd) || k.load<u16>(at - kBlock) != kInUse) return;
+            memset(k.memory + at, freed, k.load<u32>(at - kBlock + 4));
+        });
+        // When it's done: before that it calls the destructors of what lies in the heap.
+        for (const auto& [name, head] : {std::pair<const char*, u32>{"JKRExpHeap::do_freeAll()", kBlock}, {"JKRSolidHeap::do_freeAll()", 0}}) {
+            k.observe(name, [&, head = head](Thread& t) {
+                emptying[&t].push_back(t.cpu.r[ECX]);
+                const u32 back = k.load<u32>(t.cpu.r[ESP]);
+                if (!emptied_at.insert(back).second) return;
+                k.observe_at(back, [&, head](Thread& s) {
+                    std::vector<u32>& heaps = emptying[&s];
+                    if (heaps.empty()) return;
+                    const u32 start = k.load<u32>(heaps.back() + kStart) + head, end = k.load<u32>(heaps.back() + kEnd);
+                    heaps.pop_back();
+                    if (start < end) memset(k.memory + start, freed, end - start);
+                });
+            });
+        }
     }
     if (!poke.empty()) {
         const size_t at = poke.rfind(',', poke.rfind(',', poke.rfind(',') - 1) - 1);  // a method's name has commas too
