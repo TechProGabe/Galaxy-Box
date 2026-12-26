@@ -369,8 +369,8 @@ struct Wii {
         const double ox = hw.target.x - bits(hw.bp[0x59], 0, 10) * 2.0 * hw.target.sx, oy = hw.target.y - bits(hw.bp[0x59], 10, 10) * 2.0 * hw.target.sy;
         const int l = std::max(0, (int)lround(ox + bits(hw.bp[0x20], 12, 11) * hw.target.sx)), r = std::min(wide, (int)lround(ox + (bits(hw.bp[0x21], 12, 11) + 1) * hw.target.sx));
         const int t = std::max(0, (int)lround(oy + bits(hw.bp[0x20], 0, 11) * hw.target.sy)), m = std::min(tall, (int)lround(oy + (bits(hw.bp[0x21], 0, 11) + 1) * hw.target.sy));
-        const int x0 = std::max(l, (int)floor(std::min({a.x, b.x, c.x})) - 1), x1 = std::min(r - 1, (int)ceil(std::max({a.x, b.x, c.x})) + 1);
-        const int y0 = std::max(t, (int)floor(std::min({a.y, b.y, c.y})) - 1), y1 = std::min(m - 1, (int)ceil(std::max({a.y, b.y, c.y})) + 1);
+        const int x0 = std::max(l, (int)floor(std::max(-1e6, std::min({a.x, b.x, c.x}))) - 1), x1 = std::min(r - 1, (int)ceil(std::min(1e6, std::max({a.x, b.x, c.x}))) + 1);
+        const int y0 = std::max(t, (int)floor(std::max(-1e6, std::min({a.y, b.y, c.y}))) - 1), y1 = std::min(m - 1, (int)ceil(std::min(1e6, std::max({a.y, b.y, c.y}))) + 1);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++) {
                 const double px = x + 0.5, py = y + 0.5;

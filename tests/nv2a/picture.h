@@ -409,8 +409,8 @@ struct Screen {
         }
         const Vertex* v[3] = {&a, &b, &c};
         const double sign = area > 0 ? 1 : -1;
-        const int x0 = std::max(d.l, (int)std::floor(std::min({a.x, b.x, c.x}))), x1 = std::min(d.r, (int)std::ceil(std::max({a.x, b.x, c.x})) + 1);
-        const int y0 = std::max(d.t, (int)std::floor(std::min({a.y, b.y, c.y}))), y1 = std::min(d.b, (int)std::ceil(std::max({a.y, b.y, c.y})) + 1);
+        const int x0 = std::max(d.l, (int)std::floor(std::max(-1e6, std::min({a.x, b.x, c.x})))), x1 = std::min(d.r, (int)std::ceil(std::min(1e6, std::max({a.x, b.x, c.x}))) + 1);
+        const int y0 = std::max(d.t, (int)std::floor(std::max(-1e6, std::min({a.y, b.y, c.y})))), y1 = std::min(d.b, (int)std::ceil(std::min(1e6, std::max({a.y, b.y, c.y}))) + 1);
         const auto weights = [&](double px, double py, double e[3]) {
             for (int i = 0; i < 3; i++) {
                 const Vertex &p = *v[(i + 1) % 3], &q = *v[(i + 2) % 3];
