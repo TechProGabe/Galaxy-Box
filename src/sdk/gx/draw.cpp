@@ -1211,9 +1211,11 @@ void send_words(unsigned index) {
             bend_of(p, u, m);
             const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
             for (unsigned c = 0; c < 3; c++)
-                if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 127, to[1][from[c]] += m[1][c] * 127;
+                if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 128, to[1][from[c]] += m[1][c] * 128;   /* the chip divides by 128 */
             keep_bend_in_range(made.tex[p.unit[u] & 7].offset, to);
-            for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[i & 1][i >> 1]));
+            /* its registers' order is 00, 01, 11, 10: blue to s, blue to t, green to t, green to s. The console showed both (GB21) */
+            static const uint8_t order[4][2] = {{0, FROM_BLUE}, {1, FROM_BLUE}, {1, FROM_GREEN}, {0, FROM_GREEN}};
+            for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[order[i][0]][order[i][1]]));
         }
         if (p.unit[u] == kNoTex) {
             set_n<0x1B0C>(u * 16, 0);
