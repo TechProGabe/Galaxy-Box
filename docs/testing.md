@@ -94,8 +94,8 @@ file, the program is like a normal one with a list of stages.
 **`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
 minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
 its nerve, the velocity as numbers and in hex before and after the nerve, the state of the floating point unit, the stage, its step and the
-stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on. A normal
-build has neither. `[bind] the most steps so far` shows how far real movements stay below that limit.
+stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on; a normal build does that
+too, with one line. `[bind] the most steps so far` shows how far real movements stay below that limit.
 
 #### The list of stages
 
@@ -258,6 +258,11 @@ console doesn't do that: there it would go wrong now and then.
 **The stack.** A console's interrupts write under the stack of whatever thread runs; the made-up console has none. `python3 tools/owner/check_stack.py --pack <folder>/GALAXY.GXP
 --stage HeavensDoorGalaxy:1 --seconds 40 --taps 20,22,24` runs a stage three times, twice with a word of its own there all the time, and compares the state hashes. A
 difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
+
+**The heaps.** On a console a new object lies where the last scene had something, and a member that no constructor sets has a plausible number in it.
+`python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15` plays a stage with all that the heaps give out full
+of `dd`, of 0 and of 100.0, and compares the state hashes. `--find 3` then looks for up to three members behind a difference: who made the object, and at which
+offset in it. That is some ten rounds of three runs for each.
 
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 

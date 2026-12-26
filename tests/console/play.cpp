@@ -16,6 +16,9 @@
 // stack: this word, in hex, is written under the stack all the time. A console's interrupts leave theirs there, on the stack of whatever
 // thread runs; this program has none. Only a local variable without a value sees it: with stack=47435000 it is 50,000 as a float, with
 // stack=7fc00000 not a number.
+// fresh: HEX[,FROM,TO[,AT,END]]. What the game's heaps give out is full of this word, for those that take a member for set that no
+// constructor sets. Blocks are counted from 0; only those from FROM up to TO get it, and in these only the bytes from AT up to END. Everything
+// else is full of dd. With a single block the log says what it is. keep: numbers of blocks that stay dd. tools/owner/check_heap.py uses them.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // hand: in a developer build too, the script is what a hand does with a controller, and the program hears of none. So its saves are on the
@@ -126,6 +129,9 @@ int main(int argc, char** argv) {
     int freed = -1;
     size_t held_most = 64;
     std::string poke, prof;
+    u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
+    bool fills = false;
+    std::set<u32> keep;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "compare=", 8)) compare = static_cast<u32>(atoi(argv[i] + 8));
@@ -137,6 +143,10 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
         if (!strncmp(argv[i], "freed=", 6)) freed = atoi(argv[i] + 6) & 255;
+        if (!strncmp(argv[i], "fresh=", 6)) fills = sscanf(argv[i] + 6, "%x,%u,%u,%u,%u", &fresh, &fresh_from, &fresh_to, &fresh_at, &fresh_end) > 0;
+        if (!strncmp(argv[i], "keep=", 5)) {
+            for (const char* p = argv[i] + 4; p && p[1]; p = strchr(p + 1, ',')) keep.insert(static_cast<u32>(atoi(p + 1)));
+        }
         if (!strncmp(argv[i], "held=", 5)) held_most = static_cast<size_t>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
@@ -268,6 +278,32 @@ int main(int argc, char** argv) {
                     const u32 start = k.load<u32>(heaps.back() + kStart) + head, end = k.load<u32>(heaps.back() + kEnd);
                     heaps.pop_back();
                     if (start < end) memset(k.memory + start, freed, end - start);
+                });
+            });
+        }
+    }
+    struct Asked {
+        u32 heap, bytes, back, stack;
+    };
+    std::map<Thread*, std::vector<Asked>> asking;  // the innermost last
+    std::set<u32> given_at;
+    if (fills) {
+        for (const char* name : {"JKRExpHeap::do_alloc(unsigned long, int)", "JKRSolidHeap::do_alloc(unsigned long, int)"}) {
+            k.observe(name, [&](Thread& t) {
+                const u32 back = k.load<u32>(t.cpu.r[ESP]);
+                asking[&t].push_back({t.cpu.r[ECX], Machine::arg(t, 0), back, t.cpu.r[ESP]});
+                if (!given_at.insert(back).second) return;
+                k.observe_at(back, [&, back](Thread& s) {
+                    std::vector<Asked>& all = asking[&s];
+                    if (all.empty() || all.back().back != back || s.cpu.r[ESP] <= all.back().stack) return;
+                    const Asked one = all.back();
+                    all.pop_back();
+                    const u32 at = s.cpu.r[EAX], number = blocks++, bytes = one.bytes & ~3u;
+                    if (!at) return;
+                    memset(k.memory + at, 0xDD, one.bytes);
+                    if (number < fresh_from || number >= fresh_to || keep.count(number)) return;
+                    for (u32 i = fresh_at & ~3u; i < std::min(bytes, fresh_end); i += 4) k.store<u32>(at + i, fresh);
+                    if (fresh_to - fresh_from == 1) k.say("[fresh] block " + std::to_string(number) + ", " + std::to_string(one.bytes) + " bytes, from " + k.where(s));
                 });
             });
         }
@@ -440,6 +476,7 @@ int main(int argc, char** argv) {
     }
     printf("methods %zu\n", painter.methods.size());
     if (!code && !no_stage.empty()) code = 1, failed = no_stage;
+    if (fills) printf("log [fresh] %u blocks\n", blocks);
     if (code) printf("failed %.3f s: %s\n", seconds(), printable(failed).c_str());
     else printf("end %.3f %u\n", seconds(), gpu.flips);
     fflush(stdout);
