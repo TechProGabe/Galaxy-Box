@@ -201,8 +201,8 @@ void test_show(const char* text, int progress) {
 #if GXB_CRASH_TEST
         // Hold WHITE and press another button.
         static const uint32_t tests[] = {GXB_PAD_A, GXB_PAD_B, GXB_PAD_X, GXB_PAD_Y, GXB_PAD_BLACK, GXB_PAD_START, GXB_PAD_UP,
-                                         GXB_PAD_DOWN, GXB_PAD_LEFT, GXB_PAD_RIGHT, GXB_PAD_BACK};
-        for (int i = 0; i < 11; ++i) {
+                                         GXB_PAD_DOWN, GXB_PAD_LEFT, GXB_PAD_RIGHT, GXB_PAD_BACK, GXB_PAD_L};
+        for (int i = 0; i < 12; ++i) {
             if ((held & GXB_PAD_WHITE) && (held & tests[i])) gxb_crash_test(i);
         }
 #endif

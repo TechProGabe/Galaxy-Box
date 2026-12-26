@@ -227,5 +227,5 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
   heaps are `calloc` sets `alloc_dealloc_mismatch=0`, or brings its own `operator delete`.
 - **Wider numbers.** `std::mt19937` gives an `unsigned long` of 64 bits on Linux. In a list of `u32`, as in `call("...", {...})`, that
   doesn't compile: write `u32(dice() % 20)`.
-- **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops, on Linux and on the console. The Wii goes on. Run game code with
-  `-fsanitize=integer-divide-by-zero` to find it on a Mac.
+- **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops on Linux. The Wii goes on, and so does the game's code on the console, but not ours
+  ([nonmatching.md](nonmatching.md#dividing-whole-numbers-by-0)). Run game code with `-fsanitize=integer-divide-by-zero` to find it on a Mac.

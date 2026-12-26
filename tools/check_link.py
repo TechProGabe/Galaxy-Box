@@ -5,7 +5,8 @@
 
 1. strings    the game's Japanese strings are Shift-JIS, not UTF-8: it looks names up by those bytes
 2. order      constructors that run before the game starts are in the order of the original program
-3. overwrites Overwrite.cpp and OverwriteJAudio.cpp won over the JSystem functions they replace
+3. range      the game's code lies in one piece between the marks, and nothing else does: src/hw/crash.cpp lets it divide by 0
+4. overwrites Overwrite.cpp and OverwriteJAudio.cpp won over the JSystem functions they replace
 """
 import re
 import sys
@@ -57,6 +58,19 @@ def check_order(pieces, wanted):
     return problems, list(dict.fromkeys(known))
 
 
+def check_range(pieces):
+    """The game's functions, without the parts that were compiled into others."""
+    code = [piece for piece in pieces if re.match(r"\.text(\$|$)", piece.section) and piece.size]
+    marks = [i for i, piece in enumerate(code) if re.search(r"gxb_game_ctors_(first|last)$", piece.section)]
+    if len(marks) != 2 or not code[marks[0]].start < code[marks[1]].start:
+        return ["the marks around the game's code are missing (cmake/ctors_first.cpp)"]
+    first, last = code[marks[0]].start, code[marks[1]].start
+    outside = [piece for piece in code if source_of(piece) and not first < piece.start < last]
+    return [f"{piece.section} of {source_of(piece)} is outside the marks" for piece in outside] + \
+        [f"{piece.section} of {piece.file} is between the marks but isn't the game's" for piece in code
+         if first < piece.start < last and not source_of(piece) and piece.section != ".text$gxb_divide_test"]
+
+
 def check_overwrites(pieces):
     for piece in pieces:
         for name, path in OVERWRITTEN.items():
@@ -68,7 +82,7 @@ def main(folder):
     pieces = binary.read_map((Path(folder) / "default.map").read_text("utf-8", "replace"))
     problems = list(check_strings((Path(folder) / "default.exe").read_bytes()))
     wrong_order, files = check_order(pieces, [path for _, path in parse_petari.wanted_sources()])
-    problems += wrong_order + list(check_overwrites(pieces))
+    problems += wrong_order + check_range(pieces) + list(check_overwrites(pieces))
     if problems:
         print("\n".join(f"check_link: {problem}" for problem in problems[:20]))
         return 1

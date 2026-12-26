@@ -99,6 +99,11 @@ its folders, but don't give it to anyone.
 | Left | writes to a bad address with thread switching off | as A, `level 2` |
 | Right | the same with the heap destroyed | as A |
 | Back | `RtlAssert` | `stopped at ...: assert` |
+| L | divides by 0 in the game's part; no crash | none: four lines `divide test` in `boot.log` |
+
+**L** is different: the program goes on, and the light stays as it is. Skip steps 3 and 4, quit with the four buttons and send `boot.log`. It should
+say `numbers right, x87 and SSE kept` three times, then how long 1000 divisions took. If the program stops instead, send the folder as for the
+others. Let go of **L** before you quit.
 
 **A**, **Up** and **Y** matter most. **Y** is the least certain: if the console just freezes, that's an answer too.
 
@@ -226,5 +231,6 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in
 [audio.md](audio.md#the-sound-test). Send back what you heard on each page, and `boot.log`.
 
-With the real game files, later (A03, A04), also do the steps for streams and samples in [audio.md](audio.md): write down the line `[audio] waves:` for each
-galaxy, play a stage twice and listen for effects that come late the first time, and turn Music and Effects to 0% in the options.
+With the real game files, later (A03, A04, A05), also do the steps for streams, samples, reverb and the Remote in [audio.md](audio.md#tests): write down the line `[audio] waves:` for each
+galaxy, play a stage twice and listen for effects that come late the first time, and turn Music, Effects and Remote sounds to 0% in the options.
+The line `[audio] reverb:` with its `step_us` matters most: nobody knows yet what the echo costs.

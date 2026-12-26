@@ -42,6 +42,11 @@ struct Thread {
     bool handle_wait = false;
     std::string name;
     std::vector<Script*> scripts;
+    struct Raised {
+        std::string what;
+        u32 handler_at, record, context;  // the entry of the list at fs:[0] whose handler runs, and what it was given
+    };
+    std::vector<Raised> raised;  // exceptions that are being handled
 };
 
 // Test code as a thread of the console. Only inside of its own function.
@@ -140,6 +145,13 @@ class Machine {
     std::string all_threads() const;
     void say(const std::string& line);
 
+    // A division that the CPU refuses. As the kernel does, the handlers in the list at fs:[0] are asked, then this one if there is any.
+    // Nobody who goes on: a Fault.
+    u32 last_handler = 0;
+    u32 divide_code = 0xC0000094;  // the kernel's, for both kinds
+    std::function<void(u32 at)> divided;  // told when somebody has gone on, with the place of the division
+    [[noreturn]] void give_up(Thread& t);  // the Fault, with the thread as it was
+
     u32 free_pages = 16384;
     u32 take_contiguous(u32 bytes, u32 low, u32 high, u32 align);
     u32 take_virtual(u32 bytes);
@@ -189,6 +201,9 @@ class Machine {
     void set_priority(Thread& t, int priority);
     u32 read_file(Thread& t);
     void finish(Thread& t);
+    void raise(Thread& t, const std::string& what);
+    void ask_handler(Thread& t);
+    void resume(Thread& t);
 
     std::map<std::string, std::vector<u32>> names_;
     std::map<u32, std::string> addresses_;
@@ -201,7 +216,7 @@ class Machine {
     std::string disk_file_;
     u64 disk_next_ = 0, disk_free_ = 0;
     u64 number_ = 0;
-    u32 next_handle_ = 0x100, next_trap_ = 0xFE000000, next_virtual_ = 0x01000000, next_system_ = 0xD0000000, return_trap_ = 0;
+    u32 next_handle_ = 0x100, next_trap_ = 0xFE000000, next_virtual_ = 0x01000000, next_system_ = 0xD0000000, return_trap_ = 0, handled_trap_ = 0;
     std::vector<std::pair<u32, u32>> code_;
     bool is_code(u32 at) const {
         for (const auto& [low, high] : code_) {

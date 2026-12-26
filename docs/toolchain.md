@@ -145,6 +145,8 @@ target `gxb_abi`: it adds RXDK's headers and defines.
 | `-fno-finite-loops` | without it, an empty endless loop may be removed |
 | `-fno-strict-bool` | any non-zero byte in a `bool` counts as true, as on the Wii |
 
+No flag makes a division by 0 defined: see [nonmatching.md](nonmatching.md#dividing-whole-numbers-by-0).
+
 And one because this is a console: `-fno-c++-static-destructors`. The game never exits, and each destructor would register itself with the C
 library at start. Warnings are off with `-Wno-everything -Werror=return-type`; `-w` would silence the second one too.
 
