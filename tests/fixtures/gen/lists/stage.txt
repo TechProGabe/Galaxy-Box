@@ -316,10 +316,10 @@ archives LayoutData CinemaSuper
   layout $ texts=TxtSubtitle font=CinemaFont26
 archives LayoutData CoinCounter
   layout $ panes=$,Position{001,010,100} texts=Counter font=NumberFont
-  move Flash Wait
+  move Appear End Flash Wait
 archives LayoutData PurpleCoinCounter StarCounter
   layout $ texts=Counter font=NumberFont
-  move Flash Wait
+  move Appear End Flash Wait
 archives LayoutData CollectCounter
   layout $ texts=CollectCounter
   move Appear
@@ -367,7 +367,7 @@ archives LayoutData StageTitle
   move Appear End
 archives LayoutData StarPieceCounter
   layout $ panes=TSPieceCounter,StarPieceCounter pictures=PicTStarPiece,PicNStarPiece texts=TCounter,Counter font=NumberFont
-  move Flash Wait
+  move Appear End Flash Wait
 archives LayoutData SysInfoWindow
   layout $ windows=InfoWindow,WinInfoWindow panes=Left,Right texts=InfoWindow/TxtInfo,Left/TxtLeft,Right/TxtRight
   move Appear Wait End @button
@@ -439,6 +439,29 @@ archives UsEnglish/MessageData Message
     > GetStar_{PowerStar,GrandStar}
     > GalaxyName_EggStarGalaxy Test Galaxy
     > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
+
+# The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
+archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/CannonFleetGalaxyScenario CosmosGardenGalaxy/CosmosGardenGalaxyScenario EggStarGalaxy/EggStarGalaxyScenario FactoryGalaxy/FactoryGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | Test
+archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario HoneyBeeKingdomGalaxy/HoneyBeeKingdomGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | Test
+archives StageData OceanRingGalaxy/OceanRingGalaxyScenario PhantomGalaxy/PhantomGalaxyScenario ReverseKingdomGalaxy/ReverseKingdomGalaxyScenario SandClockGalaxy/SandClockGalaxyScenario StarDustGalaxy/StarDustGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+    | 2 Test 2 - Red 0 0 0
+    | 3 Test 4 - Purple 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | Test
 
 # ---- Title screen and file select: scene Game, stage FileSelect ----
 
