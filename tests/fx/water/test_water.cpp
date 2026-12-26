@@ -186,7 +186,7 @@ void run(const Scene& s) {
     s.set();
     look(s);
 #ifdef WATER_WII
-    wii::it.chip = &m.c, wii::it.on = true;
+    wii::it.chip = &m.c, wii::it.on = s.kind != W_PLANT && s.kind != W_SNOW;     // it has no fog, and nothing may be behind its eye
     wii::it.clear({0, 0, 0, 0});
 #endif
     m.show();
@@ -222,6 +222,7 @@ void run(const Scene& s) {
     if (kOriginal) {
         keep(name + ".chip", got);
 #ifdef WATER_WII
+        if (!wii::it.on) return;
         Picture real;
         for (const auto& c : wii::it.color) for (size_t k = 0; k < 3; k++) real.rgb.push_back((uint8_t)c[k]);
         real.edge = wii::it.edge;

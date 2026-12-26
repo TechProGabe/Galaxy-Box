@@ -52,6 +52,8 @@ unsigned int gxb_water_grid(unsigned int* words, unsigned int room, unsigned int
 GxbWaterPoint* gxb_water_points(unsigned int count);
 /* The points of the last gxb_water_points(), with GX's state. May be called again before anything else is drawn */
 void gxb_water_draw(int more, const unsigned int* words, unsigned int count);
+/* The same with indices that count from point `first` */
+void gxb_water_draw_from(int more, unsigned int first, const unsigned int* words, unsigned int count);
 /* The first `count` of them as quads */
 void gxb_water_quads(int more, unsigned int count);
 /* Texture coordinate `coord` (from 0): the points' s and t times these steps, moved by u, v. Goes into GX_TEXMTX0 + 3 * mtx */

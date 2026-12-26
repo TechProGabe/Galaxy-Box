@@ -96,10 +96,12 @@ GxbWaterPoint* gxb_water_points(unsigned count) {
     points_at = span.gpu;
     return reinterpret_cast<GxbWaterPoint*>(span.cpu);
 }
-void gxb_water_draw(int more, const unsigned* words, unsigned count) {
+void gxb_water_draw(int more, const unsigned* words, unsigned count) { gxb_water_draw_from(more, 0, words, count); }
+void gxb_water_draw_from(int more, unsigned first, const unsigned* words, unsigned count) {
     sdk_flush();
     if (!count || !draw_ready()) return;
     Source s = points(more);
+    s.gpu += first * static_cast<uint32_t>(sizeof(GxbWaterPoint));
     s.words = words, s.nwords = count;
     draw(s);
 }

@@ -1,17 +1,41 @@
 diff --git a/src/Game/Map/OceanRingPipeInside.cpp b/src/Game/Map/OceanRingPipeInside.cpp
 --- a/src/Game/Map/OceanRingPipeInside.cpp
 +++ b/src/Game/Map/OceanRingPipeInside.cpp
-@@ -8,6 +8,9 @@
+@@ -8,6 +8,13 @@
  #include "Game/Util/SchedulerUtil.hpp"
  #include <JSystem/JKernel/JKRHeap.hpp>
  #include <JSystem/JUtility/JUTTexture.hpp>
 +#ifdef GXB_PORT
 +#include "gxb/water.h"
++#if __has_include("gxb/misc.h")  // card G13
++#include "gxb/misc.h"
++#define GXB_CAN_COPY_TEXELS
++#endif
 +#endif
  
  namespace {
      const f32 sTexRateU0 = 0.08f;
-@@ -44,6 +47,24 @@ void OceanRingPipeInside::movement() {
+@@ -34,6 +41,19 @@ void OceanRingPipeInside::init(const JMapInfoIter& rIter) {
+     initDisplayList();
+     MR::invalidateClipping(this);
+     mWaterPipeInsideTex = new JUTTexture(MR::loadTexFromArc("OceanRing.arc", "WaterPipeInside.bti"), 0);
++#ifdef GXB_PORT
++    // The texture bends itself, and one that bends can't be a picture as well: src/fx/misc/texels.cpp
++    mIndirect = mWaterPipeInsideTex->mObj;
++#ifdef GXB_CAN_COPY_TEXELS
++    if (const u32 size = gxb_texels_copy_bytes(mWaterPipeInsideTex->mImage)) {
++        u8* pCopy = new (32) u8[size];
++        gxb_texels_copy(pCopy, mWaterPipeInsideTex->mImage);
++        const ResTIMG* pInfo = mWaterPipeInsideTex->getTexInfo();
++        GXInitTexObj(&mIndirect, pCopy, pInfo->mWidth, pInfo->mHeight, static_cast< GXTexFmt >(pInfo->mFormat),
++                     static_cast< GXTexWrapMode >(mWaterPipeInsideTex->mWrapS), static_cast< GXTexWrapMode >(mWaterPipeInsideTex->mWrapT), GX_FALSE);
++    }
++#endif
++#endif
+     makeActorAppeared();
+ }
+ 
+@@ -44,6 +64,24 @@ void OceanRingPipeInside::movement() {
      mTexV1 = MR::repeat(mTexV1 + ::sTexSpeedV1, 0.0f, 1.0f);
  }
  
@@ -36,7 +60,7 @@ diff --git a/src/Game/Map/OceanRingPipeInside.cpp b/src/Game/Map/OceanRingPipeIn
  void OceanRingPipeInside::initDisplayList() {
      MR::ProhibitSchedulerAndInterrupts prohibit(false);
  
-@@ -59,6 +80,7 @@ void OceanRingPipeInside::initDisplayList() {
+@@ -59,6 +97,7 @@ void OceanRingPipeInside::initDisplayList() {
      mDispListLength = obj.ptr - obj.start;
      DCStoreRange(mDispList, length);
  }
@@ -44,11 +68,13 @@ diff --git a/src/Game/Map/OceanRingPipeInside.cpp b/src/Game/Map/OceanRingPipeIn
  
  void OceanRingPipeInside::draw() const {
      if (!MR::isValidDraw(mRingPipe) || !mRingPipe->_90) {
-@@ -66,7 +88,26 @@ void OceanRingPipeInside::draw() const {
+@@ -66,7 +105,28 @@ void OceanRingPipeInside::draw() const {
      }
  
      loadMaterial();
 +#ifdef GXB_PORT
++    GXLoadTexObj(&mIndirect, GX_TEXMAP1);
++    GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD1, GX_TEXMAP1);
 +    gxb_water_coord(0, 0, ::sTexRateU0, ::sTexRateV0, mTexU0, mTexV0);
 +    gxb_water_coord(1, 1, ::sTexRateU1, ::sTexRateV1, mTexU1, mTexV1);
 +    GxbWaterPoint* pTo = gxb_water_points(mRingPipe->_94);
