@@ -20,9 +20,9 @@ struct Text {
 
 const Text texts[] = {
     {"NAND_02",
-     {L"The Xbox hard drive is full.\nSaving needs 19 free blocks.\nQuit to the dashboard to make room?",
-      L"Le disque dur de la Xbox est plein.\nIl faut 19 blocs libres pour sauvegarder.\nQuitter pour lib\u00E9rer de la place\u00A0?",
-      L"El disco duro de la Xbox est\u00E1 lleno.\nPara guardar hacen falta 19 bloques.\n\u00BFSalir para liberar espacio?"}},
+     {L"The Xbox hard drive is full.\nSaving needs 24 free blocks.\nQuit to the dashboard to make room?",
+      L"Le disque dur de la Xbox est plein.\nIl faut 24 blocs libres pour sauvegarder.\nQuitter pour lib\u00E9rer de la place\u00A0?",
+      L"El disco duro de la Xbox est\u00E1 lleno.\nPara guardar hacen falta 24 bloques.\n\u00BFSalir para liberar espacio?"}},
     {"NAND_02_Yes", {L"Quit", L"Quitter", L"Salir"}},
     {"NAND_02_No", PLAY_ON},
     {"NAND_07",

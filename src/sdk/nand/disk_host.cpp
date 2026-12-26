@@ -19,7 +19,7 @@ struct Entry {
     unsigned char* data;
     unsigned bytes;
 };
-Entry entries[16];
+Entry entries[16];  // the store makes eleven at most
 
 Entry* find(const char* path) {
     for (Entry& entry : entries) {

@@ -11,8 +11,9 @@ void* memcpy(void*, const void*, __SIZE_TYPE__);
 namespace gxb::save {
 namespace {
 
-const char* const kFolders[kSlots] = {GXB_SAVE_FOLDER "\\1", GXB_SAVE_FOLDER "\\2", GXB_SAVE_FOLDER "\\3"};
-const char* const kFiles[kSlots] = {GXB_SAVE_FOLDER "\\1\\GameData.bin", GXB_SAVE_FOLDER "\\2\\GameData.bin", GXB_SAVE_FOLDER "\\3\\GameData.bin"};
+#define GXB_EACH(end) {GXB_SAVE_FOLDER "\\1" end, GXB_SAVE_FOLDER "\\2" end, GXB_SAVE_FOLDER "\\3" end, GXB_SAVE_FOLDER "\\4" end}
+const char* const kFolders[kSlots] = GXB_EACH("");
+const char* const kFiles[kSlots] = GXB_EACH("\\GameData.bin");
 constexpr char kNameFile[] = GXB_SAVE_FOLDER "\\SaveMeta.xbx";
 constexpr char kPictureFile[] = GXB_SAVE_FOLDER "\\SaveImage.xbx";
 constexpr char kTitleFile[] = GXB_SAVE_TITLE "\\TitleMeta.xbx";
@@ -30,12 +31,13 @@ Status status_of(Disk result) { return result == Disk::kOk ? Status::kOk : resul
 
 unsigned header_crc(const Header& header) { return crc32(0, &header, sizeof header - sizeof header.crc); }
 
-bool exists(const char* path, unsigned least) {
+// True as well when the drive doesn't say: only a clear no counts as missing.
+bool exists(const char* path) {
     File file;
     unsigned bytes = 0;
-    if (disk_open(path, false, file, bytes) != Disk::kOk) return false;
-    disk_close(file);
-    return bytes >= least;
+    const Disk opened = disk_open(path, false, file, bytes);
+    if (opened == Disk::kOk) disk_close(file);
+    return opened == Disk::kOk ? bytes != 0 : opened != Disk::kMissing;
 }
 
 bool read_page(File file, unsigned at, void* to, unsigned bytes) {
@@ -81,7 +83,7 @@ unsigned crc32(unsigned crc, const void* data, unsigned bytes) {
 
 void Store::look_at(int index) {
     Slot& slot = slots_[index];
-    slot = {kMissing, 0, 0, 0};
+    slot = {kMissing, 0, 0, 0, 0};
     File file;
     unsigned size;
     const Disk opened = disk_open(kFiles[index], false, file, size);
@@ -105,10 +107,11 @@ void Store::look_at(int index) {
     } else if (header.magic != kMagic || header.crc != header_crc(header)) {
         slot.state = kBad;
     } else {
-        slot = {kGood, header.number, header.bytes, header.data_crc};
+        slot = {kGood, header.number, header.bytes, header.data_crc, header.lost};
         if (header.needs > kVersion) slot.state = kLater;
         else if (header.state == kWriting) slot.state = kCut;
-        else if (header.state != kWhole || !header.bytes || header.bytes > kMostBytes) slot.state = kBad;
+        else if (header.state != kWhole || header.bytes > kMostBytes) slot.state = kBad;
+        else if (!header.bytes) slot.state = kGone;
         if (header.number > highest_) highest_ = header.number;
     }
 }
@@ -136,13 +139,31 @@ bool Store::check(int index, void* to) {
     return good;
 }
 
+unsigned Store::count(unsigned states) const {
+    unsigned found = 0;
+    for (const Slot& slot : slots_) found += states >> slot.state & 1;
+    return found;
+}
+
+// The slots that hold something nobody can read.
+unsigned Store::lost_now() const {
+    unsigned lost = 0;
+    for (unsigned i = 0; i < kSlots; ++i) {
+        if (1u << slots_[i].state & (1u << kBad | 1u << kSilent | 1u << kFailed)) lost |= 1u << i;
+    }
+    return lost;
+}
+
 // The newest copy whose data holds. Marks the ones that don't.
 void Store::choose() {
     for (;;) {
-        newest_ = -1;
+        int gone = newest_ = -1;
         for (int i = 0; i < static_cast<int>(kSlots); ++i) {
             if (slots_[i].state == kGood && (newest_ < 0 || slots_[i].number > slots_[newest_].number)) newest_ = i;
+            if (slots_[i].state == kGone && (gone < 0 || slots_[i].number > slots_[gone].number)) gone = i;
         }
+        if (gone >= 0 && newest_ >= 0 && slots_[gone].number > slots_[newest_].number) newest_ = -1;
+        lost_ = newest_ >= 0 ? slots_[newest_].lost : gone >= 0 ? slots_[gone].lost : 0;
         if (newest_ < 0 || check(newest_, nullptr)) return;
         gxb_log("[save] copy %d, number %u, is damaged", newest_ + 1, slots_[newest_].number);
         slots_[newest_].state = kBad;
@@ -151,14 +172,12 @@ void Store::choose() {
 }
 
 Status Store::verdict() const {
-    unsigned bad = 0, silent = 0;
     for (const Slot& slot : slots_) {
         if (slot.state == kLater && (newest_ < 0 || slot.number > slots_[newest_].number)) return Status::kNewer;
-        bad += slot.state == kBad;
-        silent += slot.state == kSilent;
     }
     if (newest_ >= 0) return Status::kOk;
-    return silent == kSlots ? Status::kDrive : bad + silent ? Status::kDamaged : Status::kNone;
+    if (!(lost_now() & ~lost_)) return Status::kNone;
+    return count(~(1u << kSilent | 1u << kMissing)) ? Status::kDamaged : Status::kDrive;
 }
 
 Status Store::find() {
@@ -166,19 +185,23 @@ Status Store::find() {
     found_ = true;
     fell_back_ = false;
     highest_ = 0;
-    made_ = exists(kNameFile, 1);
-    for (int i = 0; i < static_cast<int>(kSlots); ++i) {
-        look_at(i);
-        // The name is written after the copies have been cleared. Without it, they hold whatever was on the drive before.
-        if (slots_[i].state == kBad && !made_) slots_[i].state = kMissing;
-        if (slots_[i].state == kBad || slots_[i].state == kSilent) fell_back_ = true;
+    made_ = exists(kNameFile);
+    for (int i = 0; i < static_cast<int>(kSlots); ++i) look_at(i);
+    if (!made_ && !highest_ && !count(1u << kBad)) {
+        // The name is written last. Without it and without any save, the power went while the files were being made.
+        for (Slot& slot : slots_) {
+            if (slot.state == kSilent) slot.state = kMissing;
+        }
     }
     choose();
-    static const char* const names[] = {"missing", "empty", "unfinished", "whole", "damaged", "unreadable", "from a later version"};
-    gxb_log("[save] copies: %s %u, %s %u, %s %u. Newest whole one: %d", names[slots_[0].state], slots_[0].number, names[slots_[1].state],
-            slots_[1].number, names[slots_[2].state], slots_[2].number, newest_ + 1);
+    if (lost_now() & ~lost_) fell_back_ = true;
+    static const char* const names[] = {"-", "empty", "unfinished", "whole", "deleted", "damaged", "unreadable", "unwritable", "too new"};
+#define GXB_SLOT(i) names[slots_[i].state], slots_[i].number
+    gxb_log("[save] copies: %s %u, %s %u, %s %u, %s %u. Newest whole one: %d", GXB_SLOT(0), GXB_SLOT(1), GXB_SLOT(2), GXB_SLOT(3), newest_ + 1);
     if (newest_ < 0) fell_back_ = false;
-    return verdict();
+    const Status status = verdict();
+    found_ = status == Status::kOk || status == Status::kNone;  // "Try again" looks again
+    return status;
 }
 
 Status Store::read(void* to, unsigned bytes) {
@@ -197,60 +220,74 @@ Status Store::read(void* to, unsigned bytes) {
 
 Status Store::prepare() {
     find();
-    unsigned missing = 0, ready = 0;
-    for (const Slot& slot : slots_) missing += slot.state == kMissing;
-    if (!missing && made_) return Status::kOk;
-
-    const bool first = missing == kSlots;
+    const auto usable = [this] { return kSlots - count(1u << kMissing | 1u << kFailed | 1u << kLater); };
+    const bool first = count(1u << kMissing | 1u << kEmpty | 1u << kFailed) == kSlots;
+    const unsigned least = first ? kSlots : 2;
+    if (usable() >= least && made_) return Status::kOk;
     unsigned room = 0;
     Disk result = disk_room(room);
-    if (result == Disk::kOk && room < (first ? kRoomBytes : missing * kSlotRoom)) result = Disk::kFull;
+    unsigned wanted = usable() < least ? (least - usable()) * kSlotRoom : 0;
+    if (count(1u << kMissing) == kSlots) wanted = kRoomBytes;
+    if (result == Disk::kOk && room < wanted) result = Disk::kFull;
     static const char* const folders[] = {"E:\\UDATA", GXB_SAVE_TITLE, GXB_SAVE_FOLDER};
     for (const char* folder : folders) {
         if (result == Disk::kOk) result = disk_folder(folder);
     }
     unsigned made = 0;
-    for (unsigned i = 0; i < kSlots; ++i) {
-        if (slots_[i].state == kMissing && result == Disk::kOk) {
+    if (result == Disk::kOk) {
+        for (unsigned i = 0; i < kSlots && usable() < least && result != Disk::kFull; ++i) {
+            if (slots_[i].state != kMissing) continue;
             result = disk_folder(kFolders[i]);
-            if (result == Disk::kOk) {
-                result = disk_make(kFiles[i], kSlotBytes);
-                made |= 1u << i;
+            if (result == Disk::kOk) result = disk_make(kFiles[i], kSlotBytes);
+            if (result != Disk::kOk) {
+                if (result != Disk::kFull) slots_[i].state = kFailed;  // the next place may work
+                continue;
             }
-            if (result == Disk::kOk) slots_[i].state = kEmpty;
+            slots_[i].state = kEmpty;
+            made |= 1u << i;
         }
-        if (slots_[i].state != kMissing && static_cast<int>(i) != newest_) ++ready;
+        if (usable() >= 2 && result == Disk::kError) result = Disk::kOk;
     }
     if (result != Disk::kOk && first) {  // all or nothing: a full drive gets its room back
         for (unsigned i = 0; i < kSlots; ++i) {
             if (made & 1u << i) disk_remove(kFiles[i]);
             slots_[i].state = kMissing;
         }
-        ready = 0;
     }
     if (result != Disk::kOk) {
+        found_ = false;
         gxb_log("[save] can't make the files: %s, %u KB free", result == Disk::kFull ? "drive E is full" : "drive error", room / 1024);
-        return ready ? Status::kOk : status_of(result);
+        return usable() > (newest_ >= 0 ? 1u : 0u) ? Status::kOk : status_of(result);
     }
-    // For the dashboard. A save works without them. The name comes last, see find().
-    if (!exists(kTitleFile, 1)) put_name(kTitleFile, L"TitleName=");  // XAPI has usually made it at start
-    put_picture();
-    made_ = put_name(kNameFile, L"Name=") == Disk::kOk;
+    // For the dashboard. A save works without them.
+    if (!exists(kTitleFile)) put_name(kTitleFile, L"TitleName=");  // XAPI has usually made it at start
+    if (!made_) {
+        put_picture();
+        made_ = put_name(kNameFile, L"Name=") == Disk::kOk;
+    }
     return Status::kOk;
 }
 
-// The slot to write next: never the newest whole copy, and the older whole one only if there is nothing else.
-int Store::target(int tried) const {
+// The slot to write next: never the newest whole copy, and the older whole one only if there is nothing better.
+int Store::target() const {
+    const auto rank = [this](int slot) {
+        switch (slots_[slot].state) {
+        case kSilent: return 1;  // may work once it is written
+        case kGood: return 2;
+        case kFailed: return 3;
+        default: return 0;
+        }
+    };
     int best = -1;
     for (int i = 0; i < static_cast<int>(kSlots); ++i) {
-        if (i == newest_ || (tried & 1 << i) || slots_[i].state == kMissing) continue;
-        auto rank = [this](int slot) { return slots_[slot].state == kGood ? 2 : slots_[slot].state == kSilent ? 1 : 0; };
+        if (i == newest_ || slots_[i].state == kMissing || slots_[i].state == kLater) continue;
         if (best < 0 || rank(i) < rank(best) || (rank(i) == rank(best) && slots_[i].number < slots_[best].number)) best = i;
     }
     return best;
 }
 
-bool Store::write_slot(int index, const void* from, unsigned bytes, unsigned crc, unsigned number, unsigned seconds) {
+bool Store::write_slot(int index, const void* from, const Slot& as, unsigned seconds) {
+    const unsigned bytes = as.bytes;
     File file;
     unsigned size;
     if (disk_open(kFiles[index], true, file, size) != Disk::kOk) return false;
@@ -261,9 +298,10 @@ bool Store::write_slot(int index, const void* from, unsigned bytes, unsigned crc
         header.magic = kMagic;
         header.version = header.needs = kVersion;
         header.state = state;
-        header.number = number;
+        header.number = as.number;
         header.bytes = bytes;
-        header.data_crc = crc;
+        header.data_crc = as.crc;
+        header.lost = as.lost;
         header.seconds = seconds;
         header.crc = header_crc(header);
         memcpy(page.bytes, &header, sizeof header);
@@ -290,6 +328,27 @@ bool Store::write_slot(int index, const void* from, unsigned bytes, unsigned crc
     return good;
 }
 
+// Writes the next copy to the first slot that takes it. Without data, one that says "deleted".
+bool Store::put(const void* from, unsigned bytes, unsigned seconds) {
+    const unsigned crc = crc32(0, from, bytes);
+    for (unsigned tries = 0; tries < kSlots; ++tries) {
+        const int slot = target();
+        if (slot < 0 || (slots_[slot].state == kFailed && tries >= 3)) break;
+        const Slot next = {bytes ? kGood : kGone, ++highest_, bytes, crc, lost_now() & ~(1u << slot)};
+        if (write_slot(slot, from, next, seconds)) {
+            slots_[slot] = next;
+            lost_ = next.lost;
+            newest_ = bytes ? slot : -1;
+            fell_back_ = false;
+            return true;
+        }
+        gxb_log("[save] copy %d can't be written", slot + 1);
+        slots_[slot].state = kFailed;
+        slots_[slot].number = highest_;  // the last one to try again
+    }
+    return false;
+}
+
 Status Store::write(const void* from, unsigned bytes, unsigned seconds) {
     if (!bytes || bytes > kMostBytes) {
         gxb_log("[save] %u bytes: a copy holds %u", bytes, kMostBytes);
@@ -299,45 +358,35 @@ Status Store::write(const void* from, unsigned bytes, unsigned seconds) {
     if (status != Status::kOk && status != Status::kNone) return status;  // nothing is written over a save that can't be read
     status = prepare();
     if (status != Status::kOk) return status;
-    const unsigned crc = crc32(0, from, bytes);
-    int tried = 0;
-    for (int slot; (slot = target(tried)) >= 0; tried |= 1 << slot) {
-        const unsigned number = ++highest_;
-        if (write_slot(slot, from, bytes, crc, number, seconds)) {
-            slots_[slot] = {kGood, number, bytes, crc};
-            newest_ = slot;
-            fell_back_ = false;
-            return Status::kOk;
-        }
-        gxb_log("[save] copy %d can't be written", slot + 1);
-        slots_[slot].state = kSilent;
-    }
+    if (put(from, bytes, seconds)) return Status::kOk;
+    found_ = false;
     return Status::kDrive;
 }
 
 Status Store::erase() {
     find();
-    Status status = Status::kOk;
     alignas(kSector) const Header none = {};
-    int done = 0;
+    unsigned done = 0;
     for (unsigned n = 0; n < kSlots; ++n) {  // the oldest first: a cut here must not bring an older copy back
         int slot = -1;
         for (int i = 0; i < static_cast<int>(kSlots); ++i) {
-            if (!(done & 1 << i) && (slot < 0 || slots_[i].number < slots_[slot].number)) slot = i;
+            if (!(done & 1u << i) && (slot < 0 || slots_[i].number < slots_[slot].number)) slot = i;
         }
-        done |= 1 << slot;
+        done |= 1u << slot;
         if (slots_[slot].state == kMissing || slots_[slot].state == kEmpty) continue;
         File file;
         unsigned size;
-        bool good = disk_open(kFiles[slot], true, file, size) == Disk::kOk;
-        if (good) {
-            good = disk_write(file, 0, &none, sizeof none) == Disk::kOk && disk_flush(file) == Disk::kOk;
-            disk_close(file);
-        }
-        if (!good) status = Status::kDrive;
+        if (disk_open(kFiles[slot], true, file, size) != Disk::kOk) continue;
+        disk_write(file, 0, &none, sizeof none);
+        disk_flush(file);
+        disk_close(file);
     }
     rescan();
-    return status;
+    if (find() == Status::kNone) return Status::kOk;
+    // Some can't be cleared. Another copy says that they don't count.
+    newest_ = -1;
+    prepare();
+    return put(nullptr, 0, 0) ? Status::kOk : Status::kDrive;
 }
 
 }  // namespace gxb::save

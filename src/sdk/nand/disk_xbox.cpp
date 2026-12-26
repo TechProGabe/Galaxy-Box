@@ -20,6 +20,7 @@ int STDCALL FlushFileBuffers(void* file);
 int STDCALL CloseHandle(void* handle);
 int STDCALL CreateDirectoryA(const char* name, void* security);
 int STDCALL DeleteFileA(const char* name);
+int STDCALL MoveFileA(const char* from, const char* to);
 int STDCALL SetFileAttributesA(const char* name, unsigned long attributes);
 int STDCALL GetDiskFreeSpaceExA(const char* folder, unsigned long long* mine, unsigned long long* all, unsigned long long* left);
 unsigned long STDCALL GetLastError(void);
@@ -66,7 +67,13 @@ Disk disk_room(unsigned& bytes) {
     return Disk::kOk;
 }
 
-Disk disk_make(const char* path, unsigned bytes) {
+Disk disk_make(const char* name, unsigned bytes) {
+    char path[96];
+    unsigned length = 0;
+    for (; name[length] && length < sizeof path - 5; ++length) path[length] = name[length];
+    for (const char* end = ".new"; *end; ++end) path[length++] = *end;
+    path[length] = 0;
+
     void* file = open(path, kWrite, kCreateAlways, kNormal | kNoBuffering);
     if (file == kInvalid) return failed("make", path);
     alignas(kSector) const unsigned char zeros[4096] = {};
@@ -79,6 +86,18 @@ Disk disk_make(const char* path, unsigned bytes) {
         if (!WriteFile(file, zeros, sizeof zeros, &done, nullptr) || done != sizeof zeros) result = failed("clear", path);
     }
     if (result == Disk::kOk && !FlushFileBuffers(file)) result = failed("flush", path);
+    CloseHandle(file);
+    if (result == Disk::kOk) {
+        DeleteFileA(name);
+        if (!MoveFileA(path, name)) result = failed("rename", path);
+    }
+    if (result != Disk::kOk) {
+        DeleteFileA(path);
+        return result;
+    }
+    file = open(name, kRead | kWrite, kOpenExisting, kNormal | kNoBuffering);
+    if (file == kInvalid) return failed("open", name);
+    if (!FlushFileBuffers(file)) result = failed("flush", name);
     CloseHandle(file);
     return result;
 }
