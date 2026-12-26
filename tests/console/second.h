@@ -15,7 +15,7 @@ class Second {
     void method(uint32_t at, uint32_t v, bool library);  // all of them, from the start on
     void begin();                                        // before the picture's first method
     bool is_on() const;
-    void leave_out(bool next);                           // a draw with a vertex behind the eye: picture.h can't clip
+    void counted(uint32_t pixels);                       // what the painter says to GET_REPORT: end() tells whether both counted the same
     std::string end(uint32_t surface);                   // how much the two differ, in words
 
   private:

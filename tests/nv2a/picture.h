@@ -5,7 +5,7 @@
  * both halves of each cell agree, before the owner looks at them on a console.
  *
  * From the names and fields of nv2a_regs.h and what they mean in OpenGL. Not measured: how the console rounds, where
- * exactly it samples, how it works out the mipmap level. No lines, points or anti-aliasing. */
+ * exactly it samples, how it works out the mipmap level. No lines or anti-aliasing. */
 #ifndef GXB_TESTS_NV2A_PICTURE_H
 #define GXB_TESTS_NV2A_PICTURE_H
 
@@ -353,6 +353,7 @@ struct Screen {
             }
             if (stencil) change(nv.at(0x0378));
         }
+        if (d.c.counting) d.c.counted++;
         if (nv.at(0x0358)) written++;
         uint8_t* const p = memory(d.c, d.target + (uint32_t)y * d.pitch + (uint32_t)x * bytes_of(d.color), bytes_of(d.color));
         const uint32_t have = get(d.color, p), mask = nv.at(0x0358);
@@ -485,6 +486,12 @@ struct Screen {
         else if (prim == 6) for (size_t i = 0; i + 2 < n; i++) i & 1 ? triangle(d, v[i + 1], v[i], v[i + 2]) : triangle(d, v[i], v[i + 1], v[i + 2]);
         else if (prim == 7) for (size_t i = 1; i + 1 < n; i++) triangle(d, v[0], v[i], v[i + 1]);
         else if (prim == 8) for (size_t i = 0; i + 3 < n; i += 4) triangle(d, v[i], v[i + 1], v[i + 2]), triangle(d, v[i], v[i + 2], v[i + 3]);
+        else if (prim == 1) for (size_t i = 0; i < n; i++) {      /* a square as large as the register says, in eighths */
+            Vertex c[4] = {v[i], v[i], v[i], v[i]};
+            const double half = std::max(d.nv.at(0x043C) / 16.0, 0.5);
+            for (int k = 0; k < 4; k++) c[k].x += k == 1 || k == 2 ? half : -half, c[k].y += k > 1 ? half : -half;
+            triangle(d, c[0], c[1], c[2]), triangle(d, c[0], c[2], c[3]);
+        }
         else fail("a primitive the model doesn't know", prim);
     }
     void draw(Chip& c, const Nv& nv, const rec::DrawCall& call) {

@@ -251,8 +251,16 @@ archives ObjectData DemoSheet
   table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
   table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
 # The rest: only a model with the archive's name.
-archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn WoodBox TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar GlareGlow GlareLine LensFlare Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
+archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn WoodBox TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
   model $
+archives ObjectData LensFlare
+  model $
+  bck $
+  brk $
+archives ObjectData GlareGlow GlareLine
+  model $
+  brk $
+  btk $
 archives ObjectData AstroDecorateParts{A,GearA} AstroRotateStep{A,B} AstroParking AstroBase{CenterTop,Kitchen,CenterA,CenterB,C} AstroLibrary AstroDomeEntrance{Machine,BedRoom,Observatory,Kitchen} AstroChildRoom
   model $ size=500
   bck Revival Open AliveWait

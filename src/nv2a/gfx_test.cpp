@@ -8,6 +8,7 @@
 
 #include "gxb/gpu.h"
 #include "gxb/mesh.h"
+#include "gxb/query.h"
 #include "gxb/texture.h"
 #include "gxb/water.h"
 #include "nv2a/gfx_test_font.h"
@@ -1472,6 +1473,81 @@ void page_bent(float) {
     }
 }
 
+// --- page: visibility counts ----------------------------------------------------------------------------
+// The answers are the frame's before this one. The game never waits for them as this page does.
+void bits_of(float x, float y, uint32_t v) {
+    for (int i = 0; i < 16; i++) box(x + static_cast<float>(i) * 4, y, 4, kHigh / 2, v >> (15 - i) & 1 ? kWhite : Rgba{40, 40, 60, 255});
+}
+void page_counts(float) {
+    static unsigned points, raw[2];
+    static GxbDepth depths[4];
+    GXDrawDone();
+    // A square's pixels, and as many points as it has columns: as binary numbers
+    Place p = cell("COUNT PIXELS", 1);
+    for (int i = 0; i < 2; i++) {
+        uint32_t n = 0;
+        if (gx::gx_counted(raw[i], &n) != gx::COUNT_THERE) n = 0;
+        raw[i] = 0;
+        GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE), GXSetColorUpdate(GX_FALSE), GXSetAlphaUpdate(GX_FALSE);
+        if (gx::gx_count_begin()) {
+            if (!i) box(p.x, p.y, kHalf, kHigh, kWhite);
+            else {
+                GXSetPointSize(6, GX_TO_ZERO);
+                GXBegin(GX_POINTS, GX_VTXFMT0, kHalf);
+                for (int k = 0; k < kHalf; k++) corner(p.x + static_cast<float>(k) + 0.5f, p.y + 0.5f, 0, kWhite);
+            }
+            raw[i] = gx::gx_count_end();
+        }
+        plain();
+        const float y = p.y + static_cast<float>(i * kHigh / 2);
+        bits_of(p.x, y, n), bits_of(p.right(), y, i ? 64 : 4096);
+    }
+    // 32 points at half the depth, in front of columns that go from near to far: the far ones are seen
+    p = cell("POINTS SEEN", 1);
+    unsigned seen = 0;
+    if (gxb_points_answer(points, 32, &seen) != 1) seen = 0;
+    depth_steps(p);
+    f32 at[32][3];
+    for (int i = 0; i < 32; i++)
+        at[i][0] = p.x + static_cast<float>(i & 7) * 8 + 4.5f, at[i][1] = p.y + static_cast<float>(i >> 3) * 16 + 8.5f, at[i][2] = -0.5f;
+    points = gxb_points_ask(at, 32);
+    plain();
+    for (int side = 0; side < 2; side++)
+        for (int i = 0; i < 32; i++) {
+            const bool lit = side ? (i & 7) >= 4 : seen >> i & 1;
+            box((side ? p.right() : p.x) + static_cast<float>(i & 7) * 8, p.y + static_cast<float>(i >> 3) * 16, 8, 16, lit ? kWhite : Rgba{40, 40, 60, 255});
+        }
+    // How far four strips are, the last with nothing in it, as bars: 64 high is the farthest plane
+    p = cell("HOW DEEP", 1);
+    static const int high[4] = {12, 30, 50, kHigh};
+    f32 projection[7], viewport[6];
+    int found[4] = {};
+    perspective();
+    GXGetProjectionv(projection), GXGetViewportv(viewport);
+    for (int i = 0; i < 4; i++) {
+        unsigned z;
+        if (gxb_depth_answer(&depths[i], &z)) {
+            const float d = kFar * kNear / (kFar - static_cast<float>(z) / 16777215 * (kFar - kNear));
+            found[i] = z == 0xFFFFFF ? kHigh : static_cast<int>(logf(d) / logf(kFar) * kHigh);
+        }
+        plain();
+        GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE), GXSetColorUpdate(GX_FALSE), GXSetAlphaUpdate(GX_FALSE);
+        const float x = p.x + static_cast<float>(i) * 16, far = powf(kFar, (static_cast<float>(high[i]) + 0.5f) / kHigh), k = far / kEye;
+        if (i < 3) slope((x - 320) * k, (240 - p.y) * k, 16 * k, -kHigh * k, kWhite, kWhite, far);
+        gxb_depth_ask(&depths[i], x + 8, p.y + 32, projection, viewport);
+    }
+    plain();
+    ortho();
+    for (int side = 0; side < 2; side++) {
+        const float x = side ? p.right() : p.x;
+        box(x, p.y, kHalf, kHigh, {40, 40, 60, 255});
+        for (int i = 0; i < 4; i++) {
+            const float h = static_cast<float>(side ? high[i] : found[i]);
+            box(x + static_cast<float>(i) * 16, p.y + kHigh - h, 16, h, kBand[i]);
+        }
+    }
+}
+
 struct Page {
     const char* name;
     void (*draw)(float seconds);
@@ -1492,6 +1568,7 @@ const Page pages[] = {
     {"WATER", page_water, {"SMALL CELLS: HALVES ALIKE, ONE BRIGHT STRIPE IN", "CONTOUR. BIG WATER: THE SQUARES BEHIND IT SWAY,", "THIN PALE LINES DRIFT, NO TEARS, NO BLACK."}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
     {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
+    {"VISIBILITY COUNTS", page_counts, {HALVES, "WHAT THE GAME ASKS OF THE PICTURE: THE SUN'S FLARE", "AND THE STAR POINTER NEED IT. NO FLICKER."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 

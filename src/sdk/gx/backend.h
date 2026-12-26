@@ -74,6 +74,11 @@ struct Driver {
      * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
     void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
+    /* Visibility counts: all three or none. What passes the depth test between the first two, which don't wait, is counted
+     * into a place, 0 to kCounts - 1. Nothing says when it is there but a fence after it; false: not yet */
+    void (*count_begin)();
+    void (*count_end)(unsigned place);
+    bool (*counted)(unsigned place, uint32_t* pixels);
 };
 
 enum {
@@ -83,7 +88,8 @@ enum {
     kRingSize = 512 * 1024,
     /* Program caches and scratch, taken from the start of the block the game passes to GXInit for the FIFO, which
      * has no other use here */
-    kFifoUsed = 48 * 1024 + 40 * 1024 + 25600
+    kFifoUsed = 48 * 1024 + 40 * 1024 + 25600,
+    kCounts = 256
 };
 
 /* The part of the target that stands for GX's embedded frame buffer. */
@@ -94,6 +100,14 @@ struct Target {
     float zmax;            /* 2^24 - 1, or 2^16 - 1 */
     uint8_t dither;        /* 16-bit colors: do what GXSetDither says */
 };
+
+/* Counting the pixels that pass the depth test. Every count has a number, one more than the last, and never 0. Its answer can be had
+ * once the program has waited for the GPU for other reasons (GXWaitDrawDone, GXDrawDone) at a point after it, so for the game's
+ * steps it comes in the same step however fast the GPU was. */
+bool gx_count_begin();                 /* false: the driver can't, or a display list is being recorded */
+uint32_t gx_count_end();
+enum Counted { COUNT_LATER, COUNT_LOST, COUNT_THERE };   /* LOST: kCounts others came after it, or there is no driver */
+Counted gx_counted(uint32_t number, uint32_t* pixels);
 
 void gx_set_driver(const Driver* d);   /* before GXInit. NULL: calls keep state, draws are dropped and logged */
 void gx_set_target(const Target& t);   /* default: 640 x 480, one to one, Z24 */
