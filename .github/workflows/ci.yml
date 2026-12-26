@@ -416,5 +416,5 @@ jobs:
         working-directory: .
         run: |
           npm ci --prefix tests/web
-          npx --prefix tests/web playwright-core install --with-deps chromium
+          npx --prefix tests/web playwright-core install --with-deps chromium firefox webkit
           python3 tests/web/run.py
