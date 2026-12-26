@@ -117,7 +117,7 @@ files change?" step.
 
 ## Building Petari for x86
 
-1,802 of the 1,807 files we want parse with RXDK's clang and 1,801 build. [parse-status.md](parse-status.md) lists the rest, and the ones that
+1,804 of the 1,807 files we want parse and build with RXDK's clang; the other 3 need tables from the disc. [parse-status.md](parse-status.md) lists the rest, and the ones that
 build but do nothing yet. All fixes are in `include/gxb/compat.h`, the flags in `tools/parse_petari.py`, and small patches.
 
 ```bash

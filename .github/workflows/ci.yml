@@ -87,6 +87,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/setup.py --mirror-only
 
+      - name: Math tests against the original assembly
+        run: python3 tests/math/test_math.py
+
       - name: Tests of the checks
         run: python3 -m unittest discover -s tools/checks/tests
 
