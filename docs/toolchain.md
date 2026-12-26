@@ -162,7 +162,7 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 
 | file | runs on | does |
 |---|---|---|
-| `ci.yml` | every push to `dev` and `main`; also Mac and Windows when a push to `dev` changes build files | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
+| `ci.yml` | pushes to `dev` and `main` not marked `[skip ci]`; also Mac and Windows when build files changed since the last green run | checks, host tests, prep tool tests, debug and ThinLTO XBE; uploads XBE and map for 14 days |
 | `release.yml` | tag `v*` or by hand | ThinLTO + PGO build, prep tool page, zip, GitHub release |
 | `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
 

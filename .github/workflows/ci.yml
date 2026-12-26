@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to find the last green run
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,8 +33,10 @@ jobs:
       - name: Did tools or build files change?
         id: changes
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # Since the last green run, not the last push: most pushes to dev skip CI (docs/swarm.md).
+          BEFORE=$(gh run list --workflow ci.yml --branch dev --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
           changed=true
           prep=true
           if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then

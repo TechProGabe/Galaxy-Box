@@ -11,7 +11,7 @@ lead at a time: two would pick the same cards.
 | `dev` | the lead only | all finished cards. Should always build |
 | `task/<ID>` | one subagent, in its own worktree | one card. Local; deleted after merging |
 
-No pull requests. CI runs on every push to `dev`. When a milestone passes its gate, the lead asks Gabe, then fast-forwards `main` to `dev`.
+No pull requests. CI runs in batches: see step 5. When a milestone passes its gate, the lead asks Gabe, then fast-forwards `main` to `dev`.
 
 ## The lead's loop
 
@@ -20,7 +20,9 @@ No pull requests. CI runs on every push to `dev`. When a milestone passes its ga
    card that unblocks the most.
 3. **Hand out.** One subagent per card, in an isolated worktree, in the background. Start with 4 at once; add more only if builds aren't fighting over the CPU.
 4. **Check.** When one reports back, read its diff against the card's **done when** and the hard rules. Run the checks yourself. A subagent's word that it works isn't proof.
-5. **Merge.** One card at a time: merge into `dev`, build, test, tick the card in `docs/tasks.md`, push. Send problems back to the same subagent, which still has
+5. **Merge.** One card at a time: merge into `dev`, build, test, tick the card in `docs/tasks.md`, push. Don't hammer
+   GitHub Actions: put `[skip ci]` in the last commit of an ordinary push, run the same checks locally instead, and let CI run about once per four or five
+   merged cards, or at the end of a session. CI compares with its last green run, so nothing skipped is missed. Send problems back to the same subagent, which still has
    its context. If `dev` breaks, revert that merge and carry on.
 6. **Repeat.** Hand out the next card as soon as one lands; don't wait for a whole wave. Push after every merge, because cloud machines are temporary.
 
