@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The GX layer against the reference. run.py builds and runs this; each test can be named on the command line. */
+#include "gxb/gpu.h"
 #include "generate.h"
 #include "sdk/gx/cache.h"
 #include "sdk/gx/shader_list.h"
@@ -975,6 +976,7 @@ void no_driver() {
     Setup t;
     logged.clear();
     gx_set_driver(nullptr);
+    gxb_draws("Model", nullptr), gxb_draws_part("skin");
     for (int frame = 0; frame < 3; frame++) {
         Game g(seed + (uint32_t)frame, t.mem, t.check, Options{});
         g.fifo = t.fifo;
@@ -994,7 +996,12 @@ void no_driver() {
         GXPeekZ(1, 1, &z);
     }
     int said = 0;
-    for (const std::string& line : logged) said += line.find("no_driver") != std::string::npos;
+    gxb_draws(nullptr, nullptr);
+    for (const std::string& line : logged) {
+        if (line.find("no_driver") == std::string::npos) continue;
+        said++;
+        CHECK(line.find(" in Model, material skin") != std::string::npos);
+    }
     CHECK(said == 1);
     std::set<std::string> each(logged.begin(), logged.end());
     CHECK(each.size() == logged.size());
