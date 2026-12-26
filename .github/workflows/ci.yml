@@ -63,6 +63,9 @@ jobs:
       - name: Source checks
         run: python3 tools/checks/run.py source
 
+      - name: The stub list is current
+        run: python3 tools/stubs.py --check
+
       - name: Petari's list of unproven objects is current
         run: python3 tools/nonmatching.py check
 
@@ -170,6 +173,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python tools/setup.py --mirror-only
+
+      - name: Get Petari
+        run: python tools/petari.py sync
 
       - name: Build the XBE
         run: python tools/build.py
