@@ -139,6 +139,7 @@ void log_line(const char* format, ...) __attribute__((format(printf, 1, 2)));
 void count_copy(uint32_t pixels);
 void copy_reset();
 void copy_texture(const gx::Copy& c);
+bool copy_into(const gx::Copy* c);
 const GxbTexture* copy_find(const gx::TexQuery& q);
 void copy_done(const void* image);
 void copy_forget(uintptr_t start, uint32_t bytes);

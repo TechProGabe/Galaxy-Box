@@ -1143,6 +1143,19 @@ LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence
     return hw.drv->passed(*fence) ? LET_GO_FREE : LET_GO_WAIT;
 }
 
+void clear(uint32_t what, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t argb, uint32_t depth) {
+    draw_flush();
+    method(0x1D98, x | (x + w - 1) << 16);
+    method(0x1D9C, y | (y + h - 1) << 16);
+    if (what & 3) method(0x1D8C, depth);
+    if (what & 0xF0) method(0x1D90, argb);
+    method(0x1D94, what);
+    method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
+    done();
+}
+
+void draw_clear_alpha(uint8_t value) { clear(0x80, 0, 0, hw.target.width, hw.target.height, (uint32_t)value << 24, 0); }
+
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
     /* GX clears what the update switches let it write */
     const uint32_t mode = hw.bp[0x41];
@@ -1151,14 +1164,7 @@ void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth) {
     if (bits(mode, 4, 1)) what |= 0x80;
     if (bits(hw.bp[0x40], 4, 1)) what |= 3;     /* depth, and stencil with it: GX has none */
     if (!what || !hw.drv || !c.w || !c.h) return;
-    draw_flush();
-    method(0x1D98, c.x | (uint32_t)(c.x + c.w - 1) << 16);
-    method(0x1D9C, c.y | (uint32_t)(c.y + c.h - 1) << 16);
-    if (what & 3) method(0x1D8C, hw.target.zmax > 65535.0f ? depth << 8 : depth >> 8);
-    if (what & 0xF0) method(0x1D90, rgba >> 8 | rgba << 24);
-    method(0x1D94, what);
-    method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
-    done();
+    clear(what, c.x, c.y, c.w, c.h, rgba >> 8 | rgba << 24, hw.target.zmax > 65535.0f ? depth << 8 : depth >> 8);
 }
 
 void gx_state_lost() {

@@ -6,21 +6,27 @@ diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
  #include <revolution/gx/GXStruct.h>
  #include <revolution/gx/GXTev.h>
 +#ifdef GXB_PORT
-+#include "gxb/gpu.h"
++#include "gxb/post.h"
 +#endif
  
  namespace {
      struct RadAndOfs {
-@@ -128,6 +131,13 @@ void BloomEffect::postDraw() const {
+@@ -89,6 +92,11 @@ void BloomEffect::postDraw() const {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    const GxbBloom bloom = {_24->mImage, _20, {u8(_18 * 255.0f), u8(_1C * 255.0f)}, u8(_14 * getFadeIntensity()), MR::getAspect()};
++    gxb_fx_bloom(&bloom);
++    initDraw();
++#else
+     GXRenderModeObj* pRenderObj = JUTVideo::getManager()->getRenderMode();
+     GXSetCopyFilter(GX_FALSE, pRenderObj->sample_pattern, GX_FALSE, pRenderObj->vfilter);
+ 
+@@ -128,6 +136,7 @@ void BloomEffect::postDraw() const {
  
      drawTexture(_24, 1, 0, 0xFF, DrawType_0);
      drawTexture(_3C, 1, 0, 0xFF, DrawType_1);
-+#ifdef GXB_PORT
-+    // Not _24: ScreenBlurEffect keeps its picture in the same texture
-+    JUTTexture* const done[] = {_28, _2C, _30, _34, _38, _40, _44};
-+    for (u32 i = 0; i < ARRAY_SIZE(done); i++) {
-+        gxb_copy_done(done[i]->mImage);
-+    }
 +#endif
  }
  

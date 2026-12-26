@@ -89,6 +89,8 @@ struct Hw {
     bool memory_set;
     const Driver* drv;
     Target target;
+    Target screen;                /* the target while drawing goes into a texture (away) */
+    bool away;
 };
 extern Hw hw;
 
@@ -165,6 +167,7 @@ void draw_flush();                /* push the draw that is being joined */
 void draw_reset();                /* all GPU state unknown */
 uint32_t draw_fence();            /* after everything drawn so far; draw_flush() first */
 void draw_clear(const Copy& c, uint32_t rgba, uint32_t depth);
+void draw_clear_alpha(uint8_t value);   /* all of the target's */
 bool draw_setup(uint8_t* mem, uint32_t size);
 
 /* --- the ring --- */

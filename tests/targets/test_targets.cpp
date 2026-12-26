@@ -14,6 +14,7 @@
 #include "sdk/gx/gx_calls.h"
 
 extern "C" void gxb_log_stub(const char* text) { printf("without a driver: %s\n", text); }
+extern "C" int gxb_frame_last_steps(void) { return 1; }
 
 using namespace gxb;
 using rec::fail;

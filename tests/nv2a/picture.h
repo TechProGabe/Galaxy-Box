@@ -5,7 +5,7 @@
  * both halves of each cell agree, before the owner looks at them on a console.
  *
  * From the names and fields of nv2a_regs.h and what they mean in OpenGL. Not measured: how the console rounds, where
- * exactly it samples, how it works out the mipmap level. No lines, points, stencil or anti-aliasing. */
+ * exactly it samples, how it works out the mipmap level. No lines, points or anti-aliasing. */
 #ifndef GXB_TESTS_NV2A_PICTURE_H
 #define GXB_TESTS_NV2A_PICTURE_H
 
@@ -27,7 +27,10 @@ struct Texel { double c[4]; };
 
 struct Screen {
     std::vector<uint8_t> color = std::vector<uint8_t>(640 * 480 * 8), depth = std::vector<uint8_t>(640 * 480 * 4);
-    uint64_t pixels = 0;
+    uint64_t pixels = 0;                       /* that a triangle covers */
+    uint64_t written = 0;                      /* of those, the ones whose color or alpha changed hands */
+    uint64_t reads = 0;                        /* of a texture, one a unit and pixel */
+    uint64_t passes = 0;                       /* draws */
 
     void attach(Chip& c) {
         c.m.regions.push_back({chip::COLOR_A, color.data(), (uint32_t)color.size()});
@@ -173,6 +176,9 @@ struct Screen {
         fail("a blend factor the model doesn't know", f);
         return 0;
     }
+    static double constant(const Nv& nv, uint32_t f, double s, double d, double sa, double da) {
+        return f == 0x8003 ? (nv.at(0x034C) >> 24) / 255.0 : factor(f, s, d, sa, da);
+    }
 
     /* LINEAR subtracts 1 (Prime-X's nv2a.c, after nxdk_pgraph_tests; xemu does the same). 1 is no fog */
     static double fog_factor(const Nv& nv, double coordinate) {
@@ -256,6 +262,7 @@ struct Screen {
                 uv[i] = at[T0 + u][i] / at[T0 + u][3];
                 dx[i] = ax[T0 + u][i] / ax[T0 + u][3] - uv[i], dy[i] = ay[T0 + u][i] / ay[T0 + u][3] - uv[i];
             }
+            reads++;
             const Texel t = d.unit[u].sample(uv, dx, dy);
             memcpy(to, t.c, sizeof t.c);
         }
@@ -263,15 +270,46 @@ struct Screen {
         double out[4];
         k.run(d.words, out);
         if (nv.at(0x0300) && !compare(nv.at(0x033C), out[3], nv.at(0x0340))) return;
-        if (nv.at(0x030C) || nv.at(0x035C)) {
+        const bool stencil = opt(nv, 0x032C);
+        if (nv.at(0x030C) || nv.at(0x035C) || stencil) {
+            if (d.pitch != 2560) fail("depth or stencil while something other than the screen is drawn into", d.pitch);
             uint8_t* const p = memory(d.c, d.c.reg(0x0214) + (uint32_t)y * (d.c.reg(0x020C) >> 16) + (uint32_t)x * 4, 4);
             const uint32_t have = load(p), mine = (uint32_t)std::min(std::max(z + 0.5, 0.0), 16777215.0);
-            if (nv.at(0x030C) && !compare(nv.at(0x0354), mine, have >> 8)) return;
+            uint32_t s = have & 255;
+            const auto change = [&](uint32_t op) {
+                const uint32_t was = s, ref = nv.at(0x0368), mask = nv.at(0x0360);
+                switch (op) {
+                case 0: s = 0; break;
+                case 0x1E00: break;
+                case 0x1E01: s = ref; break;
+                case 0x1E02: s += s < 255; break;
+                case 0x1E03: s -= s > 0; break;
+                case 0x150A: s ^= 255; break;
+                case 0x8507: s = (s + 1) & 255; break;
+                case 0x8508: s = (s - 1) & 255; break;
+                }
+                s = (s & mask) | (was & ~mask);
+                const uint32_t v = (load(p) & ~255u) | s;
+                memcpy(p, &v, 4);
+            };
+            if (stencil) {
+                if (!(d.c.reg(0x0290) & 1)) fail("stencil without CONTROL0's switch for writing it");
+                /* the console culls these pixels before the test sees them, by RXDK's Direct3D */
+                if (nv.at(0x0370) != 0x1E00) fail("a stencil that changes where its own test fails");
+                const uint32_t m = nv.at(0x036C);
+                if (!compare(nv.at(0x0364), nv.at(0x0368) & m, s & m)) return;
+            }
+            if (nv.at(0x030C) && !compare(nv.at(0x0354), mine, have >> 8)) {
+                if (stencil) change(nv.at(0x0374));
+                return;
+            }
             if (nv.at(0x030C) && nv.at(0x035C)) {
                 const uint32_t v = mine << 8 | (have & 255);
                 memcpy(p, &v, 4);
             }
+            if (stencil) change(nv.at(0x0378));
         }
+        if (nv.at(0x0358)) written++;
         uint8_t* const p = memory(d.c, d.target + (uint32_t)y * d.pitch + (uint32_t)x * bytes_of(d.color), bytes_of(d.color));
         const uint32_t have = get(d.color, p), mask = nv.at(0x0358);
         const int dst[4] = {(int)(have >> 16 & 255), (int)(have >> 8 & 255), (int)(have & 255), (int)(have >> 24)};
@@ -280,7 +318,7 @@ struct Screen {
             double v = out[i];
             if (nv.at(0x0304)) {
                 const double s = out[i] / 255, e = dst[i] / 255.0, sa = out[3] / 255, da = dst[3] / 255.0;
-                const double a = s * factor(nv.at(0x0344), s, e, sa, da), b = e * factor(nv.at(0x0348), s, e, sa, da);
+                const double a = s * constant(nv, nv.at(0x0344), s, e, sa, da), b = e * constant(nv, nv.at(0x0348), s, e, sa, da);
                 const uint32_t eq = nv.at(0x0350);
                 if (eq != 0x8006 && eq != 0x800B) fail("a blend equation the model doesn't know", eq);
                 v = (eq == 0x8006 ? a + b : b - a) * 255;
@@ -296,7 +334,26 @@ struct Screen {
         const uint32_t keep = (mask >> 24 & 1 ? 0 : 0xFF000000u) | (mask >> 16 & 1 ? 0 : 0xFF0000u) | (mask >> 8 & 1 ? 0 : 0xFF00u) | (mask & 1 ? 0 : 0xFFu);
         put(d.color, p, (v & ~keep) | (have & keep));
     }
+    /* What is behind the eye goes, with the plane a little in front of it. The programs divide by w, the chip takes that back */
     void triangle(const Draw& d, const Vertex& a, const Vertex& b, const Vertex& c) {
+        const Vertex* const v[3] = {&a, &b, &c};
+        const double eye = 1e-3;
+        if (a.w >= eye && b.w >= eye && c.w >= eye) return inside(d, a, b, c);
+        std::vector<Vertex> out;
+        for (int i = 0; i < 3; i++) {
+            const Vertex &p = *v[i], &q = *v[(i + 1) % 3];
+            if (p.w >= eye) out.push_back(p);
+            if ((p.w >= eye) == (q.w >= eye)) continue;
+            const double t = (eye - p.w) / (q.w - p.w), w = p.w + (q.w - p.w) * t;
+            const auto between = [&](double x, double y) { return (x * p.w + (y * q.w - x * p.w) * t) / w; };
+            Vertex m;
+            m.x = between(p.x, q.x), m.y = between(p.y, q.y), m.z = between(p.z, q.z), m.w = w;
+            for (int n = 0; n < 8; n++) for (int k = 0; k < 4; k++) m.at[n][k] = p.at[n][k] + (q.at[n][k] - p.at[n][k]) * t;
+            out.push_back(m);
+        }
+        for (size_t i = 1; i + 1 < out.size(); i++) inside(d, out[0], out[i], out[i + 1]);
+    }
+    void inside(const Draw& d, const Vertex& a, const Vertex& b, const Vertex& c) {
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         if (area == 0 || std::isnan(area)) return;
         const Nv& nv = d.nv;
@@ -353,7 +410,6 @@ struct Screen {
         static const int from[7] = {3, 4, 5, 9, 10, 11, 12};
         for (int n = 0; n < 7; n++)
             for (int k = 0; k < 4; k++) v.at[n][k] = std::isnan(out[from[n]][k]) ? (k == 3) : out[from[n]][k];
-        if (!(v.w > 0)) fail("a vertex behind the eye: the model doesn't clip");
         return v;
     }
     static Vertex fetch(Chip& c, const Nv& nv, uint32_t index) {
@@ -395,10 +451,12 @@ struct Screen {
             if (it == seen.end()) it = seen.emplace(i, fetch(c, nv, i)).first;
             v.push_back(it->second);
         }
+        passes++;
         primitives(setup(c, nv), call.prim, v);
     }
     void quad(Chip& c) {
         std::vector<Vertex> v;
+        passes++;
         for (const auto& i : c.immediate) v.push_back(shade(c.m.nv, (const float(*)[4])i.data()));
         primitives(setup(c, c.m.nv), 6, v);
     }

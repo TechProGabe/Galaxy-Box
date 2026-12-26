@@ -234,6 +234,36 @@ Entry* find(const void* image) {
     return nullptr;
 }
 
+// Memory and a texture record for a picture that is about to be drawn
+Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height) {
+    const uint32_t pitch = (width * look.bytes + 63) & ~63u;
+    Entry* const e = entry_for(c, pitch * height);
+    if (!e) return once(told_full, "out of memory", c), nullptr;
+    use(*e), e->read = false, e->made = frame();
+
+    GxbTexture& t = e->record;
+    t = GxbTexture{};
+    t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1;
+    t.flags = GXB_TEX_LINEAR | (look.texture == 0x11 ? 0u : static_cast<uint32_t>(GXB_TEX_HAS_ALPHA));
+    t.nv_format = 0x00010029u | static_cast<uint32_t>(look.texture) << 8;
+    t.nv_control1 = pitch << 16;
+    t.nv_image_rect = width << 16 | height;
+    t.rt_gpu_address = config.copies_gpu + e->at;
+    t.pixel_size = pitch * height;
+    t.width = static_cast<uint16_t>(width), t.height = static_cast<uint16_t>(height);
+    // Coordinates of 0..1 are over what the game believes it has. The screen may end before that: the rest repeats the edge
+    t.src_width = c.full_w && !c.from ? c.full_w : t.width, t.src_height = c.full_h && !c.from ? c.full_h : t.height;
+    t.gx_format = c.format, t.gx_palette = 0xFF;
+    return e;
+}
+Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
+    Surfaces to = screen;
+    to.color = e.record.rt_gpu_address, to.color_pitch = e.record.nv_control1 >> 16;
+    to.format = (screen.format & ~15u) | look.surface;
+    to.width = e.record.width, to.height = e.record.height;
+    return to;
+}
+
 }  // namespace
 
 void copy_reset() {
@@ -286,31 +316,29 @@ void copy_texture(const gx::Copy& c) {
         once(told_depth, "depth reads as near everywhere", c);
         width = 16, height = 1;
     }
-    const uint32_t pitch = (width * plan.look.bytes + 63) & ~63u;
-    Entry* const e = entry_for(c, pitch * height);
+    Entry* const e = hold(c, plan.look, width, height);
     if (source) source->read = true;
-    if (!e) return once(told_full, "out of memory", c);
-    use(*e), e->read = false, e->made = frame();
+    if (!e) return;
+    draw(from, surface_of(*e, plan.look, screen), plan, screen);
+}
 
-    GxbTexture& t = e->record;
-    t = GxbTexture{};
-    t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1;
-    t.flags = GXB_TEX_LINEAR | (plan.look.texture == 0x11 ? 0u : static_cast<uint32_t>(GXB_TEX_HAS_ALPHA));
-    t.nv_format = 0x00010029u | static_cast<uint32_t>(plan.look.texture) << 8;
-    t.nv_control1 = pitch << 16;
-    t.nv_image_rect = width << 16 | height;
-    t.rt_gpu_address = config.copies_gpu + e->at;
-    t.pixel_size = pitch * height;
-    t.width = static_cast<uint16_t>(width), t.height = static_cast<uint16_t>(height);
-    // Coordinates of 0..1 are over what the game believes it has. The screen may end before that: the rest repeats the edge
-    t.src_width = c.full_w && !c.from ? c.full_w : t.width, t.src_height = c.full_h && !c.from ? c.full_h : t.height;
-    t.gx_format = c.format, t.gx_palette = 0xFF;
-
-    Surfaces to = screen;
-    to.color = t.rt_gpu_address, to.color_pitch = pitch;
-    to.format = (screen.format & ~15u) | plan.look.surface;
-    to.width = t.width, to.height = t.height;
-    draw(from, to, plan, screen);
+// Drawing into the pool. The depth half stays the screen's, as for a copy: the caller draws without depth.
+bool copy_into(const gx::Copy* c) {
+    Surfaces to;
+    config.gpu.surfaces(&to);
+    if (c) {
+        if (!config.copies) return once(told_none, "no memory was set aside", *c), false;
+        const Look look = plan_for(c->format, c->tex_w, c->tex_h).look;
+        Entry* const e = hold(*c, look, c->tex_w, c->tex_h);
+        if (!e) return false;
+        to = surface_of(*e, look, to);
+        count_copy(0);
+    }
+    Words w = {config.gpu.begin(64)};
+    w.put(0x0110, 0);                     // WAIT_FOR_IDLE: what this will read, or what read what was here, is done
+    surface(w, to);
+    config.gpu.end(w.p);
+    return true;
 }
 
 }  // namespace nv2a

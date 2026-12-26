@@ -64,6 +64,8 @@ struct Driver {
                                                         are replaced by the game's */
     void (*copy)(const Copy& c);
     void (*copy_done)(const void* image);            /* may be NULL. The game won't read this copy again */
+    bool (*into)(const Copy* c);                     /* may be NULL. Drawing goes to a texture named c->dest, tex_w x tex_h;
+                                                        c NULL: to the screen again. False: no room, nothing changed */
 
     /* --- may be NULL --- */
     void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
