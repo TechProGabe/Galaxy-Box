@@ -117,8 +117,8 @@ struct Screen {
             fail("a texture format the model doesn't know", k);
             return {};
         }
-        /* a byte as two's complement, 127 for 1 */
-        static double to_signed(double v) { const int b = (int)(v * 255 + 0.5); return (b < 128 ? b : b - 256) / 127.0; }
+        /* a byte as two's complement, over 128: over 127 the console's BEND FAR would not have been 4 squares off (GB21) */
+        static double to_signed(double v) { const int b = (int)(v * 255 + 0.5); return (b < 128 ? b : b - 256) / 128.0; }
         static int wrap(int i, int n, uint32_t mode) {
             if (mode == 1) return ((i % n) + n) % n;
             if (mode == 2) { const int k = ((i % (2 * n)) + 2 * n) % (2 * n); return k < n ? k : 2 * n - 1 - k; }
@@ -262,7 +262,8 @@ struct Screen {
         memcpy(p, &v, bytes_of(color));
     }
     /* Where unit u reads its texture, for the coordinates given: its own, moved by another unit's texels, or two dot products.
-     * From xemu's psh.c; that coordinates of a bent unit aren't divided by q is what D3D8 says of its BUMPENVMAP too */
+     * From xemu's psh.c. The matrix's registers are 00, 01, 11, 10 (xemu's pgraph.c, Direct3D's D3DTSS_BUMPENVMAT numbers), and the
+     * console draws page 12 as this model does with the wrong order too (GB21). That coordinates of a bent unit aren't divided by q is what D3D8 says of its BUMPENVMAP too */
     static Texel source(const Draw& d, int u, const double at[8][4]) {
         if ((d.stages >> u * 5 & 31) != 1) fail("offsets from a unit that isn't a plain texture", u);
         const double uv[2] = {at[T0 + u][0] / at[T0 + u][3], at[T0 + u][1] / at[T0 + u][3]}, none[2] = {0, 0};
@@ -281,7 +282,7 @@ struct Screen {
             const double du = sign >> 31 & 1 ? t.c[2] : Unit::to_signed(t.c[2]), dv = sign >> 30 & 1 ? t.c[1] : Unit::to_signed(t.c[1]);
             float m[4];
             for (uint32_t i = 0; i < 4; i++) { const uint32_t v = d.nv.at(0x1B28 + (uint32_t)u * 64 + i * 4); memcpy(&m[i], &v, 4); }
-            uv[0] = own[0] + m[0] * du + m[2] * dv, uv[1] = own[1] + m[1] * du + m[3] * dv;
+            uv[0] = own[0] + m[0] * du + m[3] * dv, uv[1] = own[1] + m[1] * du + m[2] * dv;
         } else if (stage == 9 && u >= 2) {
             if ((d.stages >> (u - 1) * 5 & 31) != 0x11) fail("the second dot product without the first", u);
             for (int i = 0; i < 2; i++) {
