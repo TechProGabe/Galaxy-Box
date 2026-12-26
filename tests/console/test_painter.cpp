@@ -183,6 +183,8 @@ void scripts() {
     CHECK(at(89).buttons == 0 && at(90).buttons == 0x10010 && at(119).stick[0][0] == 0 && at(120).stick[0][0] == -1);
     CHECK(at(299).buttons == 0x10010 && at(300).buttons == 0x30010 && at(305).buttons == 0x30010 && at(306).buttons == 0x10010);
     CHECK(at(330).buttons == 0x10 && at(9999).stick[0][1] == 0.5f);
+    CHECK(s.read("1 press A B\n2 tap A") && at(119).buttons == 0x30000 && at(120).buttons == 0x20000 && at(121).buttons == 0x20000);  // held: up first
+    CHECK(at(122).buttons == 0x30000 && at(127).buttons == 0x30000 && at(128).buttons == 0x20000);
     CHECK(s.read("title+30f press A\n1 stage SomeGalaxy 3\n2 press B") && at(59).buttons == 0 && asked.empty());
     CHECK(at(60).buttons == 0 && asked == "SomeGalaxy3" && at(400).buttons == 0);  // the later lines wait with it
     CHECK((ready = true) && at(401).buttons == 0x30000);

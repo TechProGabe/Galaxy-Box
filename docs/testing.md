@@ -75,7 +75,8 @@ file-select+1 stick left 0 1     # -1 to 1; up and right are positive. Stays the
 When: seconds since the start, a place, or seconds after a place; `title+30f` is 30 steps after it. A second is 60 reads of the controller, and the
 game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
 told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
-lines wait with it. Buttons:
+lines wait with it. From the `title` it needs no buttons, and `title-end` never comes then: what is held until there stays held in the stage, and
+the log says so. A `tap` lets go of a held button first. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
 
 ### Developer builds

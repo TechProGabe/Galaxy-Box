@@ -147,7 +147,9 @@ void gxb_autopad_place(const char* name) {
         if (place.name[0]) continue;
         strncpy(place.name, name, sizeof place.name - 1);
         place.at = reads + 1;  // the read that this step is about to make
-        return gxb_log("[script] place %s", name);
+        gxb_log("[script] place %s", name);
+        if (!strcmp(name, "stage") && pad.buttons) gxb_log("[script] the stage begins with buttons held: %x", pad.buttons);
+        return;
     }
 }
 
