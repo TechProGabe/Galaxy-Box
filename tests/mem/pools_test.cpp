@@ -365,9 +365,23 @@ void test_arena(bool one_piece, bool fresh) {
     CHECK(crash.find("[memory] scene Astro_Galaxy, change 0,") == 0);
     CHECK(!fresh || crash.find("scene.napa 2560/" + budget_kib) != std::string::npos);
 
+    const char* id = "";
+    uint32_t size = 0, used = 0, most = 0;
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && !strcmp(id, "scene.napa") && size == 3 * kMB && used == 2 * kMB && most >= 5 * kMB / 2);
+    CHECK(!gxb_mem_heap_at(1, &id, &size, &used, &most));
+
     gxb_mem_unwatch(&scene_heap);
     gxb_mem_scene_freed();
     CHECK(logged("[mem] change=1 freed=2097152 kept="));
+    CHECK(!gxb_mem_heap_at(0, &id, &size, &used, &most));
+
+    // The list of stages: every scene with its own peaks. What is in use when the last one has gone counts
+    gxb_mem_peaks_by_scene();
+    gxb_mem_watch("scene.napa", &scene_heap, somewhere, read_fake);
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && most >= 5 * kMB / 2);
+    gxb_mem_scene_freed();
+    CHECK(gxb_mem_heap_at(0, &id, &size, &used, &most) && most == 2 * kMB);
+    gxb_mem_unwatch(&scene_heap);
 }
 
 void test_caches() {
