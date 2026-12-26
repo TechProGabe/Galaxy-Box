@@ -108,9 +108,14 @@ Merging runs in Actions, so nobody needs `llvm-profdata` on their own computer. 
   bracket the counters. The console saves only those bytes. Names and records are read from the `.exe` on the PC.
 - Clang 24 emits raw profile version 11 with 56-byte records. `llvm-profdata` 22 reads version 10 with 48-byte ones. Drop the two new fields
   (4 bytes at offset 24, 2 at offset 46) and recompute each record's counter offset. Version 23 refused both the converted file and our
-  unconverted attempt, so pin **22.1.8** (conda-forge `llvm-tools-22` and `libllvm22`, 70 MB together).
+  unconverted attempt, so the pin is **22.1.8**, in `port/pgo/tool.json`: the `llvm-profdata` of Rust 1.98.0's component `llvm-tools`, which is
+  that version and needs no other package. It isn't among the tools that `setup.py` installs, since only a merge needs it.
+- **The file of counters** is a head of 256 bytes, filled up with zeros, and the bytes between the two markers. The head is
+  `GXBPGO1 <the build line of the crash reports>, counters <first address>-<end>`, both with 8 hex digits. `merge` compares the
+  build line and the place with the EXE and its map, and refuses counters of another build with exit code 3.
+- Several files are added up: `pgo.py merge pgo1.bin pgo2.bin`.
 - The training build is bigger: code +42%, plus counters (390 KB for these files). Names and records (2.1 MB here) must not be
-  loaded: clear their preload flag in the XBE. The training build still has to run on 64 MB.
+  loaded: `pgo.py unload default.xbe` clears their preload flag in the XBE. The training build still has to run on 64 MB.
 
 ## The profiler
 
