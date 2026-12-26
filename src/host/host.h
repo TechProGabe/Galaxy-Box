@@ -5,8 +5,7 @@
 
 #include <stdint.h>
 
-// Nanoseconds since some moment before the start. Same name as in src/hw/main.cpp.
-uint64_t gxb_time_ns();
+#include "gxb/clock.h"  // gxb_time_ns() is in log.cpp. Linux's clock needs no checking, so the boot functions aren't here
 
 namespace gxb::host {
 

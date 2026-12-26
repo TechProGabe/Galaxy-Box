@@ -46,16 +46,32 @@ Both, always, with no setting:
 the raw CPU cycle count, and `QueryPerformanceFrequency` always answers 733,333,333. On a 1.4 GHz CPU that runs time
 almost twice too fast. So:
 
-- **`gxb_time_ns()` is the only clock.** It reads the kernel's ACPI timer (`KeQueryPerformanceCounter`), which doesn't
-  follow the CPU's speed. `OSGetTime`, `OSGetTick`, alarms, the frame pacer, audio and the watchdog all use it.
-- We link our own `QueryPerformanceCounter` and `QueryPerformanceFrequency` on top of it, so library code is right too. The map file
-  check proves RXDK's versions didn't get linked.
-- **Check against the display.** Raising the bus speed can also move the ACPI timer. Vertical blanks come from the
-  GPU's own crystal. Count them against the clock for 3 seconds; if they disagree by more than 1.5%, scale the
-  clock, then check once more and undo the change if it didn't help.
-- **BIOS patches.** Some BIOSes for upgraded CPUs rewrite `rdtsc` and other bytes in memory. Before anything else runs,
-  compare our code with `default.xbe` on disk and put back what changed (at most 1,024 bytes, same build only).
-- **No cycle-counted delays.** RXDK's `libgl` and `libdmusic` have some; we don't link them. Search the libraries we do link (S02).
+- **`gxb_time_ns()` is the only clock** (`include/gxb/clock.h`, `src/hw/clock.cpp`). It reads the kernel's ACPI timer
+  (`KeQueryPerformanceCounter`), which doesn't follow the CPU's speed. `OSGetTime`, `OSGetTick`, alarms, the frame pacer, audio and the
+  watchdog all use it. It works before `main`, on any thread and in interrupts: it turns interrupts off while it reads, and uses no
+  floating point. One timer tick is exactly 18 of the Wii's, and the conversion doesn't drift.
+- **Each call reads a chipset port**, so it isn't free: about a microsecond is our guess, and `boot.log` has the measured cost. Prime-X
+  saw 3% of the CPU go there and filled in with `rdtsc`; we may not. Code that asks many times a frame asks once and keeps the answer.
+- We link our own `QueryPerformanceCounter` and `QueryPerformanceFrequency` on top of it (10 MHz), so library code is right too. Of the
+  libraries we link, only Direct3D's movie capture calls them. `tools/checks` fails if RXDK's are linked, and `tests/clock` shows the
+  calls landing in ours.
+- **Check against the display.** Raising the bus speed can also move the ACPI timer. Vertical blanks come from the GPU's own crystal. Time
+  them in their interrupt for 3 seconds; if they disagree by more than 1.5%, scale the clock without a jump, then check once more and undo
+  the change if it didn't help. Uneven blanks (lost interrupts, a jumping clock) start the 3 seconds over, five times at most. No blanks,
+  uneven ones or a clock off by more than 2.5 times: nothing is changed, and the log says why.
+- **BIOS patches.** Some BIOSes for upgraded CPUs rewrite `rdtsc` and other bytes in memory. Before the USB and graphics libraries start,
+  `gxb_code_repair` compares our code with the XBE on disk and puts back what changed: at most 1,024 bytes a section, and only if every
+  section's hash in the file's header is the running program's. In `.text` that is every byte. RXDK's own sections (`D3D`, `XPP`,
+  `DSOUND`) hold variables too, so there only changes that replace an `rdtsc` or jump into the kernel are undone. If the file can't be
+  read or there are more changes, nothing is written. Every change is logged. The clock never needs the repair: it uses no `rdtsc`.
+- **No cycle-counted delays.** RXDK's `libgl` and `libdmusic` have some; we don't link them. In the libraries we do link, the only `rdtsc`
+  left are Direct3D's two for swap callback times. Direct3D, DirectSound and the USB code wait with the kernel's
+  `KeStallExecutionProcessor`; whether that is right on a faster CPU isn't known, so `boot.log` shows how long a wait of 1000 us really
+  takes.
+- **The CPU's speed** is timed with a chain of multiplications that takes a known number of cycles, so it needs no `rdtsc` either. Next to
+  it the log has the speed the chipset is set to. If the two differ by over 3%, the ACPI timer is probably off.
+- **x87 and SSE modes** are per thread: 53-bit doubles (`027F`) and MXCSR `1F80`. `gxb_float_mode_set()` is the first thing in `main` and
+  in every thread's start routine.
 - **Nothing gets faster with the CPU.** Logic is always 60 steps per second. A faster CPU just misses fewer frames.
 
 ### What the other RXDK apps do
@@ -71,8 +87,10 @@ Checked in their source and by disassembling the `libxapi.lib` in RXDK-SDK v1.3.
 | Prime-X (nxdk) | ACPI timer, checked against the display, with BIOS patches undone | **Best reference** for game time |
 
 Those games may have been built with an older SDK that behaved differently; that wasn't checked. So S02 takes game time from
-Prime-X's design and shows CPU and bus speed on the loading screen and in `boot.log` with PrometheOS's method. The bus speed also
+Prime-X's design, and the set CPU and bus speed from PrometheOS's method. The bus speed also
 tells us at boot when the ACPI timer is likely to be off, before the 3-second display check finishes. The speed shown is for
 information only; nothing in the game depends on it. PrometheOS is GPL-3.0, so its code can be used here with credit.
 
-Tests: a stock console, a real overclock, and a test build that skews the clock by 20% to prove the display check works.
+Tests: `python3 tests/clock/test_clock.py` runs all of it on a made-up console with the CPU and the timer up to 20% off. On a real one: a stock
+console, a real overclock, and a debug build with an empty file `clocktest.txt` beside `default.xbe`. That makes the clock run 20% fast and changes code in
+two places the way BIOSes do; the log has to show both repaired.
