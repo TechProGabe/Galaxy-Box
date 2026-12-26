@@ -26,6 +26,10 @@ struct RemoteHooks {
 
     // SEAM U03: what is held on all pads, once per step. While this is set, Back is the port's and the game gets no -.
     void (*buttons)(unsigned held);
+
+    // SEAM A05: how loud the Remote's speaker is, 0 to 127. At 0, and without this, the game takes it for turned off, and plays
+    // another sound on the TV where it has one.
+    int (*speaker)();
 };
 extern RemoteHooks remote_hooks;
 

@@ -413,7 +413,12 @@ The lowest layer of JAudio2 now ends in `include/gxb/game_audio.h`, and the Wii'
 | `JAISeqMgr`, `JAISeMgr`, `AudMePlayer` | The player's volume is multiplied in where the game mixes. Streams have it in `stream.cpp` | The settings |
 | `OverwriteJAudio` | Proven: a note from a bank that isn't there looks at address 0. Now there's no sound and the track goes on, which is what the Wii did in effect. A line per missing bank. A wave file without room is logged | x86 has no memory at 0 |
 | `AudParams` | 48 MB of addresses for samples, which aren't memory. 20 blocks for a stream, not 36 | `waves.cpp` has a cache behind them. A hard disk needs less |
-| `AudEffector` | No effect lines: 81,920 bytes less. Every reader checks for null | A05 |
+| `AudEffector` | No effect lines in the game's memory: 81,920 bytes less. Every reader checks for null | `src/sdk/ax/reverb.cpp` has them (A05) |
+| `AudSystem`, `AudChordInfo`, `SpkData`, `SpkSound` | The phrases, their names, the chords, the remixes and the Remote's waves are checked before they are used. A damaged table counts as missing | A damaged pack must not stop the game (A05) |
+| `AudMeSeqCtrl`, `AudMeSeqParser` | A phrase that doesn't wait in 16,384 commands, leaves its file or has an unknown command stops | The same |
+| `AudMeTrack` | Proven: a random number below 0 values divided by 0. A scale beyond the table of 12, a missing second part and a range of notes without an end are caught | PowerPC goes on after a division by 0, x86 stops |
+| `SoundUtil`, `startRemixSound` | A note number outside the melody plays nothing | It read past the notes |
+| `SpkSpeakerCtrl` | No alarm: the audio thread asks for the samples. Pads that were there before the sound are connected at once | `src/sdk/ax/remote.cpp` |
 | `AudRemixMgr`, `AudSystem` | Counts start at 0 | They were unset without their archive |
 | `AudSoundNameConverter`, `AudWrap` | A kind of sound that the archive has none of isn't found, and music that isn't found doesn't start | The table of places was unset, and -1 was looked up as music |
 | `SoundUtil`, `getRemixMelodyNoteNum` | The real number of notes. Without sound data 1 | `NoteFairy` divides by it. The player would collect one note where there were several |

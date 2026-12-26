@@ -9,6 +9,7 @@ voices   units, loops and the choice of voices in gxb/audio_core.h
 game     the game's sequencer, banks and channels, and src/sdk/ax/ below them, with made-up music
 streams  the game's streamed music, with a model of the hard disk
 samples  which waves are in memory, with the game's own scheme for each scene and more than fits
+effects  the reverb, the Remote's speaker, and phrases and small tables with damage
 """
 import argparse
 import json
@@ -57,7 +58,10 @@ GAME = ["JASAiCtrl", "JASBNKParser", "JASBank", "JASBasicBank", "JASBasicInst", 
         "JASSimpleWaveBank", "JASSoundParams", "JASTrack", "JASTrackPort", "JASWSParser", "JASWaveArcLoader"]
 GAME = [*(f"src/JSystem/JAudio2/{name}.cpp" for name in GAME), "src/JSystem/JSupport/JSUList.cpp", "src/JSystem/JGadget/linklist.cpp",
         "src/JSystem/JMath/JMATrigonometric.cpp", "src/JSystem/JMath/random.cpp", "src/Game/AudioLib/OverwriteJAudio.cpp",
-        "src/Game/AudioLib/AudSceneMgr.cpp"]
+        "src/Game/AudioLib/AudSceneMgr.cpp", "src/Game/AudioLib/AudEffector.cpp",
+        *(f"src/Game/Speaker/Spk{name}.cpp" for name in ("Data", "MixingBuffer", "Sound", "SpeakerCtrl", "System", "Table", "Wave")),
+        *(f"src/Game/RhythmLib/{name}.cpp" for name in ("AudChordInfo", "AudMeChannelMgr", "AudMeSeqCtrl", "AudMeSeqParser", "AudMeSeqReader", "AudMeTrack",
+                                                        "AudMeTrackCallback"))]
 # What only works with 4-byte pointers, and isn't what is tested here: the compiler gets a changed copy.
 WIDER = {
     "libs/MSL_C/include/size_t.h": None,
@@ -66,6 +70,9 @@ WIDER = {
     "libs/JSystem/include/JSystem/JKernel/JKRDvdRipper.hpp": [("unsigned long", "unsigned int"), ("(long, ", "(int, ")],
     "libs/JSystem/include/JSystem/JAudio2/JASTrack.hpp": [("-0x248", "-TEST_NODE")],
     "src/JSystem/JAudio2/JASTrack.cpp": [(", 0x18)", ", sizeof(JASOscillator::Data))")],
+    "include/Game/RhythmLib/AudMeTrack.hpp": [("-384", "-TEST_PHRASE_NODE")],
+    "src/Game/Speaker/SpkTable.cpp": [("+= (s32)pRes", "+= (long)pRes"), ("(s32)pRes", "(char*)pRes")],
+    "src/Game/Speaker/SpkWave.cpp": [("(u32)mResource", "(char*)mResource")],
 }
 
 
@@ -90,7 +97,7 @@ def game_flags(out):
         roots.append({"type": "file", "name": str(PETARI / path), "external-contents": str(out / f"wider{index}")})
     (out / "overlay.json").write_text(json.dumps({"version": 0, "roots": roots}), encoding="utf-8")
     flags = [str(out / "compat.h") if flag.endswith("gxb/compat.h") else flag for flag in flags]
-    return [*flags, "-O1", "-fshort-wchar", "-nostdinc", "-Dstatic_assert(...)=", "-ffp-contract=off", "-w", "-DGXB_HOST=1", "-DTEST_NODE=792", f"-I{HERE}", f"-I{ROOT / 'src'}",
+    return [*flags, "-O1", "-fshort-wchar", "-nostdinc", "-Dstatic_assert(...)=", "-ffp-contract=off", "-w", "-DGXB_HOST=1", "-DTEST_NODE=792", "-DTEST_PHRASE_NODE=552", f"-I{HERE}", f"-I{ROOT / 'src'}",
             "-ivfsoverlay", out / "overlay.json"]
 
 
@@ -119,7 +126,7 @@ def build_game(cxx, out, checked):
     # Not float-cast-overflow: a pitch too high for 16 bits is cut off, on x86 as on the PowerPC.
     extra = [*CHECKED, "-fno-sanitize=vptr,function,alignment,enum,null,float-cast-overflow"] if checked else []
     sources = [*(PETARI / name for name in GAME), HERE / "game_side.cpp", *(path for path in sorted((ROOT / "src/sdk/ax").glob("*.cpp")) if path.name != "host_audio.cpp")]
-    tests = [HERE / f"test_{name}.cpp" for name in ("game", "stream", "waves")]
+    tests = [HERE / f"test_{name}.cpp" for name in ("game", "stream", "waves", "effects")]
     ours = [*tests, HERE / "chip.cpp", HERE / "drive.cpp"]
     flags, jobs, objects = game_flags(out), [], []
     for source in (*sources, *ours):
@@ -154,7 +161,11 @@ def samples(cxx, out):
     game(cxx, out, "test_waves")
 
 
-PARTS = {"voices": voices, "game": game, "streams": streams, "samples": samples}
+def effects(cxx, out):
+    game(cxx, out, "test_effects")
+
+
+PARTS = {"voices": voices, "game": game, "streams": streams, "samples": samples, "effects": effects}
 
 
 def main():

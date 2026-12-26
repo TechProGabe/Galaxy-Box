@@ -5,6 +5,8 @@
 #include "gxb/clock.h"
 #include "gxb/game_audio.h"
 #include "gxb/log.h"
+#include "sdk/ax/remote.h"
+#include "sdk/ax/reverb.h"
 #include "sdk/ax/steps.h"
 #include "sdk/ax/waves.h"
 
@@ -45,21 +47,23 @@ void report() {
     }
     gxbStreamStatsSeen();
     gxbWavesReport();
+    gxbReverbReport();
     minute = {};
 }
 
 }  // namespace
 
-GxbVolumes gxbVolumes = {1.0f, 1.0f};
+GxbVolumes gxbVolumes = {1.0f, 1.0f, 1.0f};
 
 // Ears hear a tenth of the power as half as loud, and the square comes close to that: 50 % is 12 dB less, 10 % is 40 dB less.
-void gxb_volume_set(int music, int effects) {
+void gxb_volume_set(int music, int effects, int remote) {
     const auto factor = [](int percent) {
         const float x = static_cast<float>(percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f;
         return x * x;
     };
     gxbVolumes.music = factor(music);
     gxbVolumes.effects = factor(effects);
+    gxbVolumes.remote = factor(remote);
 }
 
 void gxbAudioRound() {
@@ -79,6 +83,8 @@ void gxbAudioRound() {
     gxbDspRest();
     gxbWavesWork();
     gxbStreamsFollow(steps_clock.next(), lost != 0);
+    gxbReverbLook(lost != 0);
+    gxbRemoteWork();
 
     const unsigned long long took = gxb_time_ns() - now;
     minute.steps += count, ++minute.rounds, minute.lost_ms += lost, minute.busy_ns += took;

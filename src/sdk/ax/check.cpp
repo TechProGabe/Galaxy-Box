@@ -177,6 +177,67 @@ bool check(const void* data, const char* what, void (*read)(File&)) {
     return false;
 }
 
+// --- the small tables. docs/audio-format.md has their layouts ---
+struct Table : File {
+    bool has_bytes(u32 at, u32 bytes) { return (at <= size && bytes <= size - at) || fail("an offset leads out of it"); }
+    bool has_text(u32 at) {
+        for (; at < size; ++at) {
+            if (!base[at]) return true;
+        }
+        return fail("a name has no end");
+    }
+    u32 half(u32 at) { return has_bytes(at, 2) ? static_cast<u32>(base[at] | base[at + 1] << 8) : 0; }
+};
+constexpr u32 kMany = 0x4000;  // of anything
+
+void phrases(Table& t) {
+    const u32 n = t.count(0, kMany);
+    for (u32 i = 0; i < n && t.good(); ++i) t.has_bytes(t.word(4 + i * 4), 1);
+}
+
+// Entries of 8 bytes, and a name for each.
+void named(Table& t) {
+    const u32 n = t.count(0, kMany), entries = t.word(4), names = t.word(8);
+    t.has(entries, n * 8);
+    for (u32 i = 0; i < n && t.good(); ++i) t.has_text(t.word(names + i * 4));
+}
+
+void speaker_table(Table& t) {
+    if (!t.word(12)) named(t);  // otherwise the names are addresses by now, and it was read before
+}
+
+void chords(Table& t) {
+    if (t.word(0)) return;  // the same
+    if (!t.has(4, 12) || t.base[4] != 'C' || t.base[5] != 'I' || t.base[6] != 'T' || t.base[7] != 'S') return void(t.fail("not a table of chords"));
+    const u32 chords = t.half(12), scales = t.half(14);
+    for (u32 i = 0; i < chords && t.good(); ++i) t.has_bytes(t.link(16 + i * 4), 8);
+    for (u32 i = 0; i < scales && t.good(); ++i) {
+        const u32 scale = t.link(16 + (chords + i) * 4);
+        t.has_bytes(t.link(scale), 12);
+        t.has_bytes(t.link(scale + 4), 12);
+    }
+}
+
+void remixes(Table& t) {
+    const u32 groups = t.count(0, kMany);
+    u32 at = 4 + groups * 4;
+    for (u32 i = 0; i < groups && t.good(); ++i) {
+        const u32 tracks = t.count(at, 256), notes = t.count(at + 4, kMany);
+        const u32 bytes = 8 + notes * 4 + tracks * (4 + notes * 16);
+        if (t.has(at, bytes)) at += bytes;
+    }
+}
+
+void speaker_waves(Table& t) {
+    const u32 n = t.count(4, kMany);
+    for (u32 i = 0; i < n && t.good(); ++i) {
+        const u32 wave = t.link(8 + i * 4), bytes = t.word(wave), start = t.word(wave + 4), end = t.word(wave + 8);
+        t.has_bytes(wave + 12, bytes);
+        // The game takes them for a loop if they could be one.
+        if (static_cast<s32>(start) >= 0 && static_cast<s32>(end) > static_cast<s32>(start) && end > bytes / 2) t.fail("a loop is outside its wave");
+    }
+}
+
 struct Range { const u8 *low, *high; };
 Range arenas[2];
 
@@ -184,6 +245,32 @@ Range arenas[2];
 
 bool gxbBankGood(const void* data) { return check(data, "bank", bank); }
 bool gxbWavesGood(const void* data) { return check(data, "wave table", waves); }
+
+bool gxbTableGood(GxbTable kind, const void* data, long bytes) {
+    static const struct { const char* name; void (*read)(Table&); } kinds[] = {
+        {"phrases (.bme)", phrases}, {"their names (.bmt)", named}, {"chords (.cit)", chords},
+        {"notes to collect (.brs)", remixes}, {"sounds of the Remote (.bct)", speaker_table}, {"their waves (.csw)", speaker_waves}};
+    Table table = {};
+    table.base = static_cast<const u8*>(data);
+    table.size = bytes > 0 && bytes < static_cast<long>(kLargest) ? static_cast<u32>(bytes) : 0;
+    if (!data || !table.size || reinterpret_cast<uintptr_t>(data) % 4) table.fail("it isn't there");
+    else kinds[kind].read(table);
+    if (table.wrong) gxb_log("audio: %s: %s. Not used", kinds[kind].name, table.wrong);
+    return !table.wrong;
+}
+
+bool gxbPhraseGood(unsigned command, unsigned number, const void* phrases) {
+    unsigned most;
+    switch (command) {
+        case 0x10: case 0x11: case 0x69: case 0x84: return number < 8;   // AudMeTrack::MAX_CHILDREN
+        case 0x60: case 0x68: case 0x87: return number < 64;             // AudMeTrack::NUM_REGS
+        case 0x81: case 0x82: most = 16; break;                          // the arrays in setBaseNoteFrom...
+        case 0x83: most = 12; break;
+        default: return true;
+    }
+    const u8* list = static_cast<const u8*>(phrases) + number;
+    return gxbSequenceHas(list, 2) && list[0] >= 1 && list[0] <= most && gxbSequenceHas(list, 2u + list[0]);
+}
 
 // A jump in a damaged sequence can lead anywhere within 16 MB. The game's memory is one or two blocks; outside is nothing.
 bool gxbSequenceHas(const void* at, unsigned bytes) {

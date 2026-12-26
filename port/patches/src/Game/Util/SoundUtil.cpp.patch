@@ -154,7 +154,19 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
  
          AudRemixSequencer* pRemixSequencer = AudWrap::getRemixSequencer();
          f32 playerSpeed = getPlayerVelocity()->length();
-@@ -333,17 +374,26 @@ namespace MR {
+@@ -325,6 +366,11 @@ namespace MR {
+ 
+         RemixNoteGroupData* pRemixNoteGroupData = AudWrap::getRemixMgr()->getRemixNoteGroupDataFromMelodyNo(melodyNo);
+ 
++#ifdef GXB_PORT  // a melody without notes counts as one with a single note, see below
++        if (param2 < 0 || param2 >= pRemixNoteGroupData->mNoteCount) {
++            return;
++        }
++#endif
+         for (s32 i = 0; i < pRemixNoteGroupData->mTrackCount; i++) {
+             RemixNoteTrackData* pRemixNoteTrackData = &pRemixNoteGroupData->mRemixTracks[i];
+ 
+@@ -333,17 +379,26 @@ namespace MR {
      }
  
      s32 getRemixMelodyNoteNum(s32 melodyNo) {
@@ -184,7 +196,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
  
          return AudWrap::startStageBgm(id, param2);
      }
-@@ -382,7 +432,7 @@ namespace MR {
+@@ -382,7 +437,7 @@ namespace MR {
      }
  
      void setNextStageBGM(const char* pName) {
@@ -193,7 +205,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
  
          AudWrap::setNextIdStageBgm(id);
      }
-@@ -428,7 +478,7 @@ namespace MR {
+@@ -428,7 +483,7 @@ namespace MR {
      }
  
      bool isPlayingStageBgmName(const char* pName) {
@@ -202,7 +214,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
  
          return isPlayingStageBgmID(id);
      }
-@@ -460,12 +510,16 @@ namespace MR {
+@@ -460,12 +515,16 @@ namespace MR {
      }
  
      bool isStopOrFadeoutBgmName(const char* pName) {
@@ -220,7 +232,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
          AudBgm* pStageBgm = AudWrap::getStageBgm();
  
          if (pStageBgm != nullptr) {
-@@ -492,7 +546,7 @@ namespace MR {
+@@ -492,7 +551,7 @@ namespace MR {
      }
  
      JAISoundHandle* startSubBGM(const char* pName, bool param2) {
@@ -229,7 +241,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
  
          return AudWrap::startSubBgm(id, param2);
      }
-@@ -544,24 +598,40 @@ namespace MR {
+@@ -544,24 +603,40 @@ namespace MR {
      }
  
      void submitTrigSE() {
@@ -270,7 +282,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
          AudSystem* pSystem = AudWrap::getSystem();
  
          pSystem->_82C = 0;
-@@ -578,19 +648,35 @@ namespace MR {
+@@ -578,19 +653,35 @@ namespace MR {
      }
  
      bool isPermitSE() {
@@ -306,7 +318,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
          AudWrap::getBgmMgr()->clearLastBGM(0);
          AudWrap::getBgmMgr()->clearLastBGM(1);
          AudWrap::getBgmMgr()->clearNextBGM(0);
-@@ -602,10 +688,18 @@ namespace MR {
+@@ -602,10 +693,18 @@ namespace MR {
      }
  
      void setSoundVolumeSetting(s32 param1, u32 param2) {
@@ -325,7 +337,7 @@ diff --git a/src/Game/Util/SoundUtil.cpp b/src/Game/Util/SoundUtil.cpp
          AudWrap::getSystem()->recoverSeVolumeSet(param1);
      }
  
-@@ -636,7 +730,7 @@ namespace MR {
+@@ -636,7 +735,7 @@ namespace MR {
              return nullptr;
          }
  

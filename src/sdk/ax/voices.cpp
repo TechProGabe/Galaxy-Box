@@ -14,6 +14,7 @@
 #include "hw/audio_tone.h"
 #include "sdk/ax/aram.h"
 #include "sdk/ax/filter.h"
+#include "sdk/ax/reverb.h"
 #include "sdk/ax/steps.h"
 #include "sdk/ax/waves.h"
 
@@ -30,8 +31,8 @@ constexpr u32 kBlock = GXB_ADPCM_BLOCK_SAMPLES;
 // TChannel::_100: bytes a block of the wave, or which oscillator. 9 is the game's 4-bit format, now Xbox ADPCM of the same size.
 constexpr u16 kWaveSource = 9;
 
-// Where a bus ends up (JASDsp::TChannel::setBusConnect). The others are the ways into the four effect lines (A05).
-enum Bus : u16 { kLeft = 0x0D00, kRight = 0x0D60, kBackRight = 0x0CA0, kBackLeft = 0x0F40 };
+// Where a bus ends up (JASDsp::TChannel::setBusConnect). The last four are the ways into the effect lines.
+enum Bus : u16 { kLeft = 0x0D00, kRight = 0x0D60, kBackRight = 0x0CA0, kBackLeft = 0x0F40, kLine0 = 0x0DC0, kLine1 = 0x0E20, kLine2 = 0x0E80, kLine3 = 0x0EE0 };
 struct BusVolume { u16 bus, target, now, unknown; };
 static_assert(sizeof(BusVolume) == 8);
 
@@ -51,6 +52,7 @@ struct Channel {
     Hold hold = kGoes;
     bool fresh = false;  // the chip hasn't told yet where it began
     GxbSound sound = {};
+    u32 send_left = 0, send_right = 0;  // into the effect lines
     s16 fir[8] = {}, iir[4] = {};  // what `fir_hz` and `iir_hz` belong to
     u16 fir_hz = 0, iir_hz = 0;
 };
@@ -71,9 +73,8 @@ unsigned char bad_waves;
 // written once at the start, behind the silence in the reserved part of the sample memory.
 constexpr u32 kOscillatorBlocks = 4;  // 256 samples: the shortest loop that the chip can always follow
 constexpr u32 kOscillatorBytes = kOscillatorBlocks * GXB_ADPCM_BLOCK_BYTES;
-constexpr u32 kOscillatorStart = 4096;
 constexpr u16 kOscillators[] = {0, 1, 3, 4, 7, 10, 11, 12};
-static_assert(kOscillatorStart + sizeof kOscillators / 2 * kOscillatorBytes <= GXB_ARAM_RESERVED);
+static_assert(kOscillatorPlace + sizeof kOscillators / 2 * kOscillatorBytes == kReverbPlace && kPlacesEnd <= GXB_ARAM_RESERVED);
 
 s16 table16(u32 index) { return static_cast<s16>(JASDsp::DSPRES_FILTER[index / 2] >> (index & 1 ? 0 : 16)); }
 s32 sine(u32 x) { return table16(512 + (x & 127)); }  // a quarter turn in 128 steps
@@ -93,7 +94,7 @@ s32 oscillator(u16 kind, u32 i) {
 }
 
 void make_oscillators() {
-    u32 at = kOscillatorStart;
+    u32 at = kOscillatorPlace;
     for (const u16 kind : kOscillators) {
         u8 bytes[kOscillatorBytes];
         gxb::tone::encode(bytes, kOscillatorBlocks, [&](u32 i) { return oscillator(kind, i); });
@@ -105,7 +106,7 @@ void make_oscillators() {
 bool set_oscillator(JASDsp::TChannel& ch) {
     for (u32 i = 0; i < sizeof kOscillators / 2; ++i) {
         if (kOscillators[i] != ch._100) continue;
-        ch._118 = kWavePhysical + kOscillatorStart + i * kOscillatorBytes;
+        ch._118 = kWavePhysical + kOscillatorPlace + i * kOscillatorBytes;
         ch._100 = kWaveSource;  // a wave like any other from here on
         ch._102 = 1;
         ch._110 = 0, ch._114 = kOscillatorBlocks * kBlock;
@@ -194,14 +195,16 @@ u32 behind(u32 volume) { return volume * 46341 >> 16; }  // 3 dB less, as in any
 
 BusVolume* buses(JASDsp::TChannel& ch) { return reinterpret_cast<BusVolume*>(reinterpret_cast<u8*>(&ch) + 0x10); }
 
-void set_volumes(JASDsp::TChannel& ch, GxbSound& sound) {
-    u32 left = 0, right = 0;
+void set_volumes(JASDsp::TChannel& ch, Channel& state) {
+    u32 left = 0, right = 0, send_left = 0, send_right = 0;
     if (ch._58) {  // the mixer pans by itself: pan and depth, 0 to 127 each
         ch._54 = ch._56;
         const u32 x = ch._50 >> 8, y = ch._50 & 0xFF, volume = loudness(ch._56);
         const auto corner = [&](u32 a, u32 b) { return (static_cast<u32>(sine(a) * sine(b)) >> 15) * volume >> 15; };
         left = corner(x ^ 127, y ^ 127) + behind(corner(x ^ 127, y));
         right = corner(x, y ^ 127) + behind(corner(x, y));
+        const u32 share = loudness(ch._52);
+        send_left = capped(left) * share >> 15, send_right = capped(right) * share >> 15;
     } else {
         BusVolume* bus = buses(ch);
         for (int i = 0; i < kBuses; ++i) {
@@ -212,13 +215,20 @@ void set_volumes(JASDsp::TChannel& ch, GxbSound& sound) {
                 case kRight: right += volume; break;
                 case kBackLeft: left += behind(volume); break;
                 case kBackRight: right += behind(volume); break;
-                default: break;  // A05: the effect lines
+                case kLine0: case kLine2: send_left += volume; break;
+                case kLine1: case kLine3: send_right += volume; break;
+                default: break;
             }
         }
     }
-    sound.left = capped(left);
-    sound.right = capped(right);
+    state.sound.left = capped(left);
+    state.sound.right = capped(right);
+    state.send_left = capped(send_left);
+    state.send_right = capped(send_right);
 }
+
+// The game's table has none of these. Whether one of its sequences brings its own, only the real files can tell.
+void cuts_low() { GXB_LOG_ONCE("audio: a note with a filter that takes the low notes away. It is played without"); }
 
 void set_filters(const JASDsp::TChannel& ch, Channel& state) {
     u32 hz = 0;
@@ -226,6 +236,7 @@ void set_filters(const JASDsp::TChannel& ch, Channel& state) {
         if (memcmp(state.fir, ch.fir_filter_params, sizeof state.fir)) {
             memcpy(state.fir, ch.fir_filter_params, sizeof state.fir);
             state.fir_hz = static_cast<u16>(gxb::filter::fir8(state.fir));
+            if (gxb::filter::fir8_cuts_low(state.fir)) cuts_low();
         }
         hz = state.fir_hz;
     }
@@ -233,6 +244,7 @@ void set_filters(const JASDsp::TChannel& ch, Channel& state) {
         if (memcmp(state.iir, ch.iir_filter_params, sizeof state.iir)) {
             memcpy(state.iir, ch.iir_filter_params, sizeof state.iir);
             state.iir_hz = static_cast<u16>(gxb::filter::biquad(state.iir));
+            if (gxb::filter::biquad_cuts_low(state.iir)) cuts_low();
         }
         if (state.iir_hz && (!hz || state.iir_hz < hz)) hz = state.iir_hz;
     }
@@ -292,6 +304,7 @@ void begin(JASDsp::TChannel& ch, Channel& state) {
     ch._8 = 0;
     leave(state);
     leave_wave(state);
+    gxbReverbForget(static_cast<int>(&state - channels));
     if (ch._100 != kWaveSource && !set_oscillator(ch)) {
         GXB_LOG_ONCE("audio: a note with an oscillator that doesn't exist. Not played");
         return finish(ch, state);
@@ -345,7 +358,7 @@ void render(JASDsp::TChannel& ch, Channel& state) {
     if (!state.playing) return;
 
     const bool silent = ch.mForcedStop && fade_out(ch);
-    set_volumes(ch, state.sound);
+    set_volumes(ch, state);
     if (silent) {
         leave(state);
         return finish(ch, state);
@@ -358,14 +371,20 @@ void render(JASDsp::TChannel& ch, Channel& state) {
     state.sound.pitch = ch.mPitch;
     if (state.voice >= 0) gxb_audio_set(state.voice, &state.sound);
     else if (!take_voice(ch, state)) return;  // the note waits where it is
+    if (chip && (state.send_left | state.send_right)) {
+        gxbReverbSend(static_cast<int>(&state - channels), {state.address, state.place, state.part, ch.mPitch, ch._102 ? ch._110 : 0, ch._114, ch._102 != 0,
+                                                            state.send_left, state.send_right, state.sound.cutoff});
+    }
     move(ch, state);
 }
 
 }  // namespace
 
+bool gxbAudioStart() { return gxb_audio_open(gxbAramBlock(), GXB_MEM_ARAM_BYTES); }
+
 void gxbAudioOpen() {
     make_oscillators();
-    chip = gxb_audio_open(gxbAramBlock(), GXB_MEM_ARAM_BYTES);
+    chip = gxbAudioStart();
 }
 
 void gxbDspRender(unsigned group) {
@@ -374,6 +393,7 @@ void gxbDspRender(unsigned group) {
         leaving_count = 0;
     }
     for (unsigned i = group * 16; i < group * 16 + 16 && i < kChannels; ++i) render(JASDsp::CH_BUF[i], channels[i]);
+    if (group == 3 && chip) gxbReverbStep();
 }
 
 void gxbDspRest() {

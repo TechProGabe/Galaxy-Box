@@ -11,7 +11,7 @@ void gxb_settings_apply(void) {
 #ifndef GXB_HOST  // the host build has no pads and no sound
     gxb_pad_set_rumble_strength(gxb_setting(GXB_SET_RUMBLE));
     gxb_pad_set_dead_zone(gxb_setting(GXB_SET_DEAD_ZONE));
-    gxb_volume_set(gxb_setting(GXB_SET_MUSIC), gxb_setting(GXB_SET_EFFECTS));
+    gxb_volume_set(gxb_setting(GXB_SET_MUSIC), gxb_setting(GXB_SET_EFFECTS), gxb_setting(GXB_SET_REMOTE_SOUNDS));
 #endif
     // From the plain pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));

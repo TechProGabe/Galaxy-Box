@@ -82,4 +82,33 @@ inline unsigned fir8(const short* k) {
     return 0;
 }
 
+// Whether a filter leaves less than half of the lowest notes, but more than half of others. The chip has nothing for those.
+template <class Power>
+bool cuts_low(Power power) {
+    if (power(1.0f) >= 0.25f) return false;
+    for (int i = 1; i <= 32; ++i) {
+        if (power(1 - static_cast<float>(i) / 16) > 0.25f) return true;
+    }
+    return false;
+}
+inline bool fir8_cuts_low(const short* k) {
+    return cuts_low([k](float c) {
+        float real = 0, imaginary = 0, x = 1, y = 0;  // z to the power of i
+        const float s = root(1 - c * c);
+        for (int i = 0; i < 8; ++i) {
+            real += k[i] / 32768.0f * x, imaginary += k[i] / 32768.0f * y;
+            const float next = x * c - y * s;
+            y = x * s + y * c, x = next;
+        }
+        return real * real + imaginary * imaginary;
+    });
+}
+inline bool biquad_cuts_low(const short* k) {
+    const float b0 = k[0] / 32768.0f, b1 = k[1] / 32768.0f, a1 = -k[2] / 32768.0f, a2 = -k[3] / 32768.0f;
+    return cuts_low([=](float c) {
+        const float below = 1 + a1 * a1 + a2 * a2 - 2 * a2 + 2 * (a1 + a1 * a2) * c + 4 * a2 * c * c;
+        return below > 1e-6f ? (b0 * b0 + b1 * b1 + 2 * b0 * b1 * c) / below : 0;
+    });
+}
+
 }  // namespace gxb::filter

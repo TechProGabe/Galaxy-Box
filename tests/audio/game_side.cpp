@@ -6,6 +6,13 @@
 #include "Game/AudioLib/AudSceneMgr.hpp"
 #include "Game/AudioLib/AudSystem.hpp"
 #include "Game/AudioLib/AudWrap.hpp"
+#include "Game/RhythmLib/AudChordInfo.hpp"
+#include "Game/RhythmLib/AudMeTrack.hpp"
+#include "Game/RhythmLib/AudMeTrackCallback.hpp"
+#include "Game/Speaker/SpkData.hpp"
+#include "Game/Speaker/SpkMixingBuffer.hpp"
+#include "Game/Speaker/SpkSound.hpp"
+#include "Game/Speaker/SpkSpeakerCtrl.hpp"
 #include "Game/Speaker/SpkSystem.hpp"
 #include "JSystem/JAudio2/JASAiCtrl.hpp"
 #include "JSystem/JAudio2/JASAramStream.hpp"
@@ -29,18 +36,22 @@
 #include "JSystem/JAudio2/JASWaveArcLoader.hpp"
 #include "JSystem/JAudio2/JAUSectionHeap.hpp"
 #include "JSystem/JKernel/JKRAram.hpp"
+#include "JSystem/JKernel/JKRArchive.hpp"
 #include "JSystem/JKernel/JKRDvdAramRipper.hpp"
 #include "JSystem/JKernel/JKRExpHeap.hpp"
 #include "JSystem/JKernel/JKRSolidHeap.hpp"
 #include <cstring>
 #include <revolution/dvd.h>
 #include <revolution/os.h>
+#include <revolution/wpad.h>
 
 #include "bridge.h"
 #include "gxb/game_audio.h"
 #include "gxb/mem.h"
 #include "sdk/ax/aram.h"
 #include "sdk/ax/filter.h"
+#include "sdk/ax/reverb.h"
+#include "sdk/wpad/remote.h"
 
 extern "C" {
 void* calloc(__SIZE_TYPE__, __SIZE_TYPE__);
@@ -62,7 +73,8 @@ alignas(16) u8 fake_heap[1024], fake_thread[1024];  // only their addresses are 
 alignas(64) u8 mem2[GXB_MEM_ARAM_BYTES + 256];
 JKRHeap* heap() { return reinterpret_cast<JKRHeap*>(fake_heap); }
 }  // namespace
-JKRHeap* JKRHeap::sSystemHeap;
+JKRHeap *JKRHeap::sSystemHeap, *JKRHeap::sCurrentHeap;
+void* JKRArchive::getResource(u16) { abort(); }  // the tests hand their tables over themselves
 s32 JKRHeap::getFreeSize() { return 1 << 20; }
 JKRExpHeap* JKRExpHeap::create(u32, JKRHeap*, bool) { return reinterpret_cast<JKRExpHeap*>(fake_heap); }
 
@@ -73,7 +85,7 @@ void gxb_mem_arena(int which, void** low, void** high) {
 }
 void gxb_mem_cpu_wrote(const void*, uint32_t) {}
 void gxb_mem_gpu_sync(void) {}
-unsigned long long gxb_time_ns(void) { return test_now; }
+unsigned long long gxb_time_ns(void) { return test_now += test_look_ns; }
 
 void gxb_log(const char* format, ...) {
     char text[512];
@@ -206,8 +218,30 @@ bool JAUSectionHeap::isWaveLoaded(u32 bank, u32 arc) {
 }
 AudSystem* AudWrap::getSystem() { abort(); }
 void AudSystem::initSceneVolume() { abort(); }
-void AudEffector::initParams() { abort(); }
-void SpkSystem::reconnect(s32) { abort(); }
+
+// The Remote of every player is there and does as it is told.
+gxb::RemoteHooks gxb::remote_hooks;
+extern "C" {
+s32 WPADControlSpeaker(s32 remote, u32, WPADCallback done) {
+    if (done) done(remote, WPAD_ERR_NONE);
+    return WPAD_ERR_NONE;
+}
+u8 WPADGetSpeakerVolume() { return static_cast<u8>(gxb::remote_hooks.speaker ? gxb::remote_hooks.speaker() : 0); }
+BOOL WPADIsSpeakerEnabled(s32) { return WPADGetSpeakerVolume() != 0; }
+s32 WPADProbe(s32, u32*) { return WPAD_ERR_NONE; }
+OSTime OSGetTime();
+}
+
+namespace {
+alignas(16) u8 fake_system[sizeof(AudSystem)];
+AudChordInfo* chord_info;
+AudChordData chord = {0, {0, 4, 7, 11}, {2, 0x7F, 0x7F}};
+u8 scale_notes[12] = {0, 2, 4, 5, 7, 9, 11, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F};
+AudScaleData scale = {scale_notes, scale_notes};
+SpkSystem* speaker_system;
+}  // namespace
+AudSystem* AudSystem::msBasic;
+AudChordInfo* AudSystem::getChordInfo() { return chord_info; }
 
 extern "C" {
 
@@ -381,6 +415,70 @@ unsigned game_streams_worst(void) { return gxbStreamStats().worst_ms; }
 void game_streams_seen(void) { gxbStreamStatsSeen(); }
 int game_stream_over(void* s) { return static_cast<Stream*>(s)->over; }
 float game_stream_seconds(void* s) { return static_cast<Stream*>(s)->stream._0C8; }
+
+int game_lines_as_built(void) {
+    const s16 taps[8] = {0, 0x1000, 0, 0, 0, 0, 0x3FFF, 0};
+    for (int i = 0; i < 4; ++i) {
+        const JASDsp::FxlineConfig_& line = AudEffector::mFxLine[i];
+        const s16 left = i % 2 ? 0 : 0x7000, right = i % 2 ? 0x7000 : 0;
+        if (line._0 != 1 || line._4 != left || line._8 != right || line._C != 64 || memcmp(line._10, taps, sizeof taps)) return 0;
+    }
+    return 1;
+}
+void game_reverb(GameReverb* out) {
+    const GxbReverbStats stats = gxbReverbStats();
+    *out = {stats.allowed, stats.restarts, stats.ahead};
+}
+
+int game_table_good(int kind, const void* table, long bytes) { return gxbTableGood(static_cast<GxbTable>(kind), table, bytes); }
+void game_remote_open(const void* table, const void* waves) {
+    if (!speaker_system) {
+        SpkSystem::newSoundMemPool(64);
+        speaker_system = new (heap(), 0) SpkSystem(heap());
+        speaker_system->mData = new (heap(), 0) SpkData(nullptr);
+    }
+    speaker_system->mData->mTable.setResource(const_cast<void*>(table));
+    speaker_system->mData->mWave.setResource(const_cast<void*>(waves));
+}
+void game_remote_start(int remote, int sound) { speaker_system->startSound(remote, sound, nullptr); }
+void game_remote_stop(int fade) {
+    for (auto& list : speaker_system->mSoundHolder->mSoundList) {
+        for (JSULink<SpkSound>* link = list.getFirst(); link; link = link->getNext()) link->getObject()->stop(fade);
+    }
+}
+void game_remote_frame(void) { speaker_system->framework(); }
+int game_remote_volume(void) { return static_cast<int>(SpkSystem::getDeviceVolume(-1) * 127.0f + 0.5f); }
+int game_remote_sounds(void) {
+    int count = 0;
+    for (auto& list : speaker_system->mSoundHolder->mSoundList) {
+        for (JSULink<SpkSound>* link = list.getFirst(); link; link = link->getNext()) ++count;
+    }
+    return count;
+}
+
+void game_phrases_open(void) {
+    if (chord_info) return;
+    if (__builtin_offsetof(AudMeTrack, mNode) != TEST_PHRASE_NODE) {
+        printf("run.py: TEST_PHRASE_NODE should be %u\n", static_cast<unsigned>(__builtin_offsetof(AudMeTrack, mNode)));
+        abort();
+    }
+    AudMeTrack::newMemPool(256);
+    chord_info = new (heap(), 0) AudChordInfo();
+    chord_info->mTable.mLoaded = true;
+    chord_info->mCurChord = &chord, chord_info->mCurScale = &scale;
+    chord_info->expandChordNote();
+    AudSystem::msBasic = reinterpret_cast<AudSystem*>(fake_system);
+}
+void* game_phrase(const void* phrases, unsigned offset) {
+    AudMeTrack* track = new AudMeTrack();
+    if (!track) return nullptr;
+    track->setSeqData(const_cast<void*>(phrases), offset);
+    track->startSeq();
+    return track;
+}
+int game_phrase_status(void* phrase) { return static_cast<AudMeTrack*>(phrase)->mStatus; }
+void game_phrase_stop(void* phrase) { delete static_cast<AudMeTrack*>(phrase); }
+void game_beat(int kind) { AudMeTrackCallback::callback(kind, 0); }
 
 const short* game_cutoffs(void) { return sIIRCutoff[0]; }
 unsigned game_biquad(const short* k) { return gxb::filter::biquad(k); }

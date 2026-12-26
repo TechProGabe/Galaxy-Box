@@ -6,10 +6,10 @@ effects that follow the background music. The sequencer and sound logic stay as 
 | Wii | Xbox |
 |---|---|
 | `JASDSPChannel` voices mixed on the DSP | one DirectSound hardware voice each, playing Xbox ADPCM |
-| Samples in ARAM | one contiguous block, 3,200 KB: 2,790 KB are a cache of single waves, 394 KB the rings of two streams, 16 KB reserved |
+| Samples in ARAM | one contiguous block, 3,200 KB: 2,790 KB are a cache of single waves, 394 KB the rings of two streams, 16 KB for the oscillators, the reverb and the Remote |
 | `JASAramStream` (AST, 32 kHz) | a ring in the sample memory for each stream, played by ordinary voices |
-| AUX reverb and delay | leave out first; then try the audio DSP's effects image |
-| Remote speaker | mixed into the main output (A05) |
+| AUX reverb and delay | made on the CPU, 120 ms ahead, and played by two voices (A05) |
+| Remote speaker | one more voice, in the middle of the TV's sound (A05) |
 | Audio thread | one thread, woken by timer, sequencer only |
 
 Notes:
@@ -47,7 +47,7 @@ master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices
 **Which cache does the chip see?** DirectSound never writes back the CPU's cache, though the chip reads tables that the CPU wrote normally. That suggests that it sees the
 cache, but nobody says so. So samples are written past the cache, which is right either way. Page 6 below answers it.
 
-**No sound** (`gxb_audio_open` returns 0: no DirectSound, or a chip that doesn't move for 250 ms) is logged, and the game goes on without. The message on the screen is A05.
+**No sound** (`gxb_audio_open` returns 0: no DirectSound, or a chip that doesn't move for 250 ms) is logged, and the game goes on without. `src/hw/main.cpp` opens the chip before the game starts. If that fails, the loading screen says so for 10 seconds, or until A, and how to cure it.
 
 ### The sound test
 
@@ -103,8 +103,9 @@ the DSP's mixer did, sets voices, and writes back what the game reads: where a c
 | Volume glides over the 80 samples of a step | The chip gets the new volume at once and does its own short ramp |
 | A note starts exactly at its step | Up to a step later, plus what the alarm is late. Steps that are caught up start their notes together |
 | Two filters of eight numbers for each voice, loaded by sequences; the game's table has 128 low-passes | One low-pass with the same -3 dB point. It falls more steeply. For number 8 of the table (936 Hz): +0.4 dB at 239 Hz (Wii -0.8), -15.5 dB at 1,914 Hz (-7.6), -21.1 dB at 3,828 Hz (-13.0). Above 9,717 Hz: no filter |
-| Filters that take low notes away | Not made. The voice plays unfiltered |
-| Reverb and other effect lines, distortion | Not made. A05 |
+| Filters that take low notes away | Not made: the chip's filter is a low-pass. The game's own table of 128 has none, so only a sequence or a bank could bring one. Then the note plays unfiltered, and the log says so once: `a note with a filter that takes the low notes away` |
+| Reverb: every voice that has a share of it | The least loud are left out when more than 16 have one, or when it takes too much time. See [Reverb](#reverb-a05) |
+| Distortion | Not made |
 | The two buses at the back | Folded into left and right |
 | Pitch up to 16 times the wave's rate | Up to 6 times (the chip's 191,983 Hz) |
 | The sound of a movie | Taken and dropped until G15 |
@@ -236,16 +237,44 @@ stretch that is long enough for a very long one. That one comes when it is playe
 
 So what is missing in memory costs time and not sounds: a sound comes later by a seek the first time it is heard in a while. If that turns out to be audible, the cure is room.
 
+## Reverb (A05)
+
+`src/sdk/ax/reverb.cpp`. The game sets the Wii's four effect lines all alike: what comes in is heard again after 160 ms, about half as loud, and goes in once more. Lines 0 and 2 are heard on
+the left, 1 and 3 on the right, so here there are two. The card's name for the file was `src/hw/audio_fx.cpp`; it lives with the voices because it needs the game's channels and not the chip.
+
+**Why not on the chip's effects processor:** it runs programs only from an image, and RXDK has no image for effects. The two that its DirectSound loads at start came from Microsoft. One of our own
+would need our own assembler and image writer, couldn't be tested without a console, and a mistake in it can leave the chip stuck until power-off.
+
+**How:** the voices' samples can't be had back from the chip. So the CPU decodes the voices that have a share a second time and does the mixer's sums. That sound isn't heard until 160 ms
+later, which leaves time: it is written as Xbox ADPCM 120 ms ahead, into two rings of 128 blocks (`ring.cpp`), and played by two ordinary voices. The chip's crystal isn't the clock's, so the rings'
+pitch moves by up to 0.1 % to keep the distance.
+
+**What it costs:** *counted, not measured.* `default.xbe` on the made-up console needs 24,000 instructions a step with one voice, 50,000 to 65,000 with 8 and 84,000 to 113,000 when 24
+want one and 16, the most, get it: unfiltered, at the wave's own pitch and at twice that. A console needs more than one cycle for some instructions, so only `step_us` there says what it is. It watches itself: over
+250 us of the 2,498 us in a step, on average over a second, it goes from 16 voices to 8, to 4 and to none, and logs that. Without it the game sounds dry, and nothing else changes.
+
+**Against the mixer's sums:** within 32 dB, at most 0.4 ms from its place. The voices themselves differ by more, see the table above.
+
+## The Remote's speaker (A05)
+
+`src/sdk/ax/remote.cpp`. The game's own mixer of these sounds (`SpkMixingBuffer`) still runs. On a Wii an alarm took 40 samples at 6,000 Hz from it for each Remote, encoded and sent them. Here the audio
+thread takes them when it needs them and plays all Remotes together in the middle. They are heard about 45 ms after the game began them. A Remote's speaker is there when its pad is.
+
+## Damaged files of the rhythm code (A05)
+
+The phrases that follow the music, their names, the chords, the remixes and the Remote's two tables are checked when they are loaded (`gxbTableGood`, `src/sdk/ax/check.cpp`), and a phrase again at each
+command. A bad table counts as missing, with one line in the log. A phrase that never waits, or runs out of its file, stops.
+
 ## Volume
 
 Music and Effects in the settings (`gxb_volume_set()`). Music is every sequence and stream, effects are everything else, with the sounds that follow the rhythm. The factor is the square of the
 percentage: 50% is 12 dB less, 0% is silence. It comes on top of the game's own volumes. A sequence or effect that the game itself makes louder than a voice can be (its master is 1.2) is turned down
-by up to 1.6 dB less. Remote sounds are A05's.
+by up to 1.6 dB less. Remote sounds have their own row, and Effects doesn't touch them. At 0% the game hears that the Remote's speaker is off, and plays its replacements on the TV where it has any, as on a Wii.
 
 ## Tests
 
 `python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music;
-streams with a model of the drive; and the samples of all stages, with a look at every block that a voice plays. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
+streams with a model of the drive; the samples of all stages, with a look at every block that a voice plays; and the reverb against the mixer's sums, 20 minutes of clocks that differ, the Remote, and 14,000 damaged tables and phrases. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
 
 With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 
@@ -256,4 +285,8 @@ With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 4. For streams: `[audio] streams:` must say `dry=0 silent=0 failed=0`, also while scenes load. `row_most_ms` is the longest that a row took; the simulation's worst is 82.
 5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2790 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
    number that decides whether 2.7 MB are enough.** Once a minute `[audio] waves: notes= late= late_most_ms= missed= read_kb= broken=`: `missed` and `broken` must be 0.
-6. Play a stage twice and listen for effects that come late the first time. Then turn Music to 0% in the settings, and Effects.
+6. For reverb: go where the game has some, a cave or a ghost house, and compare with a Wii: an echo a sixth of a second later, no clicks, no hum. `[audio] reverb: steps= step_us= voices_most= left_out= restarts=`
+   comes once a minute: **send `step_us`**; `restarts` must be 0, and a line `the reverb took ... us` means that it was too slow.
+7. For the Remote: collect star bits, shoot one, and listen whether the Remote's sounds are too loud or too soft next to the rest. Then set Remote sounds to 0%.
+8. If the loading screen ever says NO SOUND, note what crashed before it, and whether switching off and on cured it. Nothing on a computer can make a chip stuck, so neither the check nor the message has been seen at work.
+9. Play a stage twice and listen for effects that come late the first time. Then turn Music to 0% in the settings, and Effects.

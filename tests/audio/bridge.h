@@ -8,6 +8,7 @@ extern "C" {
 
 // --- the test's part ---
 extern unsigned long long test_now;  // gxb_time_ns()
+extern unsigned test_look_ns;        // and what each look at it takes
 struct TestFile {
     const char* name;  // as in the disc's folder of waves, or any for a stream
     const unsigned char* data;
@@ -75,6 +76,24 @@ struct GameWaves {
     unsigned notes, late, missed, read_kb, broken, worst_ms, there, waves, used, no_place;
 };
 void game_waves_stats(GameWaves* out);
+
+int game_lines_as_built(void);  // is the game's table of effect lines what reverb.cpp is made for?
+struct GameReverb { unsigned allowed, restarts; int ahead; };
+void game_reverb(GameReverb* out);
+
+// The Remote's speaker (src/Game/Speaker), and the phrases that follow the music (src/Game/RhythmLib).
+int game_table_good(int kind, const void* table, long bytes);  // enum GxbTable
+void game_remote_open(const void* table, const void* waves);   // the table's names are already addresses
+void game_remote_start(int remote, int sound);
+void game_remote_stop(int fade);    // all, in ms
+void game_remote_frame(void);       // what the game does once for each picture
+int game_remote_volume(void);       // 0 to 127
+int game_remote_sounds(void);       // how many there are
+void game_phrases_open(void);       // with a chord, and a scale in C
+void* game_phrase(const void* phrases, unsigned offset);
+int game_phrase_status(void* phrase);  // 0: over
+void game_phrase_stop(void* phrase);
+void game_beat(int kind);           // one tick of a rhythm
 
 const short* game_cutoffs(void);                                   // JASCalc's table: 128 filters of 4
 unsigned game_biquad(const short* k);

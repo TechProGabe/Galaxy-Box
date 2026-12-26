@@ -190,8 +190,8 @@ void mixing() {
     game_stop(track);
     advance(60);
 
-    // The four mix buses: front as it is, back 3 dB down, the effect lines not at all (A05).
-    const struct { int bus; double left, right; } buses[] = {{1, 1.0, 0.0}, {2, 0.0, 1.0}, {7, 0.0, sqrt(0.5)}, {8, sqrt(0.5), 0.0}, {3, 0.0, 0.0}, {9, 0.0, 0.0}, {200, 0.0, 0.0}};
+    // The four mix buses: front as it is, back 3 dB down, and an effect line not yet (test_effects.cpp).
+    const struct { int bus; double left, right; } buses[] = {{1, 1.0, 0.0}, {2, 0.0, 1.0}, {7, 0.0, sqrt(0.5)}, {8, sqrt(0.5), 0.0}, {9, 0.0, 0.0}, {200, 0.0, 0.0}, {3, 0.0, 0.0}};
     game_output_mode(2);
     for (const auto& bus : buses) {
         Sequence b;
@@ -206,6 +206,8 @@ void mixing() {
         game_stop(track);
         advance(60);
     }
+    chip.keep = false;
+    advance(2500);  // the reverb of the last one dies away
     printf("volume, pan, buses: within %.2f %% of the loudest voice\n", worst * 100.0);
 }
 

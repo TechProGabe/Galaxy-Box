@@ -23,7 +23,17 @@ diff --git a/src/JSystem/JKernel/JKRArchivePub.cpp b/src/JSystem/JKernel/JKRArch
  
      if (archive != nullptr && archive->mMountMode == MOUNT_MODE_0) {
          delete archive;
-@@ -310,7 +297,7 @@ s32 JKRArchive::countFile(const char* pName) const {
+@@ -172,6 +159,9 @@ void* JKRArchive::getIdxResource(unsigned long fileIndex) {
+     return nullptr;
+ }
+ 
++#ifdef GXB_PORT  // stays a function of its own: tests/dvd calls it in the finished program
++__attribute__((used))
++#endif
+ void* JKRArchive::getResource(unsigned short fileID) {
+     SDIFileEntry* file = findIdResource(fileID);
+ 
+@@ -310,7 +300,7 @@ s32 JKRArchive::countFile(const char* pName) const {
      }
  
      if (dir != nullptr) {

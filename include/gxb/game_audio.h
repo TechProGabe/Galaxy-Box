@@ -46,7 +46,8 @@ inline short gxbSequence16(const void* at) {
 }
 
 // --- called by the patches ---------------------------------------------------------------------------------------------------------
-void gxbAudioOpen();               // JASDsp::boot: the chip, the sample memory
+bool gxbAudioStart();              // the chip and the sample memory, before the game begins. False: there will be no sound
+void gxbAudioOpen();               // JASDsp::boot: the same if it wasn't done yet, and the oscillators
 void gxbAudioRound();              // once for each AUDIOMSG_DMA: all steps that are due by now
 void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 to + 15 are up to date for this step
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
@@ -73,13 +74,17 @@ void gxbAudioMissingBank(unsigned bank);  // one line in the log for each bank, 
 // False, and logged, if the game would follow an offset or count out of the file. src/sdk/ax/check.cpp
 bool gxbBankGood(const void* bank);
 bool gxbWavesGood(const void* waveTable);
+// The same for the small tables that lie in archives of their own.
+enum GxbTable { kGxbPhrases, kGxbPhraseNames, kGxbChords, kGxbRemixes, kGxbSpeakerTable, kGxbSpeakerWaves };
+bool gxbTableGood(GxbTable kind, const void* table, long bytes);
 
 // --- volume -------------------------------------------------------------------------------------------------------------------------
 // The player's, on top of the game's own: music is sequences and streams, effects are all other sounds, also those that follow the
 // rhythm. Factors, read each time that the game mixes.
-struct GxbVolumes { float music, effects; };
+// `remote` is what the Remote's speaker would have played.
+struct GxbVolumes { float music, effects, remote; };
 extern GxbVolumes gxbVolumes;
-void gxb_volume_set(int music, int effects);  // in percent, from any thread. Heard at the next picture
+void gxb_volume_set(int music, int effects, int remote);  // in percent, from any thread. Heard at the next picture
 
 // --- samples ------------------------------------------------------------------------------------------------------------------------
 // The game's own calls for a file of waves: it has an address, and is to be read; it is dropped; is it still being read?
@@ -101,6 +106,11 @@ const GxbWaveStats& gxbWaveStats();
 
 bool gxbSequenceHas(const void* at, unsigned bytes);
 int gxbSequenceBad(const char* what);  // logs, and returns what ends a track
+
+// The short phrases that follow the music have a language of their own (AudMeSeqParser). Whether what a command names by its first
+// number is there: a part, a register, or a list of notes in `phrases`.
+#define GXB_PHRASE_LONGEST 11            // bytes of one command
+bool gxbPhraseGood(unsigned command, unsigned number, const void* phrases);
 
 // JASOscillator::Data::mTarget: its mTable is in a sequence, so big-endian. The game's own targets are 0 to 6.
 #define GXB_OSC_IN_SEQUENCE 0x10000u

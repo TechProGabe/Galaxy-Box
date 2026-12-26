@@ -50,10 +50,6 @@ GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecod
 GXB_STUB(THPInit) BOOL THPInit() { said_THPInit(); return 0; }
 GXB_STUB(THPVideoDecode) s32 THPVideoDecode(void*, void*, void*, void*, void*) { said_THPVideoDecode(); return -1; }  // 0 would mean a picture came out
 
-// --- A05: sound for the Remote's speaker (1) ---
-
-GXB_STUB(WENCGetEncodeData) s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { said_WENCGetEncodeData(); return 0; }
-
 }  // extern "C"
 
 // --- nobody: game code Petari has no body for, and the meaning isn't established (1) ---

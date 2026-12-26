@@ -6,8 +6,5 @@ THPAudioDecode
 THPInit
 THPVideoDecode
 
-# A05: sound for the Remote's speaker
-WENCGetEncodeData
-
 # nobody: game code Petari has no body for, and the meaning isn't established
 _ZN4nw4r3lyt4PaneC2Ev
