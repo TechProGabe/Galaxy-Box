@@ -95,13 +95,43 @@ def make_files(pins, name, tagged, page, texts):
     return {
         "README.txt": readme.encode("utf-8"),
         PAGE: page,
-        XBE: (BUILD / "default.xbe").read_bytes(),
+        XBE: plain_header((BUILD / "default.xbe").read_bytes(), int(git("log", "-1", "--format=%ct"))),
         MUSIC: (BUILD / pins["music"]["file"]).read_bytes(),
         ICON: (REPO / "assets" / "title_image.png").read_bytes(),  # the name that dashboards look for, whatever kind of picture it is
         "LICENSE.txt": notices.read(REPO / "LICENSE").encode("utf-8"),
         "NOTICE.txt": notices.read(REPO / "NOTICE").encode("utf-8"),
         "LICENSES.txt": texts.encode("utf-8"),
     }
+
+
+SIGNATURE, HEADER_SIZE, MADE_AT, CERTIFICATE = (4, 0x104), 0x108, 0x114, 0x118
+DEBUG_PATH, DEBUG_FILE, LOGO, LOGO_SIZE = 0x14C, 0x150, 0x170, 0x174
+
+
+def plain_header(xbe, made_at):
+    """The XBE without what imagebld writes into its header about the computer and the moment: the full path of the EXE and the time, twice.
+
+    The logo comes after the path, so it moves up. imagebld's signature is over all of this and can't be made again; there are zeros
+    instead, as nxdk's cxbe writes them for every program (nxdk 112f0f4a, tools/cxbe/Xbe.cpp). The sections aren't touched."""
+    out = bytearray(xbe)
+    word = lambda at: struct.unpack_from("<I", xbe, at)[0]
+    base, size, first = word(0x104), word(HEADER_SIZE), word(word(0x120) - word(0x104) + 12)  # where the first section begins in the file
+    path, logo, logo_size = word(DEBUG_PATH) - base, word(LOGO) - base, word(LOGO_SIZE)
+    # Only the layout that is known: path, logo, nothing after it.
+    if not (0x178 <= path < logo and xbe.find(b"\0", path) < logo < path + 1100 and logo + logo_size <= size <= logo + logo_size + 3 and size <= first
+            and not any(xbe[size:first])):
+        raise PackageError("the header of default.xbe isn't laid out as RXDK's imagebld did it until now. Look at plain_header()")
+    picture = xbe[logo:logo + logo_size]
+    out[path:first] = bytes(first - path)
+    name = b"default.exe\0"
+    out[path:path + len(name)] = name
+    new_logo = (path + len(name) + 3) & ~3
+    out[new_logo:new_logo + logo_size] = picture
+    out[slice(*SIGNATURE)] = bytes(SIGNATURE[1] - SIGNATURE[0])
+    for at, value in ((HEADER_SIZE, (new_logo + logo_size + 3) & ~3), (MADE_AT, made_at), (word(CERTIFICATE) - base + 4, made_at),
+                      (DEBUG_FILE, base + path), (LOGO, base + new_logo)):
+        struct.pack_into("<I", out, at, value)
+    return bytes(out)
 
 
 def make_zip(files):
@@ -121,7 +151,7 @@ def make_zip(files):
 
 HOME = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]+Users[\\/]+)[A-Za-z0-9_.-]+")
 LONG_TEXT = re.compile(rb"[A-Za-z0-9+/]{200,}={0,2}")
-TITLE_AT = 8
+TITLE_AT = 8  # in the certificate
 
 
 def personal_words():
@@ -170,6 +200,9 @@ def program_problems(xbe, page, number, commit):
         problems.append(f"is a developer build: it has {', '.join(marks)}")
     # The same test as pickProgram() in prep/web/src/page.js makes before it puts the program into an ISO.
     title = struct.unpack_from("<I", xbe, struct.unpack_from("<I", xbe, 0x118)[0] - program.base + TITLE_AT)[0]
+    path = struct.unpack_from("<I", xbe, DEBUG_PATH)[0] - program.base
+    if xbe[path:xbe.find(b"\0", path)] != b"default.exe" or any(xbe[slice(*SIGNATURE)]):
+        problems.append("still has imagebld's path or signature in its header")
     known = re.search(rb"TITLE_ID = 0x([0-9a-f]{8});", page)
     if not known or int(known[1], 16) != title:
         problems.append(f"has the title ID {title:08x}, and the page takes only {known[1].decode() if known else 'nothing'}")
@@ -188,8 +221,8 @@ def problems_of(data, number, commit, music_sha256, words, names):
         return [f"it can't be read: {error}"]
     problems = [] if make_zip(files) == data else ["it isn't put together as tools/package.py does it: a date, a comment or another order"]
     for name, content in files.items():
-        kind = source.what_data(content)
-        if kind:
+        kind = "Galaxy-Box game pack" if content.startswith(b"GXBPACK\0") else source.what_data(content)
+        if kind and (name, kind) != (XBE, "Xbox executable"):
             problems.append(f"{name} looks like a {kind}")
         problems += [f"{name}: {finding.problem}" for finding in source.check_keys([common.TrackedFile(name, "100644", "", content)])]
         found = personal(content, words)
@@ -247,6 +280,10 @@ def main(argv=None):
     else:
         data = make_zip(make_files(pins, name, args.tag is not None, page.read_bytes(), notices.write(parts)))
     problems = problems_of(data, number, commit, pins["music"]["sha256"], personal_words(), [part.name for part in parts])
+    symbols = (BUILD / "default.map").read_bytes()
+    found = personal(symbols, personal_words())
+    if found:
+        problems.append(f"default.map has a name or a folder of this computer in it: {found}")
     if problems:
         raise PackageError("the package isn't good:\n  " + "\n  ".join(problems))
     if args.check:
@@ -257,7 +294,7 @@ def main(argv=None):
         if re.fullmatch(r"Galaxy-Box-[\w.-]+\.(zip|map)|SHA256SUMS\.txt", old.name) and old.is_file():
             old.unlink()
     results = {f"Galaxy-Box-{name}.zip": data,
-               f"Galaxy-Box-{name}.map": (BUILD / "default.map").read_bytes()}  # tools/sym.py needs it for players' crash reports
+               f"Galaxy-Box-{name}.map": symbols}  # tools/sym.py needs it for players' crash reports
     results["SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(content).hexdigest()}  {file}\n" for file, content in results.items()).encode()
     for file, content in results.items():
         (args.out / file).write_bytes(content)

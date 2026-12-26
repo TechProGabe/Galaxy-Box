@@ -1,0 +1,115 @@
+# Releases
+
+`tools/package.py` makes everything a release has, and looks through it. The workflow only runs that script on GitHub's computer and puts the
+result into a **draft**. Nobody else sees a draft. Publishing it is one click, and the owner's.
+
+There is no release yet.
+
+## What is in it
+
+| file | what |
+|---|---|
+| `Galaxy-Box-<version>.zip` | for players |
+| `Galaxy-Box-<version>.map` | for us: `tools/sym.py` needs it to read a player's crash report |
+| `SHA256SUMS.txt` | the hashes of both |
+
+The zip:
+
+| file | from |
+|---|---|
+| `README.txt` | `tools/player_readme.txt`: what players need, making the pack, copying, updating, going back |
+| `Galaxy-Box Prep.html` | `prep/web/build.py`. Works from the disk, without internet |
+| `Galaxy-Box/default.xbe` | `tools/build.py`, built to start the game |
+| `Galaxy-Box/LOADING.GXM` | our private release `music-1`, by its hash in `tools/pins.json` |
+| `Galaxy-Box/default.tbn` | `assets/title_image.png` under the name that XBMC4Gamers and its relatives look for |
+| `LICENSE.txt`, `NOTICE.txt` | ours |
+| `LICENSES.txt` | the license texts of everything made by others, put together by `tools/notices.py` |
+
+**There is no ISO in it and no make-xiso.** An ISO of the program alone has no use, and one with the game can only be made by the player. The prep page
+makes it, from the player's dump and the release's `default.xbe` as it is. `LOADING.GXM` isn't in that ISO, so its loading screen is silent.
+
+## Making one on your own computer
+
+First once: `python3 tools/setup.py`, and Rust 1.96.0 with the target `wasm32-unknown-unknown`. Then, with everything committed:
+
+| Mac, Linux | Windows |
+|---|---|
+| `python3 tools/package.py` | `py tools\package.py` |
+
+The files are in `dist`. If something isn't as it has to be, the script says what, and writes nothing.
+
+- It stops if anything is changed or new in the checkout, and it leaves out `GXB_` settings and compiler flags from your terminal. So it can't
+  become a developer build by accident. It sets `GXB_START_GAME=1`: without that a build stops before the game.
+- It brings Petari and our patches to the committed state, and stops if you have work there that isn't exported.
+- All checks of `tools/checks/run.py` run, and in the strict way, where a check that can't run is a failure.
+
+**The same commit gives the same bytes**, in any folder. The zip has a fixed date and isn't compressed, because what compression gives
+depends on the version of zlib. RXDK's `imagebld` writes the time, the full path of the EXE and a signature over both into the XBE. The package's copy
+has the commit's time, no path, and zeros for the signature, as nxdk's programs have. Not proven yet: that Linux, Mac and Windows give the same
+XBE (card F06). Until then, a release comes only from the workflow.
+
+## What is looked at
+
+In the finished zip, not in the files it was made from. `python3 tools/package.py --check <zip>` does only this part, for the commit that is
+checked out and built.
+
+- Exactly the files above, in that order, and nothing in the zip that the script doesn't write.
+- No game data, by the first bytes of each file, and no keys: the same rules as for the repo.
+- No home folder, no path of this checkout, no name or address from git's settings and no login name. In the page's encoded program too, and in the map.
+- The XBE is of this version and commit without changes, is a release build, starts the game, and has no developer parts.
+- The page takes this XBE for its ISO, and isn't the page for tests.
+- `LOADING.GXM` is the pinned song.
+- `LICENSES.txt` has an entry and a text for every part.
+
+### Licenses
+
+Nobody keeps a list by hand. The parts come from where they can't be forgotten:
+
+| part | found by |
+|---|---|
+| crates in the page | `cargo metadata` for the locked versions: everything that is compiled in, not what only builds or tests |
+| Rust's standard library | the file that Rust brings along for it |
+| libraries in the XBE | the linker's map: every library that something in the program is from |
+| projects we include or adapt | the list in `NOTICE` |
+
+**A part without a text stops the package**, and the message says what to do. Texts that nothing brings along are in `tools/licenses`, each for one
+version: a new version needs a new look.
+
+## Before the first release
+
+The owner decides or does these:
+
+1. **The source has to be open.** The program is under the GPL, and so is RXDK, which is linked into it. Whoever gets the program has to be able to get the
+   source of that version. `README.txt` links to it, and the link works only once the repository is public. The mirror release `toolchain-1` and
+   Petari's commit belong to it.
+2. **The logo in the XBE.** `imagebld` puts a picture of the word "Microsoft" into the header of every XBE. Our rules say no logos of theirs. It
+   has no option for it, so somebody has to decide whether it is replaced, and try that on a console.
+3. Is everything in [sources.md](sources.md) that needs a permission allowed, or not used?
+
+## Making a release, step by step
+
+The lead:
+
+1. All cards for this version are merged, and CI is green on `main`.
+2. Set the version in `CMakeLists.txt` and in `prep/Cargo.toml`, run `cargo check` in `prep` so that `Cargo.lock` follows, and commit. If the pack's
+   version changed since the last release, the notes have to say that players make the pack again.
+3. Run `tools/package.py` once on your own computer. It finds nearly everything that the workflow would stumble over.
+4. Ask the owner. With a yes, tag the commit on `main`: first `v0.2.0-rc1`, for the test. The number has to be the one in `CMakeLists.txt`.
+   `git tag v0.2.0-rc1`, then `git push origin v0.2.0-rc1`.
+5. The workflow makes the draft. If it fails there is no draft: repair it, and use the next number. Never move a tag.
+
+The owner:
+
+6. Under **Releases** on GitHub, open the draft and download the zip. Do what its `README.txt` says, as a player would: from the zip, not from the repo. Start
+   the game, save, load, and update from the version before.
+7. If all is well, the lead tags the same commit as `v0.2.0`, and there is a second draft. Its `default.xbe` is the one that you tested, byte
+   for byte: only `README.txt` has another version in it. The hash of `default.xbe` shows it.
+8. Write into the notes what is new, what doesn't work yet, and whether the pack has to be made again. Click **Publish release**. Delete the draft of the test.
+
+If a release turns out bad: mark it as a pre-release and say in its notes what is wrong. Don't replace its files. Make a new version.
+
+## The workflow
+
+[`release.yml`](release.yml) lies here until the lead puts it into `.github/workflows`. It runs for tags that begin with `v`, and only for commits on `main`.
+The job that builds may only read. The job that makes the draft may write, and runs nothing from the repository. Actions are pinned to commits, and tools come
+only from our own mirror. It uses no caches, so it takes longer than CI.
