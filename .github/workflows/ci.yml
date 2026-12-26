@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       build_files_changed: ${{ steps.changes.outputs.build_files_changed }}
+      prep_changed: ${{ steps.changes.outputs.prep_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,12 +35,15 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           changed=true
+          prep=true
           if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
               tools/setup.py tools/build.py tools/pins.json tests/toolchain tests/tools/test_setup.py \
               CMakeLists.txt cmake .github/workflows/ci.yml && changed=false
+            git diff --quiet "$BEFORE" "$GITHUB_SHA" -- prep .github/workflows/ci.yml && prep=false
           fi
           echo "build_files_changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          echo "prep_changed=$prep" | tee -a "$GITHUB_OUTPUT"
 
       - name: Script tests
         run: python3 -m unittest discover -s tests/tools
@@ -52,6 +56,9 @@ jobs:
 
       - name: Loading screen host test
         run: python3 tests/splash/test_splash.py
+
+      - name: Mesh format test
+        run: python3 tests/mesh/test_mesh.py
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -123,3 +130,31 @@ jobs:
 
       - name: Build the XBE
         run: python tools/build.py
+
+  # The golden hashes in these tests prove that a pack has the same bytes whichever system made it.
+  prep:
+    needs: linux
+    if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/dev' && needs.linux.outputs.prep_changed == 'true')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: prep
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust 1.96.0
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          rustup default 1.96.0
+
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release -p gxprep-core --target wasm32-unknown-unknown

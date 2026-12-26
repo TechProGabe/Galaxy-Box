@@ -6,6 +6,7 @@
 *.ciso
 *.gxp
 *.gxp.*
+GALAXY.*
 *.dol
 *.arc
 *.szs
