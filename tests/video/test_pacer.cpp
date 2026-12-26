@@ -255,16 +255,19 @@ void test_area() {
     const auto is = [](const Area& a, int x, int y, int width, int height, const char* what) {
         check(a.x == x && a.y == y && a.width == width && a.height == height, "%s: %d, %d, %d x %d", what, a.x, a.y, a.width, a.height);
     };
-    is(picture_area(640, 456, {100, 100, 0, 0}, false, false), 0, 12, 640, 456, "pixel for pixel");
-    is(picture_area(640, 456, {0, 0, 0, 0}, false, false), 12, 12, 608, 456, "as on a Wii");
-    is(picture_area(640, 456, {0, 0, 0, 0}, false, true), 6, 12, 620, 456, "as on a Wii, 16:9");
-    is(picture_area(640, 456, {0, 0, 0, 0}, true, false), 0, 12, 640, 456, "480p");
-    is(picture_area(640, 456, {95, 0, 0, 0}, true, false), 16, 12, 608, 456, "480p, 95 %");
-    is(picture_area(640, 456, {100, 100, 48, 48}, false, false), 0, 24, 640, 456, "no room to the side");
+    is(picture_area(640, 456, {100, 100, 0, 0}, false, false, false), 0, 12, 640, 456, "pixel for pixel");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, false, false), 12, 12, 608, 456, "as on a Wii");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, true, false), 6, 12, 620, 456, "as on a Wii, 16:9");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, false, true), 18, 12, 596, 456, "as on a Wii, with a Focus");
+    is(picture_area(640, 456, {0, 0, 0, 0}, false, true, true), 12, 12, 608, 456, "as on a Wii, 16:9, with a Focus");
+    is(picture_area(640, 456, {0, 0, 0, 0}, true, false, true), 0, 12, 640, 456, "480p, with a Focus");
+    is(picture_area(640, 456, {0, 0, 0, 0}, true, false, false), 0, 12, 640, 456, "480p");
+    is(picture_area(640, 456, {95, 0, 0, 0}, true, false, false), 16, 12, 608, 456, "480p, 95 %");
+    is(picture_area(640, 456, {100, 100, 48, 48}, false, false, false), 0, 24, 640, 456, "no room to the side");
     for (int width = 0; width <= 100; width = width ? width + 1 : 85)
         for (int height = 0; height <= 100; height = height ? height + 1 : 85)
             for (int move = -48; move <= 48; move += 2) {
-                const Area a = picture_area(640, 456, {width, height, move, -move}, false, false);
+                const Area a = picture_area(640, 456, {width, height, move, -move}, false, false, false);
                 check(a.x >= 0 && a.y >= 0 && a.x + a.width <= 640 && a.y + a.height <= 480 && !(a.width & 3) && !(a.height & 3) && a.width >= 540 &&
                           a.height >= 384, "%d %d %d: %d, %d, %d x %d", width, height, move, a.x, a.y, a.width, a.height);
             }

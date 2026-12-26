@@ -20,6 +20,7 @@
 #ifndef GXB_HOST
 #include <xtl.h>
 
+#include "gxb/video.h"
 #include "hw/video.h"
 
 extern "C" void GXDrawDone(void);
@@ -122,7 +123,8 @@ enum class State {
     kOver,     // the list opens as soon as it can
 } state;
 bool ours;     // we ask for the change of scene ourselves
-bool at_title, saves_off;
+int where;  // gxb_stage_list_step()
+bool saves_off;
 
 // The visit
 struct Visit {
@@ -174,6 +176,7 @@ void over(const char* how) {
 void draw(const GxbOptionsHost*) {
     StageListWords words = {};
     words.back = state == State::kOver;
+    words.saves_off = saves_off;
     if (list.count()) {
         const char* const name = list.rows()[list.cursor()].name;
         gxb_stage_list_names(name, list.scenario(), words.galaxy, words.scenario, sizeof words.galaxy);
@@ -249,6 +252,9 @@ void hold(const GxbOptionsHost* host) {
         host->poll(&input);
     }
     gxb_options_wanted();  // nor does Back open the options now
+#ifndef GXB_HOST
+    gxb_video_borders();  // the list may have been wider or higher than the game's picture
+#endif
 }
 
 }  // namespace
@@ -258,9 +264,9 @@ using namespace gxb;
 
 extern "C" {
 
-void gxb_stage_list_step(int title) {
-    at_title = title;
-    if (!title || state != State::kPlaying) return;
+void gxb_stage_list_step(int now) {
+    where = now;
+    if (where != 1 || state != State::kPlaying) return;
     over("reset");  // the only way to the title that isn't asked for
     state = State::kIdle;
 }
@@ -304,7 +310,7 @@ void gxb_stage_list_between(const GxbOptionsHost* host) {
         visit.last = now;
     }
     if (state != State::kOver) {
-        if (state != State::kIdle || !at_title) return;
+        if (state != State::kIdle || where != 1) return;
         OptionsInput input;
         gxb_options_read_pads(&input);
         constexpr unsigned kBoth = GXB_PAD_X | GXB_PAD_Y;
@@ -316,12 +322,20 @@ void gxb_stage_list_between(const GxbOptionsHost* host) {
 void gxb_stage_list_held() { visit.last = 0; }
 
 #ifndef GXB_HOST
+// Called for each picture that is shown, so never for a step without one
 static void hint() {
-    if (!at_title || state != State::kIdle) return;
+    static bool drawn;
+    if (!video::device) return;  // tests run the program without one
+    if (state != State::kIdle || !(where == 1 || (where == 2 && saves_off))) {
+        if (drawn) gxb_video_borders();  // it can be below the game's picture
+        drawn = false;
+        return;
+    }
+    drawn = true;
     GXDrawDone();
     // The buffer that is about to be shown
     const video::Picture back = video::begin();
-    stage_list_hint(back.pixels, back.pitch, saves_off);
+    stage_list_hint(back.pixels, back.pitch, where == 1, saves_off);
 }
 
 void gxb_stage_list_install() { gxb_frame_before_show(hint); }
