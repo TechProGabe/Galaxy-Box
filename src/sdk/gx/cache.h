@@ -40,6 +40,9 @@ public:
     template <class F> void each(F f) {
         for (uint32_t at = 0; at < used_; at += entry(at)->size) f(entry(at));
     }
+    void touch(Entry* e) { e->used = ++clock_, e->count++; }     /* as find() does */
+    /* Another number: entries may have moved or gone */
+    uint32_t changes() const { return serial_; }
     bool ready() const { return mem_ != nullptr; }
     uint32_t used() const { return used_; }
 

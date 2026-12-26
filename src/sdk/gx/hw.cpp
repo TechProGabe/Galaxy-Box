@@ -166,28 +166,29 @@ void set_reg(unsigned r, uint32_t v) {
     }
 }
 
-/* XF address -> Hw.xfm. False: nothing lives there. */
-bool xf_place(unsigned addr, unsigned* at) {
-    if (addr < 0x100) *at = XF_MTX + addr;
-    else if (addr - 0x400 < 0x60) *at = XF_NRM + addr - 0x400;
-    else if (addr - 0x500 < 0x100) *at = XF_POST + addr - 0x500;
-    else if (addr - 0x600 < 0x80) *at = XF_LIGHT + addr - 0x600;
+/* XF address -> Hw.xfm, and how many words of its kind there are from it. False: nothing lives there. */
+bool xf_place(unsigned addr, unsigned* at, unsigned* room) {
+    if (addr < 0x100) *at = XF_MTX + addr, *room = 0x100 - addr;
+    else if (addr - 0x400 < 0x60) *at = XF_NRM + addr - 0x400, *room = 0x460 - addr;
+    else if (addr - 0x500 < 0x100) *at = XF_POST + addr - 0x500, *room = 0x600 - addr;
+    else if (addr - 0x600 < 0x80) *at = XF_LIGHT + addr - 0x600, *room = 0x680 - addr;
     else return false;
     return true;
 }
 
-void xfm_changed(unsigned at) {
-    if (at < XF_POST) {
-        const unsigned row = at < XF_NRM ? at >> 2 : (at - XF_NRM) / 3;
-        hw.dirty |= D_MTX;
-        /* a slot's source is the row its matrix starts at */
-        for (uint8_t& src : hw.slot_src)
-            if (src != 0xFF && (at < XF_NRM ? row - src < 3u : row - (src & 31u) < 3u)) src = 0xFF;
-        if (at < XF_NRM) hw.dirty |= D_TEXMTX;
-    } else if (at < XF_LIGHT) {
+/* Words from..to of xfm, both of one kind of matrix */
+void xfm_changed(unsigned from, unsigned to) {
+    if (from < XF_POST) {
+        const bool pos = from < XF_NRM;
+        const unsigned first = pos ? from >> 2 : (from - XF_NRM) / 3, last = pos ? to >> 2 : (to - XF_NRM) / 3;
+        const uint64_t rows = ~0ull >> (63 - (last - first)) << first;
+        if (!pos) hw.nrm_changed |= (uint32_t)rows;
+        else if (hw.pos_changed |= rows, hw.tex_rows & rows) hw.dirty |= D_TEXMTX;
+    } else if (from < XF_LIGHT) {
         hw.dirty |= D_TEXMTX;
-    } else if (((at - XF_LIGHT) & 15) >= 3) {
-        hw.dirty |= D_LIGHT << ((at - XF_LIGHT) >> 4);
+    } else {
+        for (unsigned at = from; at <= to; at++)
+            if (((at - XF_LIGHT) & 15) >= 3) hw.dirty |= D_LIGHT << ((at - XF_LIGHT) >> 4);
     }
 }
 
@@ -237,6 +238,7 @@ void fog_from_registers() {
 } /* namespace */
 
 void hw_bp(uint32_t v) {
+    if (hw_bp_same(v)) return;
     const unsigned r = v >> 24;
     if (r == 0xFE) {
         hw.bp_mask = v & 0xFFFFFF;
@@ -246,7 +248,7 @@ void hw_bp(uint32_t v) {
     hw.bp_mask = 0xFFFFFF;
     if (r >= 0xE0 && r < 0xE8) return set_reg(r, v);
     const uint32_t old = hw.bp[r], now = (old & ~mask) | (v & mask);
-    if (r == 0x52) return note(N_list_copy, now);
+    if (r == 0x52) return note(N_list_copy, now & 0xFFFFFF);
     if (r == 0x65) return hw_palette(from_physical(hw.bp[0x64] << 5), now & 0x3FF, bits(now, 10, 11) * 16);
     if (now == old) return;
     hw.bp[r] = now;
@@ -259,6 +261,24 @@ void hw_bp(uint32_t v) {
     hw.dirty |= dirt;
     if (r >= 0xEE && r <= 0xF1) hw.fog.exact = false;
     if (!dirt && !quiet_bp(r)) note(N_bp_ignored, r, now);
+}
+
+/* The same for a matrix of a model's palette, which is most of what comes through here */
+void hw_matrices(unsigned slot, const float pos[3][4], const float nrm[3][3]) {
+    uint32_t p[12], n[9], other = 0;
+    memcpy(p, pos, 48), memcpy(n, nrm, 36);
+    uint32_t* const to = hw.xfm + XF_MTX + slot * 12;
+    for (unsigned i = 0; i < 12; i++) other |= to[i] ^ p[i];
+    if (other) {
+        memcpy(to, p, 48);
+        const uint64_t rows = 7ull << slot * 3;
+        hw.pos_changed |= rows;
+        if (hw.tex_rows & rows) hw.dirty |= D_TEXMTX;
+    }
+    uint32_t* const by = hw.xfm + XF_NRM + slot * 9;
+    other = 0;
+    for (unsigned i = 0; i < 9; i++) other |= by[i] ^ n[i];
+    if (other) memcpy(by, n, 36), hw.nrm_changed |= 7u << slot * 3;
 }
 
 void hw_cp(unsigned r, uint32_t v) {
@@ -293,14 +313,21 @@ void hw_xf(unsigned addr, const uint32_t* v, unsigned n) {
             hw.xf[r] = *v;
             hw.dirty |= xf_dirt(r);
         } else {
-            unsigned at;
-            if (!xf_place(addr, &at)) {
+            unsigned at, room;
+            if (!xf_place(addr, &at, &room)) {
                 note(N_xf_address, addr);
                 return;
             }
-            if (hw.xfm[at] == *v) continue;
-            hw.xfm[at] = *v;
-            xfm_changed(at);
+            if (room > n) room = n;
+            uint32_t* const to = hw.xfm + at;
+            unsigned i = 0, last = room;
+            while (i < room && to[i] == v[i]) i++;
+            if (i < room) {
+                while (to[last - 1] == v[last - 1]) last--;
+                memcpy(to + i, v + i, (last - i) * 4);
+                xfm_changed(at + i, at + last - 1);
+            }
+            n -= room - 1, addr += room - 1, v += room - 1;
         }
     }
 }
@@ -402,6 +429,9 @@ void hw_reset() {
     if (hw.target.width == 0) hw.target = Target{0, 0, 1, 1, 640, 480, 16777215.0f, 0};
     hw.bp_mask = 0xFFFFFF;
     hw.bp[0x59] = 171 | 171 << 10;
+    for (unsigned r = 0xE0; r < 0xE8; r++) hw.bp[r] = ~0u;       /* see hw_bp_same() */
+    hw.bp[0x52] = hw.bp[0x65] = hw.bp[0xFE] = ~0u;
+    hw.tex_rows = ~0ull;
     memset(hw.slot_src, 0xFF, sizeof hw.slot_src);
     hw.dirty = D_ALL;
     hw.tex_dirty = 0xFF;

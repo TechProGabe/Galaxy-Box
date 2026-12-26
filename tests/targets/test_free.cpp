@@ -134,9 +134,11 @@ void let_go(const void* p, long bytes) {
 }
 
 /* ---- things to draw ---- */
+enum : uint32_t { COMMANDS = 40 };
 struct File {                                                    /* textures and a mesh, as an archive has them */
     uint32_t owner, size;
     GxbTexture* texture() const { return (GxbTexture*)at(owner); }
+    uint32_t commands() const { return size / 8 * 5 & ~3u; }
 };
 uint32_t gpu_of(const void* p) { return gxb_gpu_address(p); }
 File load(uint32_t size) {
@@ -147,17 +149,27 @@ File load(uint32_t size) {
     t.gx_palette = 0xFF, t.gx_format = 6;
     t.rt_gpu_address = gpu_of(at(f.owner)) + (size / 2 & ~127u);
     memcpy(at(f.owner), &t, sizeof t);
+    /* commands long enough to be called where they lie: the GPU reads them there, much later */
+    uint32_t w[COMMANDS] = {1u << 18 | 0x17FC, 5, 0x40000000u | (COMMANDS - 6) << 18 | 0x1800};
+    for (uint32_t i = 3; i < COMMANDS - 3; i++) w[i] = i * 2 % 4 | (i * 2 + 1) % 4 << 16;
+    w[COMMANDS - 3] = 1u << 18 | 0x17FC, w[COMMANDS - 1] = 0x00020000;
+    memcpy(at(f.owner) + f.commands(), w, sizeof w);
     return f;
 }
 struct Want { uint32_t owner; };
 std::deque<Want> wanted;                                         /* by the draws the GPU has yet to do */
 GxbMeshLayout layout;
-void draw_file(const File& f) {
+void draw_file(const File& f, const File* commands = nullptr) {   /* its own, or those of a file that nothing else keeps */
     GXTexObj o;
     GXInitTexObj(&o, f.texture(), 16, 16, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GXLoadTexObj(&o, GX_TEXMAP0);
     static const uint32_t words[] = {1u << 18 | 0x17FC, 5, 0x40000000u | 2u << 18 | 0x1800, 0 | 1 << 16, 2 | 3 << 16, 1u << 18 | 0x17FC, 0};
     gx::Mesh m = {&layout, GXB_GX_POS | GXB_GX_TEX(0), gpu_of(at(f.owner)) + (f.size / 4 & ~31u), 1, words, 7};
+    if (!careless && (commands || r(2))) {
+        const File& from = commands ? *commands : f;
+        const uint8_t* const own = at(from.owner) + from.commands();
+        m.words = (const uint32_t*)own, m.nwords = COMMANDS - 1, m.words_gpu = gpu_of(own);
+    }
     wanted.push_back({f.owner});                                 /* before: the GPU may get there within the call */
     const uint32_t dropped = gx::gx_stats.dropped;
     gx::gx_draw_mesh(m);
@@ -230,6 +242,7 @@ Counts play(uint32_t seed, int changes, double speed, bool finish_first) {
         int left = 8;
         while (!quit) {
             for (int i = 0; i < 4; i++) draw_file(stationed[(size_t)r(6)]);
+            if (state == PLAYING && !r(2)) draw_file(stationed[1], &scene[(size_t)r((int)scene.size())]);
             if (state == PLAYING) {
                 for (int i = 0; i < 30; i++) {
                     draw_file(scene[(size_t)r((int)scene.size())]);
@@ -240,6 +253,7 @@ Counts play(uint32_t seed, int changes, double speed, bool finish_first) {
                 draw_file(stationed[0]);
             }
             if (spare.size() && !r(2)) draw_file(spare.back());
+            else if (spare.size() && !r(2)) draw_file(stationed[2], &spare.back());
             GXSetDrawDone();
             GXSetDispCopySrc(0, 0, 640, 456), GXSetDispCopyDst(640, 456), GXCopyDisp(fifo, GX_FALSE);
             n.pictures++;
@@ -289,6 +303,7 @@ Counts play(uint32_t seed, int changes, double speed, bool finish_first) {
     });
     run_threads();
     GXFlush(), c.finish();
+    if (!careless && !gx::gx_stats.calls) fail("no commands were called where they lie");
     for (const std::string& line : c.log) if (line.find("tex_unknown") != std::string::npos) fail("a texture is missing");
     if (!careless && blocks.size() != before) fail("blocks are left over", (long)blocks.size(), (long)before);
     if (nv2a::most.copies_bytes > pool.size()) fail("the pool has grown");

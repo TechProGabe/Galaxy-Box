@@ -184,7 +184,19 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
         r.vtx_off = (uint32_t)gpu.size(), r.first_vertex = head.vertex_count, r.vertex_count = (uint16_t)s.v.size();
         r.layout = (uint16_t)layouts.size(), r.first_batch = (uint16_t)batches.size(), r.batch_count = (uint16_t)s.batches.size();
         r.gx_attrs = (uint32_t)s.attributes(), r.mtx_type = (uint8_t)(s.skinned ? GXB_MTX_MULTI : s.type), r.src_group_count = r.batch_count;
-        r.cull_radius = s.skinned ? -1.0f : 100.0f;
+        r.cull_radius = -1;
+        if (!s.skinned) {                /* as galaxy_prep's cull_sphere */
+            double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30}, far = 0;
+            for (const Vertex& v : s.v)
+                for (int i = 0; i < 3; i++) lo[i] = std::min(lo[i], (double)v.p[i]), hi[i] = std::max(hi[i], (double)v.p[i]);
+            for (int i = 0; i < 3; i++) r.cull_center[i] = s.type || s.v.empty() ? 0.0f : (float)((lo[i] + hi[i]) / 2);
+            for (const Vertex& v : s.v) {
+                double d = 0;
+                for (int i = 0; i < 3; i++) d += (v.p[i] - (double)r.cull_center[i]) * (v.p[i] - (double)r.cull_center[i]);
+                far = std::max(far, d);
+            }
+            r.cull_radius = (float)(sqrt(far) * 1.00001 + 1.0 / (1 << s.frac));
+        }
         for (const Vertex& v : s.v) {
             const int row = s.skinned ? v.slot * 3 : 0;
             if (s.floats) {

@@ -84,6 +84,9 @@ struct Hw {
     uint8_t tex_dirty;
     uint8_t tex_asked;            /* maps whose texture the driver answered for: only good until its next copy */
     bool inside;                  /* waiting inside a call, so another thread may be running: gx_let_go() */
+    uint64_t tex_rows;            /* rows of xfm that texture coordinates read: any other can change without D_TEXMTX */
+    uint64_t pos_changed;         /* rows of position matrices, and of normal matrices, since the last draw */
+    uint32_t nrm_changed;
     uint8_t slot_src[SLOTS];      /* what each palette slot in the constants came from: GX index, 0xFF nothing */
     uintptr_t memory;
     bool memory_set;
@@ -96,8 +99,11 @@ extern Hw hw;
 
 void hw_reset();
 void hw_bp(uint32_t v);           /* register number in the top byte */
+/* Most writes of a material's list repeat what is there. Registers that do more than hold a value have ~0 in bp and never match. */
+inline bool hw_bp_same(uint32_t v) { return hw.bp[v >> 24] == (v & 0xFFFFFF) && hw.bp_mask == 0xFFFFFF; }
 void hw_cp(unsigned reg, uint32_t v);
 void hw_xf(unsigned addr, const uint32_t* v, unsigned n);
+void hw_matrices(unsigned slot, const float pos[3][4], const float nrm[3][3]);   /* GX_PNMTX0 + 3 * slot, both kinds */
 void hw_array(unsigned i, const void* p);    /* exact pointers, where the caller has them */
 void hw_image(unsigned map, const void* p);
 void hw_palette(const void* p, unsigned at, unsigned entries);
@@ -160,10 +166,12 @@ struct Source {                   /* one draw, whoever made it */
     uint32_t count;
     const uint32_t* words;
     uint32_t nwords;
+    uint32_t words_gpu;           /* the same words, ending in a return, for a call. 0: only to be copied */
     uint32_t shell;               /* fur: address of vertex 0's way, 8 bytes each. 0: none */
     float shell_length;
 };
-bool draw_ready();                /* false: nothing would come of a draw now */
+bool draw_ready();
+bool draw_outside(const float center[3], float radius, unsigned row);   /* with the matrix at that row: nothing of the sphere can show */                /* false: nothing would come of a draw now */
 void draw(const Source& s);
 void draw_flush();                /* push the draw that is being joined */
 void draw_reset();                /* all GPU state unknown */

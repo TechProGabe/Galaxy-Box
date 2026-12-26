@@ -146,11 +146,16 @@ struct Texture {                  /* of a map */
     uint8_t from[3];              /* FROM_*: where GX's S, T and U are in them */
 };
 struct PassVp {
+    VpState from;                 /* what the rest was made of, if `known` */
+    bool known;
     VpKey key;
     VpUnits units;
     uint32_t hash;
     uint8_t nunits;
+    Entry* entry;                 /* the program, while the cache has made as many `changes` */
+    uint32_t changes;
 };
+struct VbLayout { uint32_t format[4], offset[4], stride, shell; };       /* a byte a slot; shell: its address */
 struct Loaded { uint32_t serial; uint8_t start, n; };
 
 /* Indirect textures. GX reads offsets S, T and U from alpha, blue and green, 128 meaning none. The NV2A's bump units read two
@@ -184,9 +189,12 @@ struct Made {
     float ztex;                   /* constant depth, < 0: off */
     uint8_t scissor_empty;
     bool setup_done;
-    uint32_t vb_base, vb_stride;
+    uint32_t vb_base;
+    VbLayout vb;
     bool vb_valid;
+    uint8_t vb_n, vb_slot[16];    /* the slots that have a stream */
     Loaded loaded[16];
+    Loaded* last;
     uint8_t load_at;              /* next free instruction slot */
     uint32_t start;               /* TRANSFORM_PROGRAM_START as sent, ~0 unknown */
 } made;
@@ -234,23 +242,31 @@ void (*census)(const char*);
 
 /* ---- constants ---- */
 
+bool same_row(const VpRow& a, const VpRow& b) {
+    uint32_t x[4], y[4];
+    memcpy(x, a, 16), memcpy(y, b, 16);
+    return !((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3]));
+}
+void now_stale(unsigned row) { stale[row >> 5] |= 1u << (row & 31); }
+
 /* Runs f, which writes rows first..first+n, and marks those that changed. */
 template <class F> void put_rows(unsigned first, unsigned n, F f) {
     VpRow old[12];
     memcpy(old, rows + first, n * sizeof(VpRow));
     f();
     for (unsigned i = 0; i < n; i++)
-        if (memcmp(old[i], rows[first + i], sizeof(VpRow))) stale[(first + i) >> 5] |= 1u << ((first + i) & 31);
+        if (!same_row(old[i], rows[first + i])) now_stale(first + i);
 }
 
 void put_matrix(unsigned slot, const float* pos, const float* nrm) {
-    put_rows(VPC_POS + slot * 3, 3, [&] { memcpy(rows[VPC_POS + slot * 3], pos, 48); });
-    put_rows(VPC_NRM + slot * 3, 3, [&] {
-        for (unsigned i = 0; i < 3; i++) {
-            memcpy(rows[VPC_NRM + slot * 3 + i], nrm + i * 3, 12);
-            rows[VPC_NRM + slot * 3 + i][3] = 0;
-        }
-    });
+    for (unsigned i = 0; i < 3; i++) {
+        const unsigned p = VPC_POS + slot * 3 + i, n = VPC_NRM + slot * 3 + i;
+        const VpRow q = {nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], 0};
+        VpRow o;
+        memcpy(o, pos + i * 4, 16);
+        if (!same_row(rows[p], o)) memcpy(rows[p], o, 16), now_stale(p);
+        if (!same_row(rows[n], q)) memcpy(rows[n], q, 16), now_stale(n);
+    }
 }
 
 const float* xfm(unsigned at) { return (const float*)(const void*)(hw.xfm + at); }
@@ -311,8 +327,7 @@ void put_light(unsigned n) {
     unsigned one = 0;
     put_rows(VPC_ATTN + (n >> 2) * 6, 6, [&] { one = vp_put_light(rows, (int)n, l); });
     for (unsigned i = 0; i < 3; i++)
-        if (memcmp(old[i], rows[VPC_LIGHT + n * 3 + i], sizeof(VpRow)))
-            stale[(VPC_LIGHT + n * 3 + i) >> 5] |= 1u << ((VPC_LIGHT + n * 3 + i) & 31);
+        if (!same_row(old[i], rows[VPC_LIGHT + n * 3 + i])) now_stale(VPC_LIGHT + n * 3 + i);
     made.vs.ang_one = (uint8_t)((made.vs.ang_one & ~(1u << n)) | (one & 1) << n);
     made.vs.dist_one = (uint8_t)((made.vs.dist_one & ~(1u << n)) | (one >> 1 & 1) << n);
 }
@@ -653,12 +668,24 @@ void apply_textures() {
     }
 }
 
+/* From a raw state straight to its program, without the canonical one and a second lookup. Good while the cache keeps its places. */
+struct Shortcut { const Entry* alias; Entry* program; uint32_t changes, hash; };
+Shortcut shortcuts[128];
+
 const tev::Program* find_program() {
     using namespace tev;
     const State& raw = made.raw;
     const uint32_t raw_hash = hash(raw), raw_size = (uint32_t)state_size(raw);
     State canon;
-    if (Entry* const e = tev_cache.find(raw_hash, &raw, raw_size, K_ALIAS)) {
+    Entry* const alias = tev_cache.find(raw_hash, &raw, raw_size, K_ALIAS);
+    Shortcut& to = shortcuts[raw_hash % (sizeof shortcuts / sizeof *shortcuts)];
+    if (Entry* const e = alias) {
+        if (to.alias == e && to.changes == tev_cache.changes()) {
+            tev_cache.touch(to.program);
+            made.state_hash = to.hash;
+            gx_stats.tev_hits++;
+            return (const Program*)to.program->data();
+        }
         memset(&canon, 0, sizeof canon);
         memcpy(&canon, e->data(), e->size - (uint32_t)(e->data() - (uint8_t*)e));
     } else {
@@ -672,6 +699,7 @@ const tev::Program* find_program() {
     made.state_hash = h;
     if (Entry* const e = tev_cache.find(h, &canon, size, K_PROGRAM)) {
         gx_stats.tev_hits++;
+        if (alias) to = Shortcut{alias, e, tev_cache.changes(), h};
         return (const Program*)e->data();
     }
     gx_stats.tev_misses++;
@@ -838,6 +866,8 @@ void resolve_vp() {
             if (g.has_post || g.normalize || g.per_vertex) g.has_post = 1;
             else g.identity = 0;
         }
+        if (v.known && !memcmp(&vs, &v.from, sizeof vs)) continue;
+        v.from = vs, v.known = true, v.entry = nullptr;
         const VpError err = vp_resolve(vs, &v.key, &v.units);
         if (err) note(N_vp_error, err, vs.attrs);
         if (v.units.approx) note(N_vp_approx, v.units.approx, vs.attrs);
@@ -851,7 +881,7 @@ template <class F> void put_unit_rows(unsigned u, F f) {
     memcpy(post, rows + VPC_POST + u * 3, sizeof post);
     put_rows(VPC_TEXGEN + u * 3, 3, f);
     for (unsigned i = VPC_POST + u * 3, n = 0; n < 3; i++, n++)
-        if (memcmp(post[n], rows[i], sizeof(VpRow))) stale[i >> 5] |= 1u << (i & 31);
+        if (!same_row(post[n], rows[i])) now_stale(i);
 }
 
 void put_units(const tev::Pass& p, const PassVp& v) {
@@ -926,9 +956,23 @@ void setup() {                    /* once after somebody else used it; the drive
     method(0x1D78, 0x10);         /* depth past near and far is clamped, as GX's is; w still clips */
 }
 
-void send_program(const PassVp& v) {
+/* Up to 8 rows of constants from row r */
+void put_constants(unsigned r, unsigned n) {
+    if (pending.count) push_pending();
+    close_run();
+    chunk(3 + n * 4);
+    out.p[0] = 1u << 18 | 0x1EA4, out.p[1] = r;
+    out.p[2] = n * 4 << 18 | 0x0B80;
+    memcpy(out.p + 3, rows[r], n * 16);
+    out.p += 3 + n * 4;
+    gx_stats.words += 3 + n * 4;
+}
+
+void send_program(PassVp& v) {
     const VpProgram* p;
-    Entry* e = vp_cache.find(v.hash, &v.key, sizeof v.key, K_VP);
+    Entry* e = v.entry && v.changes == vp_cache.changes() ? v.entry : nullptr;
+    if (e) vp_cache.touch(e);
+    else e = vp_cache.find(v.hash, &v.key, sizeof v.key, K_VP);
     if (e) {
         gx_stats.vp_hits++;
     } else {
@@ -942,11 +986,13 @@ void send_program(const PassVp& v) {
         e = vp_cache.add(v.hash, &v.key, sizeof v.key, K_VP, bytes, nullptr);
         memcpy(e->data(), &made_now, bytes);        /* fits: the block is many times the longest program */
     }
+    v.entry = e, v.changes = vp_cache.changes();
     p = (const VpProgram*)e->data();
 
-    Loaded* at = nullptr;
-    for (Loaded& l : made.loaded)
-        if (l.n && l.serial == e->serial) at = &l;
+    Loaded* at = made.last && made.last->n && made.last->serial == e->serial ? made.last : nullptr;
+    if (!at)
+        for (Loaded& l : made.loaded)
+            if (l.n && l.serial == e->serial) at = &l;
     if (!at) {
         gx_stats.vp_uploads++;
         if (made.load_at + p->n > VP_MAX_INSNS) made.load_at = 0;
@@ -964,6 +1010,7 @@ void send_program(const PassVp& v) {
             method(0x0B00 + (i & 31) * 4, p->words[i]);
         }
     }
+    made.last = at;
     if (made.start != at->start) method(0x1EA0, made.start = at->start);
 
     /* constants it reads and the GPU doesn't have */
@@ -972,21 +1019,26 @@ void send_program(const PassVp& v) {
     if (v.key.xform == VPM_PALETTE) {               /* slot 0 stands for all that are in use */
         static const uint8_t bases[2] = {VPC_POS, VPC_NRM};
         for (const unsigned base : bases) {
-            unsigned read = 0;
+            uint32_t read = 0;
             for (unsigned i = 0; i < 3; i++) read |= (want[(base + i) >> 5] >> ((base + i) & 31) & 1) << i, want[(base + i) >> 5] &= ~(1u << ((base + i) & 31));
-            for (unsigned slot = 0; slot < SLOTS; slot++)
-                for (unsigned i = 0; i < 3; i++)
-                    if (made.slots >> slot & 1 && read >> i & 1) want[(base + slot * 3 + i) >> 5] |= 1u << ((base + slot * 3 + i) & 31);
+            if (!read) continue;
+            for (uint32_t left = made.slots; left; left &= left - 1) {
+                const unsigned row = base + (unsigned)__builtin_ctz(left) * 3, bit = row & 31;
+                want[row >> 5] |= read << bit;
+                if (bit > 29) want[(row >> 5) + 1] |= read >> (32 - bit);
+            }
         }
     }
-    unsigned after = ~0u, run = 0;                  /* the row the load pointer is at; rows since it was set */
     for (unsigned w = 0; w < 6; w++)
-        for (uint32_t left = want[w] & stale[w]; left; left &= left - 1) {
-            const unsigned r = w * 32 + (unsigned)__builtin_ctz(left);
-            if (r != after) method(0x1EA4, r), run = 0;
-            for (unsigned i = 0; i < 4; i++) method(0x0B80 + (run & 7) * 16 + i * 4, as_word(rows[r][i]));
-            after = r + 1, run++;
-            stale[w] &= ~(1u << (r & 31));
+        for (uint32_t left = want[w] & stale[w]; left;) {
+            /* rows that follow each other go in one piece, up to the 32 words of the window */
+            const unsigned bit = (unsigned)__builtin_ctz(left);
+            const uint32_t ones = left >> bit, gap = ~ones;
+            unsigned n = gap ? (unsigned)__builtin_ctz(gap) : 32u;
+            if (n > 8) n = 8;
+            put_constants(w * 32 + bit, n);
+            const uint32_t sent_now = ((1u << n) - 1) << bit;
+            left &= ~sent_now, stale[w] &= ~sent_now;
         }
 }
 
@@ -1047,7 +1099,6 @@ void send_stencil() {
 void send_words(unsigned index) {
     using namespace tev;
     const Pass& p = pass_of(index);
-    const PassVp& v = made.vp[index];
 
     /* alpha compare, depth, blending */
     set<0x0300>(p.afunc != 7);
@@ -1140,11 +1191,12 @@ void send_words(unsigned index) {
     set<0x1E78>((uint32_t)p.from[2] << 16 | (uint32_t)p.from[3] << 20);
     if (p.mode[1] == kUnitDot) set<0x1E74>(1 | 1 << 4);          /* units 1 and 2 read (byte - 128) / 127 */
 
-    if (made.units_dirty || program->npasses > 1) put_units(p, v);
 }
 
 void send_pass(unsigned index) {
-    if (made.words_dirty || made.units_dirty || program->npasses > 1) send_words(index);
+    const bool more = program->npasses > 1;
+    if (made.words_dirty || more) send_words(index);
+    if (made.units_dirty || more) put_units(pass_of(index), made.vp[index]);
     send_program(made.vp[index]);
 }
 
@@ -1213,6 +1265,17 @@ void push_words(const uint32_t* w, uint32_t n) {
     }
 }
 
+/* Words that lie in the GPU's memory and end in a return: the GPU reads them there. Only for more than a few, because a jump is
+ * slow to start (docs/mesh-format.md). The method before it does nothing: Direct3D sends one before its own jumps too. */
+enum { COPIED = 32 };
+void call_words(uint32_t gpu) {
+    close_run();
+    chunk(3);
+    raw(1u << 18 | 0x0100), raw(0);
+    raw(gpu | 2);
+    gx_stats.calls++;
+}
+
 /* Lines and points can add a fraction to the coordinates of their far corners, for textured sprites. */
 void look_at_offsets(unsigned prim) {
     const uint32_t lp = hw.bp[0x22];
@@ -1226,7 +1289,7 @@ void send_vertices(const Source& s, uint32_t* first) {
     uint32_t base = s.gpu;
     *first = 0;
     /* keep the arrays where they are and count from there, if the new vertices line up with the old ones */
-    if (s.prim && made.vb_valid && s.stride == made.vb_stride && s.gpu >= made.vb_base) {
+    if (s.prim && made.vb_valid && s.stride == made.vb.stride && s.gpu >= made.vb_base) {
         const uint32_t off = s.gpu - made.vb_base;
         if (off % s.stride == 0 && off / s.stride + s.count <= 0xFFFF) base = made.vb_base, *first = off / s.stride;
     }
@@ -1234,15 +1297,27 @@ void send_vertices(const Source& s, uint32_t* first) {
         method(0x1710, 0);        /* BREAK_VERTEX_BUFFER_CACHE: it goes by address */
         ring.moved = false;
     }
+    /* one shape after another mostly has the same layout, so look at all of it before each of its 16 slots */
+    VbLayout now = {{}, {}, s.stride, s.shell};
+    memcpy(now.format, s.format, 16), memcpy(now.offset, s.offset, 16);
+    const bool same = made.vb_valid && !memcmp(&now, &made.vb, sizeof now);
+    if (same && base == made.vb_base) return;
     made.vb_base = base;
-    made.vb_stride = s.stride;
+    made.vb = now;
     made.vb_valid = true;
     const auto shell = [&](unsigned i) { return s.shell && i == GXB_SLOT_SHELL; };
-    for (unsigned i = 0; i < 16; i++)
-        set_n<0x1760>(i, shell(i) ? GXB_NV_S16X4 | 8u << 8 : s.format[i] == GXB_NV_OFF ? (uint32_t)GXB_NV_OFF : s.format[i] | s.stride << 8);
-    for (unsigned i = 0; i < 16; i++)
-        if (shell(i)) set_n<0x1720>(i, s.shell);
-        else if (s.format[i] != GXB_NV_OFF) set_n<0x1720>(i, base + s.offset[i]);
+    if (!same) {
+        made.vb_n = 0;
+        for (unsigned i = 0; i < 16; i++) {
+            const bool on = shell(i) || s.format[i] != GXB_NV_OFF;
+            set_n<0x1760>(i, shell(i) ? GXB_NV_S16X4 | 8u << 8 : on ? s.format[i] | s.stride << 8 : (uint32_t)GXB_NV_OFF);
+            if (on) made.vb_slot[made.vb_n++] = (uint8_t)i;
+        }
+    }
+    for (unsigned k = 0; k < made.vb_n; k++) {
+        const unsigned i = made.vb_slot[k];
+        set_n<0x1720>(i, shell(i) ? s.shell : base + s.offset[i]);
+    }
 }
 
 /* ---- everything a draw needs, worked out ---- */
@@ -1300,7 +1375,18 @@ bool resolve(const Source& s) {
     if (hw.dirty & D_REG && classes_changed()) hw.dirty |= D_TEV;
     if (hw.dirty & (D_TEXMTX | D_TEXGEN) && made.three) hw.dirty |= D_TEV;       /* constant_coordinate() */
 
-    const bool textures = hw.dirty & D_TEX && hw.tex_dirty & made.maps;
+    bool textures = hw.dirty & D_TEX && hw.tex_dirty & made.maps;
+    if (textures && program && !(hw.dirty & D_TEV)) {
+        /* only other pictures: the program depends on three things of a texture, so mostly it stays */
+        made.words_dirty = true;
+        textures = false;
+        for (unsigned m = 0; m < 8; m++) {
+            if (!(made.maps & hw.tex_dirty & 1u << m)) continue;
+            const Texture was = made.tex[m];
+            resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+            textures |= was.ok != made.tex[m].ok || was.blue != made.tex[m].blue || was.offsets != made.tex[m].offsets;
+        }
+    }
     if (hw.dirty & D_TEV || textures || !program) {
         made.words_dirty = true;
         const tev::Program* const old = program;
@@ -1313,9 +1399,21 @@ bool resolve(const Source& s) {
         if (!program) return false;
         if (program != old || hw.dirty & D_TEV) passes = true;
     }
-    if (hw.dirty & (D_TEXGEN | D_TEXMTX)) {
-        for (unsigned n = 0; n < 8; n++) read_texgen(n);
+    if (hw.dirty & D_TEXGEN) {
+        hw.tex_rows = 0;
+        for (unsigned n = 0; n < 8; n++) {
+            read_texgen(n);
+            if (tex_matrix(n) != IDENTITY) hw.tex_rows |= 7ull << tex_matrix(n);
+        }
         made.units_dirty = passes = true;
+    } else if (hw.dirty & D_TEXMTX) {        /* the program only knows what a post matrix does to q */
+        for (unsigned n = 0; n < 8; n++) {
+            VpGenState& g = made.vs.gen[n];
+            if (!g.has_post) continue;
+            const auto q = vp_post_q(post_matrix(n));
+            if (q != g.post_q) g.post_q = q, passes = true;
+        }
+        made.units_dirty = true;
     }
     if (hw.dirty & D_CHAN) read_channels(), passes = true;
     if (hw.dirty & (0xFFu * D_LIGHT)) {
@@ -1345,6 +1443,12 @@ bool resolve(const Source& s) {
         if (made.ztex >= 0) put_constant_depth(made.ztex * hw.target.zmax);
         passes = true;
     }
+    if (hw.pos_changed | hw.nrm_changed) {
+        /* a slot's source is the row its matrix starts at */
+        for (uint8_t& src : hw.slot_src)
+            if (src < 0xFE && ((uint32_t)(hw.pos_changed >> src) | hw.nrm_changed >> (src & 31)) & 7) src = 0xFF;
+        hw.pos_changed = 0, hw.nrm_changed = 0;
+    }
     if (s.attrs & GXB_GX_PNMTXIDX) {
         for (unsigned i = 0; i < SLOTS; i++)
             if (s.slots >> i & 1) put_slot(i, i < 10 ? i * 3 : 0xFE);
@@ -1358,6 +1462,31 @@ bool resolve(const Source& s) {
 }
 
 } /* namespace */
+
+/* Each side of the picture as a plane, brought into the space of the vertices: then it doesn't matter what the matrix does to the
+ * sphere. Only the four sides and what is behind the camera. Depth beyond near and far still draws here, it is only clamped. */
+bool draw_outside(const float c[3], float radius, unsigned row) {
+    if (hw.xf[5] & 1) return false;       /* GX_CLIP_DISABLE */
+    const float* const m = xfm(XF_MTX + row * 4);
+    const uint32_t* const x = hw.xf + 0x20;
+    const float w = x[6] ? 0.0f : -1.0f;      /* w is -z, or 1 */
+    const float px = as_float(x[0]), ox = as_float(x[1]), py = as_float(x[2]), oy = as_float(x[3]);
+    /* the center where the camera sees it */
+    const float X = m[0] * c[0] + m[1] * c[1] + m[2] * c[2] + m[3];
+    const float Y = m[4] * c[0] + m[5] * c[1] + m[6] * c[2] + m[7];
+    const float Z = m[8] * c[0] + m[9] * c[1] + m[10] * c[2] + m[11];
+    const float rr = radius * radius * 1.001f;                      /* what rounding could take away */
+    /* a * axis + b * Z + d is negative outside; axis is X or Y, r its row of the matrix */
+    const auto out = [&](const float* r, float at, float a, float b, float d) {
+        const float s = a * at + b * Z + d;
+        if (!(s < 0)) return false;
+        const float i = a * r[0] + b * m[8], j = a * r[1] + b * m[9], k = a * r[2] + b * m[10];
+        return s * s > rr * (i * i + j * j + k * k);
+    };
+    if (w != 0) return out(m, X, px, ox + w, 0) || out(m, X, -px, w - ox, 0) || out(m + 4, Y, py, oy + w, 0) ||
+                       out(m + 4, Y, -py, w - oy, 0) || out(m, X, 0, w, 0);
+    return out(m, X, px, 0, 1 + ox) || out(m, X, -px, 0, 1 - ox) || out(m + 4, Y, py, 0, 1 + oy) || out(m + 4, Y, -py, 0, 1 - oy);
+}
 
 bool draw_ready() {
     if (!hw.drv || !tev_cache.ready()) {
@@ -1380,6 +1509,7 @@ void draw_part(const Source& s, Part part, bool last) {
     gx_stats.vertices += s.count;
     reading(s.gpu);
     if (s.shell) reading(s.shell);
+    if (s.words_gpu) reading(s.words_gpu);
     for (unsigned m = 0; m < 8; m++)
         if (made.maps >> m & 1 && made.tex[m].ok) reading(made.tex[m].offset);
     uint32_t first;
@@ -1390,7 +1520,8 @@ void draw_part(const Source& s, Part part, bool last) {
         for (unsigned i = 0; i < passes; i++) {
             send_pass(i);
             if (pending.count) push_pending();
-            push_words(s.words, s.nwords);
+            if (s.words_gpu && s.nwords > COPIED) call_words(s.words_gpu);
+            else push_words(s.words, s.nwords);
         }
         if (program->overlap) note(N_tev_overlap, s.nwords, made.state_hash);
     } else {
@@ -1575,7 +1706,7 @@ void gx_state_lost() {
 }
 
 void gx_constants_lost(unsigned row, unsigned n) {
-    for (; n-- && row < 192; row++) stale[row >> 5] |= 1u << (row & 31);
+    for (; n-- && row < 192; row++) now_stale(row);
 }
 
 void draw_reset() {
