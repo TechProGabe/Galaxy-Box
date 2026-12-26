@@ -89,3 +89,7 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
 - **Petari's intrinsics.** `revolution/types.h` declares `__fabs`, `__fabsf` and `__abs`, and Linux's `math.h` does too, in another way. A file
   that includes both doesn't compile. `tests/nand/run.py` gives our own files a copy of `types.h` without them.
 - **Timing.** The runners on GitHub have few processors. A test of threads has to pass with every processor busy.
+- **Unused code.** With the sanitizers on, Linux's own linker keeps every function that a variable mentions, so game code that nothing
+  uses asks for the rest of the game. `tests/targets/run.py` links with our own `ld.lld` and `-Wl,--gc-sections`.
+- **`operator new`.** The thread sanitizer on Linux has its own, and a test that brings the game's can't link. `tests/nand/run.py` links
+  that one program with `--driver-mode=gcc -lstdc++ -lm`. The runner's clang is version 18: options of newer ones may do nothing there.

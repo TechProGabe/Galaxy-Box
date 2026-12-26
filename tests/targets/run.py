@@ -22,9 +22,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PETARI = ROOT / "third_party" / "petari"
-sys.path[:0] = [str(ROOT / "tests" / "model"), str(ROOT / "tests" / "nv2a")]
+sys.path[:0] = [str(ROOT / "tests" / "model"), str(ROOT / "tests" / "nv2a"), str(ROOT / "tools")]
 import png  # noqa: E402
 import run as model  # noqa: E402  tests/model/run.py
+import setup  # noqa: E402  tools/setup.py
 layout2d = model.layout2d
 
 GAME = [*("Screen/%s.cpp" % name for name in ("CaptureScreenDirector", "ScreenPreserver", "ScreenAlphaCapture", "FullScreenBlur", "BloomEffect",
@@ -51,8 +52,10 @@ def build(cxx, folder):
         jobs.append([str(part) for part in command] + ["-c", str(source), "-o", objects[-1]])
     layout2d.compile_all(jobs)
     program = str(folder / "test_targets")
-    strip = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
-    result = subprocess.run([cxx, *extra, strip, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
+    # Linux's own linker keeps every function that a checked variable mentions, used or not. Ours, which the build has, doesn't.
+    lld = setup.tool_dir(setup.load_pins(), "llvm") / "bin" / "ld.lld"
+    strip = ["-Wl,-dead_strip"] if sys.platform == "darwin" else [f"--ld-path={lld}", "-Wl,--gc-sections"]
+    result = subprocess.run([cxx, *extra, *strip, *objects, "-o", program], capture_output=True, encoding="utf-8", errors="replace")
     if result.returncode:
         sys.exit("\n".join((result.stdout + result.stderr).splitlines()[:60]))
     return program
