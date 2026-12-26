@@ -1,0 +1,56 @@
+diff --git a/src/Game/Player/MarioModule.cpp b/src/Game/Player/MarioModule.cpp
+--- a/src/Game/Player/MarioModule.cpp
++++ b/src/Game/Player/MarioModule.cpp
+@@ -1,3 +1,7 @@
++#ifdef GXB_PORT
++#include "Game/Animation/XanimeResource.hpp"
++#include "Game/Util/HashUtil.hpp"
++#endif
+ #include "Game/Player/MarioModule.hpp"
+ #include "Game/Animation/XanimeCore.hpp"
+ #include "Game/Enemy/KarikariDirector.hpp"
+@@ -149,7 +153,44 @@ void MarioModule::changeAnimationInterpoleFrame(u32 a1) {
+     return mActor->mMarioAnim->mXanimePlayer->changeInterpoleFrame(a1);
+ }
+ 
++#ifdef GXB_PORT
++// 300 times a picture, and nearly always no. What may be yes is in another function, and the compiler is told so, to keep this one short.
++bool MarioModule::isAnimationRunHash(const char* pAnimName, u32 hash) const {
++    const MarioAnimator* pAnimator = mActor->mMarioAnim;
++    if (__builtin_expect(!pAnimator->_6C, 1)) {
++        const XanimeGroupInfo* pCurrent = pAnimator->mXanimePlayer->mCurrentAnimation;
++        if (__builtin_expect(pCurrent != nullptr, 1) && __builtin_expect(pCurrent->mHash != hash, 1) && __builtin_expect(pCurrent->mHash != 0, 1)) {
++            return false;  // as XanimePlayer::isRun() would say
++        }
++    }
++    return isAnimationRunSearch(pAnimName, hash);
++}
++
++bool MarioModule::isAnimationRunSearch(const char* pAnimName, u32 hash) const {
++    const MarioAnimator* pAnimator = mActor->mMarioAnim;
++    bool run = pAnimator->mXanimePlayer->isRun(pAnimName, hash);
++    if (pAnimator->_6C) {
++        run |= pAnimator->mXanimePlayerUpper->isRun(pAnimName, hash);
++    }
++    return run;
++}
++
++// The names that aren't written where they are asked for (_720, _728, the callbacks, the damage) are out of constant tables too, and it is
++// the same one for minutes: the place says which it is. On the main thread only, like all of Mario.
++bool MarioModule::isAnimationRun(gxb::names::Pointer pointer) const {
++    static const char* sName;
++    static u32 sHash;
++    const char* pAnimName = pointer.name;
++    if (pAnimName) {
++        if (pAnimName != sName) {
++            sName = pAnimName;
++            sHash = MR::getHashCode(pAnimName);
++        }
++        return isAnimationRunHash(pAnimName, sHash);
++    }
++#else
+ bool MarioModule::isAnimationRun(const char* pAnimName) const {
++#endif
+     if (!pAnimName) {
+         XanimePlayer* pXanimePlayer = mActor->mMarioAnim->mXanimePlayer;
+         return pXanimePlayer->mCurrentAnimation != pXanimePlayer->mDefaultAnimation;

@@ -208,11 +208,15 @@ impl Folder {
             "movie" => {
                 let sound = i.flag("sound");
                 let frames = u32::from(i.number("frames", 3)?);
+                // KB in all: for a test that puts a real one there.
+                let room = usize::from(i.number("room", 0)?) * 1024;
                 for n in &i.names {
+                    let mut data = movie::movie(frames, sound);
+                    data.resize(data.len().max(room), 0);
                     let with = if sound { "with" } else { "without" };
                     self.add(
                         format!("{n}.thp"),
-                        movie::movie(frames, sound),
+                        data,
                         format!("{frames} empty frames {with} sound"),
                     );
                 }

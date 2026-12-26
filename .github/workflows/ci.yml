@@ -130,18 +130,16 @@ jobs:
       - name: Build and check the debug XBE
         run: python3 tools/build.py --debug && python3 tools/checks/run.py binary
 
-      - name: The game's start and file loading on a made-up console
-        run: |
-          GXB_DEVELOPER=1 python3 tools/build.py
-          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
-          RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py
-
       # Last, because the later steps and the upload take whichever build ran last.
       - name: Build the XBE
         run: python3 tools/build.py
 
       - name: Binary checks
         run: python3 tools/checks/run.py binary
+
+      - name: Memory functions in the finished program
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/string/run.py
 
       - name: Clock tests
         run: python3 tests/clock/test_clock.py --need-build
@@ -160,6 +158,46 @@ jobs:
             build-xbox/default.map
           if-no-files-found: error
           retention-days: 14
+
+  # The program itself, on a made-up console. It needs a build of its own, so it runs beside the others.
+  console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/galaxy-box/petari-*.git
+          key: petari-${{ hashFiles('tools/petari.py') }}
+
+      - name: Get Petari
+        run: python3 tools/petari.py sync
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/galaxy-box/tools
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.json', 'src/host/sysroot.json') }}
+
+      - name: Set up the toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/setup.py --mirror-only
+
+      - name: Install Rust 1.96.0
+        run: rustup toolchain install 1.96.0 --profile minimal
+
+      - name: Build the XBE that starts the game
+        run: GXB_DEVELOPER=1 python3 tools/build.py
+
+      - name: The game's start and file loading
+        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/dvd/test_dvd.py
+
+      - name: A level, the menus and the movies
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/console/run.py
 
   # The port's parts and the game's own code on models of the chips. Beside `linux`, because both together take over half an hour.
   # New tests that don't need the XBE go here as steps.
@@ -248,6 +286,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/audio/run.py
 
+      - name: Movies
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/thp/run.py
+
       - name: Threads against the Wii's scheduler
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/os/test_os.py
@@ -259,7 +301,7 @@ jobs:
   # Windows and Mac minutes cost more, so these run only when Linux passed and the tools or build files
   # changed (or by hand). Not on main: it only receives commits that already passed on dev.
   hosts:
-    needs: [linux, tests]
+    needs: [linux, tests, console]
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.ref == 'refs/heads/dev' && needs.linux.outputs.build_files_changed == 'true')
@@ -295,7 +337,7 @@ jobs:
 
   # The golden hashes in these tests prove that a pack has the same bytes whichever system made it.
   prep:
-    needs: [linux, tests]
+    needs: [linux, tests, console]
     if: github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/dev' && needs.linux.outputs.prep_changed == 'true')
     strategy:
       fail-fast: false

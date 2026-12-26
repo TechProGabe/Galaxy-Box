@@ -32,6 +32,19 @@ constexpr uint32_t start(const char* name) {
     }
     return (h * 0x9E3779B1u) >> 26;
 }
+
+// The game's own hash, MR::getHashCode(), of a name that is written where it is asked for: `f("walk")` has the number in it and hashes
+// nothing. One level for each letter and no loop, because the compiler doesn't always work out a loop (O15).
+template <uint32_t kAt = 0, uint32_t kSize>
+[[gnu::always_inline]] constexpr uint32_t game_hash(const char (&name)[kSize], uint32_t h = 0) {
+    if constexpr (kAt + 1 >= kSize) return h;
+    else return name[kAt] ? game_hash<kAt + 1>(name, static_cast<uint32_t>(name[kAt]) + h * 31) : h;
+}
+// Any other name. A parameter of this type leaves a name that is written there to an overload for arrays
+struct Pointer {
+    const char* name;
+    constexpr Pointer(const char* n) : name(n) {}
+};
 }  // namespace names
 
 // The same name, to the last byte: strcmp() == 0

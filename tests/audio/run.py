@@ -125,7 +125,8 @@ def build_game(cxx, out, checked):
     # the address of a member of nothing. Reading there still ends the test.
     # Not float-cast-overflow: a pitch too high for 16 bits is cut off, on x86 as on the PowerPC.
     extra = [*CHECKED, "-fno-sanitize=vptr,function,alignment,enum,null,float-cast-overflow"] if checked else []
-    sources = [*(PETARI / name for name in GAME), HERE / "game_side.cpp", *(path for path in sorted((ROOT / "src/sdk/ax").glob("*.cpp")) if path.name != "host_audio.cpp")]
+    sources = [*(PETARI / name for name in GAME), HERE / "game_side.cpp", *(path for path in sorted((ROOT / "src/sdk/ax").glob("*.cpp")) if path.name != "host_audio.cpp"),
+               ROOT / "src/sdk/thp/movie.cpp", ROOT / "src/sdk/thp/sound.cpp"]
     tests = [HERE / f"test_{name}.cpp" for name in ("game", "stream", "waves", "effects")]
     ours = [*tests, HERE / "chip.cpp", HERE / "drive.cpp"]
     flags, jobs, objects = game_flags(out), [], []

@@ -44,12 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- G15: movies (3) ---
-
-GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecode(); return 0; }
-GXB_STUB(THPInit) BOOL THPInit() { said_THPInit(); return 0; }
-GXB_STUB(THPVideoDecode) s32 THPVideoDecode(void*, void*, void*, void*, void*) { said_THPVideoDecode(); return -1; }  // 0 would mean a picture came out
-
 }  // extern "C"
 
 // --- nobody: game code Petari has no body for, and the meaning isn't established (1) ---

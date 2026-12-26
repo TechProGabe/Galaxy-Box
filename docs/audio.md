@@ -6,7 +6,7 @@ effects that follow the background music. The sequencer and sound logic stay as 
 | Wii | Xbox |
 |---|---|
 | `JASDSPChannel` voices mixed on the DSP | one DirectSound hardware voice each, playing Xbox ADPCM |
-| Samples in ARAM | one contiguous block, 3,200 KB: 2,790 KB are a cache of single waves, 394 KB the rings of two streams, 16 KB for the oscillators, the reverb and the Remote |
+| Samples in ARAM | one contiguous block, 3,200 KB: 2,786 KB are a cache of single waves, 394 KB the rings of two streams, 20 KB for the oscillators, the reverb, the Remote and a movie |
 | `JASAramStream` (AST, 32 kHz) | a ring in the sample memory for each stream, played by ordinary voices |
 | AUX reverb and delay | made on the CPU, 120 ms ahead, and played by two voices (A05) |
 | Remote speaker | one more voice, in the middle of the TV's sound (A05) |
@@ -91,7 +91,7 @@ the DSP's mixer did, sets voices, and writes back what the game reads: where a c
 | Envelopes, vibrato | The game's own code, at the same steps |
 | End of a wave | Counted from the pitch, to the step. The chip isn't asked |
 | A note that's cut off | Half as loud in each step, as on the Wii, then off |
-| Oscillator notes | Eight short loops, written at the start into the reserved 16 KB of the sample memory |
+| Oscillator notes | Eight short loops, written at the start into the reserved 20 KB of the sample memory |
 | Too many notes | The game's own rule: `JASDSPChannel` has 64 and takes the least important. The chip's 80 leave room for voices that are still turning off |
 | Damage in a file | Banks, wave tables, sequences and streams are checked. Bad ones are silent, with a line in the log |
 | No chip, or no sound files | The game goes on without sound. With no chip every note still takes its time |
@@ -108,7 +108,7 @@ the DSP's mixer did, sets voices, and writes back what the game reads: where a c
 | Distortion | Not made |
 | The two buses at the back | Folded into left and right |
 | Pitch up to 16 times the wave's rate | Up to 6 times (the chip's 191,983 Hz) |
-| The sound of a movie | Taken and dropped until G15 |
+| The sound of a movie | Two voices of its own, see "Movies" below |
 
 ### What the game does without its sounds
 
@@ -162,7 +162,7 @@ of the chip's.
 ## Samples of a scene (A04)
 
 The game loads files of samples whole: 10 banks at the start, the player's when a stage begins, and up to five for the stage and the scenario (`AudSceneMgr`). A bank is a file of the
-disc; bank 34 has one for Mario and one for Luigi. On the Wii all that a scene has fits in 14 MB. Here there are 2,857,216 bytes. So the game keeps its scheme, but loading a file only says that
+disc; bank 34 has one for Mario and one for Luigi. On the Wii all that a scene has fits in 14 MB. Here there are 2,853,120 bytes. So the game keeps its scheme, but loading a file only says that
 its samples can be asked for: it gets addresses in a memory of 48 MB that doesn't exist, and `src/sdk/ax/waves.cpp` keeps single waves in the real one. **It has run on a Mac with models of the
 chip and the drive, not on a console, and with made-up samples.**
 
@@ -271,10 +271,33 @@ Music and Effects in the settings (`gxb_volume_set()`). Music is every sequence 
 percentage: 50% is 12 dB less, 0% is silence. It comes on top of the game's own volumes. A sequence or effect that the game itself makes louder than a voice can be (its master is 1.2) is turned down
 by up to 1.6 dB less. Remote sounds have their own row, and Effects doesn't touch them. At 0% the game hears that the Remote's speaker is off, and plays its replacements on the TV where it has any, as on a Wii.
 
+## Movies (G15)
+
+`src/sdk/thp/` plays the game's movies (THP: a JPEG picture and a piece of ADPCM sound for each frame). The files stay as they are on the disc, big-endian. **It has run on a Mac with models of
+the chips and the drive and with made-up movies, not on a console and with no real file.**
+
+| | |
+|---|---|
+| Who does what | `game.cpp` is the game's `THPSimplePlayerWrapper`, written anew. `player.cpp` has the drive, the textures and the memory, `movie.cpp` the file and the rules of time, `sound.cpp` the voices, `picture.cpp` the decoder |
+| Time | The sound leads. What the chip plays now, and how far a picture is from being seen (one or two steps), say which picture is due. Pictures go evenly with the game's steps, and are moved by whole ones when they are off by more than three quarters of one: left out, or held |
+| Sound | A ring of 128 ms, 4.5 KB in the sample memory, as for the Remote. Decoded on the audio thread straight from the frames, 32 ms ahead. The Wii added it behind the master volume, so that is taken out again. It takes the louder one of Music and Effects |
+| No voice, no chip, a stuck chip | The movie goes by the steps, without sound. When a voice gets free the sound joins in at the right place |
+| Pause | The game's steps stop, and after 200 ms the sound does too, turned down first. It goes on where it was |
+| Reading | Straight from the pack, before all loads. 20 frames of memory as on the Wii, 0.67 s. It reads when 8 are free, and then all of them one after the other: with other loads in between, each trip of the drive costs two seeks |
+| The drive is slow or silent | Picture and sound stand still together until 8 frames are there. After 10 s without one the movie is over, and the story goes on. The game draws all the time, so this is no hang for the watchdog |
+| Skipping and the end | At once, also in the middle of a read: the memory is given back when the drive has let go of it, at the latest before the next movie |
+| A damaged file | A bad picture or piece of sound costs that frame. A bad header, a broken chain of frames or a cut file ends the movie there. Each has a line in the log, `[movie]` |
+| A file that isn't there | The Wii stopped with a panic, and waited for ever for one that didn't open. Here the movie counts as seen |
+| Subtitles and rumble | They start at the number of a picture. All numbers since the last picture are gone through, so none is missed when pictures are left out, and none comes twice |
+| Picture | SSE and MMX, the same bytes as plain C++. 640x368 takes 2.7 to 6.7 million instructions for files of 11 to 50 KB. **How long that takes on a console is a guess: 5 to 12 ms of 33** |
+| Colors | The game's own `THPDraw.c`, unchanged: one pass of three combiners with three textures of 8 bits, off by at most 4 of 255 (`tests/tev`, state "movie") |
+| Memory | In the game's own heap for movies (`MoviePlayerSimple`), less than the Wii needed. One set of textures, 345 KB: a picture is decoded a whole picture's time after the last was drawn, so the graphics chip is done. If it isn't, that is waited for and logged. On the made-up console nothing waits with a chip 40 times as slow as its model; with 60 times it is 4 ms at most, and pictures and sound stay together |
+
+
 ## Tests
 
 `python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music;
-streams with a model of the drive; the samples of all stages, with a look at every block that a voice plays; and the reverb against the mixer's sums, 20 minutes of clocks that differ, the Remote, and 14,000 damaged tables and phrases. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
+streams with a model of the drive; the samples of all stages, with a look at every block that a voice plays; and the reverb against the mixer's sums, 20 minutes of clocks that differ, the Remote, and 14,000 damaged tables and phrases. `python3 tests/thp/run.py` is for the movies, and `tests/console/movie.py` plays them through the game's own classes. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
 
 With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 
@@ -283,10 +306,12 @@ With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 3. send `boot.log`. `[audio]` comes once a minute: `steps` must be 24,021, `lost_ms`, `refused` and `stuck` 0. `step_us` is what the sequencer costs in each step of 2,498 us.
    The line `audio: free memory ...` must not say `TOO SMALL`.
 4. For streams: `[audio] streams:` must say `dry=0 silent=0 failed=0`, also while scenes load. `row_most_ms` is the longest that a row took; the simulation's worst is 82.
-5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2790 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
+5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2786 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
    number that decides whether 2.7 MB are enough.** Once a minute `[audio] waves: notes= late= late_most_ms= missed= read_kb= broken=`: `missed` and `broken` must be 0.
 6. For reverb: go where the game has some, a cave or a ghost house, and compare with a Wii: an echo a sixth of a second later, no clicks, no hum. `[audio] reverb: steps= step_us= voices_most= left_out= restarts=`
    comes once a minute: **send `step_us`**; `restarts` must be 0, and a line `the reverb took ... us` means that it was too slow.
 7. For the Remote: collect star bits, shoot one, and listen whether the Remote's sounds are too loud or too soft next to the rest. Then set Remote sounds to 0%.
 8. If the loading screen ever says NO SOUND, note what crashed before it, and whether switching off and on cured it. Nothing on a computer can make a chip stuck, so neither the check nor the message has been seen at work.
-9. Play a stage twice and listen for effects that come late the first time. Then turn Music to 0% in the settings, and Effects.
+9. Movies: do lips and noises fit the picture, at the start and at the end of a long one? Are the colors as on the Wii, and is there any flicker or a picture torn in two? A line `[movie] over after picture ...`
+   comes after each: `waits`, `bad` and `bad_sound` must be 0, `held` small, and `dropped` small for 30 pictures a second. **Send it, and the `frame:` lines around it: they say whether decoding is fast enough.**
+10. Play a stage twice and listen for effects that come late the first time. Then turn Music to 0% in the settings, and Effects.

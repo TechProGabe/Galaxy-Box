@@ -1,12 +1,13 @@
 diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayerSimple.cpp
 --- a/src/Game/Screen/MoviePlayerSimple.cpp
 +++ b/src/Game/Screen/MoviePlayerSimple.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
 +#include <gxb/gpu.h>
++#include <gxb/movie.h>
  #include "Game/Screen/MoviePlayerSimple.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Screen/THPSimplePlayerWrapper.hpp"
-@@ -49,6 +50,7 @@ MoviePlayerSimple::~MoviePlayerSimple() {
+@@ -49,6 +51,7 @@ MoviePlayerSimple::~MoviePlayerSimple() {
      SingletonHolder< GameSystem >::get()->mHomeButtonStateNotifier->unregisterMoviePlayerSimple(this);
      mPlayerWrapper->quit();
      delete mPlayerWrapper;
@@ -14,3 +15,80 @@ diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayer
      JKRHeap::destroy(mHeap);
  }
  
+@@ -93,9 +96,13 @@ void MoviePlayerSimple::draw() const {
+ }
+ 
+ void MoviePlayerSimple::startMovie(const char* pMovieName, bool a2) {
++#ifndef GXB_PORT  // one that isn't there is over at once, and the story goes on
+     if (!MR::isFileExist(pMovieName, false)) {
+         OSPanic(__FILE__, 0xDB, "Moive File NOT found.");
+     }
++#else
++    mMovie->mCurrentFrame = -1;  // not that of the last movie, until this one has a picture
++#endif
+ 
+     mMovie->mMovieName = pMovieName;
+     mMovie->_18 = a2;
+@@ -168,6 +175,20 @@ void MoviePlayerSimple::exeOpen() {
+         mPlayerWrapper->open(mMovie->mMovieName);
+     }
+ 
++#ifdef GXB_PORT  // it was waited for without end
++    bool fits = true;
++    if (mPlayerWrapper->_9) {
++        delete[] mMovie->mBuffer;  // stop() may have had to leave it
++        mMovie->mBuffer = nullptr;
++        fits = mPlayerWrapper->calcNeedMemory() <= mHeap->getMaxAllocatableSize(32);
++    }
++    if (gxb_movie_gone() || !fits) {
++        stop();
++        setNerve(GET_NERVE_ANON(MoviePlayerSimpleOff));
++        return;
++    }
++#endif
++
+     if (mPlayerWrapper->_9) {
+         mPlayerWrapper->getVideoInfo(&mMovie->mVideoInfo);
+         mMovie->_20 = 0;
+@@ -190,6 +211,13 @@ void MoviePlayerSimple::exePreload() {
+ }
+ 
+ void MoviePlayerSimple::exePlaying() {
++#ifdef GXB_PORT  // the wrapper keeps the time, and knows when it is over
++    if (gxb_movie_gone()) {
++        stop();
++        setNerve(GET_NERVE_ANON(MoviePlayerSimpleOff));
++    }
++    return;
++#endif
+     if (mMovie->mCurrentFrame + 1 == mPlayerWrapper->getTotalFrame()) {
+         mMovie->_24 = 0;
+ 
+@@ -229,7 +257,11 @@ void MoviePlayerSimple::exeSimpleSuspend() {
+ }
+ 
+ void MoviePlayerSimple::control() {
++#ifdef GXB_PORT
++    mPlayerWrapper->decode(0);
++#else
+     mPlayerWrapper->updateNerve();
++#endif
+ }
+ 
+ void MoviePlayerSimple::play(bool a1) {
+@@ -242,8 +274,13 @@ void MoviePlayerSimple::play(bool a1) {
+ void MoviePlayerSimple::stop() {
+     mPlayerWrapper->loadStop();
+     mPlayerWrapper->close();
+-    delete[] mMovie->mBuffer;
+-    mMovie->mBuffer = nullptr;
++#ifdef GXB_PORT  // a skipped movie doesn't wait for a drive that says nothing
++    if (!gxb_movie_reads())
++#endif
++    {
++        delete[] mMovie->mBuffer;
++        mMovie->mBuffer = nullptr;
++    }
+     MR::endStarPointerMode(this);
+     GameSystemFunction::setPermissionToCheckWiiRemoteConnectAndScreenDimming(_45);
+ }
