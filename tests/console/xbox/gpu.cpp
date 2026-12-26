@@ -18,6 +18,7 @@ enum : u32 {
 };
 constexpr u32 kRegisters = 0xFD000000;
 constexpr u64 kPatience = 50'000'000;     // the longest the chip lets words lie that nobody asks about
+constexpr u32 kTable = 0x6813C0;            // VGA's registers for the table of colors
 constexpr u32 kFullEnough = 384 * 1024;   // bytes pushed without a flip
 
 }  // namespace
@@ -31,6 +32,8 @@ Gpu::Gpu(Machine& m) : m_(m) {
     m_.store<u32>(kRegisters + 0x10020C, 64 << 20);      // CSTATUS: memory
     m_.store<u32>(kRegisters + 0x680500, 0x00011C01);    // NVPLL: 233 MHz
     m_.store<u32>(kRegisters + 0x3214, 0x10);            // PFIFO_CACHE1_STATUS: empty
+    m_.store<u32>(kRegisters + 0x680600, 0x00100130);    // the DAC: 8 bits a color
+    for (u32 i = 0; i < 768; ++i) table[i] = static_cast<u8>(i / 3 * (i / 3) / 255);  // as if the program before had left it
     m_.store<u32>(kRegisters + 0x2400, 0x10);            // PFIFO_RUNOUT_STATUS: empty
     kernel();
 }
@@ -128,6 +131,7 @@ u32 Gpu::read(u32 at, int bytes) {
         case kGrInterrupt: return graphics_interrupt_;
         case kCrtcInterrupt: return screen_interrupt_;
         case kGrStatus: return 0;
+        case kTable + 9: return table[table_at_ < 768 ? table_at_++ : (table_at_ = 1, 0)];
     }
     u32 v = 0;
     memcpy(&v, m_.memory + at, static_cast<size_t>(bytes));
@@ -148,6 +152,9 @@ void Gpu::write(u32 at, u32 v, int bytes) {
             if (!graphics_interrupt_ && (reg(kGrFifo) & 1)) start_at(1000);
             return;
         case kCrtcInterrupt: screen_interrupt_ &= ~v; return;
+        case kTable + 7:                              // where to read, and where to write
+        case kTable + 8: table_at_ = (v & 0xFF) * 3; return;
+        case kTable + 9: table[table_at_++ % 768] = static_cast<u8>(v); return;
         case kWriteCombining: v &= ~0x10000u; break;  // emptied at once
         case kGrIncrement:
             if (v & 2) {

@@ -139,7 +139,7 @@ Code: `src/port/options/`, `include/gxb/options.h`. Tests: `python3 tests/option
 
 | | |
 |---|---|
-| Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting) |
+| Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting), or White (a picture of the screen, [testing.md](testing.md)) |
 | Closes | B, Back or Start. Settings are written then, if one changed |
 | Move | d-pad or left stick; held, it repeats after 350 ms, then every 100 ms |
 | Change | left and right stop at the ends; A goes round. A value takes effect as it changes |

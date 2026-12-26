@@ -269,6 +269,7 @@ In `E:\UDATA\47580001\`:
 |---|---|
 | `boot.log`, `boot_prev.log`, `boot_2.log` to `boot_8.log` | this run, the one before, and seven older ones; `boot_8.log` is the oldest. Each at most 512 KB: the first 256 KB stay, the rest is overwritten in turn. Without a writable E: it is `D:\boot.log` |
 | `crash.log`, `hang.log` | the last crash or hang: the facts every report needs, the last 8 KB of the log, the report. The report is in `boot.log` too |
+| `shot_1.bmp` to `shot_8.bmp` | developer builds: pictures of the screen, see below. 1.2 MB each |
 | `blackbox.txt` | one disk sector, rewritten every second: state, frame, free memory, last log lines. The next start copies it into `boot.log` if the run didn't end normally. It also notes at once when L + R are both down, see below |
 
 ```bash
@@ -320,6 +321,17 @@ report must name `test_inner`, `test_middle` and `test_outer`, in that order. No
 Tests without a console: `python3 tests/crash/test_crash.py`. **Does it start at all?** `python3 tests/boot/run.py` runs the last build on the
 made-up console from its entry point to its screens, with nothing replaced; with `--all` it makes and starts each kind of build. Run it after any
 change to the boot, the linking or `src/hw/`: the other tests on the made-up console take a shorter way to the game. Threads: `python3 tests/os/test_os.py`.
+
+### A picture of what the console drew
+
+In a developer build **Back + White** writes the picture that is on the screen to `shot_N.bmp`, as the GPU left it in the color buffer, 640x480. After
+eight the oldest one is replaced. `boot.log` gets two lines: the file, the stage, scenario and step, then the settings that aren't as delivered.
+The game stands still for a moment while it is written; the options screen doesn't open, and the game doesn't see White.
+
+It is for telling two kinds of wrong colors apart. `play.py` gives the same stage at the same step. If the two agree, the drawing is right and the
+difference comes after it: the chip's table of colors, the TV's signal, the TV. The line also says whether that table is `straight`, so that 0 to 255 go out as
+they are. The program sets it at its start, and `video: color table` says what the dashboard and Direct3D had left there. A photo of a TV can't
+show any of this.
 
 ## Tests that pass on a Mac and fail on Linux
 
