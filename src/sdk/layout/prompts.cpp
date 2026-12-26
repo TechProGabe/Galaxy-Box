@@ -31,7 +31,10 @@ void gxbPromptsPicture(const char* file, void* data) {
     TPLPalettePtr const pictures = static_cast<TPLPalettePtr>(data);
     TPLBind(pictures);
     const TPLDescriptorPtr first = TPLGet(pictures, 0);
-    if (first->textureHeader) gxb_prompts_picture(gxb_prompts_name(file), first->textureHeader->data);
+    if (!first->textureHeader || !gxb_prompts_picture(gxb_prompts_name(file), first->textureHeader->data)) return;
+#if GXB_DEVELOPER
+    gxb_log("prompts: a layout's picture is ours");
+#endif
 }
 
 void gxbPromptsMessages(const MessageData* messages) {
@@ -40,6 +43,6 @@ void gxbPromptsMessages(const MessageData* messages) {
         TalkMessageInfo info;
         if (messages->getMessageDirect(&info, name)) changed += gxb_prompts_text(i, reinterpret_cast<uint16_t*>(info._0));
     }
-    if (changed) gxb_log("prompts: %u pictures of a Remote in the messages say what it is for", changed);
+    if (changed) gxb_log("prompts: %u pictures in the messages became others", changed);
 }
 #endif

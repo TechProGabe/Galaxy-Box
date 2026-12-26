@@ -37,10 +37,11 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `model <name>... [joints=a,b:a] [materials=] [texture=<format>\|none] [kind=bdl4\|bdl3\|bmd3\|bmd2\|bmt3] [size=] [skinned] [inside]` | A box for each material. `b:a` hangs `b` on `a`. `inside`: seen from within, for a sky. |
 | `bck`, `bca`, `btk`, `brk`, `bpk`, `bpa`, `btp`, `bva`, `blk`, `bla`, `bxk`, `bxa` `<name>... [frames=] [for=]` | Animations of the model above, or of the joints or materials after `for=`. |
 | `sounds <name>` | `.bas` |
-| `texture <name>... [format=<format>,...\|all] [width=] [height=] [levels=] [tpl]` | `.bti`, or one `.tpl` with all formats |
+| `texture <name>... [format=<format>,...\|all] [width=] [height=] [levels=] [tpl] [shaded]` | `.bti`, or one `.tpl` with all formats. `shaded`: too many colors to be compressed |
 | `layout <name> [middle] [panes=] [bounds=] [buttons=outside:inside] [pictures=] [windows=] [texts=] [groups=name:a+b] [font=]` | A layout. `a/b` puts `b` into `a`, `a:x` gives `a` the user data `x`. With `middle` nothing is laid out in rows |
 | `move <name>... [panes=] [frames=] [everything]` | Animations of the layout above |
 | `font <name>... [ways] [letters=few]` | A font; `ways` uses all ways to map characters |
+| `font <name>... controls` | A font of colored pictures, the size of those of the game's controls |
 | `table <name> <column>:<type>...`, then rows `\| cell cell` | A table. Types are in `src/wii/table.rs`. `-` is empty, `..` repeats the last cell to the end, `sjis:8367` are the bytes of a name that isn't ASCII. |
 | `camera`, `path` | Same as `table` |
 | `shot <name> [keys] [frames=]` | `.canm` |

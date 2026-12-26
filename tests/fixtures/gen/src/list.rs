@@ -159,6 +159,11 @@ impl Folder {
                 }
             }
             "texture" => self.textures(i)?,
+            "font" if i.flag("controls") => {
+                for n in &i.names {
+                    self.add(format!("{n}.brfnt"), font::controls(), "font of pictures");
+                }
+            }
             "font" => {
                 let ways = i.flag("ways");
                 let ranges = match i.take("letters").as_deref() {
@@ -393,8 +398,13 @@ impl Folder {
         let (width, height) = (i.number("width", 32)?, i.number("height", 32)?);
         let levels = i.number("levels", 1)? as u8;
         let together = i.flag("tpl");
+        let shaded = i.flag("shaded");
         for name in &i.names {
-            let make = |f: &String| Picture::new(name, f, width, height).with_levels(levels);
+            let make = |f: &String| {
+                let mut picture = Picture::new(name, f, width, height).with_levels(levels);
+                picture.shaded = shaded;
+                picture
+            };
             let about = |f: &str| format!("{f} texture, {width}x{height}, {levels} levels");
             if together {
                 let all: Vec<Picture> = formats.iter().map(make).collect();

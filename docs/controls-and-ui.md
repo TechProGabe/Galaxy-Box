@@ -178,8 +178,48 @@ Card I03: the left stick turns the made-up Remote, and the game reads it as it r
 | Weave from side to side | the ray lags behind the thumb: `turn_degrees` up, 9 is close to where a shake begins |
 | Roll the ball along a narrow path, then stop | too fast with half a push: `curve` up. The ball itself is slow to stop, as on a Wii: A doesn't brake, it jumps |
 
-Rumble maps to both motors with a strength setting. On-screen prompts that show a Wii Remote get Xbox button
-art that we draw ourselves (card U07, low priority).
+Rumble maps to both motors with a strength setting.
+
+## The game's own prompts (U07)
+
+Texts, signs and lessons show Xbox controls. The art is ours, made by `tools/make_art.py` (`make_game_prompts()`), never drawn after the game's.
+`src/port/prompts.cpp` writes it over the game's pictures in memory when they have been loaded; `src/sdk/layout/prompts.cpp` finds them. The
+pack stays as it is, and what isn't as expected stays the game's, with a line in the log.
+
+**In texts** a picture is a character of the picture font, named by a tag with its number less 48:
+
+| character | on the Wii | here |
+|---|---|---|
+| 48 | A | A |
+| 49 | B | right trigger; B where it means "back" (2 messages) |
+| 51 | Remote | X, which shakes it. Where it is pointed: right stick. Where it is tilted: left stick. Where it is the thing itself: a pad |
+| 52 | Nunchuk | a pad |
+| 63 | Nunchuk's stick | left stick |
+| 71, 72 | -, + | Start |
+| 73 | Z | left trigger |
+
+One picture of a Remote says four things, so 20 messages, known by name (`kRules`), get other numbers in their tags. The right stick and the B
+button lie in 53 and 50, which no text of the disc uses. The D-pad looks right as it is, and stars, coins and faces aren't controls.
+All control characters are 32 wide in cells of 34x35, and ours are drawn into the same cells: **a line is exactly as long as before**, in every
+language. The font's sheets are A4R4G4B4, not packed, so a cell is written in place.
+
+**In layouts** it is 17 pictures: the A that ends a page of text, up and down, and the hands with a Remote in the lessons for the ball (8), the
+spin (3) and the ray (4). A hand becomes a pad with the control that is used beside it. The background is the game's own color, read from the
+picture's corner. The number of pictures and their times stay, so the animations need no change. The code knows them by a number made from the
+file's name (`gxb_prompts_name()`), because names from the disc stay out of the repository. The button's format can hold only gray; its record gets one with
+colors and as many bits.
+
+Not changed yet: the words around them, the strap screen, the battery and the Mii channel's picture (U08).
+
+- Memory: nothing is allocated. The program has about 9 KB of packed art and the code; unpacking takes 2 KB of the stack.
+- `python3 tests/layout2d/run.py --only prompts` draws a text with each control and all 17 pictures in 4:3 and 16:9, compares them with a
+  reference, and the lines' ends with those before. The console's step `start` sees that the game's own loading calls all three.
+- `python3 tools/owner/prompts.py --pack FOLDER --out FOLDER` lists every picture of a control in a real pack: which text, line and layout. Its output has names
+  and pictures from the disc: keep it out of the repository.
+
+**For the owner: what to look at.** The title ("Press"), the first signs in the garden, the bunnies' lesson about spinning, a talk (the A at the
+end of each page), then the ball's and the ray's first lesson. Is each control the one that does it? Is it readable from the sofa, and does it
+stand on the line? A picture that is still the Wii's: note where.
 
 ## Port options
 

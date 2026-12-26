@@ -448,6 +448,12 @@ def the_start(s):
         s.fail(f"the title doesn't fade in: {[round(b) for b in fade[:12]]}")
     for name in ("title", "file-select"):
         s.compare(name, images[looked[name]])
+    # Xbox controls in the game's prompts (U07): the font has 10 of them, the title's archive two pictures with names made up for this
+    ours = [line for line in result.log if "prompts: " in line]
+    for words, times in (("10 characters of the picture font are ours", 1), ("3 pictures in the messages became others", 1), ("a layout's picture is ours", 2)):
+        if s.suite.developer or "layout" not in words:
+            if sum(words in line for line in ours) != times:
+                s.fail(f"not {times} x \"{words}\" in the log: {ours}")
     width, height, data = images[count]
     if any(data[:width * 3 * 12]) or any(data[width * 3 * (height - 12):]):
         s.fail("the strips above and below the picture aren't black")
@@ -927,6 +933,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gxb-console-") as folder:
         suite = Suite(options, Path(folder))
         suite.exe = play.program(folder, options.sanitize)
+        suite.developer = developer
         failed = go(suite, [name for name in names if name not in without], max(options.jobs, 1))
     if without:
         print(f"NOT RUN: {' '.join(without)}. Only a developer build can start a stage: GXB_DEVELOPER=1 python3 tools/build.py")
