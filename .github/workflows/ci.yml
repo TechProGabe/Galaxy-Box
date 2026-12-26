@@ -117,6 +117,9 @@ jobs:
       - name: Pads and the made-up Remote
         run: python3 tests/input/run.py
 
+      - name: Threads against the Wii's scheduler
+        run: python3 tests/os/test_os.py
+
       - name: Math tests against the original assembly
         run: python3 tests/math/test_math.py
 

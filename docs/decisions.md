@@ -29,6 +29,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-23 | Built by Claude Code subagents under one lead session, merged into `dev`, no pull requests. `main` moves at milestones | Gabe chose subagents and `dev`; plan chose the rest | [swarm.md](swarm.md) |
 | D-24 | Title ID `47580001` ("GX", 1), defined once in `CMakeLists.txt` | lead | No retail title uses the `GX` publisher code. It names the save and log folder, so it can't change once people have saves |
 | D-25 | The project as a whole is GPL-3.0-**only**, so that Nebula's code can be used, with its notice and credit kept | Gabe: "whatever licence gets us the most code and ahead the fastest" | Nebula already solved many of the same problems. Rules in [sources.md](sources.md#other-galaxy-ports) |
+| D-26 | The Wii's thread scheduler runs in software on kernel threads; the Xbox kernel never chooses which game thread runs | lead | The game relies on the Wii's exact rules. Checked step by step against Petari's scheduler. Details in [threads.md](threads.md) |
 
 ## Note on D-02: using RXDK
 

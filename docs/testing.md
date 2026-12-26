@@ -80,4 +80,4 @@ the log may say `[stack] thread "main" has used all of its stack`. If the file s
 `python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
 
-Tests without a console: `python3 tests/crash/test_crash.py`.
+Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 tests/os/test_os.py`.
