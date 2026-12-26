@@ -20,6 +20,7 @@
 #ifndef GXB_HOST
 #include <xtl.h>
 
+#include "gxb/video.h"
 #include "hw/video.h"
 
 extern "C" void GXDrawDone(void);
@@ -249,6 +250,9 @@ void hold(const GxbOptionsHost* host) {
         host->poll(&input);
     }
     gxb_options_wanted();  // nor does Back open the options now
+#ifndef GXB_HOST
+    gxb_video_borders();  // the list may have been wider or higher than the game's picture
+#endif
 }
 
 }  // namespace
@@ -317,7 +321,13 @@ void gxb_stage_list_held() { visit.last = 0; }
 
 #ifndef GXB_HOST
 static void hint() {
-    if (!at_title || state != State::kIdle) return;
+    static bool drawn;
+    if (!at_title || state != State::kIdle) {
+        if (drawn) gxb_video_borders();  // it can be below the game's picture
+        drawn = false;
+        return;
+    }
+    drawn = true;
     GXDrawDone();
     // The buffer that is about to be shown
     const video::Picture back = video::begin();
