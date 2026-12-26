@@ -54,6 +54,9 @@ target_compile_options(gxb_game_flags INTERFACE
 # One library, in link order: a file's place decides when its constructors run.
 add_library(gxb_game OBJECT cmake/ctors_first.cpp ${GXB_GAME_SOURCES} cmake/ctors_last.cpp)
 target_compile_options(gxb_game PRIVATE ${GXB_LTO})
+# A local variable of up to 16 bytes (a vector, not an array) that the game reads before it has a value is 0, and not what an interrupt left
+# on the stack. docs/nonmatching.md, "Vectors without a value"
+target_compile_options(gxb_game PRIVATE -ftrivial-auto-var-init=zero -ftrivial-auto-var-init-max-size=16)
 # Ours print nothing for a null string (src/sdk/clib.cpp). Not a flag in tools/parse_petari.py: tests that build game files for this
 # computer use its own printf.
 target_compile_definitions(gxb_game PRIVATE snprintf=gxb_snprintf sprintf=gxb_sprintf vsnprintf=gxb_vsnprintf)

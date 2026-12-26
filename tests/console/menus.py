@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Goes through the menus on the made-up console, from the title until the first stage loads: with the D-pad alone, with the left stick alone,
-and with the pointer alone (I04).
+"""Goes through the menus on the made-up console, from the title until the first stage loads: with the D-pad alone, and with the pointer, moved by
+the left stick alone or by the right one (I04).
 
   menus.py              run.py does the same after its other runs
   menus.py --out DIR    also saves every tenth picture
@@ -18,11 +18,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 import play  # noqa: E402
 
 TITLE = "title+0.6 press A B\ntitle-end release A B\n"
-# After the file select's start: which way to go, and for how long the right stick has to be held to get there with the pointer.
+# After the file select's start: which way to go, and for how long a stick has to be held to get there with the pointer.
 # A follows each time: a file, its button, an icon, "yes", the start
 WAYS = ((1, "RIGHT", (0.8, -0.6), 0.2), (6, "RIGHT", (-0.55, 0.83), 0.42), (14, "RIGHT", (0, -0.5), 0.35), (19, "RIGHT", (0, 0.5), 0.45),
         (30, "DOWN", (0, -0.5), 0.25))
-STICK = {"RIGHT": "1 0", "DOWN": "0 -1"}
 GOAL = "PeachCastleGardenGalaxy.arc"  # the first stage's file: loaded when all of them were right
 END = "file-select+32.2"              # the made-up pack has no prologue
 
@@ -32,10 +31,9 @@ def script(way):
     for at, button, (x, y), seconds in WAYS:
         if way == "D-pad":
             lines += f"file-select+{at} tap {button}\n"
-        elif way == "left stick":
-            lines += f"file-select+{at} stick left {STICK[button]}\nfile-select+{at + 0.1:.2f} stick left 0 0\n"
-        elif way == "pointer":
-            lines += f"file-select+{at} stick right {x} {y}\nfile-select+{at + seconds:.2f} stick right 0 0\n"
+        elif way.endswith(" stick"):
+            side = way.split()[0]
+            lines += f"file-select+{at} stick {side} {x} {y}\nfile-select+{at + seconds:.2f} stick {side} 0 0\n"
         lines += f"file-select+{at + 1} tap A\n"
     return lines
 
@@ -43,7 +41,7 @@ def script(way):
 def run(exe, build, pack, out=None):
     """What to print, and what is wrong."""
     text, wrong = "", []
-    for way in ("D-pad", "left stick", "pointer", "A alone"):
+    for way in ("D-pad", "left stick", "right stick", "A alone"):
         folder = out / way.replace(" ", "-") if out else None
         if folder:
             folder.mkdir(parents=True, exist_ok=True)

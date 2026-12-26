@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 #include "xbox/cpu.h"
@@ -103,5 +104,22 @@ int main() {
     check("MMX over a switch", said.empty() && two.r[EAX] == 0x0DFFFE00 && two.load<u32>(0x4024) == 0x0DFFFE00, said);
     said = go(two, {0x0F, 0x6E, 0xC0, 0xD9, 0xEE});
     check("the x87 without emms", said.find("emms is missing") != said.npos, said);
+    // What is still in the cache
+    Cache cache(1 << 16);
+    const auto there = [&cache](std::initializer_list<u32> lines) {
+        for (u32 at = 0; at < 1 << 16; at += Cache::kLine) {
+            if ((cache.find(at, 4) != 0) != (std::find(lines.begin(), lines.end(), at) != lines.end())) return false;
+        }
+        return true;
+    };
+    cache.wrote(0x80000000, 4, 1), cache.wrote(0x8000003E, 4, 0);
+    check("lines in the cache", there({0, 0x20, 0x40}) && cache.find(0x10, 0x100) == 1 && !cache.find(0x60, 0x100) && !cache.find(0, 0), "");
+    cache.replaced(0x80000020, 0x20);
+    check("what the disk writes over isn't", there({0, 0x40}), "");
+    cache.write_back(), cache.wrote(0x80000020, 1, 2);
+    check("wbinvd", there({0x20}), "");
+    cache.combined[1] = true;
+    cache.wrote(0x80001000, 64, 3), cache.wrote(0xF0000000, 64, 3), cache.wrote(0x7FFFFFFC, 4, 3);
+    check("only what goes through the cache", there({0x20}), "");
     return problems != 0;
 }

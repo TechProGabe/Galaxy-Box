@@ -4,7 +4,7 @@
 
 | Xbox | does | on the Wii |
 |---|---|---|
-| Left stick | move; jump between buttons in menus; aim the cannon, turn a dome with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt |
+| Left stick | move; in menus, move the pointer; aim the cannon; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
 | Right stick | move the star pointer | Remote pointer |
 | Right stick click | center the pointer | |
 | A | jump, confirm, grab a pull star | A |
@@ -56,11 +56,11 @@ Card I02: `src/sdk/wpad/`. The game's own `WPad` classes are unchanged. They get
 | B | Cancels, or spins while the star pointer's mode says Mario can be moved. The cannon counts as a menu: B gets out |
 | Start, Back | A tap counts as held for 14 steps, because the game pauses in the 12th. X and B don't spin for that long, since it doesn't pause while the Remote shakes. As on the Wii, there is no pause while A or the Remote's B is held in the 12th step |
 | Spin | A made-up shake that the game's swing test sees in the same step (Remote) or by the next (Nunchuk), once per press, for five to seven steps. The game can tell shakes apart from about 14 steps on; a faster press waits its turn |
-| Pointer | Always on screen, always level, 1 m away. How it moves: [below](#making-the-pointer-feel-right) |
+| Pointer | Always on screen, always level, 1 m away. How it moves: [below](#making-the-pointer-feel-right). In menus (`gxbRemoteInMenu`: title, file select, star select, pause, yes or no, picture book, galaxy map, domes) both sticks move it. The game gets no left stick there, and one that was steering Mario has to be let go first |
 | Remote's speaker | There while the pad is. Its sounds come out of the TV ([audio.md](audio.md#the-remotes-speaker-a05)). At 0% in the settings it says it's off |
 | Battery, sleep, sensor bar | Never a problem |
 
-For other cards, all in `remote.h`: `remote_hooks.tilt` (I03 uses it), `remote_hooks.pointer` and `remote_players(2)` (I04 uses both), `remote_hooks.in_play`.
+For other cards, all in `remote.h`: `remote_hooks.tilt` (I03 uses it), `remote_hooks.pointer` and `remote_players(2)` (I04 uses both), `remote_hooks.in_play`, `remote_hooks.in_menu`.
 A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 
 **What reads what.** Files are in Petari's `src/Game/`. "Yes" means that the input reaches the game's own test functions, which
@@ -92,7 +92,7 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | Pause and back | `PauseButtonCheckerInGame`, `PauseMenu` 285 | Start | yes |
 | Title: A and B together | `TitleSequenceProduct` 131 | A with B or right trigger | yes |
 | Menus: choose, back | `ButtonPaneController`, `FileSelector`, `ScenarioSelectLayout`, `GalaxyMapController`, `AstroDomeGalaxySelector` | D-pad, left or right stick, and A; B | yes, see [Menus without the pointer](#menus-without-the-pointer) |
-| Turn pages, scroll the star list, co-star help | `PictureBookLayout` 700, `PowerStarList` 786, `Manual2P` 108 | left stick or D-pad | yes |
+| Turn pages, scroll the star list, co-star help | `PictureBookLayout` 700, `PowerStarList` 786, `Manual2P` 108 | D-pad, or the arrows with the pointer | yes |
 | Co-star: hold enemies, help jump and spin, shoot | `isStarPointerPointing2P...`, `MarioActorPad` 91 to 147, 368 | second pad | yes |
 | Zoom by moving the Remote closer | `CameraDPD` 106 to 127, with Z held | | no: the distance never changes |
 | HOME, 1, 2 | nothing the port keeps | L + R + Back + Black quits | |
@@ -125,11 +125,12 @@ rate, and one that doesn't touch the pointer the same as before I04.
 | Move past an enemy or a button without wanting it | sticks to it: `slow` toward 1, `pull` down |
 | Run through a row of star bits with the pointer near them | too few: `bit_reach` up. Collects by itself: down |
 | Let go for 3 seconds in a stage | vanishes too soon: `hide_seconds` |
-| Go through the file select and a galaxy map with the D-pad, then with the left stick | the stick jumps twice: `jump_push` up, `jump_release` down. Held too fast: `repeat_next` up. Lands on an unexpected button: say from which one and which way (`across_cost`, `crooked_cost`, `slant`) |
+| Go through the file select and a galaxy map with the left stick | hard to stop on a button: `slow` down, `pull` up. The rows about speed count for both sticks |
+| The same with the D-pad | held too fast: `repeat_next` up. Lands on an unexpected button: say from which one and which way (`across_cost`, `crooked_cost`, `slant`) |
 
 ### Menus without the pointer
 
-The D-pad or the left stick jumps to the next button that way and the pointer goes with it; A presses it. Held, it goes on after 0.4 s. The pointer stays on
+The D-pad jumps to the next button that way and the pointer goes with it; A presses it. Held, it goes on after 0.4 s. The pointer stays on
 its button when that moves, and back leads to where one came from. In every layout each button can be reached from each other one:
 `tests/input/test_pointer.cpp` checks that with 20,000 made-up ones.
 
@@ -145,7 +146,7 @@ its button when that moves, and back leads to where one came from. In every layo
 | Galaxy map | jumps between galaxies, list and Back; B |
 | Star list | up and down scroll; B, or A on Back |
 | Picture book | left and right turn the page, A goes on, up or down to the close button; B |
-| Dome | jumps between galaxies and Back. With A held the left stick turns the dome. Then start or Back; B |
+| Dome | jumps between galaxies and Back. With A held either stick turns the dome. Then start or Back; B |
 | Save and error windows without a question | nothing to choose: A, or they go by themselves |
 
 ### Tilt
@@ -203,7 +204,7 @@ Code: `src/port/options/`, `include/gxb/options.h`. Tests: `python3 tests/option
 
 | | |
 |---|---|
-| Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting) |
+| Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting), or White (a picture of the screen, [testing.md](testing.md)) |
 | Closes | B, Back or Start. Settings are written then, if one changed |
 | Move | d-pad or left stick; held, it repeats after 350 ms, then every 100 ms |
 | Change | left and right stop at the ends; A goes round. A value takes effect as it changes |

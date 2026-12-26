@@ -177,7 +177,7 @@ static void random_plugs() {
 
 // --- buttons and the stick, through the functions the game's actions call ---
 
-static bool can_spin;
+static bool can_spin, in_menu;
 // The game never asks for these two.
 static bool core_left(s32 chan) { return MR::getWPad(chan)->mButton->testButtonLeft(); }
 static bool core_right(s32 chan) { return MR::getWPad(chan)->mButton->testButtonRight(); }
@@ -217,8 +217,10 @@ static void buttons() {
         unsigned held = before;
         if (pick(3) == 0) held ^= 1u << pick(24) & 0xFF00FFu;
         pads[0].held = held, step();
-        auto was = [&](unsigned bits) { return (before & bits) != 0; };
-        auto is = [&](unsigned bits) { return (held & bits) != 0; };
+        // White with Back is for a picture of the screen (gxb/shot.h) and no C
+        auto game = [](unsigned h) { return h & GXB_PAD_BACK ? h & ~GXB_PAD_WHITE : h; };
+        auto was = [&](unsigned bits) { return (game(before) & bits) != 0; };
+        auto is = [&](unsigned bits) { return (game(held) & bits) != 0; };
         for (auto& row : table) {
             unsigned bits = 0;
             for (auto& other : table) bits |= other.held == row.held ? other.xbox : 0;
@@ -397,6 +399,52 @@ static void pointer() {
     quiet();
 }
 
+// In menus the left stick moves the pointer too, and the game sees no stick. In play it is as if none of this were there.
+static void menu_stick() {
+    TVec2f at, before, play, menu;
+    auto where = [](TVec2f& to) { MR::getCorePadPointingPos(&to, 0); };
+    auto center = [] { pads[0].held = GXB_PAD_RSTICK, step(), pads[0].held = 0, step(); };
+    auto no_stick = [] { return MR::getSubPadStickX(0) == 0 && MR::getSubPadStickY(0) == 0; };
+
+    center();
+    pads[0].lx = 1, step(10), where(at);
+    CHECK(at.x == 0 && at.y == 0 && MR::getSubPadStickX(0) > 0.9f);
+    // It was steering when the menu came: nothing moves until it has been let go
+    in_menu = true, step(10), where(at);
+    CHECK(at.x == 0 && at.y == 0 && no_stick());
+    pads[0].lx = 0, step(), pads[0].lx = 1, step(10), where(menu);
+    CHECK(menu.x > 0.1f && menu.y == 0 && no_stick());
+    CHECK(!MR::testSubPadStickTriggerRight(0));  // no page turns
+    // Mario has it back at once, and the pointer stays
+    in_menu = false, step(10), where(at);
+    CHECK(at.x == menu.x && at.y == 0 && MR::getSubPadStickX(0) > 0.9f);
+    pads[0].lx = 0, step();
+
+    // The same way and speed as the right one, whichever way; both together aren't faster
+    in_menu = true;
+    const float ways[][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.6f, 0.8f}, {-0.3f, 0.2f}};
+    for (auto& way : ways) {
+        center(), pads[0].rx = way[0], pads[0].ry = way[1], step(12), where(play), pads[0].rx = pads[0].ry = 0;
+        center(), pads[0].lx = way[0], pads[0].ly = way[1], step(12), where(menu);
+        CHECK(play.x == menu.x && play.y == menu.y && (play.x != 0 || play.y != 0) && no_stick());
+        pads[0].lx = pads[0].ly = 0;
+    }
+    center(), pads[0].rx = 1, step(12), where(play);
+    pads[0].rx = 0, center(), pads[0].rx = pads[0].lx = 1, step(12), where(menu);
+    CHECK(play.x == menu.x);
+    pads[0].rx = pads[0].lx = 0, center();
+
+    // The co-star's left stick does nothing there
+    plug(1), gxb::remote_players(2), step(5);
+    MR::getCorePadPointingPos(&before, 1);
+    pads[1].lx = 1, step(10);
+    MR::getCorePadPointingPos(&at, 1);
+    CHECK(at.x == before.x && at.y == before.y);
+    pads[1].lx = 0, gxb::remote_players(1), pull(1), step(5);
+    in_menu = false;
+    quiet();
+}
+
 static void rumble() {
     CHECK(motor[0] == 0);
     CHECK(MR::getWPad(0)->getRumbleInstance()->vibratePatternIfNotExist(&pads, "強"));
@@ -533,6 +581,7 @@ int main() {
     SingletonHolder<GameSystem>::sInstance = system;
     holder = system->mObjHolder->mWPadHolder = new WPadHolder();
     gxb::remote_hooks.in_play = [] { return can_spin; };
+    gxb::remote_hooks.in_menu = [] { return in_menu; };
     gxb::remote_hooks.pointer = gxb::pointer_step;
 
     connecting();
@@ -541,9 +590,10 @@ int main() {
     spins();
     pausing();
     pointer();
+    menu_stick();
     rumble();
     tilt();
     like_nintendos();
-    printf("remote: plugs, buttons, spins, pause, pointer, rumble, tilt, KPAD.c: ok, %d steps\n", steps);
+    printf("remote: plugs, buttons, spins, pause, pointer, left stick in menus, rumble, tilt, KPAD.c: ok, %d steps\n", steps);
     return 0;
 }

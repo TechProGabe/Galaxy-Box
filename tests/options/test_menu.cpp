@@ -345,7 +345,7 @@ static void opening() {
     CHECK(!opens({GXB_PAD_BACK}));  // only when let go
     CHECK(opens({0}));
     CHECK(!opens({GXB_PAD_A, 0}));
-    for (const unsigned with : {GXB_PAD_L, GXB_PAD_R, GXB_PAD_BLACK}) {
+    for (const unsigned with : {GXB_PAD_L, GXB_PAD_R, GXB_PAD_BLACK, GXB_PAD_WHITE}) {
         CHECK(!opens({GXB_PAD_BACK, GXB_PAD_BACK | with, GXB_PAD_BACK, 0}));
         CHECK(!opens({with | GXB_PAD_BACK, 0}));
     }

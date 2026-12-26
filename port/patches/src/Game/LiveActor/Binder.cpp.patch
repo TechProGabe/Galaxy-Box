@@ -1,36 +1,34 @@
 diff --git a/src/Game/LiveActor/Binder.cpp b/src/Game/LiveActor/Binder.cpp
 --- a/src/Game/LiveActor/Binder.cpp
 +++ b/src/Game/LiveActor/Binder.cpp
-@@ -4,6 +4,10 @@
+@@ -4,6 +4,9 @@
  #include "Game/Util/MapUtil.hpp"
  #include "Game/Util/MathUtil.hpp"
  #include <algorithm>
-+#if GXB_DEVELOPER
-+#include "gxb/autopad.h"
++#ifdef GXB_PORT
 +#include "gxb/log.h"
 +#endif
  
  namespace {
      // hPrintFixReactionLength
-@@ -191,6 +195,26 @@ u32 Binder::findBindedPos(TVec3f* pPosition, TVec3f* pMovement, bool* pHasRemain
+@@ -191,6 +194,25 @@ u32 Binder::findBindedPos(TVec3f* pPosition, TVec3f* pMovement, bool* pHasRemain
                            bool stopAtFirstHit) {
      s32 steps = static_cast< s32 >((1.0f / 35.0f) * pMovement->length()) + 1;
      TVec3f step(*pMovement);
-+#if GXB_DEVELOPER  // LiveActor has said who it is, if the velocity was that high before the collision. Mario has a movement of his own
-+    static u32 lines = 0;
-+    static s32 most = 16;
++#ifdef GXB_PORT  // LiveActor::updateBinder keeps such a velocity from coming here. Mario has a movement of his own, and a collision can add to one
 +    if (steps > 10000 || steps <= 0) {
-+        if (lines++ < 40) {
-+            char where[128];
-+            gxb_autopad_where(where, sizeof(where));
-+            gxb_log("[bind] %d steps, not taken: from %.1f %.1f %.1f, movement %.1f %.1f %.1f, radius %.1f, in %s", static_cast< int >(steps), pPosition->x,
-+                    pPosition->y, pPosition->z, step.x, step.y, step.z, mRadius, where);
++        static u32 lines = 0;
++        if (lines++ < 4) {
++            gxb_log("[bind] %d steps, not taken: from %.1f %.1f %.1f, movement %.1f %.1f %.1f, radius %.1f", static_cast< int >(steps), pPosition->x,
++                    pPosition->y, pPosition->z, step.x, step.y, step.z, mRadius);
 +        }
 +        pMovement->zero();
 +        *pHasRemainingMovement = false;
 +        return 0;
 +    }
-+
++#endif
++#if GXB_DEVELOPER
++    static s32 most = 16;
 +    if (steps > most) {  // how far below the limit real movements stay
 +        most = steps * 2;
 +        gxb_log("[bind] the most steps so far: %d, movement %.1f %.1f %.1f", static_cast< int >(steps), step.x, step.y, step.z);

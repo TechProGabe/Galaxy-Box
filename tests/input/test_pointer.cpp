@@ -167,25 +167,23 @@ static void grid() {
     tap(GXB_PAD_LEFT), tap(GXB_PAD_LEFT), tap(GXB_PAD_UP);
     CHECK(where() == 0);
 
-    // The left stick does the same, once per push, and again when held
-    pad.lx = 0.55f, step(5);
-    CHECK(where() == 0);
-    pad.lx = 0.7f, step(5);
-    CHECK(where() == 1);
-    pad.lx = 0.5f, step(6), pad.lx = 0.7f, step(6);
-    CHECK(where() == 1);  // a shaky thumb
-    pad.lx = 0, step(), pad.lx = 1, step(20);
-    CHECK(where() == 2);
-    pad.lx = -1, step(20);
+    // Held, it goes on after a while
+    pad.held = GXB_PAD_RIGHT, step(20);
     CHECK(where() == 1);
     step(8);
+    CHECK(where() == 2);
+    pad.held = 0, step();
+    tap(GXB_PAD_LEFT), tap(GXB_PAD_LEFT);
     CHECK(where() == 0);
-    pad.lx = 0, step(3);
 
-    // Pushed since before the menu came: only the next push counts
-    scene.jump = false, pad.lx = 1, step(30), scene.jump = true, step(120);
+    // The left stick doesn't jump. In menus it moves the pointer: kpad.cpp gives it here as the right one
+    pad.lx = 1, step(60), pad.lx = 0, step();
     CHECK(where() == 0);
-    pad.lx = 0, step(2), pad.lx = 1, step(2), pad.lx = 0, step(2);
+
+    // Pressed since before the menu came: only the next press counts
+    scene.jump = false, pad.held = GXB_PAD_RIGHT, step(30), scene.jump = true, step(120);
+    CHECK(where() == 0);
+    pad.held = 0, step(2), tap(GXB_PAD_RIGHT);
     CHECK(where() == 1);
 
     // What the screen does itself with left and right isn't done twice

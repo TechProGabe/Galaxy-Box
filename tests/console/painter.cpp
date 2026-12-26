@@ -366,8 +366,10 @@ bool Painter::fetch(u32 index, float in[16][4]) {
         }
         to[0] = to[1] = to[2] = 0, to[3] = 1;
         const u32 size = type == 6 ? 4 : n * (type == 2 ? 4 : type == 1 || type == 5 ? 2 : 1);
-        const u8* const p = memory(reg(0x1720 + slot * 4) + index * (format >> 8), size);
+        const u32 at = reg(0x1720 + slot * 4) + index * (format >> 8);
+        const u8* const p = memory(at, size);
         if (!p) return false;
+        if (reads) reads(at & 0x0FFFFFFF, size, "vertices");
         if (type == 6) {
             const u32 v = load(p);
             to[0] = static_cast<float>(static_cast<int32_t>(v << 21) >> 21) / 1023;
@@ -506,6 +508,7 @@ const Texture* Painter::texture(u32 unit) {
     for (u32 l = 0; l < levels; ++l) total += size(l);
     const u8* p = memory(reg(o), total);
     if (!p) return nullptr;
+    if (reads) reads(reg(o) & 0x0FFFFFFF, total, "a texture");
     u64 sum = sum_of(p, total, (static_cast<u64>(pitch) << 40) ^ (static_cast<u64>(w) << 20) ^ h);
     Texture& t = textures_[static_cast<u64>(format) << 32 | reg(o)];
     t.used = draw_number_;

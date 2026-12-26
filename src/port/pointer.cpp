@@ -104,27 +104,19 @@ void go_to(Pointer& p, int target) {
     }
 }
 
-Way pressed_way(const Pointer& p, const GxbPad& pad, bool stick) {
+Way pressed_way(const Pointer& p, const GxbPad& pad) {
     Way held = kNowhere;
     for (int i = 0; i < 4; ++i) {
         if (!(pad.held & kButtons[i])) continue;
         if (!(p.buttons & kButtons[i])) return static_cast<Way>(i);  // the newest one
         if (held == kNowhere || p.way == i) held = static_cast<Way>(i);
     }
-    if (held != kNowhere || !stick) return held;
-    const float x = fabsf(pad.lx), y = fabsf(pad.ly), most = fmaxf(x, y);
-    const Way way = x > y ? (pad.lx > 0 ? kRight : kLeft) : (pad.ly > 0 ? kUp : kDown);
-    if (p.way != kNowhere && most > pointer_feel.jump_release) {
-        // Another direction only when it is clear, so that a thumb that slides around the edge doesn't jump
-        const float same = p.way == kLeft ? -pad.lx : p.way == kRight ? pad.lx : p.way == kUp ? pad.ly : -pad.ly;
-        if (same > pointer_feel.jump_release && most < 1.5f * same) return p.way;
-    }
-    return most >= pointer_feel.jump_push ? way : kNowhere;
+    return held;
 }
 
 // Whether a jump is due in this step, and where to.
 Way jump_way(Pointer& p, const GxbPad& pad, float seconds) {
-    const Way way = pressed_way(p, pad, true);
+    const Way way = pressed_way(p, pad);
     p.buttons = pad.held;
     if (way != p.way) {
         p.way = way;

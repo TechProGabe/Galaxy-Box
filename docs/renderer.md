@@ -366,7 +366,8 @@ All write-combined, taken once at the start. Nothing is allocated per draw.
 - `gxb_mem_gpu_sync()` runs once a frame, before the first word. Textures and meshes that are written in the middle of a frame need `gx_data_written()` before the draw that shows them. Movies
   didn't have it: on the owner's console they had flashing dark dashes, more where something moved, and more in the lower part of the picture. That is what lines of 32 bytes look like that are still in
   the processor's cache: the chip shows the picture before in those places, and what was decoded last is what the cache still holds. So the chip doesn't seem to see that cache.
-  nxdk's `pbkit.c` fits: a word for the chip that it writes through the cache only works with a `wbinvd` after it. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
+  Two programs fit: nxdk's `pbkit.c` says of a word for the chip, written through the cache, that it only works with a `wbinvd` after it, and Direct3D does the same once when it starts.
+  The made-up console looks at each texture and vertex that the chip reads (`tests/console/written.h`), and every tool that plays on it says who wrote what is still in the cache. The call costs one more `wbinvd` in each frame with a new picture. How long that takes is in the log, `cache ... us` in the line `gpu: frame`.
 - Every 600 frames the log has the most of everything (push-buffer bytes, how far the GPU was behind, ring, cache time, copies) and each
   wait with its frame, length and reason: push buffer full, fence, frame, flip, other. 96 waits are kept, the rest counted.
 
@@ -707,8 +708,13 @@ Patches in `port/patches/src/JSystem/J3D*` and its headers, our code in `src/sdk
 | `addTexMtxIndexInDL` | notes which texture coordinates get a matrix number; no list is rewritten |
 | Vertex arrays | gone. `J3DVertexData` has the first position and normal as floats, for the mirror's camera |
 
-Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. They are made on the heap, 2,368 bytes for each
-material of the tests, because J3D counts the most a material can need. The source's lists were in the file. If models take too much memory, copying a list to its real size is the first thing to do.
+Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. The loader makes each on the stack, where the longest fits, and keeps as many bytes on the heap as it
+has: 480 for a simple material, where J3D would set aside 2,368, the most that one can need. The source's lists were in the file, also exactly as long as they are. Patches change such a list in place and
+never make it longer. Models from `.bmd` files, whose lists are made anew for each model, keep the full size.
+
+**One of each, not two** (M10). J3D had two of each list that it changes while the game runs, and two sets of a model's matrices for drawing, normals and bumps, because the Wii's chip still read one while the
+processor wrote the other. Here `GXCallDisplayList` reads a list, and a draw its matrices, before it returns, and the game computes and draws one after the other in the same thread. So both pointers lead to the same memory
+(`J3DDisplayListObj`, `J3DMtxBuffer::createDoubleDrawMtx`, `createBumpMtxArray`). The arrays of pointers stay two: `J3DModelX` puts matrices of its own into one of them. If a second thread ever draws, this has to be looked at again.
 
 **Two steps in one picture** (S08) draw nothing twice: `DrawBuffer` holds a model's packets from `add` to `remove`, and a step only computes matrices.
 `J3DModel::entry`, which does add packets on every call, is for code that draws by itself; it has to be called once for each picture.
@@ -842,8 +848,11 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 
 - **Two offsets** (every use but one): the chip's bump environment. The offsets' texture is in one unit, the picture in the next.
 - **Three offsets** (normal maps): two dot products, three units. They count from the picture's corner, so the coordinate isn't added.
-- **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green. So a texture can't be a picture
-  and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
+- **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green.
+- **A texture that is also drawn** has both forms, and the second lies in a block of 64 KB (`frame.bends`). The bubble that brings Mario back is such a one: its ring
+  bends and is seen, and with one form its clear edge was drawn as half a square of blue. One that was drawn first keeps its texels and gets a copy for bending. One
+  that bent first keeps the offsets, since the GPU may be reading them, and the picture gets the copy. That is impossible for 565 and 8888 textures, whose offsets
+  take a color's place, and when the block is full: the log says `ind_shared` then. `gxb_texels_copy()` makes such a copy ahead of time.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
 - **The matrix's registers are in the order 00, 01, 11, 10** (blue to s, blue to t, green to t, green to s), and the chip divides a signed byte by 128, not 127.

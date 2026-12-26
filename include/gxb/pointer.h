@@ -39,9 +39,7 @@ struct PointerFeel {
     float hide_seconds = 3.0f;    // Without use for this long it is gone, where the game doesn't need it.
 
     // --- jumps between buttons, in menus ---
-    float jump_push = 0.6f;       // How far the left stick has to go to jump.
-    float jump_release = 0.4f;    // And to come back before the next one. The gap keeps a shaky thumb from jumping twice.
-    float repeat_first = 0.4f;    // Held, it jumps again after these seconds,
+    float repeat_first = 0.4f;    // Held, the D-pad jumps again after these seconds,
     float repeat_next = 0.16f;    // and then as often as this.
     float across_cost = 3.0f;     // A pixel off to the side of the direction pressed counts as this many ahead. Higher: straighter jumps.
     float crooked_cost = 80.0f;   // Added for a button that isn't straight ahead at all, so that one further on in line comes first.
@@ -57,9 +55,9 @@ struct PointerScene {
     float width, height;    // of the screen
     bool shown;             // the game needs it: never hidden
     bool magnet;            // targets pull
-    bool jump;              // a menu: the D-pad and the left stick go from button to button
+    bool jump;              // a menu: the D-pad goes from button to button
     bool drag;              // while A is held, something is pulled along: no magnet, no jumps, and the left stick moves it too
-    bool left;              // the left stick moves the pointer like the right one
+    bool left;              // the left stick moves the pointer like the right one, though it isn't a menu, where kpad.cpp sees to it
     bool own_x, own_y;      // the screen itself uses left and right, or up and down
 };
 

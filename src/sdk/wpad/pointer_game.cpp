@@ -30,6 +30,8 @@
 
 #include <nw4r/lyt/bounding.h>
 
+bool gxbRemoteInMenu();  // game.cpp
+
 // Classes are known by their tables, so that they need no patch.
 extern "C" const char _ZTV9StarPiece[], _ZTV14GCaptureTarget[], _ZTV17AstroDomeBlueStar[], _ZTV21BlueStarCupsulePlanet[];
 
@@ -44,23 +46,6 @@ int mode() {  // -1 while the game has none
     if (!system || !system->mSequenceDirector || !system->mSequenceDirector->mGameSequenceProgress) return -1;
     const StarPointerOnOffController* pointer = system->mSequenceDirector->mGameSequenceProgress->mStarPointerOnOffController;
     return pointer ? pointer->mMode : -1;
-}
-
-bool is_menu(int mode) {
-    switch (mode) {
-        case StarPointerMode_SaveLoad:
-        case StarPointerMode_FileSelect:
-        case StarPointerMode_ScenarioSelectScene:
-        case StarPointerMode_PauseMenu:
-        case StarPointerMode_ChooseYesNo:
-        case StarPointerMode_PictureBook:
-        case StarPointerMode_DemoWithHandPointerFinger:  // the galaxy map
-        case StarPointerMode_SphereSelectorOnReaction:   // a dome
-        case StarPointerMode_SphereSelectorFinger:
-            return true;
-        default:
-            return false;
-    }
 }
 
 bool guided() {  // the game shows how to use the pointer, or asks to have it back on the screen
@@ -115,7 +100,7 @@ float gxb_pointer_ask(const LiveActor* actor, const StarPointerTarget* target, l
     const f32 radius = target->calcRadius2d(target->mRadius3d, 0.0f, -view.z);
     if (!(flags & gxb::kTargetJump)) {
         if (!gxb::pointer_near(channel, screen.x, screen.y, radius, flags)) return 0;
-        if (!is_menu(now) && behind_wall(target)) return 0;
+        if (!gxbRemoteInMenu() && behind_wall(target)) return 0;
     }
     gxb::pointer_offer(channel, key_of(actor, nullptr), screen.x, screen.y, radius, radius, flags);
     return 0;
@@ -178,7 +163,7 @@ void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
     }
     if (player == 1) scene->left = false;
     if (player != 0) return;
-    scene->jump = is_menu(now);
+    scene->jump = gxbRemoteInMenu();
     scene->own_x = keeps_x, scene->own_y = keeps_y;
     keeps_x = keeps_y = false;
 }

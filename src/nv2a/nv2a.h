@@ -38,8 +38,8 @@ struct Gpu {
     uint32_t (*reg)(uint32_t offset);     /* a register of the chip, from its first */
     const uint32_t* push;                 /* the push buffer, only read by dump() */
     uint32_t push_gpu, push_bytes;
-    /* f changes texels in place, and the next sync() makes the GPU see them */
-    void (*change)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    /* f changes texels, in place or in a copy of them, and the next sync() makes the GPU see them */
+    void (*change)(uint32_t from, uint32_t to, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
     /* Counts the pixels that pass the depth test between the first two calls. Neither waits. counted(): false until the chip has
      * written it. NULL: there are none */
     void (*count_begin)();
@@ -53,6 +53,7 @@ struct Config {
     uint32_t ring_gpu, ring_bytes;
     uint8_t* copies;                      /* the same, 64-byte aligned. NULL: screen copies are dropped and logged */
     uint32_t copies_gpu, copies_bytes;
+    uint32_t bends_gpu, bends_bytes;      /* room for gx::Driver's bends_gpu. 0: none */
     void (*log)(const char* line);
 };
 

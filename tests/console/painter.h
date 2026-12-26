@@ -67,6 +67,7 @@ class Painter {
     // Every method of the 3D class. `library`: Direct3D setting itself up, with methods that the driver never sends.
     void method(u32 at, u32 v, bool library);
 
+    std::function<void(u32 at, u32 bytes, const char* what)> reads;  // told of textures and vertices, before it reads them
     bool drawing = true;            // false: draws are left out. Clears never are
     bool depths = false;            // while draws are left out: still do what they do to depth and stencil, which can be counted
     u32 draws = 0;                  // since somebody set them to 0, drawn or not
