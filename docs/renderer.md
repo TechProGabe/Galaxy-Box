@@ -687,6 +687,10 @@ Patches in `port/patches/src/JSystem/J3D*` and its headers, our code in `src/sdk
 Material lists are still GX lists that the layer reads on the CPU, once for all models in a row that share a material. They are made on the heap, 2,368 bytes for each
 material of the tests, because J3D counts the most a material can need. The source's lists were in the file. If models take too much memory, copying a list to its real size is the first thing to do.
 
+**One of each, not two** (M10). J3D had two of each list that it changes while the game runs, and two sets of a model's matrices for drawing, normals and bumps, because the Wii's chip still read one while the
+processor wrote the other. Here `GXCallDisplayList` reads a list, and a draw its matrices, before it returns, and the game computes and draws one after the other in the same thread. So both pointers lead to the same memory
+(`J3DDisplayListObj`, `J3DMtxBuffer::createDoubleDrawMtx`, `createBumpMtxArray`). The arrays of pointers stay two: `J3DModelX` puts matrices of its own into one of them. If a second thread ever draws, this has to be looked at again.
+
 **Two steps in one picture** (S08) draw nothing twice: `DrawBuffer` holds a model's packets from `add` to `remove`, and a step only computes matrices.
 `J3DModel::entry`, which does add packets on every call, is for code that draws by itself; it has to be called once for each picture.
 
