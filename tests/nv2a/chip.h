@@ -95,6 +95,7 @@ struct Chip {
     double speed = 200;                      /* words the GPU does in a microsecond */
     double credit = 0;
     bool stopped = false;                    /* hung */
+    bool eager = false;                      /* draws at once what it may, as when it has nothing else to do */
     uint32_t back = COLOR_A;
     uint32_t relaxed = 0;                    /* looks at a fence that wasn't passed yet */
     uint32_t swaps = 0, flips = 0, wraps = 0, fences = 0, syncs = 0;
@@ -279,7 +280,7 @@ struct Chip {
         rec::whole_draws(at, p);
         put += (uint64_t)(p - at);
         open = false;
-        if (put - kicked > 4096) kicked = put;
+        if (put - kicked > 4096 && !eager) kicked = put;     /* the library's EndPush doesn't, but it wouldn't be wrong */
     }
     void put2(uint32_t to, uint32_t v) {
         uint32_t* const p = begin(2);
@@ -292,6 +293,7 @@ struct Chip {
         reports.erase(place * 16);
         put2(0x17CC, 0), put2(0x17D0, 1u << 24 | place * 16);
         kicked = put;
+        if (eager) finish();
     }
     uint32_t fence() {
         cpu_fence += 2, fences++;

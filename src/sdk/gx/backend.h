@@ -117,6 +117,9 @@ void gx_set_target(const Target& t);   /* default: 640 x 480, one to one, Z24 */
 void gx_set_memory(uintptr_t base);
 
 /* Somebody else used the GPU. Call GXFlush() before they do: a draw may still be waiting for one to join it. */
+void gx_kicked();                                /* the GPU may draw all that was pushed so far, while vertices are still being written */
+enum { RING_BREAK = 1, RING_GAP = 2, RING_LINE = 128 };
+extern uint8_t gx_ring_guard;                    /* what is done about it: the GPU forgets its lines, or the next vertices begin on others */
 void gx_state_lost();                            /* any state: everything is sent again */
 void gx_constants_lost(unsigned row, unsigned n); /* only vertex constants, as D3D8's viewport does (0, 2) */
 

@@ -37,6 +37,7 @@ struct State {
     uint64_t frame_start;
     uint32_t fence;           // after everything in the frame before
     uint32_t* room;           // what begin() gave
+    uint32_t* room_end;       // where the layer's last words ended
     gx::Stats stats;          // the layer's counters when the frame began
 
     Noted noted[kNoted];
@@ -66,7 +67,7 @@ void tell(const char* line) {
 void wait_until_passed(uint32_t fence, Wait why) {
     const Gpu& g = config.gpu;
     if (!g.pending(fence)) return;
-    g.kick();
+    g.kick(), gx::gx_kicked();
     wait_began(why);
     while (g.pending(fence)) g.relax();   // for ever if the GPU hangs: the watchdog sees that no frame comes, and reports
     wait_ended();
@@ -83,17 +84,21 @@ void sync() {
 
 uint32_t* room(uint32_t words) {
     if (!s.synced) sync();
-    s.room = config.gpu.begin(words);
+    uint32_t* const at = config.gpu.begin(words);
+    if (at != s.room_end) gx::gx_kicked();      // words of Direct3D's own are between: a segment was full, and it has started the GPU
+    s.room = at;
     if (s.waiting != WAIT_NONE) wait_ended();
     return s.room;
 }
 void pushed(uint32_t* end) {
     s.now.push_bytes += static_cast<uint32_t>(end - s.room) * 4;
+    s.room_end = end;
     config.gpu.end(end);
 }
-void kick() { config.gpu.kick(); }
+void kick() { config.gpu.kick(), gx::gx_kicked(); }
 uint32_t fence() {
-    const uint32_t f = config.gpu.fence();
+    const uint32_t f = config.gpu.fence();      // also starts the GPU
+    gx::gx_kicked();
     if (s.waiting != WAIT_NONE) wait_ended();   // its words needed room too
     return f;
 }
@@ -176,7 +181,7 @@ void start(const Config& c) {
     driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.into = copy_into;
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
     driver.change_texels = c.gpu.change ? change_texels : nullptr;
-    driver.count_begin = c.gpu.count_begin, driver.count_end = c.gpu.count_end, driver.counted = c.gpu.counted;
+    driver.count_begin = c.gpu.count_begin, driver.count_end = !c.gpu.count_end ? nullptr : [](unsigned place) { config.gpu.count_end(place), gx::gx_kicked(); }, driver.counted = c.gpu.counted;
     driver.log = c.log;
     gx::gx_set_driver(&driver);
     Surfaces on = {};
@@ -195,7 +200,7 @@ void present() {
     s.fence = fence();
     raise(most.push_behind, behind());
     // Nothing here is in the way of the layer's shadow of the state: the flip only touches the color offset.
-    config.gpu.swap();
+    config.gpu.swap(), gx::gx_kicked();
     if (s.waiting != WAIT_NONE) wait_ended();
     // The frame before this one, not this one: the GPU always has work while the CPU makes the next.
     if (before) wait_until_passed(before, WAIT_FRAME);

@@ -464,7 +464,7 @@ struct Screen {
             const uint32_t f = nv.at(0x1760 + s * 4), type = f & 15, n = f >> 4 & 15;
             if (!n) continue;
             const uint32_t bytes = type == 6 ? 4 : n * (type == 2 ? 4 : type == 4 ? 1 : 2);
-            const uint8_t* p = c.m.fetch(nv.at(0x1720 + s * 4) + index * (f >> 8), bytes);
+            const uint8_t* p = c.m.vertex(nv.at(0x1720 + s * 4) + index * (f >> 8), bytes);
             if (type == 6) {
                 const uint32_t v = load(p);
                 in[s][0] = (float)((int32_t)(v << 21) >> 21) / 1023, in[s][1] = (float)((int32_t)(v << 10) >> 21) / 1023, in[s][2] = (float)((int32_t)v >> 22) / 511;
