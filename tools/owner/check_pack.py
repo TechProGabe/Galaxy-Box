@@ -139,9 +139,30 @@ class Console:
             self.process = None
 
 
+def levels(model):
+    """How deep the joints of a converted model hang on each other: what its functions need of the stack goes by that."""
+    at = 32
+    while at + 24 <= len(model):
+        name, size = struct.unpack_from("<4sI", model, at)
+        if name == b"1FNI":
+            place, level, most = at + struct.unpack_from("<I", model, at + 20)[0], 0, 0
+            while place + 4 <= min(at + size, len(model)):
+                kind = struct.unpack_from("<H", model, place)[0]
+                level += (kind == 1) - (kind == 2)
+                most = max(most, level)
+                if not kind:
+                    break
+                place += 4
+            return most
+        if size < 8:
+            break
+        at += size
+    return 0
+
+
 def look_at(pack, exe, build, only=(), jobs=None):
-    """[(path, check, message)] of what was refused, {check: files}, {ending: files without a check}"""
-    refused, checked, unchecked = [], collections.Counter(), collections.Counter()
+    """[(path, check, message)] of what was refused, {check: files}, {ending: files without a check}, [(levels, model)]"""
+    refused, checked, unchecked, deep = [], collections.Counter(), collections.Counter(), []
     own = threading.local()
     consoles = []
 
@@ -156,6 +177,8 @@ def look_at(pack, exe, build, only=(), jobs=None):
             own.console = Console(exe, build)
             consoles.append(own.console)
         data = [pack.read(sector, size), *(pack.read(*piece[1:]) if piece else b"" for piece in pieces)]
+        if check == MODEL:
+            deep.append((levels(data[0]), path))
         return path, check, own.console.ask(check, data)
 
     def is_part(path):
@@ -176,7 +199,7 @@ def look_at(pack, exe, build, only=(), jobs=None):
     finally:
         for console in consoles:
             console.close()
-    return refused, checked, unchecked
+    return refused, checked, unchecked, deep
 
 
 def endings(unchecked):
@@ -187,7 +210,7 @@ def endings(unchecked):
     return kinds.most_common()
 
 
-def report(refused, checked, unchecked):
+def report(refused, checked, unchecked, deep=()):
     lines = [f"refused: {len(refused)} of {sum(checked.values())} files that the console checks"]
     same = collections.defaultdict(list)
     for path, check, words in refused:
@@ -198,6 +221,7 @@ def report(refused, checked, unchecked):
         lines += ["", f"{len(files)} times, {CHECKS[check]}: {words}"]
         lines += [f"  {path}: {text}" for path, text in files]
     lines += ["", "looked at:", *(f"  {count:6} {CHECKS[check]}" for check, count in sorted(checked.items()))]
+    lines += ["", "the models with the most levels in their hierarchy:", *(f"  {n:6} {path}" for n, path in sorted(deep, reverse=True)[:5])]
     lines += ["", "the console has no check for:", "  " + (", ".join(f"{count} {end}" for end, count in endings(unchecked)) or "nothing")]
     return lines
 
