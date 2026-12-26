@@ -389,6 +389,9 @@ def main():
             print(f"one bit changed in Mario's place: scene, step, parts {difference}")
             if not isinstance(difference, tuple) or difference[0] != 2 or {p for p, n in difference[2].items() if n == difference[1]} != {"player", "places"}:
                 problems.append("a changed bit wasn't found where it was made")
+            thrown, _ = state("poke=LiveActor::movement(),3000,48,1241513984")  # somebody's mVelocity.x, to millions
+            if not any(line.startswith("[bind]") and "velocity 2097152.0" in line for line in thrown.log):
+                problems.append("nobody said who has a velocity of millions: is checkVelocity in this build?")
             for heaps, room in (("heaps=1", "a console's"), ("heaps=2", "more")):
                 measured, difference = state(heaps)
                 told = {}  # by the program itself, at the end of the file select
