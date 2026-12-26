@@ -74,6 +74,9 @@ jobs:
       - name: Mesh format test
         run: python3 tests/mesh/test_mesh.py
 
+      - name: Combiner and vertex program tests
+        run: python3 tests/tev/run.py && python3 tests/vp/test_vp.py
+
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/galaxy-box/tools
