@@ -177,7 +177,10 @@ struct Loaded { uint32_t serial; uint8_t start, n; };
 enum { OFFSETS_NO, OFFSETS_SIGNED, OFFSETS_THREE };
 enum { FROM_BLUE, FROM_GREEN, FROM_FULL, FROM_NOWHERE };    /* FULL: 255 in every texel */
 enum { NEED_S = 1, NEED_T = 2, NEED_U = 4, NEED_CONSTANT = 8 };
-struct Changed { uint32_t gpu; uint8_t offsets, kept; };    /* pixels that were rewritten; kept: NEED_* that are in them */
+/* Pixels that were rewritten; kept: NEED_* that are in them. If they are also drawn there are two forms of them, and one lies in the
+ * driver's room for that */
+enum { SECOND_NO, SECOND_BENDS, SECOND_DRAWN };
+struct Changed { uint32_t gpu; uint8_t offsets, kept, second, how; uint32_t at, bytes; };
 struct {
     Changed list[64];
     unsigned n;
@@ -349,6 +352,7 @@ void put_light(unsigned n) {
 /* ---- textures ---- */
 
 void resolve_offsets(unsigned m, const GxbTexture* r);
+void resolve_drawn(Texture& t, const GxbTexture* r);
 
 unsigned map_reg(unsigned base, unsigned m) { return base + (m & 3) + (m >> 2) * 0x20; }
 
@@ -405,9 +409,7 @@ void resolve_texture(unsigned m) {
         t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
         t.ok = true;
         if (made.ind_maps >> m & 1) resolve_offsets(m, r);
-        else if (changed.n)
-            for (unsigned i = 0; i < changed.n; i++)
-                if (changed.list[i].gpu == t.offset) note(N_ind_shared, t.offset, changed.list[i].offsets, 0);
+        else resolve_drawn(t, r);
         if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
         else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
     }
@@ -451,8 +453,42 @@ void change_texels(uint8_t* p, uint32_t bytes, unsigned how) {
     }
 }
 
-/* Makes a map's texture one that offsets can be read from. The pixels are changed once, where they are, the first time they are
- * needed: a second copy would be memory, and nothing else draws them. */
+Changed* changed_texels(uint32_t gpu) {
+    for (unsigned i = 0; i < changed.n; i++)
+        if (changed.list[i].gpu == gpu) return &changed.list[i];
+    return nullptr;
+}
+
+/* Room for the second form of a texture, or 0 */
+uint32_t second_place(uint32_t bytes) {
+    const uint32_t end = hw.drv->bends_gpu + hw.drv->bends_bytes;
+    uint32_t at = hw.drv->bends_gpu;
+    for (unsigned i = 0; at && i < changed.n; i++) {
+        const Changed& c = changed.list[i];
+        if (c.second && c.at < at + bytes && at < c.at + c.bytes) at = c.at + c.bytes, i = ~0u;      /* behind it, and look again */
+    }
+    return at && bytes <= end - at ? at : 0;
+}
+
+/* A picture whose texels were made into offsets before it was first drawn. The GPU may be reading those, so they stay, and the picture
+ * gets a copy that is turned back. */
+void resolve_drawn(Texture& t, const GxbTexture* r) {
+    if (!(r->flags & GXB_TEX_RT_DRAWN)) const_cast<GxbTexture*>(r)->flags |= GXB_TEX_RT_DRAWN;
+    Changed* const c = changed.n ? changed_texels(t.offset) : nullptr;
+    if (!c || c->second == SECOND_BENDS) return;
+    if (!c->second) {
+        const bool lost = c->how == 0x05 || c->how == 0x06;       /* a color gave way in these */
+        const uint32_t at = lost ? 0 : second_place(r->pixel_size);
+        if (!at) return note(N_ind_shared, t.offset, c->offsets, 0);
+        c->at = at, c->bytes = r->pixel_size, c->second = SECOND_DRAWN;
+        done();
+        hw.drv->change_texels(t.offset, at, r->pixel_size, change_texels, c->how);
+    }
+    t.offset = c->at;
+}
+
+/* Makes a map's texture one that offsets can be read from. The pixels are changed once, the first time they are needed. That is done
+ * where they are, but for a texture that was drawn as a picture: the bubble that brings Mario back is a ring that also bends. */
 void resolve_offsets(unsigned m, const GxbTexture* r) {
     Texture& t = made.tex[m];
     if (!t.ok || !hw.drv->change_texels) return;
@@ -478,15 +514,14 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
         break;
     default: return note(N_ind_format, format, r->width, r->height);
     }
-    Changed* c = nullptr;
-    for (unsigned i = 0; i < changed.n; i++)
-        if (changed.list[i].gpu == t.offset) c = &changed.list[i];
+    Changed* c = changed_texels(t.offset);
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
+        const uint32_t at = r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
         c = &changed.list[changed.n++];
-        *c = Changed{t.offset, offsets, kept};
+        *c = Changed{t.offset, offsets, kept, (uint8_t)(at ? SECOND_BENDS : SECOND_NO), (uint8_t)kind, at, at ? r->pixel_size : 0};
         done();                                                   /* the words that use them have to come after the driver's word on it */
-        hw.drv->change_texels(t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
+        hw.drv->change_texels(t.offset, at ? at : t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
     }
     if (kind == 0x06 && c->offsets == OFFSETS_SIGNED)
         from(c->kept & NEED_S ? (c->kept & NEED_T ? FROM_GREEN : FROM_BLUE) : FROM_NOWHERE, c->kept & NEED_T ? FROM_BLUE : FROM_NOWHERE,
@@ -494,6 +529,7 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     if (c->offsets != offsets) note(N_ind_shared, t.offset, c->offsets, offsets);
     else if ((need & 7 & ~c->kept) == NEED_S && c->kept == (NEED_T | NEED_U)) note(N_ind_three, m);
     else if (need & 7 & ~c->kept) note(N_ind_shared, t.offset, c->kept, need);
+    if (c->second == SECOND_BENDS) t.offset = c->at;
     t.offsets = c->offsets;
     t.format = (t.format & ~0xFF00u) | to << 8;
     if (t.offsets == OFFSETS_SIGNED) t.filter |= 3u << 30;       /* green and blue have a sign, also between two texels */
@@ -1742,10 +1778,16 @@ void gx_data_written() {
 
 LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence) {
     if (hw.inside) return LET_GO_BUSY;
-    for (unsigned i = changed.n; i--;)
-        if (changed.list[i].gpu - gpu < bytes) changed.list[i] = changed.list[--changed.n];
-    if (!hw.drv || !reads.now || !bytes) return LET_GO_FREE;
     uint32_t last = 0;
+    for (unsigned i = changed.n; i--;)
+        if (changed.list[i].gpu - gpu < bytes) {
+            const Changed c = changed.list[i];
+            changed.list[i] = changed.list[--changed.n];
+            /* the place of its second form is free now, too */
+            for (uint32_t r = c.at >> REGION; c.second && r <= (c.at + c.bytes - 1) >> REGION && r < REGIONS; r++)
+                if (reads.used[r] > last) last = reads.used[r];
+        }
+    if (!hw.drv || !reads.now || !bytes) return LET_GO_FREE;
     for (uint32_t r = gpu >> REGION; r <= (gpu + bytes - 1) >> REGION && r < REGIONS; r++)
         if (reads.used[r] > last) last = reads.used[r];
     hw_let_go((uintptr_t)start, bytes);
