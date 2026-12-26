@@ -240,16 +240,18 @@ void pictures(const std::string& folder) {
     }
     CHECK(full > 500 && faded > 500, "%d pixels of it, %d while it fades", full, faded);
 
-    // It fills from the inside: far out more and more, though the pieces that fly there get fewer
+    // It fills from the inside: far out more and more. Pieces fly there too until the end, so several moments together
     const float parts[] = {0.33f, 0.66f, 1};
     int lit[3] = {};
     for (int i = 0; i < 3; ++i) {
-        c.draw(at(4, parts[i], 1));
-        for (int y = 40; y < 320; ++y) {
-            for (int x = 0; x < 640; ++x) lit[i] += std::abs(x - 320) > 215 && c.light(x, y) > 40;
+        for (int moment = 0; moment < 6; ++moment) {
+            c.draw(at(4 + 1.7f * static_cast<float>(moment), parts[i], 1));
+            for (int y = 40; y < 320; ++y) {
+                for (int x = 0; x < 640; ++x) lit[i] += std::abs(x - 320) > 215 && c.light(x, y) > 40;
+            }
         }
     }
-    CHECK(lit[0] * 4 < lit[1] * 3 && lit[1] * 20 < lit[2] * 19, "far out %d, %d and %d points", lit[0], lit[1], lit[2]);
+    CHECK(lit[0] * 2 < lit[1] && lit[1] * 20 < lit[2] * 19, "far out %d, %d and %d points", lit[0], lit[1], lit[2]);
 
     // With every eighth one piece is gone, and its pure green edges with it. Some green stars count, too
     for (int i = 0, had = 1 << 20; i <= 8; ++i) {
