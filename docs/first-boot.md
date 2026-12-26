@@ -175,7 +175,8 @@ fine, but tell us), and `python3 tools/ledger.py report boot.log` compares its `
    folder `E:\UDATA\47580001\`.
 4. Build again without the option before the next test.
 
-The log should have seven `[cache]` lines between `start` and `done`. `docs/memory.md`, "Cache modes", says what each result decides.
+The log should have seven `[cache]` lines between `start` and `done`. `docs/memory.md`, "Cache modes", says what each result decides. After them come the `[string]` lines, up to
+`[string] done`: how long copies, fills and comparisons take. `docs/performance.md`, "Copies and fills", says what each of those decides.
 
 ## Later: the game files, with a made-up pack (S05)
 
