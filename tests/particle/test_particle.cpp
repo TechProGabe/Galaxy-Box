@@ -54,7 +54,7 @@ void stop(const char* message) {
 #define CHECK(x) do { if (!(x)) rec::fail(#x, __LINE__); } while (0)
 
 /* What the layer says when it couldn't do as told. */
-const char* const kNotes[] = {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing", "ind_kind", "ind_format", "ind_shared", "ind_full"};
+const char* const kNotes[] = {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing", "ind_kind", "ind_format", "ind_not_marked", "ind_shared", "ind_full"};
 const int kNoted = sizeof kNotes / sizeof *kNotes;
 uint32_t noted[kNoted];
 

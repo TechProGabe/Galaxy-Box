@@ -875,9 +875,9 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
 - **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
   More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
-  coordinates in pixels if it is linear, so there it is 8 pixels at the largest offset, and the game's files ask for up to 128. So the copy that draws bend is to be
-  swizzled, where 1 is the whole picture and no bend comes near 8. **Off for now** (`bend_copy` in `nv2a.h`): the first console refused it, see below, and until one
-  takes it a bend is cut at 8 pixels. `CaptureScreenDirector` says before each copy whether it is that one (`gxb_copy_bends()`).
+  coordinates in pixels if it is linear, so there it is 8 pixels at the largest offset, and the game's files ask for up to 128. So the copy that draws bend is
+  swizzled, where 1 is the whole picture and no bend comes near 8 (`bend_copy` in `nv2a.h`; a console showed it as it should be, GB22). `CaptureScreenDirector`
+  says before each copy whether it is that one (`gxb_copy_bends()`).
 - **512 columns for the screen's 640.** A swizzled texture has powers of two for its sides, and 1024x512 would be 1,048,576 bytes, which the pool doesn't have beside a
   picture's other copies. 512x512 is 524,288, less than the linear copy. What is seen through it is a little softer from left to right, a mirror on the floor
   and the full-screen blur too. Copies that are shown as they are (pause, wipes, camera cuts) and the underwater filter's (6.4 pixels at most) stay linear and sharp.
@@ -906,7 +906,8 @@ Where it isn't GX:
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
 | Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
 | The screen's copy has 512 columns | 0.3 to 0.8 on average in `tests/misc`, up to 69 next to hard edges, in at most 0.6 % of the pixels by more than 8. From a copy as soft, GX is 0.2 to 0.5 away |
-| Compressed offsets | not bent, `ind_format`. The converter never compresses textures that a model's, layout's or effect's file uses as offsets. One that only a `.btp` animation puts there may still be |
+| Compressed offsets | not bent, `ind_format`. The converter never compresses textures that a model's, layout's or effect's file uses as offsets, nor those that a `.btp` in the same archive puts there |
+| Offsets that the converter didn't mark, in a picture that archives share | not bent, `ind_not_marked`, because changing the texels would change them for everybody. The converter's rule missed one, then: `tools/owner/measure.py` says so |
 
 ### Fur
 
