@@ -268,9 +268,11 @@ console doesn't do that: there it would go wrong now and then.
 difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
 
 **The heaps.** On a console a new object lies where the last scene had something, and a member that no constructor sets has a plausible number in it.
-`python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15` plays a stage with all that the heaps give out full
+`python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15 --out <DIR>` plays a stage with all that the heaps give out full
 of `dd`, of 0 and of 100.0, and compares the state hashes. `--find 3` then looks for up to three members behind a difference: who made the object, and at which
 offset in it. That is some ten rounds of three runs for each.
+A value with which the game crashes is an answer too: it says which, how the run ended and the last lines of its log. What each run gave is in DIR as soon as it
+ends, and the same command again plays only what is missing. `--jobs 1` for a computer that is busy.
 
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
