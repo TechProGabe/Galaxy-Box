@@ -859,7 +859,7 @@ void long_meshes() {
             triangles(want, prim, index);
             words.push_back(1u << 18 | 0x17FC), words.push_back(prim);
             for (uint32_t i = 0; i + 1 < count;) {
-                const uint32_t n = std::min(count / 2 - i / 2, turn % 4 == 3 ? 1 + rng() % 700 : 2047u);
+                const uint32_t n = std::min<uint32_t>(count / 2 - i / 2, turn % 4 == 3 ? 1 + rng() % 700 : 2047u);
                 words.push_back(0x40000000u | n << 18 | 0x1800);
                 for (const uint32_t to = i + n * 2; i < to; i += 2) words.push_back(index[i] | index[i + 1] << 16);
             }

@@ -166,7 +166,6 @@ struct Source {                   /* one draw, whoever made it */
     uint32_t count;
     const uint32_t* words;
     uint32_t nwords;
-    uint32_t words_gpu;           /* the same words, ending in a return, for a call. 0: only to be copied */
     uint32_t shell;               /* fur: address of vertex 0's way, 8 bytes each. 0: none */
     float shell_length;
 };

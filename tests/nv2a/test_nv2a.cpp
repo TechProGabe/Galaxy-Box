@@ -259,14 +259,6 @@ void hang() {
     }
     CHECK(trapped && marked);
     if (getenv("GX_LOG")) for (const std::string& line : said) puts(line.c_str());
-    /* the same while it runs a mesh's commands where they lie: the words around the call, and that it is one */
-    const std::vector<std::string> plain = said;
-    said.clear();
-    t.c.called = 0x04000000;
-    nv2a::dump(say);
-    t.c.called = 0;
-    CHECK(said.size() == plain.size() + 1 && std::count(said.begin(), said.end(), "[gpu] in a mesh's commands, called from:") == 1);
-    CHECK(std::equal(plain.end() - 16, plain.end(), said.end() - 16));
     t.c.stopped = false;
     t.end();
     printf("  %zu lines\n", said.size());

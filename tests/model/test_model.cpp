@@ -402,14 +402,13 @@ void cost() {
     const auto draw = [&] { for (int pass = 0; pass < 2; pass++) for (Kind& k : kinds) b_draw(k.buffer, pass); };
     step(), look(), draw(), m.done();
     gx::gx_stats = gx::Stats{};
-    const uint64_t words = m.c.words_run - m.c.words_called, called = m.c.words_called;
+    const uint64_t words = m.c.words_run;
     draw(), m.done();
     const gx::Stats s = gx::gx_stats;
     printf("  the scene: %d models, %d joints, %d triangles\n", actors, joints, triangles);
     printf("  one picture: %u draws, %u bytes of push buffer (%.0f a draw), %u of ring; %u TEV and %u vertex programs looked up, %u made, %u uploads\n", (unsigned)s.draws,
-           (unsigned)(m.c.words_run - m.c.words_called - words) * 4, (double)(m.c.words_run - m.c.words_called - words) * 4 / s.draws, (unsigned)s.ring_bytes, (unsigned)(s.tev_hits + s.tev_misses),
+           (unsigned)(m.c.words_run - words) * 4, (double)(m.c.words_run - words) * 4 / s.draws, (unsigned)s.ring_bytes, (unsigned)(s.tev_hits + s.tev_misses),
            (unsigned)(s.vp_hits + s.vp_misses), (unsigned)(s.tev_misses + s.vp_misses), (unsigned)s.vp_uploads);
-    printf("  %u of those draws called their commands: %u bytes that nobody copied\n", (unsigned)s.calls, (unsigned)(m.c.words_called - called) * 4);
     CHECK(!s.dropped);
 
     /* Time on this computer: only to compare with each other. The driver without the model behind it */
