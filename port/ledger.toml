@@ -271,6 +271,14 @@ basis = "estimate"
 what = "Per-frame vertices and matrices, double buffered"
 
 [[line]]
+id = "frame.bends"
+owner = "G08"
+kind = "pool"
+budget_kib = 64
+basis = "estimate"
+what = "The second form of textures that are drawn and also bend others, 4 KB for most. Contiguous"
+
+[[line]]
 id = "frame.ring"
 owner = "G03"
 kind = "pool"
