@@ -116,7 +116,8 @@ art that we draw ourselves.
 
 Reached from the title screen (**Back**), and as an extra row in the pause menu. It uses the game's own window frames, font
 and sounds from the player's pack, driven through the game's layout code, so it looks like it belongs. Nothing from
-the game is stored in this repo. If the layouts can't load, a plain built-in version appears.
+the game is stored in this repo. If the layouts can't load, a plain built-in version appears. That look and the pause menu row
+are card U04.
 
 Hold the game while it is open and run a small loop of its own; Prime-X's first version drew over the running game and felt slow.
 
@@ -127,8 +128,49 @@ Hold the game while it is open and run a small loop of its own; Prime-X's first 
 | Sound | Music, effects, Remote sounds |
 | System | Check game files, Log file, Defaults, Quit to dashboard |
 
-`*` applies after a restart. If the dashboard doesn't allow a mode, show what will really be used. Settings live in
-`E:\UDATA\<title id>\settings.ini`, with a comment on every line. A bad line is fixed and reported, and the old file is kept.
+`*` applies after a restart. If the dashboard doesn't allow a mode, show what will really be used.
+
+### The plain version (U03)
+
+Code: `src/port/options/`, `include/gxb/options.h`. Tests: `python3 tests/options/run.py`. Nothing has run on a console yet.
+
+| | |
+|---|---|
+| Opens | when **Back** is let go, unless L, R or Black were held with it (that is on the way to quitting) |
+| Closes | B, Back or Start. Settings are written then, if one changed |
+| Move | d-pad or left stick; held, it repeats after 350 ms, then every 100 ms |
+| Change | left and right stop at the ends; A goes round. A value takes effect as it changes |
+| Defaults, Quit | A twice |
+| Buttons | the screen waits until all are let go before the game goes on |
+| Drawing | `gxb::options_draw()` into a 640x480 buffer, with the loading screen's font |
+
+Only rows whose feature is there are shown (`ready` in the table in `settings.cpp`; a card that adds a feature sets it):
+
+| row | values | default | takes effect |
+|---|---|---|---|
+| Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
+| Rumble | 0% to 100% in tens | 100% | at once |
+| Dead zone | 0% to 50% in twos | 24% | at once |
+| Check game files | only where the game is started | | at the next start |
+| Defaults | all settings | | at once |
+| Quit to dashboard | | | at once |
+
+Today it opens over the loading screen. Over the running game it needs hooks in the frame loop and the Remote code, which are
+not in yet; until then Back pauses.
+
+### The settings file (U02)
+
+`E:\UDATA\<title id>\settings.ini`, one `name = value` a line with a comment on every line. It has every setting of the table
+above, also those whose feature isn't there yet. `src/port/settings.cpp`, `include/gxb/settings.h`.
+
+- A value that can't be read, or is out of range, becomes the default. The log names it, and the file as it was is kept as
+  `settings.bad.ini`. Lines the port doesn't know, and comments, stay.
+- No file: it is written with the defaults. A file that can't be read or isn't text: the spare copy is used, else the defaults.
+  The boot goes on in every case. A file over 6 KB counts as not text.
+- A spare copy with a header and checksum is in `E:\TDATA\<title id>\settings.bak`. A save writes it first, marked as not yet
+  in `settings.ini`, then `settings.ini`, then takes the mark away. Both files are written into, not replaced. After a power
+  cut the next start has all old or all new values. The exception is a cut that leaves a folder itself unreadable.
+- Nothing is written from a game thread, or while a game save is written.
 
 ## Wii parts the game no longer has
 

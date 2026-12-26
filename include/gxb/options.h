@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The port's options screen (U03), plain version: src/port/options/. Back opens it. Rows come from the table in
+// settings.cpp (only those whose feature is there), then a few actions. Built-in types only.
+//
+// Who holds the program calls gxb_options_hold() and gives it pads, a picture and a way to save. It returns when the screen
+// is closed and no button is held any more, so the game never sees what was used here. Meanwhile no game step may run.
+//
+// SEAM drawing: all of the look is gxb::options_draw(), into any 640x480 XRGB buffer. U04 replaces it.
+#pragma once
+
+#include <stdint.h>
+
+#include "gxb/pad.h"
+#include "gxb/settings.h"
+
+namespace gxb {
+
+struct OptionsInput {
+    unsigned held;  // GXB_PAD_ bits of all pads
+    float x, y;     // the left stick pushed furthest, up and right are positive
+};
+
+enum class OptionsEvent {
+    kNone,
+    kChanged,     // a value: apply it
+    kCheckFiles,  // check the game files at the next start
+    kClose,
+    kQuit,        // confirmed
+};
+
+// One row is a setting (its GxbSetting) or one of these.
+enum OptionsRow { kRowCheckFiles = GXB_SETTINGS, kRowDefaults, kRowQuit, kRowsMost };
+
+class Options {
+public:
+    // `held`: what is down now, which counts for nothing until it was let go.
+    void open(bool can_check_files, unsigned held);
+    // Once a picture. Sets changed() when the screen looks different.
+    OptionsEvent update(const OptionsInput& input, uint32_t now_ms);
+    bool changed() {  // since the last call
+        const bool was = changed_;
+        changed_ = false;
+        return was;
+    }
+    int rows() const { return count_; }
+    int row(int at) const { return rows_[at]; }
+    int cursor() const { return cursor_; }
+    int top() const { return top_; }
+    bool asking() const { return asking_; }  // the row under the cursor wants A again
+    bool check_asked() const { return check_asked_; }
+    void saving() { saving_ = changed_ = true; }
+    bool is_saving() const { return saving_; }
+
+private:
+    OptionsEvent press(unsigned pressed, int across);
+    void move(int by);
+    int rows_[kRowsMost] = {};
+    int count_ = 0, cursor_ = 0, top_ = 0;
+    unsigned before_ = 0;
+    int direction_ = 0;
+    uint32_t repeat_at_ = 0;
+    bool changed_ = false, asking_ = false, check_asked_ = false, saving_ = false;
+};
+
+// Rows that fit the list, page names included.
+constexpr int kOptionsLines = 10;
+
+// Into 640x480 XRGB pixels; `pitch` is in bytes.
+void options_draw(uint32_t* pixels, uint32_t width, uint32_t height, uint32_t pitch, const Options& options);
+
+}  // namespace gxb
+
+// --- the loop (src/port/options/hold.cpp) ---
+
+typedef struct GxbOptionsHost {
+    void (*poll)(gxb::OptionsInput* input);  // reads the pads, once
+    void (*draw)(const gxb::Options* options);
+    // Until the next picture may be drawn: lets other threads run and tells the watchdog.
+    void (*wait)(void);
+    uint32_t (*time_ms)(void);
+    void (*stop_rumble)(void);
+    // Calls gxb_settings_save() off the game's threads and waits for it; on a thread that isn't the game's it may just call it.
+    void (*save)(void);
+    void (*check_files)(void);  // null: the row is left out
+    void (*quit)(void);         // does not come back on the console
+} GxbOptionsHost;
+
+void gxb_options_hold(const GxbOptionsHost* host);
+
+// Opening: give it what is held, at every poll of the pads. Back opens when it is let go, unless L, R or Black were down
+// with it, which is on the way to quitting.
+void gxb_options_watch(unsigned held);
+// True once for each such press.
+int gxb_options_wanted(void);
+
+// Reads all four pads of gxb/pad.h into an OptionsInput, without polling.
+void gxb_options_read_pads(gxb::OptionsInput* input);
