@@ -8,3 +8,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Block cipher for ISO and WBFS. The chaining is in disc/crypt.rs.
+aes = { version = "0.8.4", default-features = false }
+# Decoders for RVZ and WIA. All pure Rust, all build for wasm32.
+bzip2 = "0.6.1"
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std"] }
+# Newer releases need a newer Rust than the workspace promises.
+ruzstd = { version = "=0.8.2", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# Encoders, for the discs the tests make up.
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "encoder"] }

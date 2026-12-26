@@ -40,25 +40,44 @@ at their defaults.
 | input | key needed | note |
 |---|---|---|
 | `.rvz` (Dolphin) | no | **Recommended.** Partition data inside is already decrypted |
-| Folder from Dolphin's "Extract Entire Disc" | no | Checked per file |
-| `.iso`, `.wbfs` | yes | Encrypted. The player drops in their own console's key file as well |
+| `.wia` | no | RVZ's older relative, read by the same code |
+| Folder from Dolphin's "Extract Entire Disc" | no | Checked per file. A folder around it, or only its `DATA` part, works too |
+| `.iso`, `.wbfs` | yes | Encrypted. The player drops in their own console's key file as well: 16 bytes, or 32 hex digits as text |
 
-The tool has no keys and doesn't say where to find any. For an ISO without a key it says: "Open this in
+The tool has no keys and doesn't say where to find any. It never stores or prints the one it is given. For an ISO without a key it says: "Open it in
 Dolphin, right-click it, choose Convert File, pick RVZ, and drop that in instead."
+
+The format is told from the contents, not the name. GCZ, CISO, WAD, TGC, NKit, GameCube discs and archives are recognized and named in the message.
+WBFS and ISO files split into parts are not joined; the "cut short" message says what to do.
+
+The readers are in `prep/core/src/disc/` and never open files: the caller gives them something that reads at an offset (`ReadAt`, or `Folder`).
+
+- **RVZ and WIA**: every compression method (none, purge, bzip2, LZMA, LZMA2, Zstandard), chunks up to 64 MiB, and junk data stored as seeds.
+  Written from Dolphin's [description of the format](https://github.com/dolphin-emu/dolphin/blob/master/docs/WiaAndRvz.md), not from its code.
+- **The disc's own hashes are checked for every byte read**, in every format but folders. RVZ leaves them out, so they are worked out again up to
+  the table that is kept. A damaged dump is noticed even without a manifest, and the message names the file.
+- **Memory**: 1 MiB of read buffer, one 2 MiB group, one chunk, and the tables (at most 6 MiB for the groups). Measured with `gxprep` on a
+  made-up 410 MB disc: 3.5 MB peak for ISO, 8.3 MB for RVZ, 49 MB for WIA with 40 MiB chunks.
 
 ## Validation
 
-In order, stopping at the first failure with the reason:
+In order, stopping at the first failure with the reason and what to do next:
 
-1. Disc ID is `RMGE01`. Another region or game is named in the message.
+1. Disc ID is `RMGE01`. Another region or game is named in the message. This needs no key, so a wrong disc is named before a key is asked for.
+   Once there is a manifest, the disc's revision has to be the manifest's.
 2. `main.dol` SHA-1 is `9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd` (from Petari's config).
-3. Every file's path, size and SHA-1 matches `prep/manifest/rmge01.json`.
+3. Every file's path, size and SHA-1 matches `prep/manifest/rmge01.json`. Without a manifest this step is skipped, and the tool says so.
 4. For a full `.iso`, the whole-image SHA-1 is also checked. Two public databases list
    `a36105c9fbfff6041dc5babf4318c6a216ad470a` (MD5 `f99a97f9ae4dccd1db45e9aaab9cebd8`). Treat it as unconfirmed until
-   the owner's dump matches it.
+   the owner's dump matches it: a difference is a note, not a failure.
 
-The manifest doesn't exist yet: the owner generates it once from a dump that passes steps 2 and 4 (P02). It
-holds paths, sizes and hashes only.
+A scrubbed image (unused parts erased) passes with a note if everything the game needs is there, and fails if not.
+
+It is one pass: the whole image is hashed while its files are read, and `Report` has the hash of every file, so nothing needs reading twice for
+the manifest. `gxprep check <dump>` runs all of it on the command line.
+
+The manifest doesn't exist yet: the owner makes it once with `gxprep manifest <dump> <out.json>`, from a dump that passes step 2 and the disc's own
+hashes; [prep/manifest/README.md](../prep/manifest/README.md) has the steps. It holds paths, sizes and hashes only.
 
 ## Pack format: `GALAXY.GXP`
 

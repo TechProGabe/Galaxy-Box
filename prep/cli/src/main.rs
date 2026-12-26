@@ -1,5 +1,6 @@
 //! `gxprep`: the prep library on the command line, for CI and developers. Players use the web page.
 
+mod dump;
 mod files;
 mod pack;
 
@@ -14,14 +15,21 @@ gxprep pack [options] <folder> <out folder>   convert a folder and write GALAXY.
 gxprep list <pack>                            files in the pack, in data order
 gxprep verify <pack>                          check every chunk; names the damaged ones and their files
 gxprep root <pack>                            print the root hash
+gxprep check [--key <file>] <dump>            is this the right disc, and undamaged?
+gxprep manifest [options] <dump> <out.json>   the same checks, then write the list of the disc's files
 
-<pack> is GALAXY.GXP or the folder it is in.
+<pack> is GALAXY.GXP or the folder it is in. <dump> is an RVZ, WIA, ISO or WBFS file, or a folder
+from Dolphin's Extract Entire Disc.
 
 Options for pack:
   --raw               store files as they are, typed raw. For test packs: the game can't use them
   --scenes <file>     lines of \"<scene number> <path>\", in load order
   --disc-id <id>      default RMGE01
   --part-mib <n>      data per part, 1 to 1936 (default). Doesn't change the root hash
+
+Options for check and manifest:
+  --key <file>        your own key file. Only ISO and WBFS need one
+  --unchecked         manifest only: any disc, any format. For test discs
 ";
 
 /// A message for the user.
@@ -32,6 +40,8 @@ enum Command {
     List(PathBuf),
     Verify(PathBuf),
     Root(PathBuf),
+    Check(dump::Options),
+    Manifest(dump::Options, PathBuf),
     Help,
 }
 
@@ -65,7 +75,9 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
     let command = args.next().ok_or("no command given")?;
     let mut paths = Vec::new();
     let mut options = pack::Options::default();
+    let mut dump = dump::Options::default();
     let is_pack = command == "pack";
+    let is_dump = command == "check" || command == "manifest";
     while let Some(arg) = args.next() {
         let text = arg.to_str().unwrap_or_default();
         if !text.starts_with("--") {
@@ -83,6 +95,8 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
                 let mib: u32 = value()?.to_string_lossy().parse()?;
                 options.writer.part_data_bytes = mib as u64 * (1 << 20);
             }
+            "--key" if is_dump => dump.key = Some(value()?.into()),
+            "--unchecked" if command == "manifest" => dump.unchecked = true,
             _ => return Err(format!("unknown option {text}").into()),
         }
     }
@@ -97,6 +111,14 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
         "list" => Command::List(path("pack")?),
         "verify" => Command::Verify(path("pack")?),
         "root" => Command::Root(path("pack")?),
+        "check" => {
+            dump.input = path("dump")?;
+            Command::Check(dump)
+        }
+        "manifest" => {
+            dump.input = path("dump")?;
+            Command::Manifest(dump, path("output file")?)
+        }
         "help" | "--help" | "-h" => return Ok(Command::Help),
         other => return Err(format!("unknown command {other}").into()),
     };
@@ -121,6 +143,8 @@ fn run(command: Command) -> Result<bool, Error> {
                 s.files, s.parts, s.bytes
             )?;
         }
+        Command::Check(options) => dump::check(&options, &mut out)?,
+        Command::Manifest(options, to) => dump::manifest(&options, &to, &mut out)?,
         Command::Root(path) => {
             let pack = files::open(&path)?;
             writeln!(out, "{}", hex(pack.root()))?;
