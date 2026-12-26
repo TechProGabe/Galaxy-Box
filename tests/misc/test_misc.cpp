@@ -202,6 +202,59 @@ void texels() {
     }
 }
 
+/* ---- normal maps ---- */
+void normals() {
+    Machine m;
+    Model model;
+    /* bumps, as steep as 60 degrees, in object space: S=A is x, T=B is y, U=G is z, as swapColorGB would leave them */
+    files::Texture* const map = fresh(m, "bodyNormal", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) {
+        const double u = x * 2 * 3.14159265358979 / 32, v = y * 2 * 3.14159265358979 / 32, a = 0.8 * sin(u), b = 0.8 * cos(v), n = sqrt(1 + a * a + b * b);
+        return argb((int)lround(128 + 127 * a / n), 0, (int)lround(128 + 127 / n), (int)lround(128 + 127 * b / n));
+    });
+    model.joints = {{"root", -1, {}, {0}}, {"side", 0, {{{1, 1, 1}}, {{0, 0, 0}}, {{150, 0, 0}}}, {1}}};
+    model.materials = {material("NormalCard", 0), material("NormalCard2", 0)};
+    for (Material& x : model.materials) x.registers = true, x.second = 1;
+    model.shapes = {card(70, 70, 0), ball(60, 24, 16, 1)};
+    model.textures = {m.art.waves, map};
+    Actor a(m, model);
+    const float at[3] = {-70, 0, 0}, turn[3] = {10, 25, 0}, one[3] = {1, 1, 1}, light_a[3] = {500, 400, 700}, light_b[3] = {-600, 200, 300};
+    a.place({{{1, 1, 1}}, {{(int)(10 * 65536 / 360.0), (int)(25 * 65536 / 360.0), 0}}, {{-70, 0, 0}}}), a.step(), a.look();
+    for (int back = 0; back < 3; back++) {
+        void* const object = g_normal(a.made, at, turn, one, light_a, light_b, back);
+        Drawing d(m);
+        g_normal_draw(object);
+        /* The game puts its ramp into tiles wrongly, so it jumps every few texels. A bend that is a hair off can land on the other side */
+        d.compare("normals" + std::to_string(back), 8, 200, 12);
+    }
+
+    /* Twelve matrices in one batch, where GX has ten: as many pixels in the same places as when J3D draws it */
+    std::vector<bool> covered[2];
+    Model bent;
+    tube(bent, 7, 40, 30, 16, 12);
+    bent.materials = {material("NormalTube", 0)};
+    bent.materials[0].registers = true, bent.materials[0].second = 1;
+    bent.textures = {m.art.waves, map};
+    Actor b(m, bent);
+    b.place({{{1, 1, 1}}, {{3000, 2000, 4000}}, {{-60, -100, 0}}}), b.step(), b.look();
+    const float low[3] = {-60, -100, 0}, angles[3] = {3000 * 360 / 65536.0f, 2000 * 360 / 65536.0f, 4000 * 360 / 65536.0f};
+    void* const tubed = g_normal(b.made, low, angles, one, light_a, light_b, 1);
+    for (int k = 0; k < 2; k++) {
+        m.clear(0xFFFF00FF);
+        if (k) g_normal_draw(tubed);
+        else b.draw();
+        m.done();
+        for (int i = 0; i < 640 * 480; i++) {
+            const picture::Rgba8 p = m.screen.look(m.c.back, i % 640, i / 640);
+            covered[k].push_back(p.r != 255 || p.g || p.b != 255);
+        }
+    }
+    const long total = std::count(covered[0].begin(), covered[0].end(), true);
+    long apart = 0;
+    for (size_t i = 0; i < covered[0].size(); i++) apart += covered[0][i] != covered[1][i];
+    printf("  a tube of 12 matrices: %ld pixels, %ld elsewhere\n", total, apart);
+    CHECK(total > 4000 && apart == 0);
+}
+
 /* ---- fur ---- */
 struct Fur {                                          /* a ball with fur, a bald cap below, and the numbers that CShader works on */
     Model model;
@@ -359,7 +412,7 @@ void fewer() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"texels", texels}, {"fur", fur}, {"fewer", fewer}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

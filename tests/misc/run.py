@@ -28,8 +28,8 @@ model = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model)
 layout2d, png = model.layout2d, model.png
 
-GAME = ["Game/Util/FurCtrl.cpp", "Game/Util/FurDrawer.cpp", "Game/Util/FurMulti.cpp", "Game/Util/FurShader.cpp", "Game/Util/MathUtil.cpp",
-        "Game/Util/MtxUtil.cpp", "Game/Util/DirectDraw.cpp", "JSystem/JUtility/JUTTexture.cpp",
+GAME = ["Game/MapObj/NormalMapBase.cpp", "Game/Util/FurCtrl.cpp", "Game/Util/FurDrawer.cpp", "Game/Util/FurMulti.cpp", "Game/Util/FurShader.cpp", "Game/Util/MathUtil.cpp",
+        "Game/Util/MtxUtil.cpp", "Game/Util/DirectDraw.cpp", "Game/Util/DrawUtil.cpp", "Game/System/ResourceInfo.cpp", "JSystem/JUtility/JUTTexture.cpp",
         "JSystem/JUtility/JUTPalette.cpp"]
 
 

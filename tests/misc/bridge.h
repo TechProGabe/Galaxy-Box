@@ -16,6 +16,12 @@ void g_fovy(float degrees);
 /* ---- textures of the CPU ---- */
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height);       /* TDDraw::tileConversion8, after the texels are written in rows */
 
+/* ---- normal maps ---- */
+/* NormalMapBase with this model, ready to draw. lights: the way to each, in the world */
+void* g_normal(void* model, const float at[3], const float turn[3], const float scale[3], const float light_a[3], const float light_b[3],
+               int back_light);
+void g_normal_draw(void* object);
+
 /* ---- fur ---- */
 /* A header as the game's textures have it, with a converted texture's record or with texels of GX behind it */
 void* g_texture(const void* record, unsigned width, unsigned height, unsigned format, const void* texels, unsigned bytes);

@@ -6,9 +6,13 @@
 #include <Game/Util/SingletonHolder.hpp>
 #undef private
 #include <Game/LiveActor/LiveActor.hpp>
+#include <Game/Animation/AnmPlayer.hpp>
 #include <Game/LiveActor/ModelManager.hpp>
+#include <Game/MapObj/NormalMapBase.hpp>
 #include <Game/Scene/SceneObjHolder.hpp>
 #include <Game/System/GameSystem.hpp>
+#include <Game/System/ResourceHolder.hpp>
+#include <Game/System/ResourceInfo.hpp>
 #include <Game/System/GameSystemObjHolder.hpp>
 #include <Game/Util/CameraUtil.hpp>
 #include <Game/Util/DirectDraw.hpp>
@@ -20,12 +24,14 @@
 #include <Game/Util/LightUtil.hpp>
 #include <Game/Util/LiveActorUtil.hpp>
 #include <Game/Util/MathUtil.hpp>
+#include <Game/Util/MtxUtil.hpp>
 #include <Game/Util/MemoryUtil.hpp>
 #include <Game/Util/ObjUtil.hpp>
 #include <JSystem/J3DGraphAnimator/J3DModel.hpp>
 #include <JSystem/J3DGraphAnimator/J3DModelData.hpp>
 #include <JSystem/J3DGraphBase/J3DSys.hpp>
 #include <JSystem/JUtility/JUTTexture.hpp>
+#include <JSystem/JUtility/JUTVideo.hpp>
 #include <revolution/gx.h>
 
 #include "../model/bridge.h"
@@ -39,6 +45,7 @@ template <class T> T* blank() {
 }
 f32 fovy = 45;
 FurDrawManager* fur;
+TVec3f lights[2];
 }  // namespace
 
 extern "C" {
@@ -67,6 +74,19 @@ void* g_texture(const void* record, unsigned width, unsigned height, unsigned fo
 }
 
 void g_tiled8(unsigned char* texels, unsigned width, unsigned height) { TDDraw::tileConversion8(texels, width, height); }
+
+void* g_normal(void* model, const float at[3], const float turn[3], const float scale[3], const float light_a[3], const float light_b[3], int back_light) {
+    NormalMapBase* const n = new NormalMapBase("");
+    n->mModelManager = static_cast<ModelManager*>(model);
+    n->mPosition.set(at[0], at[1], at[2]), n->mRotation.set(turn[0], turn[1], turn[2]), n->mScale.set(scale[0], scale[1], scale[2]);
+    lights[0].set(light_a[0], light_a[1], light_a[2]), lights[1].set(light_b[0], light_b[1], light_b[2]);
+    n->_4C5 = 1, n->_4C4 = 0;             // initNormalMap(), with a dimmer light than it has without a .nrm.txt
+    n->setupLighting();
+    n->mAmbColor = 8, n->mMatColor = 110, n->mAmbAlpha = 0, n->mMatAlpha = 60, n->mBackLightMode = static_cast<u8>(back_light);
+    n->setupTexture();
+    return n;
+}
+void g_normal_draw(void* n) { static_cast<NormalMapBase*>(n)->draw(); }
 
 void* g_fur(void* a, int shape, const GameFur* f, void* body, void* length) {
     LiveActor* const actor = static_cast<LiveActor*>(a);
@@ -126,6 +146,31 @@ void NameObj::movement() {}
 void NameObj::draw() const {}
 void NameObj::calcAnim() {}
 void NameObj::calcViewAndEntry() {}
+LiveActorFlag::LiveActorFlag() { __builtin_memset(static_cast<void*>(this), 0, sizeof *this); }
+JUTVideo* JUTVideo::sManager;
+J3DModelData* ModelManager::getJ3DModelData() const { return getJ3DModel()->getModelData(); }
+LiveActor::LiveActor(const char* name) : NameObj(name) { mActorLightCtrl = nullptr; }
+void LiveActor::init(const JMapInfoIter&) {}
+void LiveActor::movement() {}
+void LiveActor::calcAnim() {}
+void LiveActor::calcViewAndEntry() {}
+void LiveActor::appear() {}
+void LiveActor::makeActorAppeared() {}
+void LiveActor::kill() {}
+void LiveActor::makeActorDead() {}
+bool LiveActor::receiveMessage(u32, HitSensor*, HitSensor*) { return false; }
+MtxPtr LiveActor::getBaseMtx() const { return mModelManager->getJ3DModel()->mBaseTransformMtx; }
+MtxPtr LiveActor::getTakingMtx() const { return getBaseMtx(); }
+void LiveActor::startClipped() {}
+void LiveActor::endClipped() {}
+void LiveActor::calcAndSetBaseMtx() {}
+void LiveActor::attackSensor(HitSensor*, HitSensor*) {}
+bool LiveActor::receiveMsgApart(HitSensor*, HitSensor*) { return false; }
+void* operator new[](__SIZE_TYPE__ size, JKRHeap*, int align) { return b_take(size, static_cast<unsigned>(align)); }
+extern "C" void OSLockMutex(OSMutex*) {}
+extern "C" void OSUnlockMutex(OSMutex*) {}
+void AnmPlayerBase::reflectFrame() {}
+void AnmPlayerBase::update() {}
 NameObj* SceneObjHolder::getObj(int) const { return fur; }
 
 namespace MR {
@@ -142,6 +187,31 @@ void loadLight(int) {}
 s32 getJointNum(const LiveActor* actor) { return actor->mModelManager->getJ3DModel()->getModelData()->getJointNum(); }
 J3DJoint* getJoint(const LiveActor* actor, u16 n) { return actor->mModelManager->getJ3DModel()->getModelData()->getJointNodePointer(n); }
 MtxPtr getJointMtx(const LiveActor* actor, int n) { return actor->mModelManager->getJ3DModel()->getAnmMtx(n); }
+const TPos3f& getCameraViewMtx() { return reinterpret_cast<const TPos3f&>(j3dSys.mViewMtx); }
+TVec3f getCamZdir() { return TVec3f(j3dSys.mViewMtx[2][0], j3dSys.mViewMtx[2][1], j3dSys.mViewMtx[2][2]); }
+void loadViewMtx() { GXLoadPosMtxImm(j3dSys.mViewMtx, GX_PNMTX0), GXSetCurrentMtx(GX_PNMTX0); }
+void loadProjectionMtx() {}               // the machine has its camera
+s32 getScreenWidth() { return 608; }
+void makeMtxTR(MtxPtr m, const LiveActor* a) { makeMtxTR(m, a->mPosition.x, a->mPosition.y, a->mPosition.z, a->mRotation.x, a->mRotation.y, a->mRotation.z); }
+void makeMtxTRS(MtxPtr m, const LiveActor* a) {
+    makeMtxTRS(m, a->mPosition.x, a->mPosition.y, a->mPosition.z, a->mRotation.x, a->mRotation.y, a->mRotation.z, a->mScale.x, a->mScale.y, a->mScale.z);
+}
+void calcLightPos0(TVec3f* to, const LiveActor*) { *to = lights[0]; }
+void calcLightPos1(TVec3f* to, const LiveActor*) { *to = lights[1]; }
+const char* getModelResName(const LiveActor*) { return "thing"; }
+ResourceHolder* getResourceHolder(const LiveActor*) {         // an archive with no other files
+    static ResourceHolder* const holder = blank<ResourceHolder>();
+    if (!holder->mFileInfoTable) holder->mFileInfoTable = new ResTable;
+    return holder;
+}
+ResTIMG* getTexFromArc(const char*, const LiveActor*) { return nullptr; }
+JKRSolidHeap* getSceneHeapGDDR3() { return nullptr; }
+u32 getHashCodeLower(const char*) { return 0; }
+u32 getFrameBufferWidth() { return 640; }
+void scan32(const char*, const char*, s32*) {}
+void scans16x4(const char*, const char*, s16*) {}
+void scan8(const char*, const char*, u8*) {}
+void scan16(const char*, const char*, u16*) {}
 f32 getNearZ() { return 10; }
 f32 getFarZ() { return 10000; }
 f32 getFovy() { return fovy; }

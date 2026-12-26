@@ -79,7 +79,7 @@ struct Material {
     int mode = 1, cull = 2;                         /* 1: solid, 2: holes, 4: see-through */
     Color8 color = {{255, 255, 255, 255}}, ambient = {{50, 50, 50, 255}};
     bool vertex_color = true, light = false;
-    int texture = 0;                                /* -1: none */
+    int texture = 0, second = -1;                   /* -1: none. The second has a number and nothing else: NormalMapBase draws with it */
     int source = 4, mapping = 0;                    /* GXTexGenSrc: 0 position, 1 normal, 4 the vertex's; J3DTexMtxInfo's kind */
     Move move;
     bool registers = false;                         /* times register 0, times constant 0 */
@@ -254,6 +254,7 @@ inline void write_materials(const Model& m, Bytes& f) {
             memcpy(&f.b[at], first, 8);
             one(0x08, i), one(0x0C, i * 2), one(0x0E, i * 2 + 1), one(0x14, i);
             if (x.texture >= 0) one(0x28, i), one(0x48, i), one(0x84, i);
+            if (x.second >= 0) one(0x86, n + i);
             one(0xBC, x.texture >= 0 ? 0 : 1), one(0xE4, x.texture >= 0 ? 0 : 1), one(0x104, 0);
             if (x.registers) one(0xBE, 2), one(0xC0, 2), one(0xE6, 2), one(0xE8, 3), one(0x106, 0), one(0x108, 0);
             for (size_t k = 0; k < 4; k++) one(0x94 + k * 2, i), one(0xDC + k * 2, i), one(0x124 + k * 2, 0);
@@ -281,7 +282,10 @@ inline void write_materials(const Model& m, Bytes& f) {
         f.u16(x.move.turn), f.u16(0xFFFF), f.f32(x.move.tx), f.f32(x.move.ty);
         for (int k = 0; k < 16; k++) f.f32(k % 5 ? 0.0f : 1.0f);
     });
-    each(0x48, [&](const Material& x) { f.u16(x.texture < 0 ? 0 : x.texture); });
+    table(f, b, 0x48, [&] {
+        for (const Material& x : m.materials) f.u16(x.texture < 0 ? 0 : x.texture);
+        for (const Material& x : m.materials) f.u16(x.second < 0 ? 0 : x.second);
+    });
     table(f, b, 0x4C, [&] { for (int v : {0, 0, 4, 255, 255, 255, 4, 255, 255, 255, 255, 255}) f.u8(v); });
     each(0x50, [&](const Material& x) { for (int v : x.c0) f.u16(v); });
     each(0x54, [&](const Material& x) { f.raw(x.k0.data(), 4); });
