@@ -759,6 +759,9 @@ M11, `src/sdk/particle/pool.cpp`. The Wii kept every effect in memory, with its 
   pool is filled before the first picture.
 - **The log** has a line when the scene is there and one every 600 pictures: emitters, how many effects were unpacked and how long it took, the most in one picture, the most
   effects at once with their bytes, and how many different ones the scene had.
+- **The real disc**, by the census: 3,327 effects, 1,226,576 bytes unpacked and 2,754,268 with everything that is made of them; the largest has 3,140, the middle one 800. On the
+  made-up console the observatory, two galaxies and the file select unpacked 329 to 521 effects in 25 to 38 ms while they loaded, and none in the first ten seconds of play.
+  At most 11 different ones had emitters at once, about 10 KB. Not measured: a boss, a crowded place, a real console.
 - What the game sees is the same: emitters in the same order, the same random numbers.
 
 `tests/particle` (`pool`) starts and ends emitters of 200 effects 3,000 times in a small pool and in one that holds all: the same particles, the same pictures.
