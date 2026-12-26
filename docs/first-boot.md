@@ -216,3 +216,8 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 3. Over FTP, open `E:\UDATA\47580001\settings.ini`, change the rumble line to `rumble = banana`, and restart. It should say that the settings were
    repaired. Send back `boot.log`.
 4. Change a value, close the screen and pull the power at once. The next start should have the old or the new value, nothing else.
+
+## Later: sound (A01, A02)
+
+Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in
+[audio.md](audio.md#the-sound-test). Send back what you heard on each page, and `boot.log`.
