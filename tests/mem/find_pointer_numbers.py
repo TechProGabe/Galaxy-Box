@@ -64,7 +64,6 @@ KNOWN = {
     "src/JSystem/JAudio2/JASBasicWaveBank.cpp": 1,
     "src/JSystem/JAudio2/JASSimpleWaveBank.cpp": 1,
     "src/JSystem/JAudio2/dsptask.cpp": 2,
-    "src/JSystem/JKernel/JKRAramArchive.cpp": 2,
     "src/JSystem/JKernel/JKRDecomp.cpp": 2,
     "src/JSystem/JKernel/JKRDvdFile.cpp": 1,
     "src/JSystem/JKernel/JKRHeap.cpp": 1,

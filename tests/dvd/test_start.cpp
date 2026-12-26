@@ -6,6 +6,7 @@
 //   test_start <folder with default.xbe> <GALAXY.GXP> [trace]
 //
 // trace: print the log, and the first time each part of the start runs.
+#include <algorithm>
 #include <stdio.h>
 #include <unistd.h>
 
