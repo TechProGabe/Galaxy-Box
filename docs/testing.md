@@ -170,3 +170,5 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
   that one program with `--driver-mode=gcc -lstdc++ -lm`. The runner's clang is version 18: options of newer ones may do nothing there.
 - **`calloc` and `delete[]`.** Only Linux's address sanitizer complains when memory from one is given back with the other. A test whose game
   heaps are `calloc` sets `alloc_dealloc_mismatch=0`, or brings its own `operator delete`.
+- **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops, on Linux and on the console. The Wii goes on. Run game code with
+  `-fsanitize=integer-divide-by-zero` to find it on a Mac.
