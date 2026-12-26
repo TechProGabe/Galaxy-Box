@@ -91,6 +91,7 @@ struct File {
 
 class Machine {
   public:
+    static inline u32 interrupted_stack = 0;  // every 64 instructions, the 2 KB under the stack get this word, unless it's 0
     static inline u32 instruction_ns = 2;  // a guess: there are no caches here
     static inline int dirt = 0xCD;  // fills memory at the start. A program that goes another way with another number reads what it never wrote
 

@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -13,6 +13,9 @@
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
 // may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
 // the heaps are exactly as full as on a console.
+// stack: this word, in hex, is written under the stack all the time. A console's interrupts leave theirs there, on the stack of whatever
+// thread runs; this program has none. Only a local variable without a value sees it: with stack=47435000 it is 50,000 as a float, with
+// stack=7fc00000 not a number.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
@@ -117,6 +120,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "compare=", 8)) compare = static_cast<u32>(atoi(argv[i] + 8));
         if (!strncmp(argv[i], "cpu=", 4)) Machine::instruction_ns = static_cast<u32>(atoi(argv[i] + 4));
+        if (!strncmp(argv[i], "stack=", 6)) Machine::interrupted_stack = static_cast<u32>(strtoul(argv[i] + 6, nullptr, 16));
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
