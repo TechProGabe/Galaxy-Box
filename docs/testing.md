@@ -90,6 +90,12 @@ file, the program is like a normal one with a list of stages.
 - **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
 - **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
+**`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
+minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
+its nerve, the velocity as numbers and in hex before and after the nerve, the state of the floating point unit, the stage, its step and the
+stage before. Over 350,000 (10,000 steps) what has a Binder stays where it is and its velocity is set to 0, so that the game goes on. A normal
+build has neither. `[bind] the most steps so far` shows how far real movements stay below that limit.
+
 #### The list of stages
 
 For trying levels on a real console. **X and Y together at the title** open it; a developer build says so there in small letters. It has every
