@@ -15,6 +15,7 @@
 | White or Left stick click | center the camera | C |
 | D-pad | turn the camera, first person | D-pad |
 | Start | pause | + |
+| Start, held for a second | skip a movie and some cutscenes ([below](#skipping-u10)) | |
 | Back | port options | - |
 | B | cancel in menus, spin in play | B, shake |
 | L + R + Back + Black | quit to the dashboard | HOME |
@@ -184,6 +185,62 @@ above, also those whose feature isn't there yet. `src/port/settings.cpp`, `inclu
   cut the next start has all old or all new values. The exception is a cut that leaves a folder itself unreadable.
 - Nothing is written from a game thread, or while a game save is written.
 
+## Skipping (U10)
+
+**Start, held for a second**, ends a movie or a cutscene, also at the first time. The game reads Start only for its pause menu, and doesn't pause
+in any of these scenes. A press of any button shows "Hold START to skip" for two seconds at the bottom right, with a bar that fills, and only
+where skipping works. Who touches nothing sees nothing.
+
+Code: `src/port/skip.cpp`, `include/gxb/skip.h`. A scene asks `gxb_skip()` in every step in which it could end. While it asks, and until Start is
+let go afterwards, the game doesn't see Start: held on, it would open the pause menu. After a skip the next scene needs a new press.
+Tests: `tests/input/run.py` (the button), `tests/console/movie.py` (movies), the step `skip` of `tests/console/run.py` (camera and flight).
+Compared once by hand on the made-up console: the save written after a stage whose camera and flight were skipped is the save after watching them, but for
+the time of saving.
+
+A movie that is stopped while a read of it is under way keeps its buffer (in the movies' own heap, which nothing else uses) until the next movie opens or the
+scene ends: the disk still writes there. Everything else is given back at once.
+
+### Step 1, built: what ends without harm
+
+| scene | how it ends |
+|---|---|
+| Movies, all seven of `MoviePlayingSequence` | `isSkipped()` there: the player stops, a subtitle goes, the wipe closes at once, then the nerve `EndWait`, which is where the game does all that follows a movie (next stage, wipe, music, sounds, pointer, Mario). Their flags are set when they begin. From the moment the file is opened; not in the short black before it, which waits for the music to fade |
+| The camera that shows a galaxy first (`GameSceneScenarioOpeningCameraState`) | as with the game's own A |
+| The flight into a galaxy (`ScenarioStarter`) | as with the game's own A. Mario then stands where he begins; watched, he comes out of the flight with a small jump |
+
+The game has skips of its own, and they stay: A for the last two when the stage was visited before, A for the movie FinalBattle when its stage was.
+There is no general "seen before".
+
+### Steps 2 and 3, not built
+
+They wait until step 1 has been tried on a console. The rest are demos of `DemoDirector`: those with a table of parts (`DemoExecutor`, `DemoTimeKeeper`),
+and those that an actor starts and ends.
+
+**Jumping to their end is wrong**: flags, switches, places, music and vanishing actors hang on the last step of a named part, on nerves and on the ends of
+animations. Everything in them counts steps, nothing reads a clock. So the plan is to run them fast, undrawn, over a black screen, until they end by themselves.
+
+| demos | set at or near the end |
+|---|---|
+| The prologue (`PrologueDirector`): picture book, letter, arrival | Mario's place and state |
+| Coming back with a star, normal, dome and grand stars (`StorySequenceExecutor`, `StarReturnDemoStarter`) | flags and what comes next, by the sequence and after the demo; a result window in the middle; often a save |
+| Rosetta and the butler explain; the lectures about domes, travel and star pieces | "explained" flags, some in a part's last step; the star counter |
+| Meeting the Lumas, the red star, the blue Luma (`RunawayTico`, `RosettaDemoHeavensDoor`, `Tico`) | flags, the camera, music, switches, actors that go |
+| Galaxies that open (`TicoGalaxy`, `SurprisedGalaxy`, `MiniatureGalaxy`, Rosetta) | "open" flags |
+| Bosses | places, the start of the fight, music, the star |
+| People and things: rabbits, penguins, the hungry Luma, the elevator, things that appear | places, switches |
+
+Where running fast isn't enough:
+
+- **Talks, the book, letters, Rosetta's monologue, result windows** wait for A: the skip has to press it. Never at a choice.
+- **Sound:** effects and voices have to be quiet, and the music after it must be the right one.
+- **Files, changes of the stage, saves** need their real time.
+- A demo that hasn't ended after a set number of steps goes on at its normal speed.
+
+**Never skipped:** races, the cleaning, Toads that aim, saves, first-time notices, Mario's transformations, growing plants and ordinary talks are play, or
+short. They run without the black bars of `CinemaFrame` (`DemoDirector::_38`), which is the test for them. The exceptions: the prologue's picture book has no
+bars and is skippable, Rosetta's is a book that the player opened to read. **Left out for now:** getting a star, which is short and has the save behind it, and
+the staff roll, which goes with its music.
+
 ## Wii parts the game no longer has
 
 Card D09. All of it is cut by patches in `port/patches/` (`GXB_PORT`), and none of its files are loaded.
@@ -241,6 +298,15 @@ It is points, lines and a few faces through one vertex program of 29 instruction
 own: 440 KB of vertices are in the block that is the driver's vertex ring afterwards (`frame.ring`), and the words of a picture in the last
 5 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
 says how many pictures there were and what the CPU needed for one ("loading screen:"). The limit is 1 ms.
+
+**Music.** While the files are checked, `src/hw/loading_music.cpp` plays `LOADING.GXM` from beside `default.xbe`: it fades in, begins anew when
+it is over, and fades out in 0.7 s when the check ends or is skipped, before the dive. Any other start is silent, since it is over too soon.
+Without the file the check is silent too, which is no error. To use a song of your own: `python3 tools/loading_music.py SONG.wav LOADING.GXM`,
+and copy it there. The settings' music volume counts, and at 0 the file isn't even opened. At 100 it plays 10 dB below full scale.
+
+It is Xbox ADPCM at the song's own rate; 48,000 Hz is what the chip plays unchanged. The disk writes it straight into a ring of 504 KB in the
+game's sample memory, which is empty until the game starts, in rows of 252 KB: one every 4.8 s, so that the check loses little time. The two
+voices are off and the ring is cleared before the game's sound begins.
 
 Tests, the sound test, the cache test and the live screen keep the first version. So does a start without memory for the game. No characters,
 logos, music or fonts from Nintendo or Microsoft.

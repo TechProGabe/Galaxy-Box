@@ -23,6 +23,7 @@ set(GXB_HOST_REPLACED
   src/hw/mem.cpp=src/host/pools.cpp
   src/hw/mem_cache_test.cpp=none
   src/hw/string.c=none  # Linux has its own
+  src/hw/loading_music.cpp=none
   src/hw/splash.cpp=none  # src/port/splash/ has the picture
   src/hw/string_test.cpp=none
   src/hw/pack.cpp=src/host/pack.cpp

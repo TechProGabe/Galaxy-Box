@@ -142,7 +142,9 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title can't be heard, or the sound chip refused a voice;
 - the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
-  slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
+  slow chip, silent drive, damage, no movie at all, skipped at any moment; or a skipped one leaves its memory, a voice or a subtitle behind
+  (`movie.py`, `movie.cpp`);
+- in a developer build: a galaxy's first camera and flight, skipped with Start, leave other actors, places or memory than watched;
 - in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
   loaded, or a file is loaded while a scene runs (`[late]` in the log);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
@@ -266,9 +268,11 @@ console doesn't do that: there it would go wrong now and then.
 difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
 
 **The heaps.** On a console a new object lies where the last scene had something, and a member that no constructor sets has a plausible number in it.
-`python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15` plays a stage with all that the heaps give out full
+`python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15 --out <DIR>` plays a stage with all that the heaps give out full
 of `dd`, of 0 and of 100.0, and compares the state hashes. `--find 3` then looks for up to three members behind a difference: who made the object, and at which
 offset in it. That is some ten rounds of three runs for each.
+A value with which the game crashes is an answer too: it says which, how the run ended and the last lines of its log. What each run gave is in DIR as soon as it
+ends, and the same command again plays only what is missing. `--jobs 1` for a computer that is busy.
 
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.
 
