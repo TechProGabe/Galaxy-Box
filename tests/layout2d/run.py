@@ -26,7 +26,8 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "nv2a")]
 import parse_petari  # noqa: E402
 import png  # noqa: E402
 
-CHECKED = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-sanitize=vptr,function,alignment"]
+# Not `enum`: the game stores a file's numbers as GX's enumerations before anyone looks at them. The GX layer has to cope.
+CHECKED = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-fno-sanitize=vptr,function,alignment,enum"]
 # Not these: the ROM font needs the console's, the archive accessor needs the archives (S06), the last needs JKernel.
 LEFT_OUT = {"ut_RomFont", "lyt_arcResourceAccessor", "J2DManage"}
 GAME = ["src/Game/Screen/CustomTagProcessor.cpp", "src/Game/Screen/ReplaceTagProcessor.cpp",

@@ -2,9 +2,13 @@
  *
  * Draws made-up layouts through the game's classes, the GX layer and the driver on tests/nv2a's chip, and compares the
  * picture with reference.h. run.py builds and runs this; tests can be named on the command line. */
+#include <execinfo.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <chrono>
 #include <csetjmp>
+#include <csignal>
 #include <random>
 
 #include "../nv2a/chip.h"
@@ -209,9 +213,11 @@ void draw(Machine& m, const files::Layout& l, const std::string& name, bool wide
 void both(Machine& m, const files::Layout& l, const std::string& name, int allowed = 3) {
     draw(m, l, name + "_4x3", false, allowed), draw(m, l, name + "_16x9", true, allowed);
 }
+const char* const kNotes[] = {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing"};
+uint32_t noted[7];                                   /* before this test; the counts are never set back */
 void unknown_nothing() {
-    for (const char* n : {"tex_unknown", "tex_no_pixels", "tex_repeat", "tev_fallback", "vp_error", "bad_vertex", "vertex_missing"})
-        if (gx::gx_note_count(n)) printf("%s\n", n), rec::fail("the GX layer couldn't draw something as told");
+    for (int i = 0; i < 7; i++)
+        if (gx::gx_note_count(kNotes[i]) != noted[i]) printf("%s\n", kNotes[i]), rec::fail("the GX layer couldn't draw something as told");
 }
 
 /* ---- descriptions ---- */
@@ -664,7 +670,14 @@ struct Exact {
     explicit Exact(const std::vector<uint8_t>& v) : p((uint8_t*)malloc(v.size())) { memcpy(p, v.data(), v.size()); }
     ~Exact() { free(p); }
 };
+void too_long(int) {                                 /* a file that keeps the game busy for ever */
+    void* at[40];
+    backtrace_symbols_fd(at, backtrace(at, 40), 1);
+    printf("FAILED: a broken file takes for ever\n"), fflush(stdout);
+    _exit(1);
+}
 void broken() {
+    signal(SIGALRM, too_long);
     Machine m(false);
     m.c.m.on_draw = nullptr;
     files::Layout page = text_page(m.art);
@@ -704,7 +717,7 @@ void broken() {
     const auto attempt = [&](int which, const std::vector<uint8_t>& bad) {
         const std::vector<uint8_t>* f[3] = {good[0], good[1], good[2]};
         f[which] = &bad;
-        stopped.clear();
+        stopped.clear(), alarm(5);
         if (run(f)) { counts[which].opened++; return; }
         counts[which].refused++;
         CHECK(!stopped.empty());
@@ -754,7 +767,7 @@ void broken() {
     std::vector<uint8_t> other = fresh.corner->tpl, bare = fresh.corner->tpl;
     other[0]++, bare[bare.size() - 64]++;
     texture("corner.tpl", nullptr), texture("corner.tpl", other.data()), texture("corner.tpl", bare.data());
-    may_stop = false;
+    may_stop = false, alarm(0);
 }
 
 /* ---- what a full menu costs ---- */
@@ -850,6 +863,7 @@ int main(int argc, char** argv) {
         if (!run) continue;
         printf("%s\n", t.name);
         fflush(stdout);
+        for (int i = 0; i < 7; i++) noted[i] = gx::gx_note_count(kNotes[i]);
         t.f();
     }
     printf("all passed\n");

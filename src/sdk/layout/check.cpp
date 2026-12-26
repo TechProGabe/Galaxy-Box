@@ -54,6 +54,11 @@ private:
     const char* fault_ = nullptr;
 };
 
+// The game's sine brings an angle into range by taking whole turns off one at a time, so it never comes back from an infinite
+// one. A million is far more than files use, and quick enough.
+bool small(f32 v) { return v > -1e6f && v < 1e6f; }
+constexpr u32 kRotate = __builtin_offsetof(lyt::TexSRT, rotate) / sizeof(f32);
+
 // The header that layouts, animations and fonts share. Gives the place of the first block.
 uint32_t open(File& f, uint32_t signature) {
     const ut::BinaryFileHeader& h = *f.at<ut::BinaryFileHeader>(0);
@@ -91,12 +96,20 @@ struct Layout {
         f.text(entries + f.at<res::Texture>(entries + index * sizeof(res::Texture))->nameStrOffset);
     }
 
+    void turns(uint64_t at, uint32_t count) {
+        for (uint32_t i = 0; i < count && f.good(); ++i) f.need(small(f.at<lyt::TexSRT>(at, count)[i].rotate), "a texture turned without end", at);
+    }
+
     void material(uint32_t index) {
         const res::MaterialList& list = *f.at<res::MaterialList>(materials);
         f.need(materials && index < list.materialNum, "a pane with a material that isn't there", materials);
         const uint64_t at = uint64_t{materials} + *f.at<u32>(uint64_t{materials} + sizeof(list) + index * sizeof(u32));
         const res::MaterialResourceNum n = f.at<res::Material>(at)->resNum;
         const uint32_t maps = n.GetTexMapNum();
+        // The counts have room for more than the GPU has. Material::SetupGX goes by them.
+        f.need(maps <= GX_MAX_TEXMAP && n.GetTexSRTNum() <= 10 && n.GetTexCoordGenNum() <= GX_MAX_TEXCOORD &&
+                   n.GetTevStageNum() <= GX_MAX_TEVSTAGE && n.GetIndTexStageNum() <= 4 && n.GetIndTexSRTNum() <= 3,
+               "a material with more parts than the GPU has", at);
         const uint32_t bytes =
             maps * sizeof(res::TexMap) + n.GetTexSRTNum() * sizeof(lyt::TexSRT) + n.GetTexCoordGenNum() * sizeof(lyt::TexCoordGen) +
             n.GetChanCtrlNum() * sizeof(lyt::ChanCtrl) + n.GetMatColNum() * sizeof(GXColor) +
@@ -104,7 +117,13 @@ struct Layout {
             n.GetIndTexStageNum() * sizeof(lyt::IndirectStage) + n.GetTevStageNum() * sizeof(lyt::TevStage) +
             n.HasAlphaCompare() * sizeof(lyt::AlphaCompare) + n.HasBlendMode() * sizeof(lyt::BlendMode);
         f.at<uint8_t>(at + sizeof(res::Material), bytes);
-        const uint64_t coordinates = at + sizeof(res::Material) + maps * sizeof(res::TexMap) + n.GetTexSRTNum() * sizeof(lyt::TexSRT);
+        const uint64_t moves = at + sizeof(res::Material) + maps * sizeof(res::TexMap);
+        const uint64_t coordinates = moves + n.GetTexSRTNum() * sizeof(lyt::TexSRT);
+        const uint64_t bends = at + sizeof(res::Material) + bytes - n.HasBlendMode() * sizeof(lyt::BlendMode) -
+                               n.HasAlphaCompare() * sizeof(lyt::AlphaCompare) - n.GetTevStageNum() * sizeof(lyt::TevStage) -
+                               n.GetIndTexStageNum() * sizeof(lyt::IndirectStage) - n.GetIndTexSRTNum() * sizeof(lyt::TexSRT);
+        turns(moves, n.GetTexSRTNum());
+        turns(bends, n.GetIndTexSRTNum());
         for (uint32_t i = 0; i < n.GetTexCoordGenNum() && f.good(); ++i) {
             const lyt::TexCoordGen& c = *f.at<lyt::TexCoordGen>(coordinates + i * sizeof(lyt::TexCoordGen));
             // Material::SetupGX notes which of ten matrices it needs.
@@ -210,7 +229,13 @@ void check_target(File& f, uint64_t at, uint32_t kind, uint32_t files) {
     } else if (kind == 'RLVI') {
         f.at<res::StepKey>(keys, t.keyNum);
     } else {
-        f.at<res::HermiteKey>(keys, t.keyNum);
+        const res::HermiteKey* const key = f.at<res::HermiteKey>(keys, t.keyNum);
+        if ((kind != 'RLTS' && kind != 'RLIM') || t.target != kRotate) return;
+        for (uint32_t i = 0; i < t.keyNum && f.good(); ++i) {
+            f.need(small(key[i].value) && small(key[i].slope) && small(key[i].frame), "a texture turned without end", keys);
+            // Two keys may share a frame: that is a jump. The game divides by any other distance.
+            f.need(!i || key[i].frame == key[i - 1].frame || key[i].frame - key[i - 1].frame > 1e-3f, "keys out of order", keys);
+        }
     }
 }
 
@@ -245,6 +270,15 @@ void check_animation(File& f) {
 
 uint32_t offset(const void* pointer) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer)); }
 
+// Rebuild() makes pointers of the offsets in a block by the block's kind, so what the lists name must be such a block.
+void is_block(File& f, uint32_t body, uint32_t kind) {
+    const ut::BinaryFileHeader& h = *f.at<ut::BinaryFileHeader>(0);
+    Block b = {};
+    for (uint32_t i = 0; i < h.dataBlocks && f.good() && next(f, b, i == 0, h.headerSize); ++i)
+        if (b.kind == kind && b.at + sizeof(ut::BinaryBlockHeader) == body) return;
+    f.fail("an offset to a part that isn't one", body);
+}
+
 void check_font(File& f) {
     const uint32_t start = open(f, 'RFNT');
     const ut::BinaryFileHeader& h = *f.at<ut::BinaryFileHeader>(0);
@@ -252,7 +286,6 @@ void check_font(File& f) {
     f.need(h.dataBlocks >= 2, "a font without its parts", 14);
     uint32_t info_at = 0;
     Block b = {};
-    // Rebuild() makes pointers of the offsets in every block, wanted or not.
     for (uint32_t i = 0; i < h.dataBlocks && f.good() && next(f, b, i == 0, start); ++i) {
         const uint32_t body = b.at + sizeof(ut::BinaryBlockHeader);
         switch (b.kind) {
@@ -268,6 +301,7 @@ void check_font(File& f) {
     const ut::FontInformation& info = *f.at<ut::FontInformation>(info_at);
 
     const uint32_t glyphs_at = offset(info.pGlyph);
+    is_block(f, glyphs_at, 'TGLP');
     const ut::FontTextureGlyph& g = *f.at<ut::FontTextureGlyph>(glyphs_at);
     f.need(g.sheetNum && g.sheetRow && g.sheetLine && g.sheetWidth && g.sheetHeight, "sheets without a size", glyphs_at);
     f.need(g.sheetSize == gxb::kTextureRecord, "sheets that were not converted", glyphs_at);
@@ -281,6 +315,7 @@ void check_font(File& f) {
     // The lists can't be longer than the file has blocks, or they go in circles.
     uint32_t left = h.dataBlocks;
     for (uint32_t at = offset(info.pWidth); at && f.good(); --left) {
+        is_block(f, at, 'CWDH');
         const ut::FontWidth& w = *f.at<ut::FontWidth>(at);
         f.need(left, "a list without an end", at);
         f.need(w.indexBegin <= w.indexEnd, "a range that ends before it begins", at);
@@ -289,6 +324,7 @@ void check_font(File& f) {
     }
     left = h.dataBlocks;
     for (uint32_t at = offset(info.pMap); at && f.good(); --left) {
+        is_block(f, at, 'CMAP');
         const ut::FontCodeMap& m = *f.at<ut::FontCodeMap>(at);
         f.need(left, "a list without an end", at);
         f.need(m.ccodeBegin <= m.ccodeEnd, "a range that ends before it begins", at);
