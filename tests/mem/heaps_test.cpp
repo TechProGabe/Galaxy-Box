@@ -242,7 +242,7 @@ bool inside(const JKRHeap* heap, int arena) {
 struct Watched : JKRDisposer {
     Watched* peer = nullptr;
     JKRHeap* where = JKRHeap::findFromRoot(this);
-    u8 room[90000];
+    u8 room[100100];  // more than test_beside can leave free in a full heap
     static int gone;
     ~Watched() {
         ++gone;
@@ -265,6 +265,7 @@ void test_beside(HeapMemoryWatcher* watcher) {
         while (JKRHeap::findFromRoot(block) == heap);
         CHECK(left < 100000 + 32 && heap->getFreeSize() == left);
         CHECK(JKRHeap::findFromRoot(block) == other && before - other->getFreeSize() >= 100000 && before - other->getFreeSize() < 100064);
+        CHECK(static_cast<s32>(sizeof(Watched)) > left);  // or it stays, and rightly
         Watched* const over = new (heap, 4) Watched;
         CHECK(over->where == other);
         Watched* const home = new (other, 4) Watched;

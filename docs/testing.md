@@ -15,6 +15,8 @@
 It is a Linux program, so on Windows it runs in WSL2 and on a Mac in Docker, where 32-bit x86 is emulated and slow. That's
 fine: CI runs it for every batch of merges to `dev`, and nobody needs it to build or test an XBE.
 
+One small program of that kind, the game's heaps on our arenas (`tests/mem/heaps_test.cpp`), also runs on a Mac without any of this: `tests/mem/run32.cpp` puts its code through the made-up console's processor, with a handful of C library functions of its own. It takes about 10 seconds.
+
 32-bit so pointers and structs match the Xbox. Same game code and port layer; `src/hw/` is swapped for a Linux version, and the renderer
 records GX calls instead of drawing. With a made-up pack it runs in CI. With the owner's real pack it runs whole
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
