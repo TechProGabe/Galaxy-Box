@@ -52,6 +52,8 @@ def replaced(folder):
     texts = {
         J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\b[^{]*\{.*?\n\};", narrow, t, flags=re.S),
         J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm(?!VtxColorIndex)\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        # The game asks whether a pointer is one by its size.
+        J3D / "J3DGraphBase/J3DMaterial.hpp": lambda t: t.replace("reinterpret_cast< uintptr_t >(mMaterialAnm) < 0xC0000000 ? mMaterialAnm : nullptr", "mMaterialAnm"),
         J3D / "JKernel/JKRDvdRipper.hpp": lambda t: t.replace("unsigned long", "unsigned int").replace("RAM(long", "RAM(int"),
         ROOT / "include/gxb/mem.h": lambda t: t.replace("(void*)(uintptr_t)(physical | GXB_MEM_CACHED_BASE)", "(void*)(gxb_test_memory + physical)")
         .replace("static inline uint32_t gxb_gpu_address", '#ifdef __cplusplus\nextern "C"\n#else\nextern\n#endif\nuintptr_t gxb_test_memory;\nstatic inline uint32_t gxb_gpu_address'),
