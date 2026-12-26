@@ -662,8 +662,9 @@ archives LayoutData BrosButton
   layout $ buttons=BrosButton:BoxBButton
   move @button panes=BrosButton
 archives LayoutData MiiSelect
-  layout $ pictures=PicArrowL,PicArrowR texts=TxtName,TxtPage font=MiiFont26
+  layout $ panes=Mii01,Mii02,Mii03,Mii04,Mii05,Mii06,Mii07,Mii08,Mii09,Mii10,Mii11,Mii12,Mii13,Mii14,Mii15,Mii16 buttons=Left:PicArrowL,Right:PicArrowR texts=TxtName,TxtPage font=MiiFont26
   move Appear Wait PreviousMii NextMii End
+  move @button panes=Left,Right
 archives LayoutData MiiIcon
   layout $ pictures=ShaMii,PicMiiShine buttons=MarioIcon:PicMario,MiiIcon:PicMii
   move Character Hide @button
