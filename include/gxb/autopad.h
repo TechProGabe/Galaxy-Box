@@ -31,6 +31,11 @@ int gxb_autopad_runs(void);                           // a scene runs: nothing i
 
 // Where the game is, for a line in the log: "<stage>:<scenario>, step 512, after <stage>:<scenario>". Gives a number of its own for each scene
 unsigned gxb_autopad_where(char* text, unsigned size);
+void gxb_autopad_begins(const char* stage, int scenario);  // a scene runs from this step on
+
+// The state of this thread's floating point units, for such a line: control and tag word of the old one, MXCSR of the new one. What MMX
+// or an interrupt left behind is in the tags, ffff if there is nothing. 1: the modes are as gxb_float_mode_set made them
+int gxb_autopad_float(unsigned* control, unsigned* tags, unsigned* sse);
 
 // For the game's file loader: something is about to be read from the disk. While a scene runs that makes the picture wait, so it is
 // logged: "[late] <stage> <file>" (docs/memory.md, "What loads when"). Any thread

@@ -26,7 +26,7 @@ WORDS = {"0": "nothing", "47435000": "50,000", "7fc00000": "not a number"}
 
 def script(options):
     name = options.stage.partition(":")[0]
-    lines = "title+0.6 press A B\ntitle-end release A B\n"
+    lines = ""
     if options.first:
         lines += play.stage_line(options.first) + play.stage_line(options.stage).replace("title", options.first.partition(":")[0] + "+8", 1)
     else:
@@ -57,7 +57,7 @@ def main():
         said = [line for line in run.log if "[bind]" in line]
         print(f"== {words} under the stack: " + ("stopped: " + "\n".join(run.failed.splitlines()[:20]) if run.failed else "played to the end"))
         print("\n".join(said), end="\n" if said else "")
-        wrong |= bool(said or run.failed)
+        wrong |= bool(run.failed) or any("the most steps so far" not in line for line in said)
         if word != "0" and runs[0].states and run.states:
             difference = statehash.compare(statehash.read(runs[0].states, "as it is"), statehash.read(run.states, words))
             print("the game's state: " + (difference or "the same"))

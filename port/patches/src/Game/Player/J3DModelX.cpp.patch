@@ -7,7 +7,7 @@ diff --git a/src/Game/Player/J3DModelX.cpp b/src/Game/Player/J3DModelX.cpp
  #include <revolution/gd.h>
 +#ifdef GXB_PORT
 +#include "gxb/gpu.h"
-+void gxbDrawsMaterial(const J3DModelData* data, J3DMaterial* material);  // J3DPacket.cpp
++void gxbDrawsMaterial(const J3DModel* model, const J3DMaterial* material);  // J3DPacket.cpp
 +#endif
  
  class J3DMtxBuffer2 : public J3DMtxBuffer {
@@ -17,7 +17,7 @@ diff --git a/src/Game/Player/J3DModelX.cpp b/src/Game/Player/J3DModelX.cpp
      J3DShapePacket* packet = model ? model->getShapePacket(material->getShape()->getIndex()) : getShapePacket(material->getShape()->getIndex());
      j3dSys.setMatPacket(matPacket);
 +#ifdef GXB_PORT
-+    gxbDrawsMaterial(mModelData, material);
++    gxbDrawsMaterial(this, material);
 +#endif
      matPacket->callDL();
  
