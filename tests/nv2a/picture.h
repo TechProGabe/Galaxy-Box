@@ -59,7 +59,7 @@ struct Screen {
         Chip* c;
         uint32_t offset, format, address, control0, control1, filter, rect;
         int kind() const { return format >> 8 & 0xFF; }
-        bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1F || k == 0x20; }
+        bool linear() const { const int k = kind(); return k == 0x11 || k == 0x12 || k == 0x13 || k == 0x17 || k == 0x1B || k == 0x1D || k == 0x1F || k == 0x20; }
         uint32_t w(int l) const { const uint32_t v = linear() ? rect >> 16 : 1u << (format >> 20 & 15) >> l; return v ? v : 1; }
         uint32_t h(int l) const { const uint32_t v = linear() ? rect & 0xFFFF : 1u << (format >> 24 & 15) >> l; return v ? v : 1; }
         int levels() const { return format >> 16 & 15; }
@@ -108,7 +108,7 @@ struct Screen {
             case 0x28: case 0x17: return {{(v & 255) / 255.0, (v >> 8) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};
             case 0x01: case 0x1B: return {{v / 255.0, v / 255.0, v / 255.0, v / 255.0}};
             case 0x02: return {{(v >> 10 & 31) / 31.0, (v >> 5 & 31) / 31.0, (v & 31) / 31.0, (double)(v >> 15)}};
-            case 0x04: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
+            case 0x04: case 0x1D: return {{(v >> 8 & 15) / 15.0, (v >> 4 & 15) / 15.0, (v & 15) / 15.0, (v >> 12) / 15.0}};
             case 0x05: case 0x11: return c565(v);
             case 0x06: case 0x12: return argb(v);
             case 0x1A: case 0x20: return {{(v & 255) / 255.0, (v & 255) / 255.0, (v & 255) / 255.0, (v >> 8) / 255.0}};

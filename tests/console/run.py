@@ -237,7 +237,7 @@ def main():
         temp = Path(folder)
         painter = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-ffp-contract=off", "-Wall",
                    "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src", HERE / "test_painter.cpp", HERE / "painter.cpp",
-                   "-o", temp / "test_painter"]
+                   HERE / "second.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp", *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp")), "-o", temp / "test_painter"]
         cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
                HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
         divide = [cxx, "-std=c++20", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pthread", HERE / "test_divide.cpp", HERE / "xbox" / "cpu.cpp",
