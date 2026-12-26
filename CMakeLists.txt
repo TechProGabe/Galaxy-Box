@@ -28,6 +28,11 @@ set(GXB_START_GAME 0)
 if("$ENV{GXB_START_GAME}")
   set(GXB_START_GAME 1)
 endif()
+# The same for the cache-mode test (docs/first-boot.md): GXB_CACHE_TEST=1 python3 tools/build.py
+set(GXB_CACHE_TEST 0)
+if("$ENV{GXB_CACHE_TEST}")
+  set(GXB_CACHE_TEST 1)
+endif()
 
 file(GLOB_RECURSE GXB_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/*.c src/*.cpp)
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/host/")
@@ -91,7 +96,8 @@ add_executable(galaxybox ${GXB_WITH_LTO})
 target_compile_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
-set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME})
+set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
+  GXB_CACHE_TEST=${GXB_CACHE_TEST})
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.
 add_custom_target(gxb_build_id

@@ -44,27 +44,6 @@ extern "C" void gxb_log_stub(const char* name);  // src/hw/main.cpp
 extern "C" {
 
 
-// --- S03: memory and caches (18) ---
-
-GXB_STUB(DCFlushRange) void DCFlushRange(void*, u32) { said_DCFlushRange(); }
-GXB_STUB(DCInvalidateRange) void DCInvalidateRange(void*, u32) { said_DCInvalidateRange(); }
-GXB_STUB(DCStoreRange) void DCStoreRange(void*, u32) { said_DCStoreRange(); }
-GXB_STUB(DCStoreRangeNoSync) void DCStoreRangeNoSync(void*, u32) { said_DCStoreRangeNoSync(); }
-GXB_STUB(DCZeroRange) void DCZeroRange(void*, u32) { said_DCZeroRange(); }
-GXB_STUB(LCDisable) void LCDisable() { said_LCDisable(); }
-GXB_STUB(LCEnable) void LCEnable() { said_LCEnable(); }
-GXB_STUB(MEMAllocFromAllocator) void* MEMAllocFromAllocator(MEMAllocator*, u32) { said_MEMAllocFromAllocator(); return nullptr; }
-GXB_STUB(MEMFreeToAllocator) void MEMFreeToAllocator(MEMAllocator*, void*) { said_MEMFreeToAllocator(); }
-GXB_STUB(OSGetArenaHi) void* OSGetArenaHi() { said_OSGetArenaHi(); return nullptr; }
-GXB_STUB(OSGetArenaLo) void* OSGetArenaLo() { said_OSGetArenaLo(); return nullptr; }
-GXB_STUB(OSGetMEM2ArenaHi) void* OSGetMEM2ArenaHi() { said_OSGetMEM2ArenaHi(); return nullptr; }
-GXB_STUB(OSGetMEM2ArenaLo) void* OSGetMEM2ArenaLo() { said_OSGetMEM2ArenaLo(); return nullptr; }
-GXB_STUB(OSInitAlloc) void* OSInitAlloc(void* arg0, void*, int) { said_OSInitAlloc(); return arg0; }  // the start of what is left; the game uses its own heaps
-GXB_STUB(OSProtectRange) void OSProtectRange(u32, void*, u32, u32) { said_OSProtectRange(); }
-GXB_STUB(OSSetArenaHi) void OSSetArenaHi(void*) { said_OSSetArenaHi(); }
-GXB_STUB(OSSetArenaLo) void OSSetArenaLo(void*) { said_OSSetArenaLo(); }
-GXB_STUB(OSSetMEM2ArenaHi) void OSSetMEM2ArenaHi(void*) { said_OSSetMEM2ArenaHi(); }
-
 // --- S04: threads, messages, alarms, time (43) ---
 
 GXB_STUB(OSCancelAlarm) void OSCancelAlarm(OSAlarm*) { said_OSCancelAlarm(); }
@@ -209,7 +188,7 @@ GXB_STUB(__DSP_remove_task) void __DSP_remove_task(DSPTaskInfo*) { said___DSP_re
 
 GXB_STUB(WENCGetEncodeData) s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { said_WENCGetEncodeData(); return 0; }
 
-// --- I02: Remote and Nunchuk (22) ---
+// --- I02: Remote and Nunchuk (21) ---
 
 GXB_STUB(KPADInit) void KPADInit() { said_KPADInit(); }
 GXB_STUB(KPADRead) s32 KPADRead(s32, KPADStatus*, u32) { said_KPADRead(); return 0; }
@@ -226,7 +205,6 @@ GXB_STUB(WPADControlSpeaker) s32 WPADControlSpeaker(s32, u32, WPADCallback) { sa
 GXB_STUB(WPADDisconnect) void WPADDisconnect(s32) { said_WPADDisconnect(); }
 GXB_STUB(WPADGetSensorBarPosition) u8 WPADGetSensorBarPosition() { said_WPADGetSensorBarPosition(); return 0; }
 GXB_STUB(WPADGetSpeakerVolume) u8 WPADGetSpeakerVolume() { said_WPADGetSpeakerVolume(); return 0; }
-GXB_STUB(WPADGetWorkMemorySize) u32 WPADGetWorkMemorySize() { said_WPADGetWorkMemorySize(); return 0; }
 GXB_STUB(WPADIsSpeakerEnabled) BOOL WPADIsSpeakerEnabled(s32) { said_WPADIsSpeakerEnabled(); return 0; }
 GXB_STUB(WPADRegisterAllocator) void WPADRegisterAllocator(WPADAlloc, WPADFree) { said_WPADRegisterAllocator(); }
 GXB_STUB(WPADSendStreamData) s32 WPADSendStreamData(s32, void*, u16) { said_WPADSendStreamData(); return WPAD_ERR_NO_CONTROLLER; }

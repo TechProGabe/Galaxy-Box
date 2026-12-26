@@ -1,7 +1,44 @@
 diff --git a/src/JSystem/JKernel/JKRHeap.cpp b/src/JSystem/JKernel/JKRHeap.cpp
 --- a/src/JSystem/JKernel/JKRHeap.cpp
 +++ b/src/JSystem/JKernel/JKRHeap.cpp
-@@ -295,27 +295,27 @@ JKRErrorHandler JKRHeap::setErrorHandler(JKRErrorHandler errorHandler) {
+@@ -1,6 +1,6 @@
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include "JSystem/JUtility/JUTException.hpp"
+-#include <revolution/os/OSBootInfo.h>
++#include <gxb/mem.h>
+ 
+ JKRHeap* JKRHeap::sSystemHeap;
+ JKRHeap* JKRHeap::sCurrentHeap;
+@@ -74,7 +74,7 @@ bool JKRHeap::initArena(char** memory, u32* size, int maxHeaps) {
+     }
+ 
+     arenaStart = OSInitAlloc(arenaLo, arenaHi, maxHeaps);
+-    OSBootInfo* code = (OSBootInfo*)OSPhysicalToCached(0);
++    void* code = arenaLo;  // GXB: no Wii boot info; nothing reads these two
+     ramStart = (void*)(((u32)arenaStart + 31) & 0xFFFFFFE0);
+     ramEnd = (void*)((u32)arenaHi & 0xFFFFFFE0);
+ 
+@@ -82,7 +82,7 @@ bool JKRHeap::initArena(char** memory, u32* size, int maxHeaps) {
+     JKRHeap::mCodeEnd = ramStart;
+     JKRHeap::mUserRamStart = ramStart;
+     JKRHeap::mUserRamEnd = ramEnd;
+-    JKRHeap::mMemorySize = code->memorySize;
++    JKRHeap::mMemorySize = (u32)arenaHi - (u32)arenaLo;
+ 
+     OSSetArenaLo(ramEnd);
+     OSSetArenaHi(ramEnd);
+@@ -121,7 +121,9 @@ void* JKRHeap::alloc(u32 size, int align, JKRHeap* pHeap) {
+ }
+ 
+ void* JKRHeap::alloc(u32 size, int align) {
+-    return do_alloc(size, align);
++    void* ptr = do_alloc(size, align);
++    gxbHeapAllocated(this);
++    return ptr;
+ }
+ 
+ void JKRHeap::free(void* pData, JKRHeap* pHeap) {
+@@ -295,27 +297,27 @@ JKRErrorHandler JKRHeap::setErrorHandler(JKRErrorHandler errorHandler) {
      return prev;
  }
  

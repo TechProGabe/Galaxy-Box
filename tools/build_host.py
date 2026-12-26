@@ -21,7 +21,6 @@ import sys
 import tarfile
 from pathlib import Path
 
-import ledger
 import parse_petari
 import setup
 
@@ -187,20 +186,6 @@ def make_mirror():
 
 # --- the program -----------------------------------------------------------------------------------
 
-def write_if_changed(path, text):
-    if not path.exists() or path.read_text(encoding="utf-8") != text:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8", newline="\n")
-
-
-def budget_table(lines):
-    """port/ledger.toml for src/host/pools.cpp: the index of each line's parent, or -1."""
-    ids = [line["id"] for line in lines]
-    rows = [f'GXB_HOST_BUDGET("{line["id"]}", "{line["kind"]}", {line["budget_kib"]}u * 1024u, '
-            f'{ids.index(line.parent) if line.parent else -1})' for line in lines]
-    return "// Written by tools/build_host.py from port/ledger.toml.\n" + "\n".join(rows) + "\n"
-
-
 def run(command):
     result = subprocess.run([str(c) for c in command], cwd=REPO)
     if result.returncode:
@@ -268,7 +253,6 @@ def build(asan=False, clean=False, jobs=None, verbose=False, mirror_only=False):
         setup.remove_tree(folder)
     folder.mkdir(parents=True, exist_ok=True)
     stamp.write_text(wanted, encoding="utf-8")
-    write_if_changed(folder / "generated" / "gxb_host_budgets.inc", budget_table(ledger.load(REPO / "port" / "ledger.toml")))
     run([cmake, "-S", REPO, "-B", folder, "-G", "Ninja", *(f"-D{k}={v}" for k, v in settings.items()),
          *([] if verbose else ["--log-level=NOTICE"])])
     run([cmake, "--build", folder, *(["--parallel", str(jobs)] if jobs else []), *(["--verbose"] if verbose else [])])
@@ -324,6 +308,6 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (setup.SetupError, ledger.LedgerError, OSError) as error:
+    except (setup.SetupError, OSError) as error:
         print(f"build_host: {error}", file=sys.stderr)
         sys.exit(getattr(error, "exit_code", 1))

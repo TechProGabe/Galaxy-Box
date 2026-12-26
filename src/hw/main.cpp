@@ -13,6 +13,7 @@
 #include "gxb/clock.h"
 #include "gxb/crash.h"
 #include "gxb/log.h"
+#include "gxb/mem.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "port/splash_simple.h"
@@ -28,16 +29,15 @@ extern "C" void gxb_log_stub(const char* name) { gxb_log("stub: %s", name); }
 
 namespace {
 
-// --- SEAM S03: memory ----------------------------------------------------------------------------
-// S03 takes and holds everything above 64 MB. This only reports what the kernel gives us.
-uint32_t log_memory(const char* when) {
+// --- memory --------------------------------------------------------------------------------------
+// The kernel's own figures. On a 128 MB console they include what gxb_mem_hold() took; gxb_mem_report() leaves that out.
+void log_memory(const char* when) {
     MM_STATISTICS stats = {};
     stats.Length = sizeof stats;
-    if (MmQueryStatistics(&stats) < 0) return 0;
+    if (MmQueryStatistics(&stats) < 0) return;
     gxb_log("memory %s: %lu KB total, %lu KB free, image %lu KB, stacks %lu KB, pool %lu KB, cache %lu KB", when,
              stats.TotalPhysicalPages * 4, stats.AvailablePages * 4, stats.ImagePagesCommitted * 4,
              stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
-    return stats.TotalPhysicalPages / 256;
 }
 
 // --- SEAM S08: video -----------------------------------------------------------------------------
@@ -92,6 +92,8 @@ bool open_video() {
         device = nullptr;
         return false;
     }
+    gxb_mem_note("push", "push buffer", 512 * 1024);
+    gxb_mem_note("video", "two color buffers", 2 * 640 * 480 * 4);
     snprintf(video_text, sizeof video_text, "480%c %u Hz", mode.Flags & D3DPRESENTFLAG_PROGRESSIVE ? 'p' : 'i',
              mode.RefreshRate);
     refresh_hz = mode.RefreshRate;
@@ -102,6 +104,8 @@ bool open_video() {
 
 gxb::SplashState screen = {"", 0, "v" GXB_BUILD_ID, 0, 0, nullptr};
 
+gxb::SplashTarget pictures[2];  // where Direct3D's two color buffers are
+
 // Draws the loading screen and waits until it is showing. Returns the CPU time spent drawing, in microseconds.
 uint32_t show_screen() {
     IDirect3DSurface8* back = nullptr;
@@ -109,7 +113,12 @@ uint32_t show_screen() {
     D3DLOCKED_RECT locked;
     back->LockRect(&locked, nullptr, 0);
     uint64_t start = gxb_time_ns();
-    gxb::splash_draw({static_cast<uint32_t*>(locked.pBits), 640, 480, static_cast<uint32_t>(locked.Pitch)}, screen);
+    gxb::SplashTarget picture = {static_cast<uint32_t*>(locked.pBits), 640, 480, static_cast<uint32_t>(locked.Pitch)};
+    if (picture.pixels != pictures[0].pixels) {
+        pictures[1] = pictures[0];
+        pictures[0] = picture;
+    }
+    gxb::splash_draw(picture, screen);
     uint32_t took = static_cast<uint32_t>((gxb_time_ns() - start) / 1000u);
     back->UnlockRect();
     back->Release();
@@ -119,6 +128,15 @@ uint32_t show_screen() {
     gxb_watchdog_frame();
     gxb_clock_check_display(refresh_hz, gxb_log);
     return took;
+}
+
+// Memory ran out, maybe in the middle of a Direct3D call: writes the message into both buffers with the CPU, so whichever is
+// showing has it, and calls nothing.
+void show_error(const char* text) {
+    screen.error = text;
+    for (const gxb::SplashTarget& picture : pictures) {
+        if (picture.pixels) gxb::splash_draw(picture, screen);
+    }
 }
 
 // Shows a boot step long enough to read, with the bar moving up to it.
@@ -254,6 +272,10 @@ static void run(void*) {
     const bool logging = gxb_log_open();
     gxb_watchdog_start();
     gxb_watchdog_reset_buttons(quit_held);
+    // Before anything else allocates. The code repair right after borrows 72 KB, which then comes from below 64 MB as well.
+    gxb_mem_show(show_error);
+    screen.memory_mb = gxb_mem_hold();
+    gxb_mem_note("system.stack_watchdog", "watchdog", 16 * 1024);
 #if GXB_DEBUG
     const bool clock_test = GetFileAttributesA("D:\\clocktest.txt") != INVALID_FILE_ATTRIBUTES;
     if (clock_test) gxb_code_test_patch(gxb_log);
@@ -270,7 +292,7 @@ static void run(void*) {
 #endif
     gxb_log("kernel %u.%u.%u.%u, hardware flags %08lx, GPU revision %02x", XboxKrnlVersion.Major, XboxKrnlVersion.Minor,
              XboxKrnlVersion.Build, XboxKrnlVersion.Qfe & 0x7FFFu, XboxHardwareInfo.Flags, XboxHardwareInfo.GpuRevision);
-    screen.memory_mb = log_memory("at start");
+    log_memory("at start");
 
     XDEVICE_PREALLOC_TYPE pads = {XDEVICE_TYPE_GAMEPAD, 4};
     XInitDevices(1, &pads);
@@ -295,6 +317,13 @@ static void run(void*) {
     XINPUT_GAMEPAD state;
     show_step(read_pad(held, state) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
     show_step("READY", 1000);
+    if (GXB_CACHE_TEST) {
+        gxb_watchdog_loading(1);  // it draws without telling the watchdog
+        gxb_mem_cache_test(device, gxb_time_ns);
+        gxb_watchdog_loading(0);
+    }
+    if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
+    gxb_mem_report();
     gxb_log("boot steps done");
     if (GXB_START_GAME) {
         // Not in normal builds: most of the SDK is still stubs (src/sdk/stubs.cpp). See CMakeLists.txt.
@@ -306,6 +335,7 @@ static void run(void*) {
         gxbGameMain();
         quit_to_dashboard("the game ended");
     }
+    gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
     gxb_log_start_writer();
     live_screen();
 }

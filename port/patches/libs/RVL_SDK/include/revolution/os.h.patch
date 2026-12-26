@@ -1,7 +1,15 @@
 diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolution/os.h
 --- a/libs/RVL_SDK/include/revolution/os.h
 +++ b/libs/RVL_SDK/include/revolution/os.h
-@@ -14,8 +14,8 @@ extern "C" {
+@@ -2,6 +2,7 @@
+ #define OS_H
+ 
+ #include <cstdarg>
++#include <gxb/mem.h>
+ #include "revolution/types.h"
+ 
+ #ifdef __cplusplus
+@@ -14,8 +15,8 @@ extern "C" {
  u32 __OSBusClock : (0x8000 << 16 | 0x00F8);
  u32 __MEM2End : (0x8000 << 16 | 0x3128);
  #else
@@ -12,7 +20,23 @@ diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolut
  #endif
  
  #define OS_BUS_CLOCK __OSBusClock
-@@ -139,6 +139,8 @@ inline s16 __OSf32tos16(__REGISTER f32 inF) {
+@@ -46,10 +47,11 @@ void* OSPhysicalToUncached(u32);
+ #define OS_BASE_CACHED (OS_CACHED_REGION_PREFIX << 16)
+ #define OS_BASE_UNCACHED (OS_UNCACHED_REGION_PREFIX << 16)
+ 
+-#define OSPhysicalToCached(paddr) ((void*)((u32)(paddr) + OS_BASE_CACHED))
+-#define OSCachedToPhysical(caddr) ((u32)((u8*)(caddr)-OS_BASE_CACHED))
+-#define OSUncachedToPhysical(ucaddr) ((u32)((u32)(ucaddr) & (~OS_BASE_UNCACHED)))
+-#define OSPhysicalToUncached(paddr) ((void*)((u32)(paddr) + OS_BASE_UNCACHED))
++// GXB: "physical" is what the Xbox's GPU is given, "uncached" is write-combined. See gxb/mem.h.
++#define OSPhysicalToCached(paddr) gxb_gpu_cached((u32)(paddr))
++#define OSCachedToPhysical(caddr) gxb_gpu_address((const void*)(caddr))
++#define OSUncachedToPhysical(ucaddr) gxb_gpu_address((const void*)(ucaddr))
++#define OSPhysicalToUncached(paddr) gxb_gpu_combined((u32)(paddr))
+ 
+ #define OSIsMEM1Region(addr) (((u32)(addr)&0x30000000) == 0x00000000)
+ #define OSIsMEM2Region(addr) (((u32)(addr)&0x30000000) == 0x10000000)
+@@ -139,6 +141,8 @@ inline s16 __OSf32tos16(__REGISTER f32 inF) {
          psq_st inF, 0(tmpPtr), 0x1, 5
          lha out, 0(tmpPtr)
      }
@@ -21,7 +45,7 @@ diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolut
  #endif
      // clang-format on
  
-@@ -159,6 +161,8 @@ inline u8 __OSf32tou8(__REGISTER f32 inF) {
+@@ -159,6 +163,8 @@ inline u8 __OSf32tou8(__REGISTER f32 inF) {
          psq_st inF, 0(tmpPtr), 0x1, 2
          lbz out, 0(tmpPtr)
      }

@@ -106,3 +106,28 @@ Send back one folder of files per button, `default.map`, and what the light did.
 
 `python3 tools/sym.py crash.log --map default.map`, or `hang.log` for **Up** and **Down**. It should name `test_inner`, `test_middle` and
 `test_outer`; for **Y**, `test_deep` again and again.
+
+## Later: memory (S03)
+
+Only after the first boot worked. Neither test needs game files.
+
+**Test 1: 64 MB.** Use the newest normal build. If you have consoles with 128 MB and with 64 MB, do it on both.
+
+1. Start it and wait 15 seconds at **IT WORKS**. The bottom of the screen should say `RAM 64 MB`, on a 128 MB console too.
+2. Quit with **L + R + Back + Black** and send back `boot.log`, with how much memory the console has.
+
+On a 128 MB console the log should have a line `mem: a console with 128 MB; held ... KB above 64 MB`, or `the BIOS keeps to the XBE's 64 MB
+flag`. No line should have `(128MB)` or `NOT HELD` in it. On both consoles it should say `mem: arenas: ... in one piece` (`two pieces` is
+fine, but tell us), and `python3 tools/ledger.py report boot.log` compares its `[mem]` lines with the budget.
+
+**Test 2: how the graphics chip sees memory.** One run on one console is enough to start with; a second console is better.
+
+1. Build it: `GXB_CACHE_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_CACHE_TEST=1; py tools/build.py`, and afterwards
+   `Remove-Item Env:GXB_CACHE_TEST`.
+2. Copy `default.xbe` over and start it. After the five steps, colored squares flicker for some seconds. Wrong colors are fine: finding them is
+   the point. Then **IT WORKS** comes back.
+3. Quit with **L + R + Back + Black** and send back `boot.log`. If it froze, wait 70 seconds, turn the console off and on, and send the whole
+   folder `E:\UDATA\47580001\`.
+4. Build again without the option before the next test.
+
+The log should have seven `[cache]` lines between `start` and `done`. `docs/memory.md`, "Cache modes", says what each result decides.

@@ -44,14 +44,6 @@ class Build(unittest.TestCase):
             self.assertEqual(set(host) - set(xbox), {build_host.TARGET, *extra})
             self.assertEqual(set(xbox) - set(host), {"--target=i686-pc-windows-gnu"})
 
-    def test_budget_table(self):
-        lines = ledger.parse('version = 1\n' + "".join(
-            f'[[line]]\nid = "{name}"\nowner = "H01"\nkind = "{kind}"\nbudget_kib = {kib}\nbasis = "fixed"\nwhat = "x"\n'
-            for name, kind, kib in (("a", "group", 8), ("b", "pool", 4), ("a.c", "pool", 4))))
-        self.assertEqual(build_host.budget_table(lines).splitlines()[1:], [
-            'GXB_HOST_BUDGET("a", "group", 8u * 1024u, -1)', 'GXB_HOST_BUDGET("b", "pool", 4u * 1024u, -1)',
-            'GXB_HOST_BUDGET("a.c", "pool", 4u * 1024u, 0)'])
-
     def test_wide_functions_are_recognized(self):
         for name in ("wcslen", "wcscpy", "swprintf", "vswprintf", "wmemcpy", "mbstowcs", "wcstombs", "fgetws"):
             self.assertRegex(name, build_host.WIDE)

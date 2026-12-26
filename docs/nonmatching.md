@@ -260,7 +260,8 @@ rate, then uses it only to reset a timer. If vertical camera follow feels abrupt
 
 ### Heap, disc, scenes, save
 
-**JKernel/JKRHeap.cpp** (2,460 bytes): line 77, proven. `initArena` reads Wii boot info at physical address 0. S03 must replace it.
+**JKernel/JKRHeap.cpp** (2,460 bytes): line 77, proven. `initArena` reads Wii boot info at physical address 0. Fixed by S03: it takes the
+arena as it is.
 `copyMemory` rounds the size up to 4, so buffers need the slack.
 
 **JKernel/JKRDvdRipper.cpp** (3,112 bytes)
@@ -340,7 +341,30 @@ Numbers are written in native order. That is fine for our own saves, and rules o
 
 - `MapObj/Sandstorm.cpp:232` and `MapObj/MapPartsRailPosture.cpp:63` name a member function without `()`. Clang rejects both. Petari notes that
   the original game really does this in Sandstorm, where the test is always true. Write `true`, don't add the call.
-- `System/DrawSyncManager.cpp:81` and `System/Overwrite.cpp:1053` also use the top bit of an address to decide what it is.
+
+### Pointers that look like numbers
+
+Settled by S03. The rule on the Xbox is in `include/gxb/mem.h`: pointers into the game's heaps have the top bit set, as on the Wii;
+pointers to statics and stacks don't look like the Wii's. `python3 tests/mem/find_pointer_numbers.py` searches the whole game for
+address constants, address macros and pointers cast to signed numbers: 97 places in 44 files after the patches. With `--check` it fails on
+new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a console.
+
+| place | what it does | verdict |
+|---|---|---|
+| `JKRHeap.cpp:77` | read the Wii's boot info at address 0 | Fixed by a patch |
+| `lyt_texMap.cpp:73` | converts a TPL's offsets unless the pointer is already an address | Fixed: tells it from the offset, which is always 12 |
+| `os.h`, `OSCachedToPhysical` and its 3 relatives | add or drop `0x80000000` and `0xC0000000` | Fixed: defined with `gxb_gpu_address()` and `gxb_gpu_cached()` |
+| `KCollision.cpp:91` | "already set up" from the top bit | Fixed by D07 |
+| `DrawSyncManager.cpp:81` | a FIFO pointer is an address if the top bit is set | Safe if `GXGetFifoPtrs` returns contiguous addresses or null (G05) |
+| `Overwrite.cpp:1055,1060` | which side of an ARAM copy is main memory | Safe if ARAM addresses are offsets below `0x04000000` (A02) |
+| `JASBasicWaveBank.cpp`, `JASSimpleWaveBank.cpp` | ARAM address 0 means "not loaded" | Safe if A02 never hands out 0 |
+| `J3DMaterial.hpp:56` | an animation pointer is real if below `0xC0000000` | Safe: they come from the heaps |
+| `J3DShape.cpp:126`, `J3DGD.cpp:342,357` | physical address for a display list | Safe for heap memory. G06 replaces them |
+| `StageDataHolder.cpp:333,652` | compares addresses | Safe: unsigned |
+| `dsptask.cpp:254,257` | addresses for the Wii's sound chip | Never used on the Xbox (A02) |
+| `JUTException.cpp`, `db_assert.cpp`, `nw4r/db/assert.h` | is this a Wii address? For crash text only | Harmless. S01 replaces the crash screen; nw4r's asserts are off |
+| casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
+| all others | flags, colors, bit masks | Not addresses |
 
 ## What clang says
 
