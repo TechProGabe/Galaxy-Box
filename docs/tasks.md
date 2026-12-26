@@ -126,7 +126,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **H01** | 32-bit Linux build of the port layer. Needs `-fshort-wchar` for message text | `src/host/`, `cmake/host.cmake` | D02 | Runs in CI |
+| ☑ | **H01** | 32-bit Linux build of the port layer. Needs `-fshort-wchar` for message text | `src/host/`, `cmake/host.cmake` | D02 | Runs in CI |
 | ☐ | **H02** | Game loop in the host build with GX recording. Made-up scene: `gxfixture --size stage` ([README](../tests/fixtures/gen/README.md)) | `src/host/gx_record.cpp` | H01, D05, S06 | Boots a made-up scene in CI |
 | ☐ | **H03** | Scripted input and stage select | `src/port/autopad.cpp` | I02 | Any stage from a script |
 | ☐ | **H04** | State hash and compare tool. Compile the host with `-ffp-contract=off` | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found |
