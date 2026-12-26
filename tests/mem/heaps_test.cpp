@@ -18,6 +18,7 @@
 
 #include "gxb/gpu.h"
 #include "gxb/mem.h"
+#include "sdk/dvd/shared.h"
 
 // --- what stands in for the rest of the program ---
 extern "C" void _exit(int);
@@ -45,9 +46,18 @@ using gxb::host::quit;
 const void* asked[8];
 long asked_bytes[8];
 unsigned asked_count;
+// src/sdk/dvd/shared.cpp: it has to hear of the same memory just before
+const void* forgotten;
+u32 forgotten_bytes;
+void gxb::dvd::forget(const void* start, u32 bytes) { forgotten = start, forgotten_bytes = bytes; }
 
 extern "C" {
 void gxb_gpu_let_go(const void* start, long bytes) {
+    if (forgotten != start || forgotten_bytes != static_cast<u32>(bytes)) {
+        gxb::host::log_line("FAILED: %p goes, and the list of shared pictures wasn't told", start);
+        quit(1);
+    }
+    forgotten = nullptr;
     asked[asked_count % 8] = start, asked_bytes[asked_count % 8] = bytes;
     ++asked_count;
 }
