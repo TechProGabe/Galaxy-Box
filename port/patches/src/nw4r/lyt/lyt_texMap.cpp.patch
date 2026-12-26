@@ -1,12 +1,14 @@
 diff --git a/src/nw4r/lyt/lyt_texMap.cpp b/src/nw4r/lyt/lyt_texMap.cpp
 --- a/src/nw4r/lyt/lyt_texMap.cpp
 +++ b/src/nw4r/lyt/lyt_texMap.cpp
-@@ -70,7 +70,7 @@ namespace nw4r {
+@@ -70,9 +70,7 @@ namespace nw4r {
          }
  
          void TexMap::ReplaceImage(TPLPalette* p, u32 id) {
 -            if (reinterpret_cast< u32 >(p->descriptorArray) < 0x80000000) {
-+            if (reinterpret_cast< u32 >(p->descriptorArray) == sizeof(TPLPalette)) {  // still the offset from the file
-                 TPLBind(p);
-             }
+-                TPLBind(p);
+-            }
++            TPLBind(p);  // src/sdk/layout/tpl.cpp: checks the file, and leaves one alone that has its pointers
  
+             ReplaceImage(TPLGet(p, id));
+         }

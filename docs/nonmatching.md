@@ -352,7 +352,7 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | place | what it does | verdict |
 |---|---|---|
 | `JKRHeap.cpp:77` | read the Wii's boot info at address 0 | Fixed by a patch |
-| `lyt_texMap.cpp:73` | converts a TPL's offsets unless the pointer is already an address | Fixed: tells it from the offset, which is always 12 |
+| `lyt_texMap.cpp:73` | converts a TPL's offsets unless the pointer is already an address | Fixed: always calls the port's `TPLBind`, which knows a bound file (G07) |
 | `os.h`, `OSCachedToPhysical` and its 3 relatives | add or drop `0x80000000` and `0xC0000000` | Fixed: defined with `gxb_gpu_address()` and `gxb_gpu_cached()` |
 | `KCollision.cpp:91` | "already set up" from the top bit | Fixed by D07 |
 | `DrawSyncManager.cpp:81` | a FIFO pointer is an address if the top bit is set | Safe if `GXGetFifoPtrs` returns contiguous addresses or null (G05) |
@@ -365,6 +365,13 @@ new ones, and so does `tests/mem/test_mem.py`. Read in the code, not run on a co
 | `JUTException.cpp`, `db_assert.cpp`, `nw4r/db/assert.h` | is this a Wii address? For crash text only | Harmless. S01 replaces the crash screen; nw4r's asserts are off |
 | casts to a signed number: `JSUMemoryStream`, `JSupport.hpp`, `J3DAnmLoader`, `JASBNKParser`, `SpkTable`, `AudMePlayer`, `ut_ResFont`, `JKRAramArchive`, `JKRDecomp`, `JKRMemArchive`, `JKRDvdFile`, `JASAudioThread`, `CameraManGame`, `CameraUtil` | add, align, store, or compare for equality | Safe: none compares for less or greater |
 | all others | flags, colors, bit masks | Not addresses |
+
+### Layouts and text
+
+Patched by G07. `TexMap::ReplaceImage` always calls `TPLBind`. `Layout::Build`, `AnimResource::Set` and `ResFont::SetResource` have the file
+checked first. `CharWriter` hands its glyphs to `gxb_glyph`, and the text writer flushes them. Nothing is laid out differently; see [renderer.md](renderer.md).
+
+Left alone: `TextWriterBase::CalcLineRectImpl` fetches the character after the last one before it looks for the end. It doesn't use it.
 
 ## What clang says
 

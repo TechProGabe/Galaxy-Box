@@ -82,11 +82,6 @@ GXB_STUB(NANDOpen) s32 NANDOpen(const char*, NANDFileInfo*, u8) { said_NANDOpen(
 GXB_STUB(NANDRead) s32 NANDRead(NANDFileInfo*, void*, u32) { said_NANDRead(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 GXB_STUB(NANDWrite) s32 NANDWrite(NANDFileInfo*, const void*, u32) { said_NANDWrite(); return NAND_RESULT_NOEXISTS; }  // 0 would mean it worked
 
-// --- G07: texture palettes (2) ---
-
-GXB_STUB(TPLBind) void TPLBind(TPLPalettePtr) { said_TPLBind(); }
-GXB_STUB(TPLGet) TPLDescriptorPtr TPLGet(TPLPalettePtr, u32) { said_TPLGet(); return nullptr; }
-
 // --- G15: movies (3) ---
 
 GXB_STUB(THPAudioDecode) u32 THPAudioDecode(s16*, u8*, s32) { said_THPAudioDecode(); return 0; }

@@ -1,0 +1,16 @@
+diff --git a/src/nw4r/lyt/lyt_animation.cpp b/src/nw4r/lyt/lyt_animation.cpp
+--- a/src/nw4r/lyt/lyt_animation.cpp
++++ b/src/nw4r/lyt/lyt_animation.cpp
+@@ -1,3 +1,4 @@
++#include <gxb/layout2d.h>
+ #include <revolution.h>
+ 
+ #include "nw4r/lyt/animation.h"
+@@ -396,6 +397,7 @@ namespace nw4r {
+ 
+         void AnimResource::Set(const void* anmResBuf) {
+             Init();
++            gxb_check_animation(anmResBuf);
+ 
+             const res::BinaryFileHeader* const pFileHeader = static_cast< const res::BinaryFileHeader* >(anmResBuf);
+             if (!detail::TestFileHeader(*pFileHeader, res::FILESIGNATURE_RLAN)) {

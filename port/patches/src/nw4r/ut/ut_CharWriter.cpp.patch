@@ -1,0 +1,71 @@
+diff --git a/src/nw4r/ut/ut_CharWriter.cpp b/src/nw4r/ut/ut_CharWriter.cpp
+--- a/src/nw4r/ut/ut_CharWriter.cpp
++++ b/src/nw4r/ut/ut_CharWriter.cpp
+@@ -1,3 +1,4 @@
++#include <gxb/layout2d.h>
+ #include "nw4r/ut/CharWriter.h"
+ #include "nw4r/ut/Font.h"
+ #include <revolution/gx/GXVert.h>
+@@ -40,6 +41,7 @@ namespace nw4r {
+             loadInfo.filter = mFilter;
+ 
+             if (loadInfo != mLoadingTexture) {
++                gxb_glyphs_flush();
+                 GXTexObj tobj;
+ 
+                 GXInitTexObj(&tobj, const_cast< void* >(glyph.pTexture), glyph.texWidth, glyph.texHeight, glyph.texFormat, GX_CLAMP, GX_CLAMP,
+@@ -57,7 +59,7 @@ namespace nw4r {
+         void CharWriter::SetupVertexFormat() {
+             GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+             GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+-            GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_U16, TEXTURE_COODINATE_FRACTION_BITS);
++            GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+             GXClearVtxDesc();
+             GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+             GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+@@ -65,6 +67,7 @@ namespace nw4r {
+         }
+ 
+         void CharWriter::SetupGX() {
++            gxb_glyphs_flush();
+             ResetTextureCache();
+ 
+             if ((mColorMapping.min != 0x00000000UL) || (mColorMapping.max != 0xFFFFFFFFUL)) {
+@@ -180,32 +183,14 @@ namespace nw4r {
+             const f32 posRight = posLeft + glyph.widths.glyphWidth * mScale.x;
+             const f32 posBottom = posTop + glyph.height * mScale.y;
+             const f32 posZ = z;
+-            const u16 texLeft = static_cast< u16 >(glyph.cellX * TEXTURE_COODINATE_ONE / glyph.texWidth);
+-            const u16 texTop = static_cast< u16 >(glyph.cellY * TEXTURE_COODINATE_ONE / glyph.texHeight);
+-            const u16 texRight = static_cast< u16 >((glyph.cellX + glyph.widths.glyphWidth) * TEXTURE_COODINATE_ONE / glyph.texWidth);
+-            const u16 texBottom = static_cast< u16 >((glyph.cellY + glyph.height) * TEXTURE_COODINATE_ONE / glyph.texHeight);
++            const f32 texLeft = static_cast< f32 >(glyph.cellX) / glyph.texWidth;
++            const f32 texTop = static_cast< f32 >(glyph.cellY) / glyph.texHeight;
++            const f32 texRight = static_cast< f32 >(glyph.cellX + glyph.widths.glyphWidth) / glyph.texWidth;
++            const f32 texBottom = static_cast< f32 >(glyph.cellY + glyph.height) / glyph.texHeight;
+ 
+             LoadTexture(glyph, GX_TEXMAP0);
+ 
+-            GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+-            {
+-                GXPosition3f32(posLeft, posTop, posZ);
+-                GXColor1u32(mVertexColor.lu);
+-                GXTexCoord2u16(texLeft, texTop);
+-
+-                GXPosition3f32(posRight, posTop, posZ);
+-                GXColor1u32(mVertexColor.ru);
+-                GXTexCoord2u16(texRight, texTop);
+-
+-                GXPosition3f32(posRight, posBottom, posZ);
+-                GXColor1u32(mVertexColor.rd);
+-                GXTexCoord2u16(texRight, texBottom);
+-
+-                GXPosition3f32(posLeft, posBottom, posZ);
+-                GXColor1u32(mVertexColor.ld);
+-                GXTexCoord2u16(texLeft, texBottom);
+-            }
+-            GXEnd();
++            gxb_glyph(posLeft, posTop, posRight, posBottom, posZ, texLeft, texTop, texRight, texBottom, &mVertexColor);
+         }
+ 
+         void CharWriter::UpdateVertexColor() {

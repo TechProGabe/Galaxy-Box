@@ -467,8 +467,7 @@ Pixels are a part, `<path>/pixels`, as for every texture. Before the game sees a
 **Layouts and fonts** (`nw4r/lyt`, `nw4r/ut`)
 
 - `Layout::Build` copies what it needs; keys of a `.brlan` are read in place every frame. Colors in layouts are bytes, R first, though some fields are declared `u32`.
-- `TexMap::ReplaceImage` calls `TPLBind` if `descriptorArray < 0x80000000`, which on the Xbox is always, so a `.tpl` would be bound twice. **G07** should test for 12, the
-  offset that every converted `.tpl` has there.
+- `TexMap::ReplaceImage` always calls our `TPLBind` (G07), which knows a file that is already bound and leaves it alone.
 - `ResFont::Rebuild` marks the file with another signature, so that works unchanged, and so does `sheetImage + sheet * sheetSize`. `SetAlternateChar` and
   `SetLineFeed` write into the file.
 - `.brlct` isn't read by the game and has no converter: if the disc has one, the tool says so.
