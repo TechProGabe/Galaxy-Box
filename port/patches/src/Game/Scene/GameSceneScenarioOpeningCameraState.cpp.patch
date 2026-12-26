@@ -1,0 +1,14 @@
+diff --git a/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp b/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
+--- a/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
++++ b/src/Game/Scene/GameSceneScenarioOpeningCameraState.cpp
+@@ -83,7 +83,9 @@ void GameSceneScenarioOpeningCameraState::exePlay() {
+         }
+ 
+         if (MR::isStep(this, MR::getStartAnimCameraFrame() - 20)) {
+-            AudWrap::getSystem()->set830(30);
++            if (AudWrap::getSystem() != nullptr) {
++                AudWrap::getSystem()->set830(30);
++            }
+         }
+ 
+         if (MR::isStartAnimCameraEnd() && MR::isStopCinemaFrame()) {

@@ -33,18 +33,6 @@ struct Console : Machine {
         replace_simple("XapiSetupPerTitleDriveLetters", [](Thread&) { return 0; });
         replace_simple("XMountUtilityDrive@4", [](Thread&) { return 1; }, 1);
         replace_simple("gxb::nv2a::device_start(unsigned int)", [](Thread&) { return 1; });  // no GPU: the GX layer counts what it would draw
-        // Metrowerks prints nothing for %s with a null pointer, and LayoutHolder and ResourceHolder count on it. RXDK prints "(null)".
-        // Until src/sdk/clib.cpp has a printf that agrees: take that text out of the program.
-        const u32 from = load<u32>(0x10104), size = load<u32>(0x1010C);
-        for (u32 at = from; at < from + size - 7; ++at) {
-            if (memcmp(memory + at, "(null)", 7) == 0) memory[at] = 0;
-        }
-        // A02's and P10's: the pack has no sound yet, and the game can't make its sound system without. If it could, the sound thread,
-        // which is above all others, would ask for ever whether the sound chip has started.
-        replace_simple("AudSystemWrapper::createAudioSystem()", [](Thread&) { return 0; });
-        for (const char* what : {"WaveDataAtSystemInit", "StaticWaveData", "StageWaveData", "ScenarioWaveData"}) {
-            replace_simple(std::string("AudSystemWrapper::isLoadDone") + what + "() const", [](Thread&) { return 1; });
-        }
         // Direct3D's part of src/hw/video.cpp: pictures that nobody sees.
         replace_simple("gxb_video_next", [this](Thread&) { return ++pictures; });
         replace_simple("gxb_video_black", [](Thread&) { return 0; });

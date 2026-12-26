@@ -1,0 +1,14 @@
+diff --git a/src/Game/AudioLib/AudAnmSoundObject.cpp b/src/Game/AudioLib/AudAnmSoundObject.cpp
+--- a/src/Game/AudioLib/AudAnmSoundObject.cpp
++++ b/src/Game/AudioLib/AudAnmSoundObject.cpp
+@@ -29,6 +29,10 @@ void AudAnmSoundObject::modifySoundParams(JASSoundParams* pParams, const JAUSoun
+ }
+ 
+ bool AudAnmSoundObject::playsSound(const JAUSoundAnimationSound* pSound, const TVec3f& rPos, f32 speed) {
++    if (AudWrap::getSystem() == nullptr) {
++        return false;
++    }
++
+     if (!JAUSoundAnimator::playsSound(pSound, rPos, speed)) {
+         return false;
+     }

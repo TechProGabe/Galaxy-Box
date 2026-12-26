@@ -1,0 +1,14 @@
+diff --git a/src/Game/GameAudio/AudEffectDirector.cpp b/src/Game/GameAudio/AudEffectDirector.cpp
+--- a/src/Game/GameAudio/AudEffectDirector.cpp
++++ b/src/Game/GameAudio/AudEffectDirector.cpp
+@@ -52,6 +52,10 @@ void AudEffectDirector::setEffectType(s32 a1, s32 a2) {
+ }
+ 
+ void AudEffectDirector::setAudioEffectParam(s32 a1) {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     AudEffector* pAudEffector = AudWrap::getSystem()->getAudEffector();
+ 
+     pAudEffector->setFxSend(::cAudEffectDataList[a1].mFxSend);

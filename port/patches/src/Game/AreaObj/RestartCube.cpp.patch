@@ -1,0 +1,14 @@
+diff --git a/src/Game/AreaObj/RestartCube.cpp b/src/Game/AreaObj/RestartCube.cpp
+--- a/src/Game/AreaObj/RestartCube.cpp
++++ b/src/Game/AreaObj/RestartCube.cpp
+@@ -37,6 +37,10 @@ RestartCube::~RestartCube() {
+ }
+ 
+ void RestartCube::changeBgm() {
++    if (AudWrap::getSystem() == nullptr) {
++        return;
++    }
++
+     if (MR::isPowerStarGetDemoActive()) {
+         _48 = true;
+         return;

@@ -1,7 +1,18 @@
 diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 --- a/src/Game/Scene/GameScene.cpp
 +++ b/src/Game/Scene/GameScene.cpp
-@@ -173,9 +173,11 @@ void GameScene::update() {
+@@ -148,7 +148,9 @@ void GameScene::init() {
+ }
+ 
+ void GameScene::start() {
+-    AudWrap::getSceneMgr()->startScene();
++    if (AudWrap::getSceneMgr() != nullptr) {
++        AudWrap::getSceneMgr()->startScene();
++    }
+ 
+     if (MR::isGlobalTimerEnd()) {
+         MR::forceCloseWipeCircle();
+@@ -173,9 +175,11 @@ void GameScene::update() {
  void GameScene::draw() const {
      MR::drawInit();
      LightFunction::initLightRegisterAll();
@@ -13,7 +24,7 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
      drawMirror();
      draw3D();
      draw2D();
-@@ -441,6 +443,7 @@ bool GameScene::isValidScenarioOpeningCamera() const {
+@@ -441,6 +445,7 @@ bool GameScene::isValidScenarioOpeningCamera() const {
      return MR::hasStartAnimCamera() != false;
  }
  
@@ -21,7 +32,7 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
  void GameScene::drawOdhCapture() const {
      if (!_29) {
          return;
-@@ -455,6 +458,7 @@ void GameScene::drawOdhCapture() const {
+@@ -455,6 +460,7 @@ void GameScene::drawOdhCapture() const {
      MR::captureOdhImage();
      MR::reinitGX();
  }
