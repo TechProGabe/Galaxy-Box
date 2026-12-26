@@ -16,6 +16,7 @@
 #include "gxb/mem.h"
 #include "gxb/pack.h"
 #include "gxb/pad.h"
+#include "gxb/settings.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
 #include "hw/video.h"
@@ -220,6 +221,9 @@ static void run(void*) {
         gxb_float_mode_set();
     }
 
+    gxb_settings_load();  // never stops the boot: what can't be read is the default
+    gxb_settings_apply();
+
     char text[64];
     show_step(logging ? "LOG FILE OPEN" : "NO LOG FILE: DISK NOT WRITABLE", 200);
     snprintf(text, sizeof text, "KERNEL %u.%u.%u", XboxKrnlVersion.Major, XboxKrnlVersion.Minor, XboxKrnlVersion.Build);
@@ -228,6 +232,7 @@ static void run(void*) {
     show_step(text, 600);
     gxb_pad_poll();
     show_step(gxb_pad_describe(text, sizeof text) ? "CONTROLLER FOUND" : "NO CONTROLLER YET", 800);
+    if (gxb_settings_problems()) show_step("SETTINGS REPAIRED, SEE THE LOG", 900);
     show_step("READY", 1000);
     if (GXB_CACHE_TEST) {
         gxb_watchdog_loading(1);  // it draws without telling the watchdog
