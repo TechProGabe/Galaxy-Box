@@ -23,6 +23,9 @@ struct RemoteHooks {
 
     // True while Mario can be moved: B then spins. Otherwise, and without this, it is the Remote's B, which cancels.
     bool (*in_play)();
+
+    // SEAM U03: what is held on all pads, once per step. While this is set, Back is the port's and the game gets no -.
+    void (*buttons)(unsigned held);
 };
 extern RemoteHooks remote_hooks;
 

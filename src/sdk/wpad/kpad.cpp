@@ -191,7 +191,7 @@ u32 wii_buttons(Channel& ch, const GxbPad& pad) {
     if (held & GXB_PAD_LEFT) wii |= WPAD_BUTTON_LEFT;
     if (held & GXB_PAD_RIGHT) wii |= WPAD_BUTTON_RIGHT;
     if (stretched(ch.plus, held & GXB_PAD_START, pressed & GXB_PAD_START)) wii |= WPAD_BUTTON_PLUS;
-    if (stretched(ch.minus, held & GXB_PAD_BACK, pressed & GXB_PAD_BACK)) wii |= WPAD_BUTTON_MINUS;
+    if (!gxb::remote_hooks.buttons && stretched(ch.minus, held & GXB_PAD_BACK, pressed & GXB_PAD_BACK)) wii |= WPAD_BUTTON_MINUS;
     if (ch.plus || ch.minus) ch.remote.forget();  // a new shake would keep the game from pausing in the 12th step
     return wii;
 }
@@ -288,6 +288,11 @@ void make_samples(s32 chan, Channel& ch, int count) {
 
 void step() {
     gxb_pad_poll();
+    if (gxb::remote_hooks.buttons) {
+        unsigned held = 0;
+        for (int i = 0; i < GXB_PADS; ++i) held |= gxb_pad_get(i)->held;
+        gxb::remote_hooks.buttons(held);
+    }
     assign();
 #ifndef GXB_HOST
     if (gxb_pad_quit()) gxbRemoteQuit();

@@ -15,7 +15,7 @@
 | White or Left stick click | center the camera | C |
 | D-pad | turn the camera, first person | D-pad |
 | Start | pause | + |
-| Back | port options. Until U03 has them, pause | - |
+| Back | port options | - |
 | B | cancel in menus, spin in play | B, shake |
 | L + R + Back + Black | quit to the dashboard | HOME |
 
@@ -155,8 +155,8 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Defaults | all settings | | at once |
 | Quit to dashboard | | | at once |
 
-Today it opens over the loading screen. Over the running game it needs hooks in the frame loop and the Remote code, which are
-not in yet; until then Back pauses.
+It opens over the loading screen and over the running game. There it holds the game between two pictures, so no step runs, and
+never opens during a save. The game doesn't see Back any more; Start pauses.
 
 ### The settings file (U02)
 

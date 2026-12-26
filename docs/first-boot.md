@@ -206,3 +206,13 @@ has nothing on it that you'd miss.
 5. With the game off, change one byte past 4096 in the newest `GameData.bin` over FTP. On the next start a message says, once, that the
    newest save was damaged.
 6. Read every message about saves: the text fits its window, and none mentions the Wii.
+
+## Later: options (U02, U03)
+
+Only after the first boot and the controller test (I01) worked. Use the newest normal build; it needs no game files.
+
+1. At **IT WORKS**, press **Back** and let go. The options screen should come up, with all its text on the TV.
+2. Set **Rumble** to 50%, press **B**, then hold **X**: the rumble should be weaker. Restart, press **Back**: it should still say 50%.
+3. Over FTP, open `E:\UDATA\47580001\settings.ini`, change the rumble line to `rumble = banana`, and restart. It should say that the settings were
+   repaired. Send back `boot.log`.
+4. Change a value, close the screen and pull the power at once. The next start should have the old or the new value, nothing else.

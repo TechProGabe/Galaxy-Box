@@ -83,7 +83,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G07** | 2D: J2D, nw4r layouts, text. | `port/patches/src/{nw4r,JSystem/J2D*}`, `src/sdk/layout/` | G05, P06 | All menus readable in 4:3 and 16:9. *Built and tested on made-up menus; real menus need S06 and G06* |
 | ☐ | **G08** | Screen-copy pool and `GXCopyTex` | `src/nv2a/targets.cpp` | G03 | Within 1.7 MB; pause blur works. *Built; waiting for the owner: page 9 of the graphics test in [first-boot.md](first-boot.md)* |
 | ☐ | **G09** | Particles (`JParticle`) in batches. `JPABaseShape::makeColorTable` reads one key past the end: test the index first ([prep-tool.md](prep-tool.md)) | `port/patches/src/JSystem/JParticle/` | G05, P06 | 1,000 particles under 2 ms on a console |
-| ☐ | **G10** | Bloom, blur, depth of field. Screen blur and depth of field wait for depth copies (G08 gives them "near", so they stay sharp) | `src/fx/post/` | G08 | Under 4 ms of GPU time |
+| ☐ | **G10** | Bloom, blur, depth of field. Screen blur and depth of field wait for depth copies (G08 gives them "near", so they stay sharp). Sets `ready` for its rows in the table in `settings.cpp` | `src/fx/post/` | G08 | Under 4 ms of GPU time |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha isn't drawn yet: check if the shadows need it | `src/fx/shadow/` | G05 | No leaks; correct on curved ground |
 | ☐ | **G13** | Fur, glass, haze, mirrors. `NormalMapBase` and `swapColorGB` edit GX texels on the CPU, which converted textures no longer have. Indirect stages in 2D materials (G07) are drawn without the bending. `FurShader` and `FurCtrl` read display lists and vertex arrays that converted models no longer have. `NormalMapBase::drawShape` loads matrices with `gxb::model::load_slot`; `KirairaChain.cpp:103` calls `mModelDrawer->mShapeDraw->draw()` | `src/fx/misc/` | G08 | As in the renderer doc |
@@ -98,7 +98,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md` |
 | ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not. Sound memory addresses are offsets below `0x04000000`, never 0. Check that sound transfers see the CPU's cache. Delete `cSilentUntilA02` in `AudSystemWrapper.cpp`: the compiler then shows the six places. `DSPSendCommands2` must call its callback at once, or the sound thread spins forever. `MR::getRemixMelodyNoteNum` needs a real note count | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
 | ☐ | **A03** | Streams. Blocks as in [audio-format.md](audio-format.md): 2,048-byte borders, stride 10,240 x channels, loops on whole blocks | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
-| ☐ | **A04** | Sample cache per scene, 5 MB. The `audio` ledger line is all inside the game's arenas: make room for DirectSound buffers. All samples at once need about 14 MB and `audio.aram` has 2,551,040 bytes for them: load per scene | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
+| ☐ | **A04** | Sample cache per scene, 5 MB. The `audio` ledger line is all inside the game's arenas: make room for DirectSound buffers. All samples at once need about 14 MB and `audio.aram` has 2,551,040 bytes for them: load per scene. Sets `ready` for its rows in the table in `settings.cpp` | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
 | ☐ | **A05** | Reverb, Remote-speaker sounds, stuck-chip message | `src/hw/audio_fx.cpp` | A02 | As in the audio doc |
 
 ## I. Input
@@ -107,8 +107,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **I01** | Pads, hot plug, rumble, quit combo. Quit through `GameSystemFunction::requestGoWiiMenu(true)` after `AudWrap::getSystem()->preProcessToReset()`. Report pads through the callback given to `WPADSetConnectCallback`: until then the game shows its "disconnected" pause | `src/hw/pad.cpp` | F02 | Duke, S and a third-party pad. *Built; waiting for the owner: controllers in [first-boot.md](first-boot.md)* |
 | ☑ | **I02** | Synthetic Remote and Nunchuk: buttons, stick, spin | `src/sdk/wpad/` | D05, I01 | All game actions reachable |
-| ☐ | **I03** | Tilt stages from the stick. Goes in `remote_hooks.tilt` | `src/port/tilt.cpp` | I02 | Ray and ball stages finishable |
-| ☐ | **I04** | Pointer feel, magnet, menu jumping, player 2. **OWNER** tunes. Goes in `remote_hooks.pointer` and `remote_players(2)` | `src/port/pointer.cpp` | I02, G07 | Gabe signs off |
+| ☐ | **I03** | Tilt stages from the stick. Goes in `remote_hooks.tilt`. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/tilt.cpp` | I02 | Ray and ball stages finishable |
+| ☐ | **I04** | Pointer feel, magnet, menu jumping, player 2. **OWNER** tunes. Goes in `remote_hooks.pointer` and `remote_players(2)`. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/pointer.cpp` | I02, G07 | Gabe signs off |
 | ☐ | **I05** | Right stick as camera | `src/port/camera_mode.cpp` | I04 | Selectable, no pointer lockout |
 
 ## U. Port UI
@@ -116,8 +116,8 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☑ | **U01** | First loading screen, CPU drawn | `src/port/splash_simple.cpp` | - | Draws to a memory buffer in a host test |
-| ☐ | **U02** | Settings file | `src/port/settings.cpp` | F02 | Bad files repaired and reported |
-| ☐ | **U03** | Port options, plain version. A credits line for Petari, Nebula, Prime-X and RXDK (`NOTICE`) | `src/port/options/` | U02, I01 | All rows work |
+| ☐ | **U02** | Settings file | `src/port/settings.cpp` | F02 | Bad files repaired and reported. *Built; waiting for the owner: options in [first-boot.md](first-boot.md)* |
+| ☐ | **U03** | Port options, plain version. A credits line for Petari, Nebula, Prime-X and RXDK (`NOTICE`) | `src/port/options/` | U02, I01 | All rows work. *Built; waiting for the owner: options in [first-boot.md](first-boot.md)* |
 | ☐ | **U04** | Port options with the game's look; pause menu row | `src/port/options/skin.cpp` | U03, G07 | Looks native beside the pause menu; no game data in the repo |
 | ☐ | **U05** | Final loading screen | `src/port/splash/` | G03, U01 | As described; under 1 ms of CPU and 512 KB; all freed |
 | ☑ | **U06** | Original Xbox button prompts, icon, logo | `assets/`, `tools/make_art.py` | - | Generated by script, original |
@@ -148,7 +148,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O08** | Collision and gravity | `port/patches/src/Game/{Map,Gravity}/` | O05, H04 | State hash unchanged |
 | ☐ | **O09** | Draw cost: merged shapes, recorded push buffers. First: let the GPU call each batch's commands where they lie (they end in a return): copying indices is about 522 of 664 KB a picture in G06's test scene. Then cull with `cull_center` and `cull_radius` | `src/nv2a/record.cpp`, `prep/core/src/conv/j3d/merge.rs` | G06, O05 | Draw time at or under 7 ms |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
-| ☐ | **O11** | 60 fps mode | `src/port/frame.cpp` | Q04 | Stretch |
+| ☐ | **O11** | 60 fps mode. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/frame.cpp` | Q04 | Stretch |
 | ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |
 | ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
 

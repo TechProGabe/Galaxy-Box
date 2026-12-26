@@ -221,6 +221,8 @@ s32 NANDWrite(NANDFileInfo* info, const void* from, u32 bytes) {
     return status == Status::kOk ? static_cast<s32>(bytes) : code(status);
 }
 
+bool gxb_save_busy(void) { return started && !job.done; }
+
 bool gxb_save_is_older(void) {
     const bool was = older;
     older = false;

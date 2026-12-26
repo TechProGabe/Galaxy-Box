@@ -32,6 +32,9 @@ void gxb_frame_rest(void);
 /* SEAM O11: 1 draws 60 pictures a second when there is time, 2 (the default) 30. */
 void gxb_frame_set_least_steps(int steps);
 
+/* SEAM U03: called between two pictures, on the game's main thread, when no step is running. One function; null is none. */
+void gxb_frame_between(void (*fn)(void));
+
 #ifdef __cplusplus
 }
 #endif

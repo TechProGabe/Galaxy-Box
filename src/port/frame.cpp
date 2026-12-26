@@ -46,6 +46,7 @@ struct Frames {
     bool rested;                  // since this picture started, the other threads had the CPU
 };
 Frames frames;
+void (*between)();
 
 uint32_t blanks() { return static_cast<uint32_t>(VIGetRetraceCount()); }
 void wait_blank() {
@@ -126,7 +127,10 @@ void gxb_frame_show(void* xfb) {
     }
 }
 
+void gxb_frame_between(void (*fn)(void)) { between = fn; }
+
 void gxb_frame_wait(void) {
+    if (between) between();  // a long stay in there counts as a pause: the pacer starts no burst after it
     Frames& f = frames;
     const uint64_t from = gxb_time_ns();
     uint64_t now = from;

@@ -141,6 +141,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/video/run.py
 
+      - name: Settings file and options screen
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/options/run.py
+
       - name: Threads against the Wii's scheduler
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/os/test_os.py
