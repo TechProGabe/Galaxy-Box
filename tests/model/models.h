@@ -123,12 +123,12 @@ struct Model {
 };
 struct Written { std::vector<uint8_t> file, vertices, commands; };
 
-inline size_t block(Bytes& f, uint32_t kind, size_t header) {
+inline size_t start_block(Bytes& f, uint32_t kind, size_t header) {
     const size_t at = files::block(f, kind);
     while (f.size() < at + header) f.u8(0);
     return at;
 }
-inline void close(Bytes& f, size_t at) { f.align(32), f.set(at + 4, (uint32_t)(f.size() - at)); }
+inline void end_block(Bytes& f, size_t at) { f.align(32), f.set(at + 4, (uint32_t)(f.size() - at)); }
 template <class F> void table(Bytes& f, size_t block, size_t field, F write) {
     f.align(4);
     f.set(block + field, (uint32_t)(f.size() - block));
@@ -231,7 +231,7 @@ inline void write_mesh(const Model& m, Bytes& out, std::vector<uint8_t>& vertice
 }
 
 inline void write_materials(const Model& m, Bytes& f) {
-    const size_t b = block(f, 'MAT3', 0x84), n = m.materials.size();
+    const size_t b = start_block(f, 'MAT3', 0x84), n = m.materials.size();
     f.set(b + 8, (uint16_t)n);
     const auto each = [&](size_t field, const std::function<void(const Material&)>& put) {
         table(f, b, field, [&] { for (const Material& x : m.materials) put(x); });
@@ -300,7 +300,7 @@ inline void write_materials(const Model& m, Bytes& f) {
     table(f, b, 0x78, [&] { f.u8(0); });
     table(f, b, 0x7C, [&] { f.u8(1); });
     table(f, b, 0x80, [&] { f.u8(0), f.u8(255), f.u16(0xFFFF), f.f32(1), f.f32(1), f.f32(1); });
-    close(f, b);
+    end_block(f, b);
 }
 
 inline void write_node(const Model& m, int joint, Bytes& f) {
@@ -317,13 +317,13 @@ inline Written write(const Model& m) {
     Bytes f;
     f.u32('J3D2'), f.u32(letters(m.kind)), f.u32(0), f.u32(7);
     for (int i = 0; i < 4; i++) f.u32(0xFFFFFFFF);
-    size_t b = block(f, 'INF1', 0x18);
+    size_t b = start_block(f, 'INF1', 0x18);
     uint32_t vertices = 0;
     for (const Shape& s : m.shapes) vertices += (uint32_t)s.v.size();
     f.set(b + 0x0C, (uint32_t)m.shapes.size()), f.set(b + 0x10, vertices);
     table(f, b, 0x14, [&] { write_node(m, 0, f), f.u32(0); });
-    close(f, b);
-    b = block(f, 'EVP1', 0x1C);
+    end_block(f, b);
+    b = start_block(f, 'EVP1', 0x1C);
     if (!m.envelopes.empty()) {
         f.set(b + 8, (uint16_t)m.envelopes.size());
         table(f, b, 0x0C, [&] { for (const auto& e : m.envelopes) f.u8((int)e.parts.size()); });
@@ -331,14 +331,14 @@ inline Written write(const Model& m) {
         table(f, b, 0x14, [&] { for (const auto& e : m.envelopes) for (const auto& p : e.parts) f.f32(p.second); });
         table(f, b, 0x18, [&] { for (const Matrix& x : m.bind()) { float v[3][4]; inverse(x).floats(v); f.raw(v, sizeof v); } });
     }
-    close(f, b);
-    b = block(f, 'DRW1', 0x14);
+    end_block(f, b);
+    b = start_block(f, 'DRW1', 0x14);
     const size_t joints = m.joints.size(), envelopes = m.envelopes.size();
     f.set(b + 8, (uint16_t)(joints + envelopes * 2));          /* the second time is what J3D drops */
     table(f, b, 0x0C, [&] { for (size_t i = 0; i < joints + envelopes * 2; i++) f.u8(i >= joints); });
     table(f, b, 0x10, [&] { for (size_t i = 0; i < joints + envelopes * 2; i++) f.u16((int)(i < joints ? i : (i - joints) % envelopes)); });
-    close(f, b);
-    b = block(f, 'JNT1', 0x18);
+    end_block(f, b);
+    b = start_block(f, 'JNT1', 0x18);
     f.set(b + 8, (uint16_t)joints);
     table(f, b, 0x0C, [&] {
         for (const Joint& j : m.joints) {
@@ -352,12 +352,12 @@ inline Written write(const Model& m) {
     });
     table(f, b, 0x10, [&] { for (size_t i = 0; i < joints; i++) f.u16((int)i); });
     table(f, b, 0x14, [&] { std::vector<std::string> l; for (const auto& j : m.joints) l.push_back(j.name); names(f, l); });
-    close(f, b);
-    b = block(f, 'MSH1', 32);
+    end_block(f, b);
+    b = start_block(f, 'MSH1', 32);
     write_mesh(m, f, w.vertices, w.commands);
-    close(f, b);
+    end_block(f, b);
     write_materials(m, f);
-    b = block(f, 'TEX1', 0x14);
+    b = start_block(f, 'TEX1', 0x14);
     f.set(b + 8, (uint16_t)m.textures.size());
     f.align(32);
     f.set(b + 0x0C, (uint32_t)(f.size() - b));
@@ -371,7 +371,7 @@ inline Written write(const Model& m) {
     }
     for (const files::Texture* t : m.textures) f.put(t->record);
     table(f, b, 0x10, [&] { std::vector<std::string> l; for (const auto* t : m.textures) l.push_back(t->name); names(f, l); });
-    close(f, b);
+    end_block(f, b);
     f.set(8, (uint32_t)f.size());
     w.file = f.b;
     return w;
@@ -409,11 +409,11 @@ template <class F> std::vector<uint8_t> animation(const std::string& kind, uint3
     Bytes f;
     f.u32('J3D1'), f.u32(letters(kind)), f.u32(0), f.u32(1);
     for (int i = 0; i < 4; i++) f.u32(0xFFFFFFFF);
-    const size_t b = block(f, tag, header);
+    const size_t b = start_block(f, tag, header);
     f.b[b + 8] = 2;
     f.set(b + frames_at, (uint16_t)frames);
     fill(f, b);
-    close(f, b);
+    end_block(f, b);
     f.set(8, (uint32_t)f.size());
     return f.b;
 }

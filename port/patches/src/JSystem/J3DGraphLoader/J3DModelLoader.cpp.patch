@@ -48,7 +48,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
          case 'MAT3':
              flags = 0x50100000;
              flags |= (i_flags & 0x3000000);
-@@ -197,7 +187,15 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
+@@ -197,7 +187,14 @@ J3DModelData* J3DModelLoader::loadBinaryDisplayList(void const* i_data, u32 i_fl
      mpModelData->getShapeTable()->sortVcdVatCmd();
      mpModelData->getJointTree().findImportantMtxIndex();
      setupBBoardInfo();
@@ -57,15 +57,14 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
 +    j3dSys.setTexture(mpModelData->getTexture());
 +    for (u16 i = 0; i < mpModelData->getMaterialNum(); i++) {
 +        J3DMaterial* material = mpModelData->getMaterialNodePointer(i);
-+        material->calcCurrentMtx();
-+        material->setCurrentMtx();
++        material->calc(j3dDefaultMtx);  // the texture matrices, which the source has in its lists
 +        material->newSingleSharedDisplayList(material->countDLSize());
 +        material->makeSharedDisplayList();
 +    }
      return mpModelData;
  }
  
-@@ -206,10 +204,8 @@ void J3DModelLoader::setupBBoardInfo() {
+@@ -206,10 +203,8 @@ void J3DModelLoader::setupBBoardInfo() {
          J3DMaterial* mesh = mpModelData->getJointNodePointer(i)->getMesh();
          if (mesh != NULL) {
              u32 shape_index = mesh->getShape()->getIndex();
@@ -77,7 +76,7 @@ diff --git a/src/JSystem/J3DGraphLoader/J3DModelLoader.cpp b/src/JSystem/J3DGrap
              case 0:
                  joint = mpModelData->getJointNodePointer(i);
                  joint->setMtxType(0);
-@@ -436,20 +432,28 @@ void J3DModelLoader::readShape(J3DShapeBlock const* i_block, u32 i_flags) {
+@@ -436,20 +431,28 @@ void J3DModelLoader::readShape(J3DShapeBlock const* i_block, u32 i_flags) {
      mpShapeBlock = i_block;
      J3DShapeTable* shape_table = mpModelData->getShapeTable();
      J3DShapeFactory factory(*i_block);

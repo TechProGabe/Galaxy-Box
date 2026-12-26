@@ -51,7 +51,7 @@ def replaced(folder):
 
     texts = {
         J3D / "J3DGraphLoader/J3DModelLoader.hpp": lambda t: re.sub(r"struct J3D\w*Block\b[^{]*\{.*?\n\};", narrow, t, flags=re.S),
-        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm\w*Data \{.*?\n\};", narrow, t, flags=re.S),
+        J3D / "J3DGraphAnimator/J3DAnimation.hpp": lambda t: re.sub(r"struct J3DAnm(?!VtxColorIndex)\w*Data \{.*?\n\};", narrow, t, flags=re.S),
         J3D / "JKernel/JKRDvdRipper.hpp": lambda t: t.replace("unsigned long", "unsigned int").replace("RAM(long", "RAM(int"),
         ROOT / "include/gxb/mem.h": lambda t: t.replace("(void*)(uintptr_t)(physical | GXB_MEM_CACHED_BASE)", "(void*)(gxb_test_memory + physical)")
         .replace("static inline uint32_t gxb_gpu_address", '#ifdef __cplusplus\nextern "C"\n#else\nextern\n#endif\nuintptr_t gxb_test_memory;\nstatic inline uint32_t gxb_gpu_address'),
@@ -67,7 +67,8 @@ def replaced(folder):
 
 def build(cxx, folder, checked, name):
     game = [path for part in ("J3DGraphBase", "J3DGraphLoader", "J3DGraphAnimator") for path in sorted((PETARI / "src/JSystem" / part).glob("*.cpp"))]
-    game += [PETARI / "src" / path for path in ("JSystem/JUtility/JUTNameTab.cpp", "Game/System/DrawBuffer.cpp",
+    game += [PETARI / "src" / path for path in ("JSystem/JUtility/JUTNameTab.cpp", "JSystem/JMath/JMath.cpp", "JSystem/JMath/JMATrigonometric.cpp",
+                                                "Game/System/DrawBuffer.cpp",
                                                 "Game/System/ShapePacketUserData.cpp", "Game/Util/ModelUtil.cpp")]
     game += [HERE / "game_side.cpp"]
     host = [HERE / "test_model.cpp", *sorted((ROOT / "src/sdk/model").glob("*.cpp")), ROOT / "tests/nv2a/vp_run.cpp",
@@ -77,7 +78,7 @@ def build(cxx, folder, checked, name):
     extra = [*(layout2d.CHECKED if checked else []), "-ffunction-sections", "-fdata-sections"]
     host_flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-ffp-contract=off", f"-I{ROOT / 'include'}", f"-I{ROOT / 'src'}",
                   "-ivfsoverlay", str(folder / "overlay.json"), *extra]
-    flags = [*layout2d.game_flags(folder), *extra]
+    flags = [*layout2d.game_flags(folder), "-fno-sized-deallocation", "-include", str(HERE / "memory.h"), *extra]
     if not checked:
         flags[flags.index("-O1")] = "-O2"
     jobs, objects = [], []

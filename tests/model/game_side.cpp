@@ -4,6 +4,8 @@
 // ModelManager and the animation players do it, and stands in for the few functions that need the rest of the game. Compiled
 // with the game's flags.
 #include <Game/LiveActor/ActorLightCtrl.hpp>
+#include <Game/LiveActor/LiveActor.hpp>
+#include <Game/LiveActor/ModelManager.hpp>
 #include <Game/System/DrawBuffer.hpp>
 #include <Game/System/ShapePacketUserData.hpp>
 #include <Game/Util/CameraUtil.hpp>
@@ -57,6 +59,13 @@ namespace {
 J3DModel* of(void* model) { return static_cast<J3DModel*>(model); }
 J3DModelData* data_of(void* data) { return static_cast<J3DModelData*>(data); }
 Mtx inverse_view;
+/* All that DrawBuffer asks of an actor is its model */
+const LiveActor* actor_of(void* model) {
+    LiveActor* const actor = static_cast<LiveActor*>(b_take(sizeof(LiveActor), 16));
+    __builtin_memset(static_cast<void*>(actor), 0, sizeof(LiveActor));
+    actor->mModelManager = static_cast<ModelManager*>(model);
+    return actor;
+}
 }  // namespace
 
 extern "C" {
@@ -126,8 +135,8 @@ void* b_buffer(void* model, int most) {
     buffer->init(most);
     return buffer;
 }
-void b_add(void* buffer, void* model) { static_cast<DrawBuffer*>(buffer)->add(static_cast<const LiveActor*>(model)); }
-void b_remove(void* buffer, void* model) { static_cast<DrawBuffer*>(buffer)->remove(static_cast<const LiveActor*>(model)); }
+void b_add(void* buffer, void* model) { static_cast<DrawBuffer*>(buffer)->add(actor_of(model)); }
+void b_remove(void* buffer, void* model) { static_cast<DrawBuffer*>(buffer)->remove(actor_of(model)); }
 void b_draw(void* buffer, int clear_ones) {
     if (clear_ones) static_cast<DrawBuffer*>(buffer)->drawXlu();
     else static_cast<DrawBuffer*>(buffer)->drawOpa();
@@ -140,8 +149,8 @@ void b_entry(void* const* models, int count, int sort) {
     opaque->frameInit(), clear->frameInit();
     j3dSys.mDrawBuffer[J3DSysDrawBuf_Opa] = opaque, j3dSys.mDrawBuffer[J3DSysDrawBuf_Xlu] = clear;
     for (int i = 0; i < count; ++i) of(models[i])->entry();
-    j3dSys.mDrawMode = J3DSysDrawMode_Opa_Tex_Edge, opaque->draw();
-    j3dSys.mDrawMode = J3DSysDrawMode_Xlu, clear->draw();
+    j3dSys.mDrawMode = 3, opaque->draw();
+    j3dSys.mDrawMode = 4, clear->draw();
 }
 
 void* b_animation(const void* file) { return J3DAnmLoaderDataBase::load(file); }
@@ -216,6 +225,7 @@ void DCFlushRange(void*, u32) {}
 void DCStoreRange(void*, u32) {}
 void DCStoreRangeNoSync(void*, u32) {}
 void DCInvalidateRange(void*, u32) {}
+void PPCSync() {}
 BOOL OSDisableInterrupts() { return TRUE; }
 BOOL OSEnableInterrupts() { return TRUE; }
 BOOL OSRestoreInterrupts(BOOL) { return TRUE; }
@@ -241,9 +251,14 @@ void J3DShapeMtx::loadMtxIndx_PNGP(int slot, u16 index) const {
 bool ActorLightCtrl::isSameLight(const ActorLightCtrl*) const { return true; }
 void ActorLightCtrl::loadLight() const {}
 
+J3DModel* ModelManager::getJ3DModel() const { return reinterpret_cast<J3DModel*>(const_cast<ModelManager*>(this)); }
+JKRHeap* JKRHeap::sCurrentHeap;
+s32 JKRHeap::getTotalFreeSize() { return 0; }
+
 namespace MR {
+void copyMemory(void* to, const void* from, u32 size) { __builtin_memcpy(to, from, size); }
 ActorLightCtrl* getLightCtrl(const LiveActor*) { return nullptr; }
-MtxPtr getCameraInvViewMtx() { return inverse_view; }
+const TPos3f& getCameraInvViewMtx() { return reinterpret_cast<const TPos3f&>(inverse_view); }
 ProhibitSchedulerAndInterrupts::ProhibitSchedulerAndInterrupts(bool) {}
 ProhibitSchedulerAndInterrupts::~ProhibitSchedulerAndInterrupts() {}
 }  // namespace MR
