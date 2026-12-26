@@ -314,6 +314,74 @@ column's own width.
 Tables have no signature. Converted as such: `.bcsv`, `.banmt`, `.tbl`, `.pa`, and files without an extension under a `jmp` folder. `.bcam` is
 one too but belongs to the camera converter, which can call `bcsv::to_little_endian`.
 
+### Collision, particles, text, layouts, fonts, cameras, movies
+
+Same layout, used in place, one copy. The tool follows each file by its structure and swaps every number once, by its own size. An unknown section,
+version, tag or block, or a byte that would be used in two ways, is an error with the file and the place. Four-letter names that the game compares
+as numbers (`'lyt1'`, `'FLD1'`) are swapped too; `ANDOCANM`, `MESGbmg1` and `THP` are compared as bytes and stay.
+
+| file | left out or changed | needs a patch |
+|---|---|---|
+| `.kcl` | padding at the end; bit 0 of the first word is set | yes, S06 or whoever ports `KCollision.cpp` |
+| `.jpc` | texels, palettes. Each `TEX1` block is 0x40 bytes, its `ResTIMG` leads to a [texture record](texture-format.md#files) behind the last block | one line, G09 |
+| `.bmg` | `FLI1` (never read), text that no message uses | see below |
+| `.brlyt`, `.brlan` | `usd1`, `pat1`, `pah1`: the game skips them | no |
+| `.brfnt` | `GLGR` (skipped), texels. `sheetImage` leads to one texture record per sheet, `sheetSize` is 64 | no |
+| `.canm` | 12 zero bytes added | no |
+| `.bcam` | a [table](#tables) | no |
+| `.thp` | nothing: checked, then copied, still big-endian | the player, G15 |
+
+Pixels are a part, `<path>/pixels`, as for every texture. Before the game sees a `.jpc` or `.brfnt`, S06 fills in `rt_gpu_address` in its records.
+
+**Collision** (`KCollision.cpp`; also read through `KCollisionServer` by `CollisionParts`, `HitInfo` and others)
+
+- `setData` turns four offsets into pointers inside the file, and `isBinaryInitialized` tests the top bit of the first word to see if that was done. Xbox pointers don't
+  have that bit. The converter stores `mPosOffset | 1`. The patch: `isBinaryInitialized` returns `!(word & 1)`, and `setData` takes `mPosOffset - 1`. Pointers there are
+  always even, so this also works for `DynamicCollisionObj`, which fills a `KCLFile` with pointers of its own.
+- The file must be writable: besides the pointers, `calcFarthestVertexDistance` turns negative heights positive in place. Doing it twice is harmless.
+- `mPrismOffset` is one triangle too low, because triangles count from 1. A leaf of the octree points one entry before its list. Both as on the Wii.
+
+**Particles** (`JPAResourceLoader`, then every `JPA*Shape` and `JPA*Block` keeps a pointer into the file)
+
+- `JPABaseShape::makeColorTable` looks at the key after the last one. Its test should be `j < param_2 && i == i_data[j].index`; the bytes there differ from the Wii's.
+- `JUTTexture` works on the `ResTIMG` unchanged. Its image pointer leads to a record, not to texels.
+- `swapTexture` replaces a `ResTIMG` by one the game made for the screen: that one has no record.
+
+**Text** (`MessageData`, `TalkNodeCtrl`, `CustomTagProcessor`, `ReplaceTagProcessor`, `MessageEditorMessageTag`)
+
+- A tag is 0x1A, a byte with its size, a byte with its group, a 16-bit number, parameters. The two bytes stay where they are. In a string of 16-bit values they
+  come out as `size | group << 8` instead of `size << 8 | group`, so read them only as bytes, as the game does.
+- `wchar_t` must have 16 bits: it does on the Xbox, a host build needs `-fshort-wchar`.
+- `setArgNumber` and `setArgString` write a value or a pointer into the loaded text (groups 6 and 7), so it must be writable.
+- The small characters of group 255, number 2 lie on an odd address. x86 reads them.
+- The Korean version's `exeStringGroup` tests the first byte of a pointer for "no text". On x86 that is the low byte; test the whole pointer if that code is ever used.
+
+**Layouts and fonts** (`nw4r/lyt`, `nw4r/ut`)
+
+- `Layout::Build` copies what it needs; keys of a `.brlan` are read in place every frame. Colors in layouts are bytes, R first, though some fields are declared `u32`.
+- `TexMap::ReplaceImage` calls `TPLBind` if `descriptorArray < 0x80000000`, which on the Xbox is always, so a `.tpl` would be bound twice. **G07** should test for 12, the
+  offset that every converted `.tpl` has there.
+- `ResFont::Rebuild` marks the file with another signature, so that works unchanged, and so does `sheetImage + sheet * sheetSize`. `SetAlternateChar` and
+  `SetLineFeed` write into the file.
+- `.brlct` isn't read by the game and has no converter: if the disc has one, the tool says so.
+
+**Cameras** (`CameraAnim`). At a curve's last key `CameraAnim` also reads the next one, which at the end of the file isn't there. Hence the 12 bytes.
+
+**Movies**. The tool checks the header, the components and the chain of all frames, so the player needs no checks of its own. Everything in a `.thp` is big-endian: header,
+component list, two sizes and the component sizes in each frame, sound headers and coefficients.
+
+For **D07**, the sizes its asserts should hold:
+
+| struct | bytes | struct | bytes | struct | bytes |
+|---|---|---|---|---|---|
+| `KCLFile` | 0x38 | `KC_PrismData` | 0x10 | `ResTIMG` | 0x20 |
+| JPA: `BEM1` | 0x7C | `BSP1`, fixed part | 0x34 | `ESP1` | 0x60 |
+| `SSP1` | 0x48 | `ETX1` | 0x28 | `FLD1` | 0x44 |
+| BMG: `INF1` entry | 12 | `TalkNode` | 8 | `res::Pane` | 0x4C |
+| `res::Material`, fixed part | 0x40 | `res::AnimationTarget` | 12 | `res::HermiteKey` | 12 |
+| `res::StepKey` | 8 | `FontInformation` | 0x18 | `FontTextureGlyph` | 0x18 |
+| `TPLHeader` | 0x24 | `TPLClutHeader` | 12 | camera animation header | 0x20 |
+
 ## Code
 
 Rust, one library compiled twice: to WASM for the page, natively for a command-line build used by CI and
