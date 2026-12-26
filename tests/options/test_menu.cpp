@@ -144,6 +144,7 @@ static void rows_and_values(bool can_check) {
     gxb_settings_defaults();
     Options o;
     o.open(can_check, 0);
+    frame(o, 0);  // nothing held
     std::set<int> rows;
     for (int i = 0; i < o.rows(); ++i) rows.insert(o.row(i));
 #ifdef GXB_OPTIONS_ALL_ROWS
@@ -218,6 +219,7 @@ static void rows_and_values(bool can_check) {
 static void pages() {
     Options o;
     o.open(true, 0);
+    frame(o, 0);
     std::vector<int> firsts;
     for (int i = 0; i < o.rows(); ++i) {
         if (!i || gxb::options_page(o.row(i)) != gxb::options_page(o.row(i - 1))) firsts.push_back(i);
@@ -406,6 +408,7 @@ int main(int argc, char** argv) {
         ppm = argv[1];
         Options o;
         o.open(true, 0);
+        frame(o, 0);
         tap(o, GXB_PAD_DOWN);
         draw_and_check(o);
     }

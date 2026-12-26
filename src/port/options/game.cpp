@@ -93,7 +93,11 @@ const GxbOptionsHost kGame = {poll,
                               [] { check_wanted = true, ask_writer(); },
                               [] { gxb_leave_game(); }};
 
-const GxbOptionsHost kSkin = {poll,
+const GxbOptionsHost kSkin = {[](gxb::OptionsInput* input) {
+                                  // Once for each step that would have run, as the game does: a script's clock is the reads of the pad
+                                  for (int more = gxb_frame_due_steps(); more > 1; --more) gxb_pad_poll();
+                                  poll(input);
+                              },
                               gxb_skin_show,
                               gxb_skin_picture,
                               time_ms,

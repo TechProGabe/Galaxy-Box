@@ -382,6 +382,17 @@ void gxb_skin_close() {
     gxb_frame_hold(0);
 }
 
+int gxb_skin_hides(const char* layout) {
+    if (!gxb_frame_held() || !layout) return 0;
+    static const char* const kWindows[] = {"sysinfowindow", "iconabutton", "informationwindow", "talkballoon", "signboardballoon"};
+    for (const char* const window : kWindows) {
+        int i = 0;
+        while (window[i] && (layout[i] | 0x20) == window[i]) ++i;
+        if (!window[i]) return 1;
+    }
+    return 0;
+}
+
 void gxb_skin_draw() {
     if (!skin.open || !skin.options) return;
     const gxb::Options& options = *skin.options;

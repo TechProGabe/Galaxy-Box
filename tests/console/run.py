@@ -71,7 +71,6 @@ import sym  # noqa: E402
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
 # Opened, down, "Widescreen" on, closed. In the logo scene the game's files aren't there yet
 SIMPLE = "logo+0.2 tap BACK\nlogo+0.5 tap DOWN\nlogo+0.8 tap RIGHT\nlogo+1.1 tap B\n" + SCRIPT
-# While the game holds, the script's clock runs at half speed: the pads are read once a picture. So the last line is 4.4 s after the first
 OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+1.4 tap DOWN\nfile-select+1.8 tap RIGHT\nfile-select+2.6 tap B\n"
 STAGE = play.stage_line("EggStarGalaxy") + "stage+1 stick left 0 1\nstage+2 tap A\n"
 FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is seen all the time in between
@@ -573,7 +572,7 @@ def options_log(run, before):
 def options_screen(s):
     """The options over the file select, drawn by the game while no step of it runs."""
     plain, images, _ = s.start()
-    opened, more, took = s.run(1, until="file-select+7", script=OPTIONS)
+    opened, more, took = s.run(1, until="file-select+5", script=OPTIONS)
     s.fail(options_log(opened, ["[options] drawn"]))
     if opened.stills:
         s.fail("the port has drawn on the screen itself")
@@ -599,7 +598,7 @@ def options_screen(s):
     moved = next((n for n in range(first + 1, back) if beside_safe(more[first], more[n])), None)
     if moved:
         s.fail(f"picture {moved}: the options draw outside of the safe borders, or the game behind them moves")
-    screen = more[first + round(3.4 * 30)]  # "Widescreen" on
+    screen = more[first + round(1.9 * 30)]  # "Widescreen" on
     s.compare("options", screen)
     s.save("options", screen)
     s.say(f"the options, drawn by the game: {back - first} pictures of them, and {count + 1 - other} of the game after it, in {took:.1f} s")
@@ -635,13 +634,34 @@ def options_pause(s):
     used = "visit1+4 tap BACK\nvisit1+5 tap DOWN\nvisit1+6 tap B\n"
     for name, until in (("whether to save", 7.8), ("whether to leave", 16.8)):
         _, without = last(start + questions, f"visit1+{until + 3:g}")
-        _, after = last(start + used + questions, f"visit1+{until + 6:g}")
+        _, after = last(start + used + questions, f"visit1+{until + 3.4:g}")  # the time in which they went away isn't the script's
         if without == plain:
             s.fail(f"the game doesn't ask {name}")
         if after != without:
             s.fail(f"after the options, the game's question {name} looks different")
         s.save("options-pause-" + name.replace(" ", "-"), after)
     s.say("the options from the pause menu and back, and the game's two questions after them")
+
+
+@step("options-question", developer=True)
+def options_question(s):
+    """Back while the game's question whether to leave is there, or on its way out: nothing of it is in the picture behind the options."""
+    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n"
+    asked = start + "\n".join(LEAVE.splitlines()[:-1]) + "\n"  # up at 16.8, and not answered
+
+    def opened(script, at):
+        result, images, _ = s.run(1, until=f"visit1+{at + 1.7:g}", script=script + f"visit1+{at:g} tap BACK\n", pack="stage")
+        if sum(line.startswith("[options] drawn") for line in result.log) != 1:
+            s.fail(f"at {at:g} s the options don't open, or not in the game's look")
+        return images[max(n for n in images if isinstance(n, int))]
+
+    plain = opened(start + "\n".join(LEAVE.splitlines()[:2]) + "\n", 4)  # over the pause menu alone
+    for at in (16.8, 17.02, 17.1, 17.2, 17.3):  # Back counts when it is let go, a tenth of a second later. B at 17
+        image = opened(asked + ("visit1+17 tap B\n" if at > 17 else ""), at)
+        if image != plain:
+            s.fail(f"Back at {at:g} s: something of the question is behind the options")
+            s.save(f"options-question-{at:g}", image)
+    s.say("the options over the game's question, and at four moments of its fading")
 
 
 @step("menu-stick")

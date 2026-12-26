@@ -558,6 +558,7 @@ Patched by U04 ([controls-and-ui.md](controls-and-ui.md#the-games-look-u04)).
 | file | what | why |
 |---|---|---|
 | `GameSystem` | `draw()` ends with the options. While they are open, no star pointer is drawn, and the picture isn't kept for the screen saver | They are drawn by the game's code, over all it draws |
+| `LayoutManager` | `draw()` leaves out question windows, information windows and speech balloons while the options are open | One that was fading would stand still half way |
 | `PauseMenu` | One more button, with calls beside those of its own two. While it is pressed, its own aren't asked. While the options are open, the menu isn't drawn | The row "Options" |
 
 ## What clang says

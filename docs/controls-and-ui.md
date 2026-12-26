@@ -144,7 +144,7 @@ Code: `src/port/options/skin.cpp`, `include/gxb/skin.h`. Tests: the steps `optio
 - **No heap is touched.** Open, it takes less than 100 bytes of static memory. The pause menu's row takes 84 bytes of the scene's heap for as long as the
   scene lives. Both are in the log (`[options]`).
 - **The picture behind it is drawn anew** each time by the game, with no step in between (`gxb_frame_hold()`, `include/gxb/frame.h`), so it costs
-  what the scene costs. The game's sound goes on. Trails and blurs that mix in the picture before them fade out behind the window.
+  what the scene costs. The game's own windows and speech balloons aren't in it: one that was fading would stand still beside ours. The game's sound goes on. Trails and blurs that mix in the picture before them fade out behind the window.
 - **Four pages**, Video, Controls, Sound and System. L and R turn them; up and down also go on to the next one. Opening, moving and changing
   have the game's sounds.
 - **The pause menu's row** "Options" is at 65% below the game's two buttons, which keep their places. The pointer chooses it like the others. It

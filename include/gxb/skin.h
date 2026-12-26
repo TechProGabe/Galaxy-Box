@@ -28,6 +28,10 @@ void gxb_skin_picture(void);
 /* From the game: at the end of all that it draws. Nothing while the screen is closed. */
 void gxb_skin_draw(void);
 
+/* From the game: is this layout, by its file's name, left out of the picture now? While the options are open, its windows and balloons are: one that
+ * was fading would stand still half way, beside ours and through it. */
+int gxb_skin_hides(const char* layout);
+
 #ifdef __cplusplus
 /* The cursor or a value is another one: what to draw from now on. */
 void gxb_skin_show(const gxb::Options* options);
