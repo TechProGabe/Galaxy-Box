@@ -77,7 +77,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **G01** | TEV to combiner compiler with pass splitting, and both software models | `src/gx/tev/`, `tests/tev/` | - | Random and census states match within 2/255, or are counted as approximate |
 | ☑ | **G02** | Vertex layouts, NV2A vertex and index format spec shared with P05 | `include/gxb/mesh.h`, `docs/mesh-format.md` | - | Reviewed by the P05 agent |
 | ☐ | **G03** | Push-buffer back end on RXDK: state and constant cache, draws, fences, buffers, tiling check, wait-time log | `src/nv2a/` | F02 | Spinning textured model at 480 on a console |
-| ☐ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
+| ☑ | **G04** | Vertex programs: matrices, lights, texture coordinates, fog | `src/gx/vp/`, `tests/vp/` | G02 | Interpreter tests pass; all programs under 136 instructions |
 | ☐ | **G05** | GX state API and immediate-mode drawing | `src/sdk/gx/` | G01, G04 | Every GX call the game makes is handled or logged |
 | ☐ | **G06** | J3D packets on converted meshes; **title screen** | `port/patches/src/JSystem/J3D*` | G03, G05, P05, S06 | Title and file select look right |
 | ☐ | **G07** | 2D: J2D, nw4r layouts, text | `port/patches/src/{nw4r,JSystem/J2D*}` | G05, P06 | All menus readable in 4:3 and 16:9 |
