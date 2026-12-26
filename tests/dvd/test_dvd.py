@@ -174,7 +174,7 @@ def main():
             if words not in text:
                 sys.exit(f"{what}: the message should say '{words}':\n{text}")
             print(f"{what}: {text.splitlines()[0]}")
-        for name, what in (("loud", "quit"), ("stage", "silent"), ("loud", "trace" if options.trace else "")):
+        for name, what in (("loud", "quit"), ("stage", "silent"), ("loud", "broken"), ("loud", "trace" if options.trace else "")):
             print(packs.run([temp / "test_start", options.build, temp / name / "GALAXY.GXP", what]).strip())
     print("all good")
 

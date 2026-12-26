@@ -4,10 +4,10 @@
 // the title screen to the file select, on the made-up console. No part of the game is replaced, so it also runs the converted models,
 // effects, layouts and saves of the made-up pack.
 //
-//   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit | silent]
+//   test_start <folder with default.xbe> <GALAXY.GXP> [trace | quit | silent | broken]
 //
 // quit: in the logo scene, hold the buttons that end the game, until it leaves.
-// silent: a pack without sound files. The others need `gxfixture --size loud`.
+// silent: a pack without sound files. broken: a sound chip that doesn't answer. All but silent need `gxfixture --size loud`.
 // trace: print the log, and the first time each part of the start runs.
 #include <algorithm>
 #include <math.h>
@@ -97,6 +97,7 @@ int main(int argc, char** argv) {
     // The title waits for A and B together, and only a press counts.
     console.plug_in_pad();
     plug_in_sound(console);
+    if (what == "broken") console.replace_simple("gxb_audio_open", [](Thread&) { return 0; });
     const auto press = [&console](u8 how_far) { console.pressure[0] = console.pressure[1] = how_far; };
     u64 selecting = 0;  // when the file select came up
     for (const char* step : steps) {
@@ -158,7 +159,8 @@ int main(int argc, char** argv) {
             if (line.find("isn't in the pack") != std::string::npos && line.find("/AudioRes/") == std::string::npos) throw std::runtime_error(line);
         }
         if (what == "silent" && !lines("The game is silent")) throw std::runtime_error("the log should say that there is no sound");
-        if (what != "silent") hear();
+        if (what == "broken" && !chip.starts.empty()) throw std::runtime_error("a voice was started on a chip that isn't there");
+        if (what != "silent" && what != "broken") hear();
         printf("%sthe start: the file select runs, %ld loads, %u pictures, %.1f s of the made-up console's time\n", order.c_str(),
                static_cast<long>(lines("[load] ")), console.pictures, static_cast<double>(console.now) / 1e9);
         code = 0;
