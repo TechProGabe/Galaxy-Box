@@ -524,6 +524,31 @@ fn textures_of_offsets_are_never_compressed() {
     assert!(format(1).holds_offsets());
 }
 
+/// The made-up material bends by its map 1. Its one TEV stage reads that map too, or another, or none.
+#[test]
+fn textures_that_bend_and_are_drawn_are_marked() {
+    let uses = |map: u8, stages: u8| {
+        let mut file = build(&mixed(attribute_sets()[1].1.clone(), 5));
+        let mat = (0..file.len())
+            .find(|i| file[*i..].starts_with(b"MAT3"))
+            .unwrap();
+        let (inputs, count) = (be(&file, mat + 0x4C, 4), be(&file, mat + 0x58, 4));
+        file[mat + inputs + 1] = map;
+        file[mat + count] = stages;
+        let m = model::convert("x", &file).unwrap();
+        let tex = block(&m.main, b"TEX1").unwrap();
+        let first = le(tex, 0xC, 4);
+        [0, 1].map(|i| {
+            let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+            Record::parse(&tex[at..]).unwrap().flags & (record::OFFSETS | record::BOTH)
+        })
+    };
+    assert_eq!(uses(1, 1), [0, record::OFFSETS | record::BOTH]);
+    assert_eq!(uses(0, 1), [0, record::OFFSETS]);
+    assert_eq!(uses(0xFF, 1), [0, record::OFFSETS]);
+    assert_eq!(uses(1, 0), [0, record::OFFSETS]);
+}
+
 /// One track: these textures of the model, on this map of this material.
 fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
     let mut b = BlockMaker::new(b"TPT1", 0x20);

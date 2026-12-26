@@ -63,6 +63,7 @@ typedef struct GxbTexture {
 | `HAS_ALPHA` | 6 | Some alpha is below 255 |
 | `BINARY_ALPHA` | 7 | Alpha is only ever 0 or 255. Also set for opaque textures |
 | `OFFSETS` | 8 | Converted with the rule `offsets`: the console may write to the texels, so archives never share them ([Archives](prep-tool.md#archives)) |
+| `BOTH` | 9 | With `OFFSETS`: the texture is also drawn as a picture. The console then leaves its texels alone and makes the offsets in a block of 64 KB (`frame.bends`). Without room it is wrong in one of the two, and the log says `ind_shared` |
 
 - **LOD.** The bias is GX's own: 1/32 steps, cut toward zero, -4 to 3.97. Limits are in 1/256 in the register and count from the stored top level, so `dropped` × 8 is
   already taken off. When the game sets limits itself, do the same. Edge LOD, bias clamp and anisotropy have no place here; they stay in the game's struct.
@@ -159,7 +160,7 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 
 ### Exceptions
 
-`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact`, `offsets` or `gx`. `offsets` is
+`prep/core/src/conv/tex/exceptions.txt`: `pattern = rule`, first match wins. A rule is a format name, `exact`, `offsets`, `both` or `gx`. `offsets` is
 `exact` without the compressed formats: the console changes such a texture's bytes for its bump unit, which a DXT block doesn't allow. Built in now:
 
 | pattern | rule | why |
@@ -171,7 +172,8 @@ count, and DXT5 fits a block's ends without them. 9999 means exact. Resizing is 
 
 The converters pass a rule for what a pattern can't know: `offsets` for the textures that an indirect stage of a model or a layout reads, or that a `.btp`
 in the model's archive puts on a map that one reads (`conv/j3d/pattern.rs`; the census counts them, and those in other archives), for the one that
-moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
+moves another in a particle effect (`ETX1`), and for normal maps, which the console writes to as well (`NormalMapBase`). It is `both`, which sets the flag of that name, if the same model, layout or file of effects
+also draws the texture; the census has their number and bytes. A CMPR texture with the rule `offsets` takes 4 bytes a texel instead of half a byte: 64x64 are
 16,384 bytes, not 2,048.
 
 ### Odd sizes

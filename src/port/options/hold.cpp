@@ -18,7 +18,7 @@ constexpr unsigned kButtons = GXB_PAD_A | GXB_PAD_B | GXB_PAD_X | GXB_PAD_Y | GX
 void gxb_options_watch(unsigned held) {
     if (held & GXB_PAD_BACK) {
         back_down = true;
-        if (held & (GXB_PAD_L | GXB_PAD_R | GXB_PAD_BLACK)) spoiled = true;
+        if (held & (GXB_PAD_L | GXB_PAD_R | GXB_PAD_BLACK | GXB_PAD_WHITE)) spoiled = true;
         return;
     }
     if (back_down && !spoiled) wanted = true;

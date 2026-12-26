@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::pack::format::Kind;
 use j3d::pattern::Pattern;
+use tex::exceptions::Rule;
 
 // To add a converter, put one `mod` line here and one line in `CONVERTERS`, both directly under your card's marker.
 // The markers keep the lines of different cards apart, so branches merge without conflicts. Leave them all in place.
@@ -98,7 +99,7 @@ pub struct Input<'a> {
     /// The short form of the other file this one [needs](Converter::needs), from [`Companions::of`].
     companion: Option<&'a [u8]>,
     /// See [`Self::moving_another`].
-    moves: bool,
+    moves: Option<Rule>,
     /// What the animations of textures in the same archive do.
     patterns: &'a [Pattern],
     depth: u8,
@@ -112,7 +113,7 @@ impl<'a> Input<'a> {
             path,
             data,
             companion: None,
-            moves: false,
+            moves: None,
             patterns: &[],
             depth: 0,
             list: CONVERTERS,
@@ -133,7 +134,7 @@ impl<'a> Input<'a> {
             data,
             // Unpacked, it is still the same file.
             companion: self.companion.filter(|_| path == self.path),
-            moves: self.moves && path == self.path,
+            moves: self.moves.filter(|_| path == self.path),
             patterns: if path == self.path {
                 self.patterns
             } else {
@@ -149,8 +150,8 @@ impl<'a> Input<'a> {
         Input { companion, ..self }
     }
 
-    /// The same file, of which another one in its archive says that it is a texture whose texels move a picture.
-    pub fn moving_another(self, moves: bool) -> Self {
+    /// The same file, of which another one in its archive says that it is a texture whose texels move a picture: [`Rule::for_uses`].
+    pub fn moving_another(self, moves: Option<Rule>) -> Self {
         Input { moves, ..self }
     }
 

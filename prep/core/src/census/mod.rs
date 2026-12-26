@@ -26,7 +26,7 @@ use std::fmt::Write;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
+use crate::conv::tex::record::{Record, BOTH, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::{
     convert_with, jpc, lyt, skip, snd, Companions, ConvertError, Converter, Emit, Input, Output,
     CONVERTERS, LEFT_OUT,
@@ -138,7 +138,7 @@ impl Log {
             "model" => bend::model_movers(input.data).map(|m| ("model", m)),
             "jpc" => bend::particle_movers(input.data).map(|m| ("effects", m)),
             "brlyt" => {
-                let names = lyt::offset_textures(input.data);
+                let [names, _] = lyt::texture_uses(input.data);
                 Some(("layout", vec![("?", 0, 0); names.len()]))
             }
             _ => None,
@@ -356,6 +356,10 @@ pub struct Census {
     scenes: BTreeMap<u32, Split>,
     /// GX format, stored format and size class to textures and pixel bytes.
     textures: BTreeMap<(&'static str, &'static str, u32), Sum>,
+    /// Those that move another one and are drawn too, by the kind of file on the disc, GX format and stored format; and the bytes of
+    /// them by scene. The console keeps a second form of each while its scene lasts.
+    both: BTreeMap<(String, &'static str, &'static str), Sum>,
+    both_in_scenes: BTreeMap<u32, u64>,
     bad_records: u64,
     texture_list: String,
     colors: colors::Shapes,
@@ -508,17 +512,17 @@ impl Census {
             Kind::MODEL if o.flags & FLAG_GPU == 0 => {
                 self.model(&o.path, &o.data);
                 self.materials.add(&o.data);
-                self.textures(&o.path, &o.data);
+                self.textures(&o.path, &o.data, scene);
             }
             Kind::MODEL => self.colors.vertices(&o.path, &o.data),
             Kind::PARTICLES => {
                 let (found, _) = jpc::unpacked(&o.data).unwrap_or_default();
                 let sizes = found.iter().map(|e| (e.len(), jpc::bytes_in_use(e)));
                 self.effects.extend(sizes);
-                self.textures(&o.path, &o.data);
+                self.textures(&o.path, &o.data, scene);
             }
             Kind::TEXTURE | Kind::FONT if o.flags & FLAG_GPU == 0 => {
-                self.textures(&o.path, &o.data);
+                self.textures(&o.path, &o.data, scene);
             }
             _ => {}
         }
@@ -552,7 +556,7 @@ impl Census {
     }
 
     /// Finds the texture records in a converted file. They start on 4 bytes and check themselves.
-    fn textures(&mut self, path: &str, data: &[u8]) {
+    fn textures(&mut self, path: &str, data: &[u8], scene: u32) {
         let mut at = 0;
         let mut number = 0;
         while at + RECORD_SIZE <= data.len() {
@@ -566,6 +570,11 @@ impl Census {
                     let key = (r.gx_format.name(), r.format.name(), side);
                     let sum = self.textures.entry(key).or_default();
                     sum.add(u64::from(r.pixel_size));
+                    if r.flags & BOTH != 0 {
+                        let key = (file_type(path), key.0, key.1);
+                        self.both.entry(key).or_default().add(r.pixel_size.into());
+                        *self.both_in_scenes.entry(scene).or_default() += u64::from(r.pixel_size);
+                    }
                     let (w, h) = (r.src_width.into(), r.src_height.into());
                     let levels = u32::from(r.levels) + u32::from(r.dropped);
                     let _ = writeln!(

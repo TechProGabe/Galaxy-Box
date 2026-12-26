@@ -126,10 +126,12 @@ void formats() {
     CHECK(real.most_bend > 5);
 }
 
-/* ---- a map that archives share, read for offsets though the converter didn't mark it: its texels stay as they are ---- */
+/* ---- a map that archives share, read for offsets though the converter didn't mark it: its texels stay as they are, and the room has the offsets ---- */
 void shared() {
     gxb_picture_shared = [](uint32_t) { return 1; };
-    for (const bool marked : {false, true}) {
+    for (const int kind : {0, 1, 2}) {                         /* not marked; marked; not marked, and no room */
+        const bool marked = kind == 1;
+        chip::bends_used = kind == 2 ? 1024 : sizeof chip::bends;
         Machine m;
         files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
         files::Texture* const map = fresh(m, "map", 32, 32, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return offsets(x, y, 32); });
@@ -145,11 +147,87 @@ void shared() {
             GXSetTevIndWarp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0), GXSetIndTexMtx(GX_ITM_0, s_t, 1);
             quad(20, 20, 140, 140);
         }
-        m.done();
+        if (kind == 2) m.done();
+        else d.compare("shared", 6, 60);
         CHECK((m.art.pixels.memory == was) == !marked);
-        CHECK((gx::gx_note_count("ind_not_marked") > before) == !marked);
+        CHECK((gx::gx_note_count("ind_not_marked") > before) == (kind == 2));
     }
     gxb_picture_shared = nullptr;
+    chip::bends_used = sizeof chip::bends;
+}
+
+/* ---- a ring that is a picture and bends, as in the bubble that brings Mario back ---- */
+uint32_t ring(int x, int y) {
+    const double off = (hypot(x - 15.5, y - 15.5) - 9) / 5;
+    const int v = std::max(0, (int)lround(230 * (1 - off * off)));
+    return argb(v, v, v, v);
+}
+void ring_alone(const files::Texture& t, float x, float y) {
+    flat(), texture(t, 0, GX_CLAMP);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+    quad(x, y, 100, 100);
+}
+void ring_bends(const files::Texture& t, const files::Texture& under, float x, float y) {
+    flat(), texture(under, 0), texture(t, 1, GX_CLAMP), texture(t, 2, GX_CLAMP);
+    const float matrix[2][3] = {{0.0625f, 0, 0}, {0, 0.0625f, 0}};
+    GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
+    GXSetTevIndirect(GX_TEVSTAGE0, 0, 0, 7, GX_ITM_0, 0, 0, 0, 0, 0), GXSetIndTexMtx(GX_ITM_0, matrix, 1);
+    GXSetNumTevStages(2), GXSetTevDirect(1), GXSetTevOrder(1, GX_TEXCOORD0, 2, GX_COLOR_NULL), GXSetTevOp(1, GX_MODULATE);
+    GXSetTevColorIn(1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_CPREV, GX_CC_ZERO), GXSetTevAlphaIn(1, GX_CA_ZERO, GX_CA_TEXA, GX_CA_APREV, GX_CA_ZERO);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR), GXSetAlphaCompare(GX_GREATER, 41, GX_AOP_AND, GX_ALWAYS, 0);
+    quad(x, y, 100, 100);
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+}
+void both() {
+    const unsigned noted = gx::gx_note_count("ind_shared"), full = gx::gx_note_count("ind_full");
+    {
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        files::Texture* rings[6];
+        static const int formats[6][2] = {{files::AY8, GX_TF_I8}, {files::AY8, GX_TF_I8}, {files::A8Y8, GX_TF_IA8}, {files::A8Y8, GX_TF_IA8}, {files::A8R8G8B8, GX_TF_RGBA8}, {files::A8R8G8B8, GX_TF_RGBA8}};
+        for (int i = 0; i < 6; i++) rings[i] = fresh(m, "ring", 32, 32, formats[i][0], formats[i][1], ring);
+        rings[5]->record.flags |= GXB_TEX_OFFSETS | GXB_TEX_BOTH;      /* its offsets couldn't be turned back: only the converter can say it in time */
+        Drawing d(m);                                     /* it reads each texture once, before anything rewrites it */
+        for (int again = 0; again < 2; again++)
+            for (int i = 0; i < 6; i++) {                 /* every other one bends before it is drawn */
+                const float x = (float)i * 105 + 5, y = (float)again * 220 + 10;
+                if (i & 1) ring_bends(*rings[i], *under, x, y + 105), ring_alone(*rings[i], x, y);
+                else ring_alone(*rings[i], x, y), ring_bends(*rings[i], *under, x, y + 105);
+            }
+        d.compare("both", 6, 20);
+        CHECK(real.most_bend > 5 && gx::gx_note_count("ind_shared") == noted);
+    }
+    {   /* The room is as large as 64 of these rings. Freed ones leave theirs to the next, and one more than fits is said and drawn wrong */
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        std::vector<const files::Texture*> some;
+        for (int i = 0; i < 63; i++) some.push_back(fresh(m, "ring", 32, 32, files::AY8, GX_TF_I8, ring));
+        m.clear();
+        const auto draw = [&] { for (const files::Texture* t : some) ring_alone(*t, 20, 20), ring_bends(*t, *under, 170, 20); };
+        draw(), m.done();
+        CHECK(gx::gx_note_count("ind_shared") == noted);
+        for (size_t i = 0; i < some.size(); i += 3) {
+            uint32_t fence;
+            const uint32_t gpu = some[i]->record.rt_gpu_address;
+            CHECK(gx::gx_let_go((const void*)(uintptr_t)gpu, some[i]->record.pixel_size, gpu, &fence) != gx::LET_GO_BUSY);
+            some[i] = fresh(m, "ring", 32, 32, files::AY8, GX_TF_I8, ring);
+        }
+        draw(), m.done();
+        CHECK(gx::gx_note_count("ind_shared") == noted && gx::gx_note_count("ind_full") == full);
+        chip::bends_used = 1024;
+    }
+    {
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        for (int i = 0; i < 2; i++) {
+            const files::Texture* const t = fresh(m, "ring", 32, 32, files::AY8, GX_TF_I8, ring);
+            m.clear();
+            for (int again = 0; again < 2; again++) ring_alone(*t, 20, 20), ring_bends(*t, *under, 170, 20);
+            m.done();
+            CHECK((gx::gx_note_count("ind_shared") > noted) == (i == 1));
+        }
+        chip::bends_used = sizeof chip::bends;
+    }
 }
 
 /* ---- anything the registers can say, of what the game uses ---- */
@@ -745,7 +823,7 @@ void cost() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"shared", shared}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
+const Test kTests[] = {{"formats", formats}, {"shared", shared}, {"both", both}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

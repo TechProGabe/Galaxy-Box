@@ -29,7 +29,9 @@ enum {
     GXB_TEX_MIPS_MADE = 1u << 5,       /* levels the game doesn't know of; nv_* use them */
     GXB_TEX_HAS_ALPHA = 1u << 6,
     GXB_TEX_BINARY_ALPHA = 1u << 7,
-    GXB_TEX_OFFSETS = 1u << 8          /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()): never shared */
+    GXB_TEX_OFFSETS = 1u << 8,         /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()): never shared */
+    GXB_TEX_BOTH = 1u << 9,            /* with GXB_TEX_OFFSETS: it is also drawn as a picture, so the console keeps both forms */
+    GXB_TEX_RT_DRAWN = 1u << 31        /* never in the file; the GX layer sets it: drawn as a picture, so its texels have to stay */
 };
 
 typedef struct GxbTexture {

@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::j3d::pattern::{self, Pattern};
+use super::tex::exceptions::Rule;
 use super::tex::record::{self, Record, MAGIC, RECORD_SIZE};
 use super::{be, convert, yaz0, ConvertError, Converter, Emit, Input, Output, LEFT_OUT};
 use crate::pack::format::{canonical_path, pad_to_sector, Kind, FLAG_GPU, MAX_PATH, SECTOR};
@@ -83,17 +84,16 @@ impl Converter for Archive {
         }
         // Only a layout or a model knows what these textures are for, and they are files of their own.
         let entries = source.entries.iter();
-        let offsets: Vec<String> = entries
-            .flat_map(|e| {
-                if ends_in(e.name, b".brlyt") {
-                    super::lyt::offset_textures(&plain(e.data))
-                } else if ends_in(e.name, b".bdl") {
-                    super::j3d::model::normal_maps(&plain(e.data))
-                } else {
-                    Vec::new()
-                }
-            })
-            .collect();
+        let mut uses = [Vec::new(), Vec::new()];
+        for e in entries {
+            if ends_in(e.name, b".brlyt") {
+                let [moves, drawn] = super::lyt::texture_uses(&plain(e.data));
+                uses[0].extend(moves);
+                uses[1].extend(drawn);
+            } else if ends_in(e.name, b".bdl") {
+                uses[0].extend(super::j3d::model::normal_maps(&plain(e.data)));
+            }
+        }
         let animations = source.entries.iter().filter(|e| ends_in(e.name, b".btp"));
         let patterns: Vec<Pattern> = animations
             .filter_map(|e| pattern::patterns(&plain(e.data)))
@@ -106,12 +106,13 @@ impl Converter for Archive {
                 continue;
             }
             let mut outputs = Vec::new();
-            let moves = offsets
-                .iter()
-                .any(|name| entry.name.eq_ignore_ascii_case(name.as_bytes()));
+            let [moves, drawn] = [0, 1].map(|i| {
+                let mut names = uses[i].iter().map(String::as_bytes);
+                names.any(|name| entry.name.eq_ignore_ascii_case(name))
+            });
             let file = input
                 .nested(path, entry.data)?
-                .moving_another(moves)
+                .moving_another(Rule::for_uses(moves, drawn))
                 .animated_by(&patterns);
             convert(&file, &mut |o| {
                 if o.kind == LEFT_OUT {
@@ -1229,7 +1230,11 @@ pub(crate) mod tests {
                     path: input.path.into(),
                     kind: Kind::RAW,
                     flags: 0,
-                    data: vec![input.moves.into()],
+                    data: vec![match input.moves {
+                        None => 0,
+                        Some(Rule::Offsets) => 1,
+                        Some(_) => 2,
+                    }],
                 })
             }
         }

@@ -871,8 +871,11 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 
 - **Two offsets** (every use but one): the chip's bump environment. The offsets' texture is in one unit, the picture in the next.
 - **Three offsets** (normal maps): two dot products, three units. They count from the picture's corner, so the coordinate isn't added.
-- **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green. So a texture can't be a picture
-  and offsets at once. Who needs both makes a copy with `gxb_texels_copy()`; the log says `ind_shared`.
+- **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green.
+- **A texture that is also drawn** has both forms, and the second lies in a block of 64 KB (`frame.bends`). The bubble that brings Mario back is such a one: its ring
+  bends and is seen, and with one form its clear edge was drawn as half a square of blue. One that was drawn first keeps its texels and gets a copy for bending. One
+  that bent first keeps the offsets, since the GPU may be reading them, and the picture gets the copy. That is impossible for 565 and 8888 textures, whose offsets
+  take a color's place, and when the block is full: the log says `ind_shared` then. `gxb_texels_copy()` makes such a copy ahead of time.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
 - **The matrix's registers are in the order 00, 01, 11, 10** (blue to s, blue to t, green to t, green to s), and the chip divides a signed byte by 128, not 127.

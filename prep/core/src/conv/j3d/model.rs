@@ -85,8 +85,8 @@ pub fn convert_with(path: &str, file: &[u8], patterns: &[Pattern]) -> Result<Mod
     let texture_block = find(b"TEX1")?;
     let textures = texture_block
         .map(|b| {
-            let offsets = materials.as_ref().map_or(&[][..], |m| &m.1.offset_textures);
-            textures(path, b, offsets).map_err(|e| format!("TEX1: {e}"))
+            let uses = materials.as_ref().map_or(&[][..], |m| &m.1.uses);
+            textures(path, b, uses).map_err(|e| format!("TEX1: {e}"))
         })
         .transpose()?;
 
@@ -310,7 +310,8 @@ struct Materials {
     count: usize,
     /// By texture number: used by an indirect stage, so its texels are offsets and not a picture.
     /// By number in `TEX1`: an indirect stage reads it.
-    offset_textures: Vec<bool>,
+    /// By texture: read by an indirect stage, and by any other.
+    uses: Vec<[bool; 2]>,
     /// `MR::isUseFur`.
     fur: bool,
 }
@@ -348,6 +349,8 @@ const fn link(
 const TEX_GEN_COUNT: usize = 6;
 const TEX_COORDS: usize = 7;
 const TEX_NUMBERS: usize = 9;
+const STAGE_INPUTS: usize = 10;
+const STAGE_COUNT: usize = 13;
 
 /// Everything `J3DMaterialFactory` and `J3DMaterialFactory_v21` read through the init data. Light data, second texture
 /// coordinates and second texture matrices are in the file, but the game has no code for them.
@@ -429,6 +432,8 @@ const INIT: [&Layout; 2] = [
 const _: () = assert!(LINKS[TEX_GEN_COUNT].field[0] == 0x34);
 const _: () = assert!(LINKS[TEX_COORDS].field[0] == 0x38);
 const _: () = assert!(LINKS[TEX_NUMBERS].field[0] == 0x48);
+const _: () = assert!(LINKS[STAGE_INPUTS].field[0] == 0x4C);
+const _: () = assert!(LINKS[STAGE_COUNT].field[0] == 0x58);
 
 /// `J3DIndInitData`: flags and orders, three matrices of 6 floats and an exponent, scales and stages.
 const INDIRECT: &Layout = &[
@@ -495,12 +500,29 @@ fn materials(s: &mut Swapper, old: bool, patterns: &[Pattern]) -> Result<Materia
         .take(count)
         .any(|n| n.windows(3).any(|w| w == b"Fur"));
 
-    let mut offset_textures = Vec::new();
-    let mut mark = |texture: usize| {
-        if texture >= offset_textures.len() {
-            offset_textures.resize(texture + 1, false);
+    let mut uses = Vec::new();
+    // What a map of a material has at first, and what the archive's animations put there.
+    let mut mark = |s: &Swapper, m: usize, map: usize, drawn: bool| -> Result<(), String> {
+        if map >= 8 {
+            return Ok(());
         }
-        offset_textures[texture] = true;
+        let entry = usize::from(s.u16(s.place(0x10)? + m * 2)?);
+        let link = &LINKS[TEX_NUMBERS];
+        let first = match index(s, link, entry, map)? {
+            Some(i) => Some(s.u16(s.place(link.field[version])? + i * 2)?),
+            None => None,
+        };
+        let swapped = patterns
+            .iter()
+            .filter(|p| usize::from(p.map) == map && names.get(m) == Some(&&p.material[..]))
+            .flat_map(|p| p.textures.iter().copied());
+        for texture in first.into_iter().chain(swapped).map(usize::from) {
+            if texture >= uses.len() {
+                uses.resize(texture + 1, [false; 2]);
+            }
+            uses[texture][usize::from(drawn)] = true;
+        }
+        Ok(())
     };
     // As in the loader: an offset right at the name table means there is no indirect data.
     let indirect = if old { 0 } else { s.place(0x18)? };
@@ -512,30 +534,28 @@ fn materials(s: &mut Swapper, old: bool, patterns: &[Pattern]) -> Result<Materia
             if s.u8(at)? != 1 {
                 continue;
             }
-            let entry = usize::from(s.u16(s.place(0x10)? + m * 2)?);
             for stage in 0..usize::from(s.u8(at + 1)?.min(3)) {
-                let map = usize::from(s.u8(at + 5 + stage * 4)?);
-                if map >= 8 {
-                    continue;
+                let map = s.u8(at + 5 + stage * 4)?;
+                mark(s, m, map.into(), false)?;
+            }
+        }
+        for m in 0..count {
+            let entry = usize::from(s.u16(s.place(0x10)? + m * 2)?);
+            let stages = match index(s, &LINKS[STAGE_COUNT], entry, 0)? {
+                Some(i) => s.u8(s.place(LINKS[STAGE_COUNT].field[version])? + i)?,
+                None => 0,
+            };
+            for stage in 0..usize::from(stages.min(16)) {
+                // Coordinate, map, color channel.
+                let link = &LINKS[STAGE_INPUTS];
+                if let Some(i) = index(s, link, entry, stage)? {
+                    let map = s.u8(s.place(link.field[version])? + i * 4 + 1)?;
+                    mark(s, m, map.into(), true)?;
                 }
-                let link = &LINKS[TEX_NUMBERS];
-                if let Some(i) = index(s, link, entry, map)? {
-                    let texture = s.u16(s.place(link.field[version])? + i * 2)?;
-                    mark(texture.into());
-                }
-                patterns
-                    .iter()
-                    .filter(|p| usize::from(p.map) == map && names.get(m) == Some(&&p.material[..]))
-                    .flat_map(|p| &p.textures)
-                    .for_each(|t| mark(usize::from(*t)));
             }
         }
     }
-    Ok(Materials {
-        count,
-        offset_textures,
-        fur,
-    })
+    Ok(Materials { count, uses, fur })
 }
 
 /// The files next to a model that `NormalMapBase::setupTexture` takes as normal maps: a texture called `Nswap_x` stands for `x.bti`.
@@ -551,7 +571,7 @@ pub fn normal_maps(data: &[u8]) -> Vec<String> {
 }
 
 /// `J3DTextureBlock`, put together anew: the structs, a record for each different texture, the names.
-fn textures(path: &str, block: Block, offsets: &[bool]) -> Result<(Vec<u8>, Vec<u8>), String> {
+fn textures(path: &str, block: Block, uses: &[[bool; 2]]) -> Result<(Vec<u8>, Vec<u8>), String> {
     let s = Swapper::new(block.data);
     let count = usize::from(s.u16(0x08)?);
     let (first, name_table) = (s.place(0x0C)?, s.place(0x10)?);
@@ -575,8 +595,10 @@ fn textures(path: &str, block: Block, offsets: &[bool]) -> Result<(Vec<u8>, Vec<
         // `NormalMapBase` looks for normal maps by this part of the name. They are offsets into its light, and `swapColorGB`
         // writes to them.
         let normals = name.windows(5).any(|w| w == b"ormal");
+        let [moves, drawn] = uses.get(i).copied().unwrap_or_default();
         let options = Options {
-            rule: (normals || offsets.get(i) == Some(&true)).then_some(Rule::Offsets),
+            // The console changes normal maps itself, whatever draws them.
+            rule: Rule::for_uses(moves || normals, moves && drawn),
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{}", printable(name)));

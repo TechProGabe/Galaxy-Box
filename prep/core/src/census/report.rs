@@ -379,6 +379,26 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         ]
     });
     table(out, &["in", "GX format", "size", "textures"], rows);
+    let _ = writeln!(
+        out,
+        "Of these, the ones that are drawn as a picture too: models, effects and layouts. The console keeps a second form of each while its \
+         scene lasts, and has 65536 bytes for them. Their bytes by scene: {}\n",
+        c.both_in_scenes
+            .iter()
+            .map(|(scene, bytes)| format!("{scene}: {bytes}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let rows = c.both.iter().map(|((kind, gx, nv), sum)| {
+        let names = [kind, *gx, *nv].map(String::from);
+        let numbers = [sum.files, sum.bytes].map(|n| n.to_string());
+        names.into_iter().chain(numbers).collect()
+    });
+    table(
+        out,
+        &["in", "GX format", "stored", "textures", "pixel bytes"],
+        rows,
+    );
     let found = c.log.swapped.find();
     let _ = writeln!(
         out,

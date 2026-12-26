@@ -125,7 +125,11 @@ impl Options {
     /// With the exception list applied. A texture inside a model is called `<model path>:<texture name>`.
     pub fn named(self, name: &str) -> Self {
         Options {
-            rule: exceptions::rule_for(name).or(self.rule),
+            // The list may know that it moves another, and the file that it is drawn as well.
+            rule: match exceptions::rule_for(name) {
+                Some(Rule::Offsets) if self.rule == Some(Rule::Both) => self.rule,
+                listed => listed.or(self.rule),
+            },
             ..self
         }
     }
@@ -247,8 +251,11 @@ pub fn convert(src: &Source, opt: &Options) -> Result<Texture, TexError> {
     if content.binary {
         flags |= record::BINARY_ALPHA;
     }
-    if opt.rule == Some(Rule::Offsets) {
+    if opt.rule.is_some_and(Rule::offsets) {
         flags |= record::OFFSETS;
+    }
+    if opt.rule == Some(Rule::Both) {
+        flags |= record::BOTH;
     }
     let best = choose(src, opt, &levels, &content, keep)?;
     let (top, _) = best.shape.top(&levels);
@@ -406,7 +413,7 @@ fn choose(
     if let Some(Rule::Format(format)) = opt.rule {
         return Ok(go(format));
     }
-    let offsets = opt.rule == Some(Rule::Offsets);
+    let offsets = opt.rule.is_some_and(Rule::offsets);
     let exact_only = offsets || opt.rule == Some(Rule::Exact);
     // Copied blocks lose nothing, so there is nothing to compare: only transparent texels can force a bigger format.
     // Scaled ones came from 4 bits a texel and don't deserve more than DXT either.

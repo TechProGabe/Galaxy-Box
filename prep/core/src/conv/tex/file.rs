@@ -319,7 +319,7 @@ impl Converter for TextureFile {
         } else {
             // Layout pictures, drawn at their own size.
             let flat = Options {
-                rule: input.moves.then_some(Rule::Offsets),
+                rule: input.moves,
                 ..Options::flat()
             };
             convert_tpl(input.data, &flat.named(input.path))

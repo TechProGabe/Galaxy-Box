@@ -10,7 +10,20 @@ pub enum Rule {
     /// [`Self::Exact`], and a format whose bytes the console can use to move another texture: not a compressed one, however
     /// exact, and none with fewer than 5 bits a channel (`resolve_offsets` in `src/sdk/gx/draw.cpp`).
     Offsets,
+    /// [`Self::Offsets`] for a texture that is also drawn as a picture. The console then keeps both forms of it.
+    Both,
     KeepGx,
+}
+
+impl Rule {
+    pub fn offsets(self) -> bool {
+        matches!(self, Rule::Offsets | Rule::Both)
+    }
+
+    /// For a texture that indirect stages read, or not, and that is drawn itself, or not.
+    pub fn for_uses(moves: bool, drawn: bool) -> Option<Rule> {
+        moves.then_some(if drawn { Rule::Both } else { Rule::Offsets })
+    }
 }
 
 /// The rule for a texture, if the built-in list has one.
@@ -32,6 +45,7 @@ pub fn find(list: &str, name: &str) -> Result<Option<Rule>, TexError> {
         let rule = match rule.trim() {
             "exact" => Rule::Exact,
             "offsets" => Rule::Offsets,
+            "both" => Rule::Both,
             "gx" => Rule::KeepGx,
             f => Rule::Format(
                 NvFormat::from_name(f).ok_or(TexError("exception list: unknown rule"))?,

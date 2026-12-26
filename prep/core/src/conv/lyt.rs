@@ -443,13 +443,13 @@ fn material(s: &mut Swap, at: usize, textures: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// The names of the textures that a `.brlyt` reads in its indirect stages: their texels move another picture. Empty if the file is
-/// damaged, which its converter says.
-pub fn offset_textures(data: &[u8]) -> Vec<String> {
-    find_offset_textures(data).unwrap_or_default()
+/// The names of the textures that a `.brlyt` reads in its indirect stages, whose texels move another picture, and of those that it
+/// draws. Empty if the file is damaged, which its converter says.
+pub fn texture_uses(data: &[u8]) -> [Vec<String>; 2] {
+    find_texture_uses(data).unwrap_or_default()
 }
 
-fn find_offset_textures(data: &[u8]) -> Option<Vec<String>> {
+fn find_texture_uses(data: &[u8]) -> Option<[Vec<String>; 2]> {
     let be16 = |at: usize| {
         let bytes = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
         Some(usize::from(u16::from_be_bytes(bytes)))
@@ -461,7 +461,7 @@ fn find_offset_textures(data: &[u8]) -> Option<Vec<String>> {
     if !data.starts_with(b"RLYT") {
         return None;
     }
-    let mut found = Vec::new();
+    let (mut moves, mut drawn) = (Vec::new(), Vec::new());
     let mut names = Vec::new();
     let mut at = be16(12)?;
     for _ in 0..be16(14)? {
@@ -485,11 +485,27 @@ fn find_offset_textures(data: &[u8]) -> Option<Vec<String>> {
                     let bytes = count(8, 4) + count(25, 1) + count(27, 1) + count(12, 1);
                     let stages =
                         m + 0x40 + maps * 4 + (count(4, 4) + count(13, 2)) * 20 + bytes * 4;
+                    let name = |map: usize| Some(names.get(be16(m + 0x40 + map * 4)?).cloned());
+                    let mut read = [false; 16];
                     for stage in 0..count(15, 3) {
                         let map = usize::from(*data.get(stages + stage * 4 + 1)?);
                         if map < maps {
-                            found.extend(names.get(be16(m + 0x40 + map * 4)?).cloned());
+                            read[map] = true;
+                            moves.extend(name(map)?);
                         }
+                    }
+                    let stages = stages + count(15, 3) * 4;
+                    for stage in 0..count(18, 5) {
+                        // `TevStage`: the map's ninth bit says that there is none.
+                        let order = data.get(stages + stage * 16 + 2..)?.get(..2)?;
+                        let map = usize::from(order[0]);
+                        if order[1] & 1 == 0 && map < maps {
+                            drawn.extend(name(map)?);
+                        }
+                    }
+                    // Without stages of its own, a material draws what it has.
+                    for map in (0..maps).filter(|map| count(18, 5) == 0 && !read[*map]) {
+                        drawn.extend(name(map)?);
                     }
                 }
             }
@@ -497,7 +513,7 @@ fn find_offset_textures(data: &[u8]) -> Option<Vec<String>> {
         }
         at = at.checked_add(size.max(8))?;
     }
-    Some(found)
+    Some([moves, drawn])
 }
 
 const PANE: usize = 0x4C;
@@ -970,14 +986,23 @@ pub(crate) mod tests {
 
     #[test]
     fn textures_that_move_another_are_known() {
-        assert!(offset_textures(&sample()).is_empty());
-        let file = sample_with_offsets();
-        assert_eq!(offset_textures(&file), ["long_name.tpl"]);
+        assert_eq!(
+            texture_uses(&sample()),
+            [vec![], vec![]] as [Vec<String>; 2]
+        );
+        let mut file = sample_with_offsets();
+        assert_eq!(texture_uses(&file), [vec!["long_name.tpl"], vec![]]);
+        // The first stage draws it too: its map, and a bit that says there is one.
+        let order = file.windows(8).position(|w| w[2..] == [12; 6]).unwrap() + 8;
+        file[order..order + 4].copy_from_slice(&[0, 0, 0, 0]);
+        assert_eq!(texture_uses(&file), [["long_name.tpl"], ["long_name.tpl"]]);
+        file[order + 3] = 1;
+        assert!(texture_uses(&file)[1].is_empty());
         for at in 0..file.len() {
-            offset_textures(&file[..at]);
+            texture_uses(&file[..at]);
             let mut bad = file.clone();
             bad[at] = 0xFF;
-            offset_textures(&bad);
+            texture_uses(&bad);
         }
     }
 

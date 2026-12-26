@@ -139,9 +139,9 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<(Split, Vec<usize>), Stri
 
     let mut at = HEADER;
     let mut effects = vec![at];
-    let mut offsets = vec![false; textures.into()];
+    let mut uses = vec![Uses::default(); textures.into()];
     for i in 0..resources {
-        at = resource(&mut s, i, at, &mut offsets)?;
+        at = resource(&mut s, i, at, &mut uses)?;
         effects.push(at);
     }
     if textures > 0 && textures_at < at {
@@ -164,7 +164,7 @@ fn to_little_endian(path: &str, data: &[u8]) -> Result<(Split, Vec<usize>), Stri
         // The offsets in the struct must stay inside the block.
         let timg = Bti::parse(&data[..at + size], at + TIMG).or_else(|e| s.fail(e))?;
         let options = Options {
-            rule: offsets[usize::from(i)].then_some(Rule::Offsets),
+            rule: uses[usize::from(i)].rule(),
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{name}"));
@@ -201,8 +201,22 @@ fn block_size(s: &mut Swap, at: usize, kind: &[u8; 4], least: usize) -> Result<u
     Ok(size)
 }
 
-/// One effect: a header and its blocks. Returns its end, and marks the texture that moves another one, by its number in the file.
-fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Result<usize, String> {
+/// What the effects do with a texture.
+#[derive(Clone, Copy, Default)]
+struct Uses {
+    /// Its texels move another one.
+    moves: bool,
+    drawn: bool,
+}
+
+impl Uses {
+    fn rule(self) -> Option<Rule> {
+        Rule::for_uses(self.moves, self.drawn)
+    }
+}
+
+/// One effect: a header and its blocks. Returns its end, and marks what it does with textures, by their number in the file.
+fn resource(s: &mut Swap, index: u16, start: usize, uses: &mut [Uses]) -> Result<usize, String> {
     s.enter(format!("resource {index} at {start:#x}"), start, usize::MAX);
     s.u16(start)?;
     let blocks = s.u16(start + 2)?;
@@ -210,7 +224,7 @@ fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Res
     let (fields, keys, texture_ids) = (fields?, keys?, texture_ids?);
     let mut at = start + 8;
     let mut seen: Vec<[u8; 4]> = Vec::new();
-    let (mut moves, mut ids) = (None, Vec::new());
+    let (mut moves, mut drawn, mut ids) = (None, Vec::new(), Vec::new());
     for _ in 0..blocks {
         s.enter(format!("resource {index} at {at:#x}"), at, usize::MAX);
         let kind = s.u32(at)?.to_be_bytes();
@@ -248,7 +262,7 @@ fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Res
                 s.u16s(at + 0x68, 8)?; // mEmitterRot to mDivNumber
                 s.bytes(at + 0x78, 4)?;
             }
-            b"BSP1" => base_shape(s, at)?,
+            b"BSP1" => drawn.extend(base_shape(s, at)?),
             b"ESP1" => {
                 s.u32s(at + 8, 8)?;
                 s.u16s(at + 0x28, 2)?; // mScaleAnmCycle
@@ -259,16 +273,17 @@ fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Res
                 s.bytes(at + 0x34, 8)?; // two colors
                 s.u32(at + 0x3C)?;
                 s.u16s(at + 0x40, 2)?;
-                s.bytes(at + 0x44, 2)?;
+                drawn.push(usize::from(s.bytes(at + 0x44, 2)?[1]));
                 s.u16(at + 0x46)?;
             }
             b"ETX1" => {
                 let flags = s.u32(at + 8)?;
                 s.u32s(at + 0x0C, 6)?;
                 let bytes = s.bytes(at + 0x24, 4)?;
-                // `JPALoadExTex`: `isUseIndirect`, `getIndTexIdx`.
-                let which = usize::from(bytes[1]);
+                // `JPALoadExTex`: `isUseIndirect`, `getIndTexIdx`, `isUseSecTex`, `getSecTexIdx`.
+                let (which, second) = (usize::from(bytes[1]), usize::from(bytes[2]));
                 moves = (flags & 1 != 0).then_some(which);
+                drawn.extend((flags & 0x100 != 0).then_some(second));
             }
             b"FLD1" => {
                 let kind = s.u32(at + 8)? & 0xF;
@@ -289,8 +304,8 @@ fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Res
             _ => {
                 for i in 0..texture_ids as usize {
                     let id = s.u16(at + 8 + i * 2)?;
-                    if usize::from(id) >= offsets.len() {
-                        return s.fail(format!("texture {id} of {}", offsets.len()));
+                    if usize::from(id) >= uses.len() {
+                        return s.fail(format!("texture {id} of {}", uses.len()));
                     }
                     ids.push(usize::from(id));
                 }
@@ -311,12 +326,16 @@ fn resource(s: &mut Swap, index: u16, start: usize, offsets: &mut [bool]) -> Res
         return s.fail("has textures but no TDB1 block");
     }
     if let Some(id) = moves.and_then(|i| ids.get(i)) {
-        offsets[*id] = true;
+        uses[*id].moves = true;
+    }
+    for id in drawn.iter().filter_map(|i| ids.get(*i)) {
+        uses[*id].drawn = true;
     }
     Ok(at)
 }
 
-fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
+/// Returns the textures it shows, by their number in the effect: one, or an animation's.
+fn base_shape(s: &mut Swap, at: usize) -> Result<Vec<usize>, String> {
     let flags = s.u32(at + 8)?;
     let color_tables = [s.u16(at + 0x0C)?, s.u16(at + 0x0E)?];
     s.u32s(at + 0x10, 2)?;
@@ -331,9 +350,11 @@ fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
         s.u32s(next, 10)?; // texture movement
         next += 0x28;
     }
-    if texture_flags & 1 != 0 {
-        s.bytes(next, texture_keys as usize)?;
-    }
+    let shown = if texture_flags & 1 != 0 {
+        s.bytes(next, texture_keys as usize)?
+    } else {
+        &bytes[6..7]
+    };
     for (i, bit) in [0x02, 0x08].into_iter().enumerate() {
         if color_flags & bit == 0 {
             continue;
@@ -348,7 +369,7 @@ fn base_shape(s: &mut Swap, at: usize) -> Result<(), String> {
             s.bytes(table + k * 6 + 2, 4)?;
         }
     }
-    Ok(())
+    Ok(shown.iter().map(|id| usize::from(*id)).collect())
 }
 
 #[cfg(test)]
@@ -357,7 +378,10 @@ mod tests {
     use super::super::lyt::tests::{
         block, check, error, glue, see_record, see_source, unglue, Big, Reader,
     };
-    use super::super::tex::{nv::NvFormat, record::Record};
+    use super::super::tex::{
+        nv::NvFormat,
+        record::{self, Record},
+    };
     use super::super::Output;
     use super::*;
     use crate::pack::format::FLAG_GPU;
@@ -460,18 +484,29 @@ mod tests {
         assert!(r.is(4, "2-10"));
         r.see_u16s(8, 2);
         let mut at = 16;
-        let mut offsets = Vec::new();
+        let (mut offsets, mut pictures) = (Vec::new(), Vec::new());
         for _ in 0..r.u16(8) {
             r.see_u16s(at, 2);
             r.see_u8s(at + 4, 3);
             let (blocks, ids) = (r.u16(at + 2), r.u8(at + 6));
             at += 8;
-            let (mut moves, mut table) = (None, None);
+            let (mut moves, mut drawn, mut table) = (None, Vec::new(), None);
             for _ in 0..blocks {
                 r.see_u32s(at, 2);
                 see_block(&mut r, at, ids);
                 match &(r.u32(at) as u32).to_be_bytes() {
-                    b"ETX1" if r.u32(at + 8) & 1 != 0 => moves = Some(r.u8(at + 0x25)),
+                    b"BSP1" if r.u8(at + 0x1E) & 1 != 0 => {
+                        let moving = r.u32(at + 8) & 0x0100_0000 != 0;
+                        let first = at + 0x34 + if moving { 0x28 } else { 0 };
+                        drawn.extend((0..r.u8(at + 0x1F)).map(|i| r.u8(first + i)));
+                    }
+                    b"BSP1" => drawn.push(r.u8(at + 0x20)),
+                    b"SSP1" => drawn.push(r.u8(at + 0x45)),
+                    b"ETX1" => {
+                        let flags = r.u32(at + 8);
+                        moves = (flags & 1 != 0).then(|| r.u8(at + 0x25));
+                        drawn.extend((flags & 0x100 != 0).then(|| r.u8(at + 0x26)));
+                    }
                     b"TDB1" => table = Some(at + 8),
                     _ => {}
                 }
@@ -480,6 +515,9 @@ mod tests {
             if let (Some(i), Some(table)) = (moves.filter(|i| *i < ids), table) {
                 offsets.push(r.u16(table + i * 2));
             }
+            let table = table.unwrap_or(0);
+            let named = drawn.iter().filter(|i| **i < ids);
+            pictures.extend(named.map(|i| r.u16(table + i * 2)));
         }
         at = r.u32(12);
         for i in 0..r.u16(10) {
@@ -499,7 +537,7 @@ mod tests {
                 let end = at + r.u32(at + 4);
                 let name = main[at + 12..].split(|b| *b == 0).next().unwrap();
                 let options = Options {
-                    rule: offsets.contains(&i).then_some(Rule::Offsets),
+                    rule: Rule::for_uses(offsets.contains(&i), pictures.contains(&i)),
                     ..Options::default()
                 };
                 let options = options.named(&format!("x:{}", name.escape_ascii()));
@@ -610,13 +648,19 @@ mod tests {
             file[find(b"ETX1").0 + 11] = indirect;
             let ((main, _), _) = to_little_endian("x", &file).unwrap();
             let records = main.windows(4).enumerate().filter(|(_, w)| w == b"GXBT");
-            let formats = records.map(|(at, _)| Record::parse(&main[at..]).unwrap().format);
+            let formats = records.map(|(at, _)| Record::parse(&main[at..]).unwrap());
             formats.collect::<Vec<_>>()
         };
-        assert_eq!(formats(0), [NvFormat::Dxt1, NvFormat::Dxt1]);
+        let uses = |r: &Record| r.flags & (record::OFFSETS | record::BOTH);
+        let neither = formats(0);
+        assert!(neither
+            .iter()
+            .all(|r| r.format == NvFormat::Dxt1 && uses(r) == 0));
         let offsets = formats(1);
-        assert_eq!(offsets[0], NvFormat::Dxt1);
-        assert!(offsets[1].holds_offsets());
+        assert_eq!((offsets[0].format, uses(&offsets[0])), (NvFormat::Dxt1, 0));
+        // The sample draws it as well.
+        assert!(offsets[1].format.holds_offsets());
+        assert_eq!(uses(&offsets[1]), record::OFFSETS | record::BOTH);
     }
 
     #[test]
