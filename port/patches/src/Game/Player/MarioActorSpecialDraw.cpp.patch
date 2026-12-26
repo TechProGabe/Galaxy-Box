@@ -1,17 +1,29 @@
 diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioActorSpecialDraw.cpp
 --- a/src/Game/Player/MarioActorSpecialDraw.cpp
 +++ b/src/Game/Player/MarioActorSpecialDraw.cpp
-@@ -19,6 +19,9 @@
+@@ -19,6 +19,21 @@
  #include <revolution/gx/GXFrameBuf.h>
  #include <revolution/gx/GXPixel.h>
  #include <revolution/os.h>
 +#ifdef GXB_PORT
 +#include "gxb/gpu.h"
++#include "gxb/misc.h"
++
++// The game reads these texels again, so what the GPU reads is a second copy behind them
++void gxb_mask_texture(JUTTexture* pTexture) {
++    ResTIMG* header = reinterpret_cast< ResTIMG* >(new (0x20) u8[sizeof(ResTIMG) + GXB_TEXELS_BESIDE(8, 8)]);
++    *header = *pTexture->mTIMG;
++    header->mImageDataOffset = sizeof(ResTIMG) + 8 * 8;
++    pTexture->mTIMG = header;
++    pTexture->mImage = reinterpret_cast< u8* >(header + 1);
++    gxb_texels_beside(pTexture->mImage, 8, 8, GX_TF_IA4);
++    pTexture->init();
++}
 +#endif
  
  void MarioActorSpecialDraw_FORCE_MATCH_SDATA2() {
      (void)80.0f;
-@@ -182,6 +185,9 @@ void MarioActor::writeBackScreenBox() const {
+@@ -182,6 +197,9 @@ void MarioActor::writeBackScreenBox() const {
      GXPosition3f32(minimum.x, maximum.y, 0.9999f);
      GXTexCoord2f32(0.0f, 1.0f);
      GXEnd();
@@ -21,7 +33,17 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
      GXSetDstAlpha(GX_FALSE, 0);
      GXSetAlphaUpdate(GX_FALSE);
      TDDraw::close();
-@@ -549,7 +555,27 @@ void MarioActor::drawWallShade(const TVec3f& rPosition, const TVec3f& rNormal, f
+@@ -491,6 +509,9 @@ void MarioActor::updateRandomTexture(f32 distance) {
+     }
+ 
+     DCStoreRange(image, 64);
++#ifdef GXB_PORT
++    gxb_texels_beside(image, 8, 8, GX_TF_IA4);
++#endif
+ }
+ 
+ namespace {
+@@ -549,7 +570,27 @@ void MarioActor::drawWallShade(const TVec3f& rPosition, const TVec3f& rNormal, f
  void MarioActor::drawSpinInhibit() const {
  }
  
@@ -49,7 +71,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
      u32 next;
      u32 stripHeight = 4;
      GXTexObj textures[2];
-@@ -566,6 +592,7 @@ void MarioActor::drawColdWaterDamage() const {
+@@ -566,6 +607,7 @@ void MarioActor::drawColdWaterDamage() const {
      GXSetTexCopySrc(0, 0, width, 4);
      GXCopyTex(mRasterBuffers[0], GX_FALSE);
      f32 textureStep = 1.0f / static_cast< f32 >(stripHeight);
@@ -57,7 +79,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
      f32 frequency = 89.0f * MR::sin((TWO_PI * mMario->mSwim->mColdWaterDamageInterval) / 120.0f);
  
      if (frequency > 0.0f) {
-@@ -573,6 +600,9 @@ void MarioActor::drawColdWaterDamage() const {
+@@ -573,6 +615,9 @@ void MarioActor::drawColdWaterDamage() const {
      }
  
      for (u32 y = 0; y < MR::getScreenHeight(); y += 4) {
@@ -67,7 +89,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
          GXTexModeSync();
          GXPixModeSync();
          GXSetTexCopySrc(0, y + 4, width, 4);
-@@ -580,6 +610,7 @@ void MarioActor::drawColdWaterDamage() const {
+@@ -580,6 +625,7 @@ void MarioActor::drawColdWaterDamage() const {
          GXCopyTex(mRasterBuffers[next], GX_FALSE);
          GXLoadTexObj(&textures[current], GX_TEXMAP0);
          f32 v = 0.0f;
@@ -75,7 +97,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
  
          for (u32 row = y; row < y + 4; row++) {
              f32 offset = 5.0f * MR::sin(2.0f * (((_37C + row * frequency) / MR::getScreenHeight()) * JGeometry::TUtil< f32 >::PI()));
-@@ -592,10 +623,16 @@ void MarioActor::drawColdWaterDamage() const {
+@@ -592,10 +638,16 @@ void MarioActor::drawColdWaterDamage() const {
              v += textureStep;
          }
  
@@ -92,7 +114,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
  }
  
  void MarioActor::setRasterScroll(s32 i1, s32 i2, s32 i3) {
-@@ -632,6 +669,13 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
+@@ -632,6 +684,13 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
          return;
      }
  
@@ -106,7 +128,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
      u32 next;
      u32 stripHeight = 4;
      GXTexObj textures[2];
-@@ -648,10 +692,14 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
+@@ -648,10 +707,14 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
      GXSetTexCopySrc(0, 0, width, 4);
      GXCopyTex(mRasterBuffers[0], GX_FALSE);
      f32 textureStep = 1.0f / static_cast< f32 >(stripHeight);
@@ -121,7 +143,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
          GXTexModeSync();
          GXPixModeSync();
          GXSetTexCopySrc(0, y + 4, width, 4);
-@@ -659,6 +707,7 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
+@@ -659,6 +722,7 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
          GXCopyTex(mRasterBuffers[next], GX_FALSE);
          GXLoadTexObj(&textures[current], GX_TEXMAP0);
          f32 v = 0.0f;
@@ -129,7 +151,7 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
  
          for (u32 row = y; row < y + 4; row++) {
              f32 angle = MR::sin(spatialPhase * row) * JGeometry::TUtil< f32 >::PI();
-@@ -672,10 +721,16 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
+@@ -672,10 +736,16 @@ void MarioActor::drawRasterScroll(f32 amplitude, s16 period, f32 wavelength) con
              v += textureStep;
          }
  
@@ -146,3 +168,13 @@ diff --git a/src/Game/Player/MarioActorSpecialDraw.cpp b/src/Game/Player/MarioAc
  }
  
  void MarioActor::drawMosaic() const {
+@@ -822,6 +892,9 @@ void MarioActor::updateDarkMask(u16 unused) {
+     image[index] = 0xF0;
+     previous[index] = 0xF0;
+     DCStoreRange(image, 64);
++#ifdef GXB_PORT
++    gxb_texels_beside(image, 8, 8, GX_TF_IA4);
++#endif
+     _1C4++;
+ }
+ 

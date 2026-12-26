@@ -1,0 +1,24 @@
+diff --git a/src/Game/Player/MarioActorDraw.cpp b/src/Game/Player/MarioActorDraw.cpp
+--- a/src/Game/Player/MarioActorDraw.cpp
++++ b/src/Game/Player/MarioActorDraw.cpp
+@@ -44,6 +44,10 @@ extern "C" {
+ void GDSetTexImgPtr(GXTexMapID, void*);
+ }
+ 
++#ifdef GXB_PORT
++void gxb_mask_texture(JUTTexture* pTexture);
++#endif
++
+ class JetTurtleShadow : public LiveActor {
+ public:
+     void drawType0() const;
+@@ -128,6 +132,9 @@ void MarioActor::initDrawAndModel() {
+             mMaskTextures[i]->mMinType = 0;
+             mMaskTextures[i]->mMagType = 0;
+             mMaskTextures[i]->init();
++#ifdef GXB_PORT
++            gxb_mask_texture(mMaskTextures[i]);
++#endif
+         }
+ 
+         _B88 = 0;
