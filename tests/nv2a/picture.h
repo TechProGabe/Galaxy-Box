@@ -206,9 +206,13 @@ struct Screen {
         NvWords words;
         uint32_t target, pitch, stages, color;     /* color: NV097_SET_SURFACE_FORMAT's */
         int l, t, r, b;
+        uint32_t across, down;                     /* a swizzled surface's sides, 0 for one by rows */
+        uint32_t at(int x, int y) const {
+            return target + (across ? swizzle((uint32_t)x, (uint32_t)y, across, down) * bytes_of(color) : (uint32_t)y * pitch + (uint32_t)x * bytes_of(color));
+        }
     };
     Draw setup(Chip& c, const Nv& nv) {
-        Draw d = {c, nv, {}, {}, 0, 0, 0, 0, 0, 0, 0, 0};
+        Draw d = {c, nv, {}, {}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         for (uint32_t i = 0; i < 4; i++) {
             const uint32_t o = 0x1B00 + i * 64;
             d.unit[i] = {&c, opt(nv, o), opt(nv, o + 4), opt(nv, o + 8), opt(nv, o + 12), opt(nv, o + 16), opt(nv, o + 20), opt(nv, o + 28)};
@@ -229,7 +233,11 @@ struct Screen {
         rgba(0x1E20, w.fc[0]), rgba(0x1E24, w.fc[1]);
         d.target = c.reg(0x0210), d.pitch = c.reg(0x020C) & 0xFFFF;
         d.color = c.reg(0x0208) & 15;
-        if ((c.reg(0x0208) & 0xFF0) != 0x120 || (d.color != 3 && d.color < 8) || d.color > 10) fail("a surface format the model doesn't know", c.reg(0x0208));
+        /* Type 2 is swizzled, its sides powers of two. That goes for depth too (abaire's nxdk_pgraph_tests, SwizzledColorZeta, on a console) */
+        const bool swizzled = (c.reg(0x0208) & 0xF00) == 0x200;
+        if (swizzled) d.across = 1u << (c.reg(0x0208) >> 16 & 15), d.down = 1u << (c.reg(0x0208) >> 24 & 15);
+        if (swizzled && ((c.reg(0x0200) >> 16) > d.across || (c.reg(0x0204) >> 16) > d.down || nv.at(0x030C) || nv.at(0x032C))) fail("a swizzled surface drawn past its sides, or with depth", c.reg(0x0208));
+        if ((c.reg(0x0208) & 0xFF0) != (swizzled ? 0x220u : 0x120u) || (d.color != 3 && d.color < 8) || d.color > 10) fail("a surface format the model doesn't know", c.reg(0x0208));
         /* what makes the console stop, by Prime-X: a pitch too small for what is drawn */
         if (d.pitch < (c.reg(0x0200) >> 16) * bytes_of(d.color) || c.reg(0x020C) >> 16 < (c.reg(0x0200) >> 16) * 4 || d.pitch & 63) fail("a surface pitch that can't be", c.reg(0x020C), c.reg(0x0200));
         d.l = std::max(c.reg(0x0200) & 0xFFFF, nv.at(0x02C0) & 0xFFFF), d.r = std::min((c.reg(0x0200) & 0xFFFF) + (c.reg(0x0200) >> 16), (nv.at(0x02C0) >> 16) + 1);
@@ -355,7 +363,7 @@ struct Screen {
         }
         if (d.c.counting) d.c.counted++;
         if (nv.at(0x0358)) written++;
-        uint8_t* const p = memory(d.c, d.target + (uint32_t)y * d.pitch + (uint32_t)x * bytes_of(d.color), bytes_of(d.color));
+        uint8_t* const p = memory(d.c, d.at(x, y), bytes_of(d.color));
         const uint32_t have = get(d.color, p), mask = nv.at(0x0358);
         const int dst[4] = {(int)(have >> 16 & 255), (int)(have >> 8 & 255), (int)(have & 255), (int)(have >> 24)};
         int res[4];

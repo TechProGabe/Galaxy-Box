@@ -61,6 +61,16 @@ struct Wii {
     static double times(const float* row, const double v[4]) { return row[0] * v[0] + row[1] * v[1] + row[2] * v[2] + row[3] * v[3]; }
 
     /* ---- textures ---- */
+    Image taken;
+    /* Before the game copies the screen: ours may hold that copy in another size than GX does */
+    void take(const picture::Screen& screen, uint32_t surface) {
+        taken = Image{}, taken.w = 640, taken.h = 456;
+        for (int y = 0; y < taken.h; y++)
+            for (int x = 0; x < taken.w; x++) {
+                const picture::Rgba8 c = screen.look(surface, x, y + 12);
+                for (const int v : {(int)c.r, (int)c.g, (int)c.b, 255}) taken.px.push_back((uint8_t)v);
+            }
+    }
     const Image& image(unsigned m) {
         const GxbTexture* r = static_cast<const GxbTexture*>(hw.image[m]);
         const bool file = r && r->magic == GXB_TEX_MAGIC;
@@ -73,6 +83,7 @@ struct Wii {
             chip->finish();
             r = hw.drv->texture(q);
             if (!r) fail("a texture nobody knows", (long)m);
+            if (!(r->flags & GXB_TEX_LINEAR) && taken.w) return copied[m] = taken;
         }
         Image& i = file ? images[r->rt_gpu_address] : copied[m];
         if (file && i.w) return i;

@@ -113,6 +113,7 @@ void g_screen(void* d, const char* name) {
         if (!__builtin_strcmp(data->getTextureName()->getName(i), name)) data->getTexture()->setResTIMG(i, *screen->mTIMG);
 }
 void g_capture() { screen->capture(0, 0, GX_TF_RGB565, false, 0); }
+const void* g_captured() { return screen->mImage; }
 void g_projection(const float matrix[4][4]) { __builtin_memcpy(projection.mMtx, matrix, 64); }
 void* g_setter(void* model, int m) {
     J3DModel* const j = static_cast<ModelManager*>(model)->getJ3DModel();

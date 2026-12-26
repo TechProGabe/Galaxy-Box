@@ -28,6 +28,7 @@ void g_dots_draw(const float at[3], const float normal[3]);                  /* 
  * that name, as DisplayListMaker::checkTexture and MR::initMirrorReflection do */
 void g_screen(void* data, const char* name);
 void g_capture(void);
+const void* g_captured(void);
 void g_projection(const float matrix[4][4]);
 /* What the model's texture matrices are made of: ViewProjmapEffectMtxSetter, or MirrorReflectionMtxSetter if `mirror` */
 void* g_setter(void* model, int mirror);

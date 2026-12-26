@@ -173,7 +173,7 @@ void start(const Config& c) {
     driver.room = room, driver.pushed = pushed, driver.kick = kick;
     driver.fence = fence, driver.passed = passed, driver.wait = wait;
     driver.ring = c.ring, driver.ring_gpu = c.ring_gpu, driver.ring_size = c.ring_bytes;
-    driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.into = copy_into;
+    driver.texture = copy_find, driver.copy = copy, driver.copy_done = copy_done, driver.bent_far = copy_bent_far, driver.into = copy_into;
     driver.let_go = [](const void* start, uint32_t bytes) { copy_forget(reinterpret_cast<uintptr_t>(start), bytes); };
     driver.change_texels = c.gpu.change ? change_texels : nullptr;
     driver.count_begin = c.gpu.count_begin, driver.count_end = c.gpu.count_end, driver.counted = c.gpu.counted;

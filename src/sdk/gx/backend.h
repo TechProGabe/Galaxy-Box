@@ -73,6 +73,9 @@ struct Driver {
     /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
      * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
     void (*change_texels)(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t* p, uint32_t bytes, unsigned how), unsigned how);
+    /* A draw bends this texture, a copy, farther than the GPU can with coordinates in pixels. From now on copy() makes it with
+     * coordinates of 0 to 1. False: it isn't a copy, or it already has them */
+    bool (*bent_far)(uint32_t gpu);
     void (*log)(const char* line);                   /* without a driver, lines go to gxb_log_stub() */
     /* Visibility counts: all three or none. What passes the depth test between the first two, which don't wait, is counted
      * into a place, 0 to kCounts - 1. Nothing says when it is there but a fence after it; false: not yet */

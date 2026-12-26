@@ -230,6 +230,8 @@ void haze() {
         m.camera({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, -400}}}), projection(kind == 3);
         Drawing d(m);
         b.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), b.step(), b.look(), b.draw();
+        m.done(), real.take(m.screen, m.c.back);
+        nv2a::copy_bends(g_captured());                      /* the draw says so itself, but only the next picture's copy hears it */
         g_capture();
         f.place({{{1, 1, 1}}, {{0, kind == 1 ? 9000 : 0, 0}}, {{0, 0, 150}}}), f.step(), g_update(setter), f.look(), f.draw();
         const char* const names[] = {"haze_board", "haze_leaning", "haze_ball", "haze_wide", "haze_floor", "haze_floor_cut"};

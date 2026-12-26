@@ -59,6 +59,7 @@ Plan plan_for(uint8_t format, uint32_t width, uint32_t height) {
 // --- the pool ----------------------------------------------------------------------------------------
 enum { kCopies = 32 };
 struct Entry {
+    float s, t;               // the coordinates where the picture ends, as the texture unit counts them
     const void* dest;         // the game's pointer, NULL when free
     uint32_t at, bytes;       // in config.copies
     uint32_t frame;           // written or read last
@@ -68,6 +69,11 @@ struct Entry {
     GxbTexture record;
 };
 Entry entries[kCopies];
+// Copies that a draw has bent by more than 8 pixels, by the game's pointer. The chip's bump matrix ends at 8, in the texture's own
+// coordinates, which are pixels in a linear one. So these are made swizzled, where 1 is the whole picture.
+constexpr bool kSwizzled = true;      // the one line to change if a console can't draw into such a surface
+const void* bends[4];
+uint32_t next_bends;
 uint32_t turns;
 bool told_depth, told_full, told_none, told_outside, told_early, told_unread;
 
@@ -94,6 +100,18 @@ bool place(uint32_t bytes, uint32_t* at) {
         }
     *at = best;
     return found;
+}
+
+// The same, without anybody giving way. mine: this copy's old place counts as free
+bool fits(const void* mine, uint32_t bytes) {
+    Entry* old = nullptr;
+    for (Entry& e : entries)
+        if (e.dest == mine) old = &e;
+    if (old) old->dest = nullptr;
+    uint32_t at;
+    const bool yes = place(bytes, &at);
+    if (old) old->dest = mine;
+    return yes;
 }
 
 void once(bool& told, const char* what, const gx::Copy& c) {
@@ -164,10 +182,11 @@ void surface(Words& w, const Surfaces& s) {
 
 struct Source {
     uint32_t gpu, format, pitch, rect;
-    float x, y, w, h;
+    float x, y, w, h;         // as the texture unit counts them
 };
 
-void draw(const Source& from, const Surfaces& to, const Plan& plan, const Surfaces& screen) {
+// across, down: how much of `to` the picture fills. The rest repeats its edge, as a clamped texture would
+void draw(const Source& from, const Surfaces& to, const Plan& plan, const Surfaces& screen, uint32_t across, uint32_t down) {
     const uint32_t width = to.width, height = to.height;
     Words w = {config.gpu.begin(gx::kMaxRoom)};
     w.put(0x0110, 0);                     // WAIT_FOR_IDLE: the picture is in memory
@@ -213,14 +232,23 @@ void draw(const Source& from, const Surfaces& to, const Plan& plan, const Surfac
     }
     w.put(0x1EA0, 0);
     for (uint32_t i = 0; i < 16; i++) w.put(0x1760 + i * 4, GXB_NV_OFF);
-    w.put(0x17FC, 6);                     // a triangle strip
-    for (uint32_t i = 0; i < 4; i++) {
-        w.run(0x1A00 + 9 * 16, 4);        // SET_VERTEX_DATA4F of v9; v0's sends the vertex
-        w.f(i & 1 ? from.x + from.w : from.x), w.f(i & 2 ? from.y + from.h : from.y), w.f(0), w.f(1);
-        w.run(0x1A00, 4);
-        w.f(static_cast<float>(i & 1 ? width : 0)), w.f(static_cast<float>(i & 2 ? height : 0)), w.f(0), w.f(1);
+    // The picture, then the strips beside and below it: all of a strip reads the middle of the last texel
+    const float last_x = from.x + from.w * (1 - 0.5f / static_cast<float>(across)), last_y = from.y + from.h * (1 - 0.5f / static_cast<float>(down));
+    for (uint32_t part = 0; part < 4; part++) {
+        const bool right = part & 1, below = part & 2;
+        if ((right && across == width) || (below && down == height)) continue;
+        const float x[2] = {static_cast<float>(right ? across : 0), static_cast<float>(right ? width : across)},
+                    y[2] = {static_cast<float>(below ? down : 0), static_cast<float>(below ? height : down)},
+                    s[2] = {right ? last_x : from.x, right ? last_x : from.x + from.w}, t[2] = {below ? last_y : from.y, below ? last_y : from.y + from.h};
+        w.put(0x17FC, 6);                 // a triangle strip
+        for (uint32_t i = 0; i < 4; i++) {
+            w.run(0x1A00 + 9 * 16, 4);    // SET_VERTEX_DATA4F of v9; v0's sends the vertex
+            w.f(s[i & 1]), w.f(t[i >> 1]), w.f(0), w.f(1);
+            w.run(0x1A00, 4);
+            w.f(x[i & 1]), w.f(y[i >> 1]), w.f(0), w.f(1);
+        }
+        w.put(0x17FC, 0);
     }
-    w.put(0x17FC, 0);
     w.put(0x0110, 0);                     // in memory before anything reads it
     surface(w, screen);
     config.gpu.end(w.p);
@@ -235,9 +263,17 @@ Entry* find(const void* image) {
 }
 
 // Memory and a texture record for a picture that is about to be drawn
-Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height) {
-    const uint32_t pitch = (width * look.bytes + 63) & ~63u;
-    Entry* const e = entry_for(c, (pitch * height + 127) & ~127u);        // the next one is a texture too, on a multiple of 128
+Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height, bool may_swizzle) {
+    uint32_t pitch = (width * look.bytes + 63) & ~63u, bytes = pitch * height, x = 0, y = 0;
+    if (kSwizzled && may_swizzle && look.texture == k565.texture && width <= 1024 && height <= 512 && (c.dest == bends[0] || c.dest == bends[1] || c.dest == bends[2] || c.dest == bends[3])) {
+        while (1u << x < width) x++;
+        while (1u << y < height) y++;
+        // In a place of the next power of two, sharp. If only half of that is free, all of the picture in it, a little softer
+        if (!fits(c.dest, 2u << (x + y))) x--;
+        bytes = 2u << (x + y);
+    }
+    const bool whole = 1u << x < width;     // made to fit
+    Entry* const e = entry_for(c, (bytes + 127) & ~127u);        // the next one is a texture too, on a multiple of 128
     if (!e) return once(told_full, "out of memory", c), nullptr;
     use(*e), e->read = false, e->made = frame();
 
@@ -249,11 +285,21 @@ Entry* hold(const gx::Copy& c, const Look& look, uint32_t width, uint32_t height
     t.nv_control1 = pitch << 16;
     t.nv_image_rect = width << 16 | height;
     t.rt_gpu_address = config.copies_gpu + e->at;
-    t.pixel_size = pitch * height;
+    t.pixel_size = bytes;
+    e->s = static_cast<float>(width), e->t = static_cast<float>(height);
     t.width = static_cast<uint16_t>(width), t.height = static_cast<uint16_t>(height);
     // Coordinates of 0..1 are over what the game believes it has. The screen may end before that: the rest repeats the edge
     t.src_width = c.full_w && !c.from ? c.full_w : t.width, t.src_height = c.full_h && !c.from ? c.full_h : t.height;
     t.gx_format = c.format, t.gx_palette = 0xFF;
+    if (x) {
+        t.flags = GXB_TEX_PADDED | (t.flags & ~static_cast<uint32_t>(GXB_TEX_LINEAR));
+        t.nv_format = 0x00010029u | 0x05u << 8 | x << 20 | y << 24;       // R5G6B5
+        t.nv_control1 = t.nv_image_rect = 0;
+        // src_width / width is what coordinates of 0..1 are multiplied by
+        if (!whole) t.width = static_cast<uint16_t>(1u << x);
+        t.height = static_cast<uint16_t>(1u << y);
+        e->s = whole ? 1.0f : static_cast<float>(width) / static_cast<float>(1u << x), e->t = static_cast<float>(height) / static_cast<float>(1u << y);
+    }
     return e;
 }
 Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
@@ -261,6 +307,13 @@ Surfaces surface_of(const Entry& e, const Look& look, const Surfaces& screen) {
     to.color = e.record.rt_gpu_address, to.color_pitch = e.record.nv_control1 >> 16;
     to.format = (screen.format & ~15u) | look.surface;
     to.width = e.record.width, to.height = e.record.height;
+    if (!(e.record.flags & GXB_TEX_LINEAR)) {
+        // By its sides' logarithms. The chip stops for a pitch that is too small, and nobody says that it doesn't look at one here
+        const uint32_t x = e.record.nv_format >> 20 & 15, y = e.record.nv_format >> 24 & 15;
+        to.format = (to.format & 0xFF) | 2u << 8 | x << 16 | y << 24;
+        to.width = static_cast<uint16_t>(1u << x), to.height = static_cast<uint16_t>(1u << y);
+        to.color_pitch = to.width * look.bytes, to.depth_pitch = to.width * 4u;
+    }
     return to;
 }
 
@@ -271,6 +324,7 @@ bool read_depth;
 void copy_reset() {
     memset(entries, 0, sizeof entries);
     turns = 0;
+    memset(bends, 0, sizeof bends);
     told_depth = told_full = told_none = told_outside = told_early = told_unread = false;
 }
 
@@ -283,6 +337,26 @@ const GxbTexture* copy_find(const gx::TexQuery& q) {
 
 void copy_done(const void* image) {
     if (Entry* const e = find(image)) e->dest = nullptr;
+}
+
+void copy_bends(const void* image) {
+    for (const void* const b : bends)
+        if (b == image) return;
+    bends[next_bends++ % 4] = image;
+}
+
+bool copy_bent_far(uint32_t gpu) {
+    if (!kSwizzled) return false;
+    for (const Entry& e : entries) {
+        if (!e.dest || e.record.rt_gpu_address != gpu || !(e.record.flags & GXB_TEX_LINEAR) || e.record.nv_format >> 8 != (0x00010029u >> 8 | k565.texture)) continue;
+        for (const void* const b : bends)
+            if (b == e.dest) return true;
+        log_line("copy: %u x %u, format %u, is bent by more than 8 pixels: from the next one on with coordinates of 0 to 1", e.record.width, e.record.height,
+                 e.record.gx_format);
+        copy_bends(e.dest);
+        return true;
+    }
+    return false;
 }
 
 void copy_forget(uintptr_t start, uint32_t bytes) {
@@ -302,7 +376,7 @@ void copy_texture(const gx::Copy& c) {
         source = find(c.from);
         if (!source) return once(told_unread, "the copy to copy from is gone", c);
         const GxbTexture& s = source->record;
-        from = {s.rt_gpu_address, s.nv_format, s.nv_control1 >> 16, s.nv_image_rect, 0, 0, static_cast<float>(s.width), static_cast<float>(s.height)};
+        from = {s.rt_gpu_address, s.nv_format, s.nv_control1 >> 16, s.nv_image_rect, 0, 0, source->s, source->t};
         width = c.tex_w, height = c.tex_h;
         use(*source), source->read = false;   // so that it doesn't make room for its own copy
     } else {
@@ -324,10 +398,12 @@ void copy_texture(const gx::Copy& c) {
         once(told_depth, "depth reads as near everywhere", c);
         width = 16, height = 1;
     }
-    Entry* const e = hold(c, plan.look, width, height);
+    Entry* const e = hold(c, plan.look, width, height, true);
     if (source) source->read = true;
     if (!e) return;
-    draw(from, surface_of(*e, plan.look, screen), plan, screen);
+    const Surfaces to = surface_of(*e, plan.look, screen);
+    const bool linear = e->record.flags & GXB_TEX_LINEAR;
+    draw(from, to, plan, screen, linear ? to.width : static_cast<uint32_t>(e->s * to.width), linear ? to.height : static_cast<uint32_t>(e->t * to.height));
 }
 
 // Drawing into the pool. The depth half stays the screen's, as for a copy: the caller draws without depth.
@@ -337,7 +413,7 @@ bool copy_into(const gx::Copy* c) {
     if (c) {
         if (!config.copies) return once(told_none, "no memory was set aside", *c), false;
         const Look look = plan_for(c->format, c->tex_w, c->tex_h).look;
-        Entry* const e = hold(*c, look, c->tex_w, c->tex_h);
+        Entry* const e = hold(*c, look, c->tex_w, c->tex_h, false);
         if (!e) return false;
         to = surface_of(*e, look, to);
         count_copy(0);

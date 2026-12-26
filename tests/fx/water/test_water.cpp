@@ -217,7 +217,10 @@ void run(const Scene& s) {
 #endif
     m.show();
     backdrop(s.wide);
-    w_capture();
+#ifdef WATER_WII
+    GXFlush(), m.c.finish(), wii::it.take(m.screen, m.c.back);
+#endif
+    w_capture(), nv2a::copy_bends(w_captured()), w_capture();    // the draw says so itself, but only the next picture's copy hears it
     w_make(s.kind);
     const std::string name = s.name;
     if (name == "road_growing") w_grow(0.6f);
