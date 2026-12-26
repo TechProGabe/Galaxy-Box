@@ -219,6 +219,9 @@ inline void check_pass(const Want& w, const tev::Program& prog, const tev::Pass&
         WANT(0x1B08 + u * 64, (odd ? 3 : wrap[x.s.ws]) | (odd ? 3 : wrap[x.s.wt]) << 8 | 3u << 16);
         WANT(0x1B0C + u * 64, 1u << 30 | lod(x.s.lo) << 18 | (k->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(x.s.hi)) << 6);
         WANT(0x1B14 + u * 64, ((uint32_t)((int)(x.s.bias * 32) * 8) & 0x1FFF) | 0x2000 | (uint32_t)min << 16 | (uint32_t)(x.s.mag + 1) << 24);
+        /* its place depends on the ring's size, so it isn't in the sum */
+        if (k->palette && nv.at(0x1B20 + u * 64) != rec::RING_GPU + (uint32_t)rec::machine->ring.size() - gx::kPaletteBytes + (k->palette - 1u) * 1024)
+            fail("a font's palette", (long)u, (long)nv.at(0x1B20 + u * 64));
         if (k->flags & GXB_TEX_LINEAR) WANT(0x1B10 + u * 64, k->nv_control1), WANT(0x1B1C + u * 64, k->nv_image_rect);
         stages |= 1u << 5 * u;
     }

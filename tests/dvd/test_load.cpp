@@ -432,7 +432,7 @@ u32 test_rooms(Script& s) {
         });
         s.call(body);
     };
-    // What each takes, with what the game keeps beside it. The two largest of about the same size are used below.
+    // What each takes, with what the game keeps beside it. The two largest are used below.
     std::map<const Archive*, u32> takes;
     std::vector<const Archive*> by_size;
     for (size_t from = 0; from < archives.size(); from += 12) {
@@ -452,7 +452,7 @@ u32 test_rooms(Script& s) {
     std::sort(by_size.begin(), by_size.end(), [&](const Archive* a, const Archive* b) { return takes[a] > takes[b]; });
     const Archive &one = *by_size[0], &two = *by_size[1], &small = *by_size.back();
     const u32 large = takes[&one];
-    need(takes[&small] * 4 < large, "the made-up pack has no small archive");
+    need(takes[&small] * 4 < takes[&two], "the made-up pack has no small archive");
 
     // It fits only the other heap. A small one that comes later still goes to the first.
     run([&](Scene& scene) {
@@ -473,10 +473,10 @@ u32 test_rooms(Script& s) {
         scene.lies_in(one, Scene::kFiles);
         scene.end(false);
     });
-    // Two wait, and there is room for one in each. Then the same stage again, ten times over: what is in the first heap stays, the other comes
+    // Two wait, and there is room for one in each: a ninth of the first heap is kept free (scene_files.cpp). Then the same stage again, ten times over: what is in the first heap stays, the other comes
     // again, and nothing gets less.
     run([&](Scene& scene) {
-        scene.open(Scene::kFiles, large + large / 5 + 4096);
+        scene.open(Scene::kFiles, large + large / 8 + takes[&two] / 2);
         scene.start(large + 1024);
         scene.request(one);
         scene.request(two);
@@ -521,7 +521,7 @@ u32 test_rooms(Script& s) {
     for (int round = 0; round < 40; ++round) {
         run([&](Scene& scene) {
             const bool same = round % 2;
-            scene.open(Scene::kFiles, large + large / 5 + 4096);
+            scene.open(Scene::kFiles, large + large / 8 + takes[&two] / 2);
             scene.start(2 * large + 4096);
             scene.request(one);
             scene.request(two);
@@ -535,6 +535,252 @@ u32 test_rooms(Script& s) {
             scene.end(false);
         });
     }
+    return 0;
+}
+
+// Archives that share pictures (src/sdk/dvd/shared.h): two of the made-up pack, the smaller of which has nothing of its own but its list
+// and files, because all its pictures are in the larger one too.
+struct Shared {
+    u32 id[2], size, address;
+    bool borrowed;
+};
+
+std::vector<Shared> pictures_of(Machine& m, u32 list, u32 size) {
+    std::vector<Shared> out;
+    const u32 end = list + 32 + 12 * m.load<u16>(list + 6) + 20 * (m.load<u16>(list + 8) + m.load<u16>(list + 10)) + m.load<u32>(list + 12);
+    if (end == list + size) return out;
+    for (u32 i = 0; i < m.load<u32>(end); ++i) {
+        const u32 row = end + 16 + 24 * i;
+        out.push_back({{m.load<u32>(row), m.load<u32>(row + 4)}, m.load<u32>(row + 8), m.load<u32>(row + 12), m.load<u16>(row + 22) == 0xFFFF});
+    }
+    return out;
+}
+
+struct Pair {
+    const Archive *lender = nullptr, *borrower = nullptr;
+    u32 bytes = 0;  // that the borrower needn't have
+};
+
+Pair find_pair() {
+    Pair pair;
+    std::vector<std::map<u64, u32>> all;
+    for (const Archive& a : archives) {
+        std::map<u64, u32> ids;
+        const u8* const p = pack.data() + a.at;
+        const auto half = [&](u32 at) { return static_cast<u32>(p[at] | p[at + 1] << 8); };
+        const auto word = [&](u32 at) { return half(at) | half(at + 2) << 16; };
+        const u32 end = 32 + 12 * half(6) + 20 * (half(8) + half(10)) + word(12);
+        for (u32 at = end + 16; end < a.size && at < a.size; at += 24) {
+            const u64 id = word(at) | static_cast<u64>(word(at + 4)) << 32;
+            if (id) ids[id] = word(at + 8);
+        }
+        all.push_back(ids);
+    }
+    for (size_t i = 0; i < all.size(); ++i) {
+        for (size_t j = 0; j < all.size(); ++j) {
+            u32 bytes = 0;
+            for (const auto& [id, size] : all[j]) bytes += all[i].count(id) ? size : 0;
+            if (i == j || !bytes || archives[i].size < archives[j].size || bytes <= pair.bytes) continue;
+            pair = {&archives[i], &archives[j], bytes};
+        }
+    }
+    need(pair.bytes >= 8192, "the made-up pack has no two archives with equal pictures");
+    return pair;
+}
+
+// How many of an archive's pictures lie in the other's memory. Every other one has to be its own.
+u32 borrowed_from(Scene& scene, const Archive& a, const Archive* other) {
+    const u32 list = scene.m.load<u32>(scene.receive(a) + 0x64);
+    std::set<u32> there;
+    if (other) {
+        for (const Shared& one : pictures_of(scene.m, scene.m.load<u32>(scene.receive(*other) + 0x64), other->size)) there.insert(one.address);
+    }
+    u32 n = 0;
+    for (const Shared& one : pictures_of(scene.m, list, a.size)) {
+        need(one.borrowed == (there.count(one.address) != 0), a.path + ": a picture is borrowed and lies elsewhere");
+        n += one.borrowed;
+    }
+    return n;
+}
+
+u32 test_shared(Script& s) {
+    const Pair pair = find_pair();
+    const Archive &big = *pair.lender, &small = *pair.borrower;
+    const auto run = [&](std::function<void(Scene&)> what) {
+        const u32 body = s.m.function([&](Script& t) {
+            Scene scene(t);
+            const u32 before = scene.root_room();
+            what(scene);
+            scene.done();
+            need(scene.root_room() == before, text("%d bytes were left behind", static_cast<int>(before - scene.root_room())));
+            need(!scene.m.load<u32>(scene.m.symbol("gxb::dvd::(anonymous namespace)::lists")), "a list of pictures outlived its heap");
+            return 0;
+        });
+        s.call(body);
+    };
+    const auto room = [](Scene& scene, u32 which) { return scene.room(scene.heap(which)); };
+    u32 alone = 0, both = 0, first = 0;
+    run([&](Scene& scene) {  // each by itself
+        scene.open(Scene::kFiles, 4 * 1024 * 1024);
+        scene.start(4096);
+        const u32 before = room(scene, Scene::kFiles);
+        scene.request(small);
+        need(!borrowed_from(scene, small, nullptr), "it borrows from nobody");
+        alone = before - room(scene, Scene::kFiles);
+        scene.end(false);
+    });
+    run([&](Scene& scene) {  // the second one takes less, by the pictures; both are right
+        scene.open(Scene::kFiles, 4 * 1024 * 1024);
+        scene.start(4096);
+        const u32 before = room(scene, Scene::kFiles);
+        scene.request(big);
+        need(scene.receive(big), "it isn't there");
+        first = before - room(scene, Scene::kFiles);
+        scene.request(small);
+        need(borrowed_from(scene, small, &big) > 0, "nothing was borrowed");
+        both = before - room(scene, Scene::kFiles);
+        const u32 want = first + alone - pair.bytes;
+        need(both >= want && both < want + 256, text(  // more than any alignment
+                 "%u bytes for both, %u and %u alone, %u shared", both, first, alone, pair.bytes));
+        scene.lies_in(big, Scene::kFiles);
+        scene.lies_in(small, Scene::kFiles);
+        // The heap goes, and FileHolder frees the lender first
+        scene.end(false);
+    });
+    run([&](Scene& scene) {  // there is room for the second one only because it borrows
+        scene.open(Scene::kFiles, both + 1024);
+        scene.start(512);
+        scene.request(big);
+        scene.request(small);
+        scene.lies_in(big, Scene::kFiles);
+        scene.lies_in(small, Scene::kFiles);
+        scene.end(false);
+    });
+    run([&](Scene& scene) {  // the lender stays with the stage's files, the borrower goes with the scene and comes again
+        scene.open(Scene::kFiles, first + 1024);
+        scene.start(alone + 1024);
+        scene.request(big);
+        scene.lies_in(big, Scene::kFiles);
+        for (int round = 0; round < 5; ++round) {
+            scene.request(small);
+            scene.lies_in(small, Scene::kGddr);
+            need(borrowed_from(scene, small, &big) > 0, "nothing was borrowed from the heap that stays");
+            scene.done();
+            scene.end(true);
+            need(scene.mounted(big) && !scene.mounted(small), "the wrong archive went with the scene");
+            Game(scene.s).check(big, scene.receive(big));
+            scene.start(alone + 1024);
+        }
+        scene.end(false);
+    });
+    run([&](Scene& scene) {  // the other way round: what lies in the heap that goes first lends nothing to the one that stays
+        scene.open(Scene::kFiles, alone + 1024);
+        scene.start(first + 1024);
+        scene.request(big);
+        scene.lies_in(big, Scene::kGddr);
+        scene.request(small);
+        scene.lies_in(small, Scene::kFiles);
+        need(!borrowed_from(scene, small, nullptr), "it borrowed from a heap that goes first");
+        scene.done();
+        scene.end(true);
+        Game(scene.s).check(small, scene.receive(small));
+        scene.start(4096);
+        scene.end(false);
+    });
+    // Given up at any moment, with one of the two there or both on their way. Then again, in the memory that was used before.
+    std::mt19937 dice(11);
+    for (int round = 0; round < 60; ++round) {
+        run([&](Scene& scene) {
+            scene.open(Scene::kFiles, both + 1024);
+            scene.start(first + alone + 1024);
+            scene.request(big);
+            if (round % 3) need(scene.receive(big), "it isn't there");
+            scene.request(small);
+            scene.s.call("OSSleepTicks", {60750 * u32(dice() % 24), 0});
+            const bool same = round % 2;
+            scene.end(same);
+            if (!same) return;
+            scene.start(first + alone + 1024);
+            for (const Archive* a : {&small, &big}) scene.request(*a);
+            for (const Archive* a : {&small, &big}) Game(scene.s).check(*a, scene.receive(*a));
+            scene.end(false);
+        });
+    }
+    // Given up right after it has borrowed: nothing may be left of it, in the memory or in the lists
+    const std::string name = "gxb::dvd::borrow(gxb::arc::Pictures*, JKRHeap const*, unsigned long&)";
+    const u32 at = s.m.symbol(name);
+    const u8 first_byte = s.m.memory[at];
+    u32 given_up = 0;
+    bool armed = false;
+    s.m.replace(name, [&](Script& t) {
+        const u8 trap = std::exchange(t.m.memory[at], first_byte);
+        const u32 count = t.call(at, {t.arg(0), t.arg(1), t.arg(2)});
+        if (armed && count) ++given_up, t.call("OSSleepTicks", {60750 * 30, 0});  // time for the scene to end
+        t.m.memory[at] = trap;
+        return count;
+    });
+    for (const bool stays : {true, false, true}) {
+        run([&](Scene& scene) {
+            scene.open(Scene::kFiles, stays ? first + 1024 : both + 2048);
+            scene.start(alone + 1024);
+            scene.request(big);
+            scene.lies_in(big, Scene::kFiles);
+            armed = true;
+            const u32 want = given_up + 1;
+            scene.request(small);
+            while (given_up < want) scene.s.call("OSSleepTicks", {60750, 0});
+            armed = false;
+            scene.end(true);
+            Game(scene.s).check(big, scene.receive(big));
+            if (stays) {
+                scene.start(alone + 1024);
+                scene.request(small);
+                scene.lies_in(small, Scene::kGddr);
+                need(borrowed_from(scene, small, &big) > 0, "nothing was borrowed after a load that was given up");
+            } else {
+                scene.start(512);
+            }
+            scene.end(false);
+        });
+    }
+    u32 logged = 0;
+    for (const std::string& line : s.m.log) logged += line.find(small.path + ": given up") != std::string::npos;
+    need(logged >= 3, text("only %u loads were given up after borrowing", logged));
+    s.m.memory[at] = first_byte;
+    s.m.say(text("%s has %u bytes of pictures that %s has too; %u loads given up", small.path.c_str(), pair.bytes, big.path.c_str(), given_up));
+    return 0;
+}
+
+// The lender's memory goes, and the borrower stays: never done by the game, so it ends with a message.
+u32 test_lender(Script& s) {
+    const Pair pair = find_pair();
+    Scene scene(s);
+    scene.open(Scene::kFiles, 4 * 1024 * 1024);
+    scene.start(4096);
+    scene.request(*pair.lender);
+    const u32 archive = scene.receive(*pair.lender);
+    scene.request(*pair.borrower);
+    scene.receive(*pair.borrower);
+    const u32 list = scene.m.load<u32>(archive + 0x64);
+    u32 end = list;
+    for (const Shared& one : pictures_of(scene.m, list, pair.lender->size)) end = std::max(end, one.address + one.size);
+    s.call("gxb::dvd::forget(void const*, unsigned long)", {list, end - list});
+    return 0;
+}
+
+// Somebody writes to a borrowed picture. A developer build finds out when it goes.
+u32 test_written(Script& s) {
+    const Pair pair = find_pair();
+    Scene scene(s);
+    scene.open(Scene::kFiles, 4 * 1024 * 1024);
+    scene.start(4096);
+    scene.request(*pair.lender);
+    scene.receive(*pair.lender);
+    scene.request(*pair.borrower);
+    for (const Shared& one : pictures_of(scene.m, scene.m.load<u32>(scene.receive(*pair.borrower) + 0x64), pair.borrower->size)) {
+        if (one.borrowed) scene.m.memory[one.address + one.size - 1] ^= 1;
+    }
+    scene.end(false);
     return 0;
 }
 
@@ -589,7 +835,8 @@ int main(int argc, char** argv) {
     bool done = false;
     console.replace("GameSystemFontHolder::createFontFromEmbeddedData()", [&](Script& s) {
         const u32 result = what == "all" ? test_all(s) : what == "cancel" ? test_cancel(s) : what == "full" ? test_full(s) :
-                           what == "rooms" ? test_rooms(s) : what == "neither" ? test_neither(s) : what == "damage" ? test_damage(s) : test_unread(s);
+                           what == "rooms" ? test_rooms(s) : what == "neither" ? test_neither(s) : what == "shared" ? test_shared(s) :
+                           what == "lender" ? test_lender(s) : what == "written" ? test_written(s) : what == "damage" ? test_damage(s) : test_unread(s);
         done = true;
         return result;
     });

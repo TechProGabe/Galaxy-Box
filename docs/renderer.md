@@ -253,7 +253,7 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 | TEV programs | 49,136 | the same |
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
-| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`) |
+| Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`). Its last 3,072 bytes are the palettes of the fonts |
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
@@ -776,6 +776,29 @@ and calls a display list. Here `gxb_draw_particles` (`src/sdk/particle/draw.cpp`
 - Colors and textures that the source leaves over from the emitter before (ropes whose first particle is hidden) are left over here too.
 - **Files are checked** when they are opened (`check.cpp`): sizes, kinds, indices, key order. A broken one is a crash report that says what and where.
 
+### Effects in use
+
+M11, `src/sdk/particle/pool.cpp`. The Wii kept every effect in memory, with its objects and color tables. Here the file stays packed
+([its format](prep-tool.md#effects)), and `JPAEmitterManager` takes an effect from a pool when an emitter begins, and leaves it when the emitter ends.
+
+- **The pool** comes from the scene's heap and goes with it: 384 bytes for each emitter that the scene may have (96 to 192 KB for 256 to 512).
+  Each manager has its own, since a scene is built while the one before still plays.
+- **An effect that isn't there** is unpacked with its group of about 8 KB, and copied and built in its place by the game's constructors. The next one of the same group
+  needs no unpacking: the last group stays unpacked, in 12 KB that all share.
+- **One without emitters stays** until its place is needed. The one that had none for the longest time goes first. One with emitters never moves.
+- **Nothing is left out.** If all have emitters and one more is asked for, the pool gets another 16 KB from the scene's heap, with a line in the log. An empty heap ends in the
+  usual report. Raise `kForEmitter` when that line comes up.
+- **While a scene loads** the game starts and ends each effect of each thing once, to see if it goes on for ever (`scanParticleEmitter`). So much of the
+  pool is filled before the first picture.
+- **The log** has a line when the scene is there and one every 600 pictures: emitters, how many effects were unpacked and how long it took, the most in one picture, the most
+  effects at once with their bytes, and how many different ones the scene had.
+- **The real disc**, by the census: 3,327 effects, 1,226,576 bytes unpacked and 2,754,268 with everything that is made of them; the largest has 3,140, the middle one 800. On the
+  made-up console the observatory, two galaxies and the file select unpacked 329 to 521 effects in 25 to 38 ms while they loaded, and none in the first ten seconds of play.
+  At most 11 different ones had emitters at once, about 10 KB. Not measured: a boss, a crowded place, a real console.
+- What the game sees is the same: emitters in the same order, the same random numbers.
+
+`tests/particle` (`pool`) starts and ends emitters of 200 effects 3,000 times in a small pool and in one that holds all: the same particles, the same pictures.
+
 ### Why not a vertex program
 
 A program could turn one particle into four corners. Each of the four vertices would need the middle, size, sine and cosine, color and corner: 40 bytes, 160 a particle against 96.
@@ -849,8 +872,10 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **Two offsets** (every use but one): the chip's bump environment. The offsets' texture is in one unit, the picture in the next.
 - **Three offsets** (normal maps): two dot products, three units. They count from the picture's corner, so the coordinate isn't added.
 - **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green.
-- **A texture that is also drawn** has both forms, and the second lies in a block of 64 KB (`frame.bends`). The bubble that brings Mario back is such a one: its ring
-  bends and is seen, and with one form its clear edge was drawn as half a square of blue. One that was drawn first keeps its texels and gets a copy for bending. One
+- **A texture that is also drawn** is in the pack twice (`BOTH` in [texture-format.md](texture-format.md#record)), and each use reads its own. The bubble that brings Mario back is such a
+  one: its ring bends and is seen, and with one form its clear edge was drawn as half a square of blue.
+- **One map for both in the same draw** (two materials of the game's layouts): `split_maps()` gives the offsets a map number that nothing uses, which reads the same registers.
+- **If the converter didn't see both uses**, the second form lies in a block of 64 KB (`frame.bends`). A texture that was drawn first keeps its texels and gets a copy for bending. One
   that bent first keeps the offsets, since the GPU may be reading them, and the picture gets the copy. That is impossible for 565 and 8888 textures, whose offsets
   take a color's place, and when the block is full: the log says `ind_shared` then. `gxb_texels_copy()` makes such a copy ahead of time.
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
@@ -892,7 +917,8 @@ Where it isn't GX:
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
 | Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
 | The screen's copy has 512 columns | 0.3 to 0.8 on average in `tests/misc`, up to 69 next to hard edges, in at most 0.6 % of the pixels by more than 8. From a copy as soft, GX is 0.2 to 0.5 away |
-| Compressed offsets | not bent, `ind_format`. The converter keeps such textures exact |
+| Compressed offsets | not bent, `ind_format`. The converter never compresses textures that a model's, layout's or effect's file uses as offsets, nor those that a `.btp` in the same archive puts there |
+| Offsets that the converter didn't mark, in a picture that archives share | not bent, `ind_not_marked`, because changing the texels would change them for everybody. The converter's rule missed one, then: `tools/owner/measure.py` says so |
 
 ### Fur
 

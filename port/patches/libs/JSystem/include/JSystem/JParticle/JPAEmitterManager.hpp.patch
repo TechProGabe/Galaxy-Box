@@ -1,0 +1,27 @@
+diff --git a/libs/JSystem/include/JSystem/JParticle/JPAEmitterManager.hpp b/libs/JSystem/include/JSystem/JParticle/JPAEmitterManager.hpp
+--- a/libs/JSystem/include/JSystem/JParticle/JPAEmitterManager.hpp
++++ b/libs/JSystem/include/JSystem/JParticle/JPAEmitterManager.hpp
+@@ -14,6 +14,15 @@ class JPABaseParticle;
+ class JKRHeap;
+ struct JPAEmitterWorkData;
+ 
++#ifdef GXB_PORT
++// src/sdk/particle/pool.cpp: the effects that have emitters. take: an emitter begins, null if the file has no such effect. leave: it ends
++class JPAResource;
++struct GxbEffects* gxb_effects_open(JKRHeap*, u32 emitters);
++JPAResource* gxb_effect_take(GxbEffects*, const JPAResourceManager*, u16 number);
++void gxb_effect_leave(GxbEffects*, JPAResource*);
++void gxb_effects_step(GxbEffects*);  // for the log
++#endif
++
+ class JPAEmitterManager {
+ public:
+     JPAEmitterManager(u32, u32, JKRHeap*, u8, u8);
+@@ -46,4 +55,7 @@ public:
+     /* 0x28 */ u32 ptclNum;
+     /* 0x2C */ u8 gidMax;
+     /* 0x2D */ u8 ridMax;
++#ifdef GXB_PORT
++    GxbEffects* gxbEffects;
++#endif
+ };

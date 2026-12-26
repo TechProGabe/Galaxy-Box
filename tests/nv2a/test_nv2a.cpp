@@ -62,7 +62,8 @@ struct Setup {
     }
     uint64_t words_again() const {
         uint64_t n = 0;
-        for (const auto& a : c.again) n += a.second;
+        for (const auto& a : c.again)
+            if ((a.first & ~0xC0u) != 0x1B20) n += a.second;      /* a palette goes again with each new texture, on purpose */
         return n;
     }
 };

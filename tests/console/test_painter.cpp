@@ -232,6 +232,8 @@ void bends() {
         u32 modes, shown, format, filter;  // of unit 0; the others read an A8R8G8B8 of 32 x 32
     } const cases[] = {
         {"linear A4R4G4B4", 1, 0, 0x00011D29, 0x02022000},
+        {"P8", 1, 0, 0x05510B29, 0x01012000},
+        {"P8, between texels", 1, 0, 0x05510B29, 0x02022000},
         {"linear Y8", 1, 0, 0x00011329, 0x01012000},
         {"linear A8", 1, 0, 0x00011F29, 0x02022000},
         {"linear G8B8", 1, 0, 0x00011729, 0x02022000},
@@ -248,6 +250,7 @@ void bends() {
             const u32 o = 0x1B00 + u * 64;
             set(o + 0x0C, c.modes >> u * 5 & 31 ? 0x4003FFC0 : 0);
             set(o, u ? kSwizzled : kTexels), set(o + 4, u ? 0x05560629 : c.format), set(o + 8, 0x00030101);
+            set(o + 0x20, kSwizzled + 0x8000);
             set(o + 0x10, 128 << 16), set(o + 0x14, u ? 0x02062000 : c.filter), set(o + 0x1C, 32 << 16 | 32);  // a bent one has smaller levels
             if (!u) continue;
             const float bend[4] = {0.31f, -0.07f, 0.11f, 0.23f};
@@ -258,7 +261,7 @@ void bends() {
         for (u32 i = 0; i < 640 * 480; ++i) memcpy(&memory[kColor + i * 4], "\x10\x20\x30\x40", 4);
         second.begin();
         const u32 kind = c.format >> 8 & 255;
-        const float size = kind == 0x06 || kind == 0x28 ? 1 : 32;
+        const float size = kind == 0x06 || kind == 0x28 || kind == 0x0B ? 1 : 32;
         set(0x17FC, 6);
         for (u32 i = 0; i < 4; ++i) {
             const float x = i & 1 ? 1.0f : 0.0f, y = i >> 1 ? 1.0f : 0.0f, q = 1 + x * 0.5f;

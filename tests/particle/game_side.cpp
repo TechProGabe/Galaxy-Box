@@ -21,6 +21,9 @@
 #include <revolution/os.h>
 
 #include "bridge.h"
+#ifndef GXB_EFFECTS_AS_ON_THE_WII
+#include "sdk/particle/packed.h"
+#endif
 
 extern "C" {
 int vsnprintf(char*, __SIZE_TYPE__, const char*, __builtin_va_list);
@@ -38,9 +41,44 @@ __attribute__((noreturn)) void gxb_fatal(const char* format, ...) {
     b_stop(text);
     __builtin_trap();
 }
+void OSInitMutex(OSMutex*) {}
 void OSLockMutex(OSMutex*) {}
 void OSUnlockMutex(OSMutex*) {}
 }
+
+#ifndef GXB_EFFECTS_AS_ON_THE_WII
+extern "C" {
+unsigned b_pictures;
+char b_log[4096];
+unsigned gxb_frame_pictures(void) { return b_pictures; }
+unsigned long long gxb_time_ns(void) {
+    static unsigned long long now;
+    return now += 1000;
+}
+void gxb_log(const char* format, ...) {
+    if (__builtin_strlen(b_log) > sizeof b_log / 2) b_log[0] = 0;
+    const __SIZE_TYPE__ at = __builtin_strlen(b_log);
+    __builtin_va_list args;
+    __builtin_va_start(args, format);
+    vsnprintf(b_log + at, sizeof b_log / 2 - 1, format, args);
+    __builtin_va_end(args);
+    __builtin_strcat(b_log, "\n");
+}
+}
+
+// Only src/sdk/particle/pool.cpp has one
+JKRHeap* JKRHeap::sCurrentHeap;
+JKRHeap* JKRHeap::sSystemHeap;
+JKRHeap::JKRHeap(void*, u32, JKRHeap*, bool) : mChildTree(this) {}
+JKRHeap::~JKRHeap() {}
+void JKRHeap::callAllDisposer() {}
+bool JKRHeap::dump_sort() { return true; }
+s32 JKRHeap::do_changeGroupID(u8) { return 0; }
+u8 JKRHeap::do_getCurrentGroupId() { return 0; }
+void JKRHeap::state_register(TState*, u32) const {}
+bool JKRHeap::state_compare(const TState&, const TState&) const { return false; }
+void JKRHeap::state_dump(const TState&) const {}
+#endif
 
 // --- archives ---
 JSUList<JKRFileLoader> JKRFileLoader::sVolumeList;
@@ -105,6 +143,15 @@ void b_draw(void* manager, const float eye[3][4], const float light[3][4], int g
     info.setPrjMtx(light);
     of(manager)->draw(&info, group);
 }
+#ifndef GXB_EFFECTS_AS_ON_THE_WII
+void* b_open_with(const void* jpc, int particles, int emitters, int pool) {
+    void* const manager = b_open(jpc, particles, emitters);
+    of(manager)->gxbEffects = gxb_effects_open(nullptr, pool);
+    return manager;
+}
+void b_delete(void* manager, void* emitter) { of(manager)->forceDeleteEmitter(emitter_of(emitter)); }
+void b_pool(void* manager, BridgePool* pool) { gxb_effects_count(of(manager)->gxbEffects, &pool->held); }
+#endif
 int b_particles(void* manager) { return static_cast<int>(of(manager)->ptclNum) - static_cast<int>(of(manager)->mPtclPool.getNum()); }
 void b_hide(void* emitter, int every) {
     int i = 0;
@@ -130,11 +177,11 @@ static void* take(__SIZE_TYPE__ size) {
 }
 void* operator new(__SIZE_TYPE__ size) { return take(size); }
 void* operator new[](__SIZE_TYPE__ size) { return take(size); }
-void* operator new(__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
-void* operator new[](__SIZE_TYPE__ size, JKRHeap*, int) { return take(size); }
+void* operator new(__SIZE_TYPE__ size, JKRHeap* heap, int align) { return heap ? heap->do_alloc(size, align) : take(size); }
+void* operator new[](__SIZE_TYPE__ size, JKRHeap* heap, int align) { return heap ? heap->do_alloc(size, align) : take(size); }
 void operator delete(void* memory) noexcept { free(memory); }
 void operator delete[](void* memory) noexcept { free(memory); }
-void* JKRHeap::alloc(u32 size, int, JKRHeap*) { return take(size); }
+void* JKRHeap::alloc(u32 size, int align, JKRHeap* heap) { return heap ? heap->do_alloc(size, align) : take(size); }
 void* operator new[](__SIZE_TYPE__ size, int) { return take(size); }
 
 // --- only for textures with palettes, which the PC tool leaves none of ---

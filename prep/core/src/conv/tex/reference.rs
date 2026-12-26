@@ -180,7 +180,7 @@ pub fn nv_texel(f: NvFormat, d: &[u8], w: u32, h: u32, pitch: u32, x: u32, y: u3
     }
     let bytes = match f {
         NvFormat::A8r8g8b8 => 4,
-        NvFormat::Y8 | NvFormat::Ay8 | NvFormat::A8 => 1,
+        NvFormat::Y8 | NvFormat::Ay8 | NvFormat::A8 | NvFormat::P8 => 1,
         _ => 2,
     };
     let at = if pitch != 0 {
@@ -196,6 +196,7 @@ pub fn nv_texel(f: NvFormat, d: &[u8], w: u32, h: u32, pitch: u32, x: u32, y: u3
         NvFormat::A8 => [255, 255, 255, b(0)],
         NvFormat::A8y8 => [b(0), b(0), b(0), b(8)],
         NvFormat::A8r8g8b8 => [b(16), b(8), b(0), b(24)],
+        NvFormat::G8b8 => [b(0), b(8), b(0), b(8)],
         NvFormat::R5g6b5 => color16(PaletteFormat::Rgb565, v),
         NvFormat::A1r5g5b5 => [
             widen(v >> 10 & 31, 5),
@@ -204,6 +205,6 @@ pub fn nv_texel(f: NvFormat, d: &[u8], w: u32, h: u32, pitch: u32, x: u32, y: u3
             widen(v >> 15, 1),
         ],
         NvFormat::A4r4g4b4 => [8, 4, 0, 12].map(|s| widen(v >> s & 15, 4)),
-        NvFormat::Dxt1 | NvFormat::Dxt5 => unreachable!(),
+        NvFormat::Dxt1 | NvFormat::Dxt5 | NvFormat::P8 => unreachable!(),
     }
 }

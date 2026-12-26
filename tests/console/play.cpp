@@ -2,14 +2,16 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
-// less: one heap gets this size, for tests; of scene.napa or scene.gddr so much is free when it is made. Needs heaps. wbinvd=0: the processor never writes its cache back, for the test of written.h.
+// less: one heap gets this size, for tests; of scene.napa or scene.gddr so much is free when it is made. Needs heaps.
+// making: `heap` lines also in the middle of making a heap, twice for each, as if another thread asked for memory then.
+// wbinvd=0: the processor never writes its cache back, for the test of written.h.
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
 // may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
 // the heaps are exactly as full as on a console.
@@ -126,7 +128,7 @@ int main(int argc, char** argv) {
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
     bool forgets = false;
-    int heaps = 0, hand = 0, unguarded = 0, watch = 0;
+    int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0;
     std::string drive;
     double patience = 0, wall = 0;
     std::string less;
@@ -149,6 +151,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
         if (!strncmp(argv[i], "disk=", 5)) disk = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
+        if (!strncmp(argv[i], "making=", 7)) making = atoi(argv[i] + 7);
         if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
         if (!strncmp(argv[i], "freed=", 6)) freed = atoi(argv[i] + 6) & 255;
         if (!strncmp(argv[i], "fresh=", 6)) fills = sscanf(argv[i] + 6, "%x,%u,%u,%u,%u", &fresh, &fresh_from, &fresh_to, &fresh_at, &fresh_end) > 0;
@@ -202,6 +205,14 @@ int main(int argc, char** argv) {
     Console k(argv[1], true, plays);
     std::unique_ptr<Census> census;
     if (heaps) census = std::make_unique<Census>(k, heaps > 1, less);
+    std::set<u32> makers;
+    if (census && making) {
+        k.observe_too("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [&](Thread& t) {
+            census->print("making");
+            const u32 back = k.load<u32>(t.cpu.r[ESP]);
+            if (makers.insert(back).second) k.observe_at(back, [&](Thread&) { census->print("making"); });
+        });
+    }
     if (plays) k.files["script.txt"].assign(words.begin(), words.end());
     if (!prof.empty() && !plays) return printf("failed only a developer build has the profiler\n"), 2;
     if (!prof.empty()) k.files["prof.txt"].assign(prof.begin(), prof.end()), k.ticks = true;
@@ -265,6 +276,7 @@ int main(int argc, char** argv) {
             const u32 heap = t.cpu.r[ECX], at = Machine::arg(t, 0);
             if (at < k.load<u32>(heap + kStart) + kBlock || at >= k.load<u32>(heap + kEnd) || k.load<u16>(at - kBlock) != kInUse) return;
             const u32 bytes = k.load<u32>(at - kBlock + 4);
+            if (census) census->forget_tables(at, at + bytes);
             memset(k.memory + at, freed, bytes);
             if (bytes > kHeldBytes) return;
             // The heap gets the block that has waited longest instead, or null, which it ignores.

@@ -1,7 +1,10 @@
 use super::check::check;
 use super::mesh::{self, Mesh};
+use super::pattern::{self, Pattern};
 use super::testkit::*;
 use super::{anim, model};
+use crate::conv::tex::nv::NvFormat;
+use crate::conv::tex::record::{self, Record};
 use crate::conv::{convert, Input, Output};
 use crate::pack::format::{Kind, FLAG_GPU};
 use crate::pack::sha1::{hex, sha1};
@@ -490,6 +493,154 @@ fn textures_become_records() {
 }
 
 #[test]
+fn normal_maps_beside_the_model() {
+    let names = model::normal_maps(b"TEX1..body\0Nswap_Wave\0last\0Nswap_a\0Nswap_");
+    assert_eq!(names, ["Wave.bti", "a.bti"]);
+}
+
+/// The made-up material's second texture is read by an indirect stage. Here it and the first are CMPR.
+#[test]
+fn textures_of_offsets_are_never_compressed() {
+    let mut file = build(&mixed(attribute_sets()[1].1.clone(), 5));
+    let tex = (0..file.len())
+        .find(|i| file[*i..].starts_with(b"TEX1"))
+        .unwrap();
+    let first = tex + be(&file, tex + 0xC, 4);
+    for i in 0..2 {
+        file[first + i * 32] = 14;
+        // One color for each block, the first one larger: no holes.
+        let image = first + i * 32 + be(&file, first + i * 32 + 0x1C, 4);
+        file[image..image + 128].fill(0);
+        file[image] = 0xF0;
+    }
+    let m = model::convert("x", &file).unwrap();
+    let tex = block(&m.main, b"TEX1").unwrap();
+    let first = le(tex, 0xC, 4);
+    let format = |i: usize| {
+        let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+        Record::parse(&tex[at..]).unwrap().format
+    };
+    assert_eq!(format(0), NvFormat::Dxt1);
+    assert!(format(1).holds_offsets());
+}
+
+/// The made-up material bends by its map 1. Its one TEV stage reads that map too, or another, or none.
+#[test]
+fn textures_that_bend_and_are_drawn_are_marked() {
+    let uses = |map: u8, stages: u8| {
+        let mut file = build(&mixed(attribute_sets()[1].1.clone(), 5));
+        let mat = (0..file.len())
+            .find(|i| file[*i..].starts_with(b"MAT3"))
+            .unwrap();
+        let (inputs, count) = (be(&file, mat + 0x4C, 4), be(&file, mat + 0x58, 4));
+        file[mat + inputs + 1] = map;
+        file[mat + count] = stages;
+        let m = model::convert("x", &file).unwrap();
+        let tex = block(&m.main, b"TEX1").unwrap();
+        let first = le(tex, 0xC, 4);
+        [0, 1].map(|i| {
+            let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+            Record::parse(&tex[at..]).unwrap().flags & (record::OFFSETS | record::BOTH)
+        })
+    };
+    assert_eq!(uses(1, 1), [0, record::BOTH]);
+    assert_eq!(uses(0, 1), [0, record::OFFSETS]);
+    assert_eq!(uses(0xFF, 1), [0, record::OFFSETS]);
+    assert_eq!(uses(1, 0), [0, record::OFFSETS]);
+}
+
+/// One track: these textures of the model, on this map of this material.
+pub(crate) fn texture_animation(material: &str, map: u8, textures: &[u16]) -> Vec<u8> {
+    let mut b = BlockMaker::new(b"TPT1", 0x20);
+    b.set(0xC, 2, 1);
+    b.table(0x10, &[0, textures.len() as u8, 0, 1, map, 0xFF, 0, 0]);
+    let list: Vec<u16> = [&[99], textures].concat();
+    b.table(
+        0x14,
+        &list
+            .iter()
+            .flat_map(|t| t.to_be_bytes())
+            .collect::<Vec<_>>(),
+    );
+    b.table(0x18, &[0, 0]);
+    b.table(0x1C, &name_table(&[material]));
+    file(b"J3D1btp1", &[b.finish()])
+}
+
+/// A model with one material, its name, and the map that its indirect stage reads.
+pub(crate) fn bending_model() -> (Vec<u8>, String, u8) {
+    let model = build(&mixed(attribute_sets()[1].1.clone(), 5));
+    let materials = pattern::materials(&model).unwrap();
+    let [(material, maps)] = &materials[..] else {
+        panic!("{materials:?}");
+    };
+    let material = String::from_utf8(material.clone()).unwrap();
+    (model, material, maps[0])
+}
+
+/// An animation in the same archive puts a texture on the map that the indirect stage reads.
+#[test]
+fn animated_offsets_are_marked() {
+    use crate::conv::rarc::tests::{rarc, Node::File};
+    use crate::conv::yaz0::tests::compress_yaz0;
+    let (model, material, map) = bending_model();
+    let material = &material[..];
+    let marked_in = |model: Vec<u8>, animation: Vec<u8>| {
+        let source = rarc(&[File(b"a.bdl", model), File(b"a.btp", animation)]);
+        let mut out = Vec::new();
+        convert(&Input::new("a.arc", &source), &mut |o| {
+            out.push(o);
+            Ok(())
+        })
+        .unwrap();
+        let model = out.iter().find(|o| o.path.ends_with("a.bdl")).unwrap();
+        let tex = block(&model.data, b"TEX1").unwrap();
+        let first = le(tex, 0xC, 4);
+        let is_marked = |i: usize| {
+            let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
+            Record::parse(&tex[at..]).unwrap().flags & record::OFFSETS != 0
+        };
+        [0, 1, 2, 3].map(is_marked)
+    };
+    let marked = |animation: Vec<u8>| marked_in(model.clone(), animation);
+    // The second one by the material itself, the fourth by its name. The third is the first under another name.
+    let still = [false, true, false, true];
+    assert_eq!(marked(texture_animation(material, map + 1, &[0])), still);
+    assert_eq!(marked(texture_animation("another", map, &[0])), still);
+    assert_eq!(marked(texture_animation(material, map, &[1])), still);
+    assert_eq!(
+        marked(texture_animation(material, map, &[1, 0])),
+        [true, true, false, true]
+    );
+    // Each compressed by itself, which an archive allows
+    let packed = compress_yaz0(&texture_animation(material, map, &[1, 0]));
+    assert_eq!(
+        marked_in(compress_yaz0(&model), packed),
+        [true, true, false, true]
+    );
+
+    let track = pattern::patterns(&texture_animation("m", 3, &[7, 5, 7])).unwrap();
+    let want = Pattern {
+        material: b"m".to_vec(),
+        map: 3,
+        textures: vec![5, 7],
+    };
+    assert_eq!(track, [want]);
+    // Damage is the converters' to report. This only must not fall over it.
+    for file in [texture_animation(material, map, &[1, 0]), model.clone()] {
+        for at in (0x20..file.len().min(0x4000)).step_by(3) {
+            let mut bad = file.clone();
+            bad[at] = 0xFF;
+            let _ = (pattern::patterns(&bad), pattern::materials(&bad));
+            let _ = (
+                pattern::patterns(&file[..at]),
+                pattern::materials(&file[..at]),
+            );
+        }
+    }
+}
+
+#[test]
 fn a_material_table_has_no_mesh() {
     let full = build(&mixed(attribute_sets()[1].1.clone(), 5));
     let blocks = [b"MAT3", b"TEX1"].map(|t| source_block(&full, t).to_vec());
@@ -920,7 +1071,7 @@ fn output_is_the_same_everywhere() {
     }
     assert_eq!(hex(&sha1(&all)), GOLDEN);
 }
-const GOLDEN: &str = "1c1244c428a0bacae00c99d2c10f2ff230cececf";
+const GOLDEN: &str = "9d8955cb143c90cd8ee5020e0f7435c9bac03f09";
 
 /// For `tests/mesh/test_model.py`, which checks the same files with the console's own header.
 #[test]

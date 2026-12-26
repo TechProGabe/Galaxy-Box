@@ -27,6 +27,8 @@ class Census {
     void print_stages() const;
     // Files that the running thread had to do with: its registers and the innermost part of its stack lead into them.
     void print_near() const;
+    // Nobody may use these bytes from now on. For who fills them before the heap hears of it.
+    void forget_tables(u32 from, u32 to);
 
   private:
     struct Block {
@@ -49,6 +51,7 @@ class Census {
     };
     struct Asked {
         u32 heap, bytes, chain;
+        bool for_heap;
     };
     Room room(u32 heap) const;
     void took(const Asked& asked, u32 at);
@@ -58,7 +61,11 @@ class Census {
     void filled(u32 at);
     void look();
     u32 in_use(u32 heap) const;
+    bool runs(const Thread& t, const std::set<u32>& functions) const;  // one of them
+    void finished(u32 heap);
     Heap* around(u32 at);
+    void note_tables(u32 list, const std::string& path, int depth = 0);
+    void look_at_tables(u32 from, u32 to);  // whether they are as they were loaded
     std::string file_at(u32 at) const;  // its path and the byte in it, or nothing
     void watch_pools();
     void more_room(bool more, const std::string& less);
@@ -66,12 +73,15 @@ class Census {
 
     u32 scenarios_ = 0;
     Console& k_;
-    const u32 solid_;
+    const u32 solid_, exp_;
     std::map<u32, Block> blocks_;  // of every heap, those inside others too
     std::map<u32, Heap> heaps_;    // those that the ledger knows
     std::map<u32, std::string> files_;  // what gxbLoadFile gave, by address
-    std::set<u32> inner_;          // heaps inside a block of those
-    bool changed_ = false;         // since the last look()
+    std::map<u32, std::pair<std::string, std::string>> tables_;  // path and contents, by address: columns share bytes, so nobody may write there
+    // Heaps inside a block of those. Until somebody uses one, its size: it is empty, but its memory doesn't say so before it is finished,
+    // and another thread may run in between. After that 0.
+    std::map<u32, u32> inner_;
+    std::set<u32> makers_, units_;  // the functions that take a block for a heap; for one of equal pieces, that counts as full
     std::map<std::string, std::map<u32, Pool>> pools_;  // by kind and address, since the last print()
     std::map<Thread*, std::vector<Asked>> asked_;
     std::set<u32> returns_;

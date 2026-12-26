@@ -10,4 +10,5 @@ pub mod conv;
 pub mod disc;
 pub mod pack;
 pub mod plan;
+mod squeeze;
 pub mod xiso;

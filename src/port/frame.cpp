@@ -47,6 +47,7 @@ struct Frames {
     bool held;
 };
 Frames frames;
+uint32_t pictures;  // all of them
 void (*between)();
 void (*before_show[GXB_SHOW_PLACES])();
 
@@ -109,6 +110,7 @@ int gxb_frame_last_steps(void) { return frames.last_steps; }
 int gxb_frame_due_steps(void) { return frames.steps; }
 void gxb_frame_hold(int on) { frames.held = on != 0; }
 int gxb_frame_held(void) { return frames.held; }
+unsigned gxb_frame_pictures(void) { return pictures; }
 
 void gxb_frame_show(void* xfb) {
     Frames& f = frames;
@@ -126,7 +128,7 @@ void gxb_frame_show(void* xfb) {
     }
     gxb_video_next();
     GXCopyDisp(xfb, 0);  // the driver flips, and tells the watchdog
-    ++f.report.pictures;
+    ++f.report.pictures, ++pictures;
     f.report.gpu_us += gxb_video_gpu_wait_us();
     if (!f.shown) {
         f.shown = true;

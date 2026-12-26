@@ -12,6 +12,8 @@
 #include "hw.h"
 #include "shader_list.h"
 
+int (*gxb_picture_shared)(uint32_t gpu);
+
 namespace gxb {
 namespace gx {
 
@@ -153,9 +155,11 @@ VpWork* work;
 
 struct Texture {                  /* of a map */
     uint32_t offset, format, address, control0, control1, filter, rect;
+    uint32_t palette;             /* 0 without one, else the word for the chip */
     float s, t;                   /* what coordinates of 0..1 are multiplied by */
     bool blue, ok;
     uint8_t role;                 /* 1: resolved as an indirect texture */
+    uint8_t source;               /* Made::source, when it was resolved */
     uint8_t offsets;              /* OFFSETS_*: what its texels are now */
     uint8_t from[3];              /* FROM_*: where GX's S, T and U are in them */
 };
@@ -194,6 +198,7 @@ struct Made {
     uint8_t need[8];              /* NEED_*: what the matrices read of them; CONSTANT: and what they bend doesn't move */
     bool three;                   /* some matrix reads all of S, T and U: depends on texture matrices */
     Texture tex[8];
+    uint8_t source[8];            /* the map whose registers this one reads: its own, but in split_maps() */
     uint32_t state_hash;
     PassVp vp[tev::kMaxPasses];
     VpState vs;
@@ -354,6 +359,9 @@ void put_light(unsigned n) {
 void resolve_offsets(unsigned m, const GxbTexture* r);
 void resolve_drawn(Texture& t, const GxbTexture* r);
 
+/* SET_TEXTURE_PALETTE: 256 colors, by DMA channel A like the texture */
+uint32_t palette_at(unsigned which) { return (hw.drv->ring_gpu + hw.drv->ring_size - kPaletteBytes + (which - 1) * 1024) & 0x03FFFFC0; }
+
 unsigned map_reg(unsigned base, unsigned m) { return base + (m & 3) + (m >> 2) * 0x20; }
 
 void resolve_texture(unsigned m) {
@@ -362,6 +370,8 @@ void resolve_texture(unsigned m) {
     t = Texture{};
     t.s = t.t = 1;
     t.role = made.ind_maps >> m & 1;
+    const unsigned map = m;
+    t.source = made.source[map], m = t.source;                     /* the registers' map from here on */
     const uint32_t mode0 = hw.bp[map_reg(0x80, m)], mode1 = hw.bp[map_reg(0x84, m)], size = hw.bp[map_reg(0x88, m)];
     const GxbTexture* r = (const GxbTexture*)hw.image[m];
     hw.tex_asked &= (uint8_t)~(1u << m);
@@ -380,6 +390,8 @@ void resolve_texture(unsigned m) {
         r = hw.drv->texture ? hw.drv->texture(q) : nullptr;
         hw.tex_asked |= (uint8_t)(1u << m);
         if (!r) note(N_tex_unknown, q.width, q.height, q.format);
+    } else if (t.role && r->flags & GXB_TEX_BOTH) {
+        r++;                                                      /* the converter stored it twice */
     }
     if (r && !r->rt_gpu_address) {
         note(N_tex_no_pixels, r->width, r->height);
@@ -406,9 +418,10 @@ void resolve_texture(unsigned m) {
         t.control0 = 1u << 30 | lod(mode1 & 0xFF) << 18 | (r->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(bits(mode1, 8, 8))) << 6;
         t.control1 = r->nv_control1;
         t.rect = r->nv_image_rect;
+        if (r->palette) t.palette = palette_at(r->palette);
         t.blue = r->flags & GXB_TEX_ALPHA_FROM_BLUE;
         t.ok = true;
-        if (made.ind_maps >> m & 1) resolve_offsets(m, r);
+        if (t.role) resolve_offsets(map, r);
         else resolve_drawn(t, r);
         if (r->flags & GXB_TEX_LINEAR) t.s = r->src_width, t.t = r->src_height;
         else if (r->flags & GXB_TEX_PADDED) t.s = (float)r->src_width / r->width, t.t = (float)r->src_height / r->height;
@@ -475,7 +488,7 @@ uint32_t second_place(uint32_t bytes) {
 void resolve_drawn(Texture& t, const GxbTexture* r) {
     if (!(r->flags & GXB_TEX_RT_DRAWN)) const_cast<GxbTexture*>(r)->flags |= GXB_TEX_RT_DRAWN;
     Changed* const c = changed.n ? changed_texels(t.offset) : nullptr;
-    if (!c || c->second == SECOND_BENDS) return;
+    if (!c || c->offsets == OFFSETS_NO || c->second == SECOND_BENDS) return;
     if (!c->second) {
         const bool lost = c->how == 0x05 || c->how == 0x06;       /* a color gave way in these */
         const uint32_t at = lost ? 0 : second_place(r->pixel_size);
@@ -488,11 +501,11 @@ void resolve_drawn(Texture& t, const GxbTexture* r) {
 }
 
 /* Makes a map's texture one that offsets can be read from. The pixels are changed once, the first time they are needed. That is done
- * where they are, but for a texture that was drawn as a picture: the bubble that brings Mario back is a ring that also bends. */
+ * where they are, but for one that was drawn as a picture and that the converter didn't store twice. */
 void resolve_offsets(unsigned m, const GxbTexture* r) {
     Texture& t = made.tex[m];
     if (!t.ok || !hw.drv->change_texels) return;
-    static const uint8_t swizzled[][2] = {{0x13, 0x00}, {0x1B, 0x01}, {0x1F, 0x19}, {0x20, 0x1A}, {0x11, 0x05}, {0x12, 0x06}};
+    static const uint8_t swizzled[][2] = {{0x13, 0x00}, {0x1B, 0x01}, {0x1F, 0x19}, {0x20, 0x1A}, {0x11, 0x05}, {0x12, 0x06}, {0x17, 0x28}};
     const uint32_t format = t.format >> 8 & 0xFF;
     uint32_t kind = format;
     for (const auto& f : swizzled)
@@ -508,6 +521,7 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     case 0x19: from(FROM_BLUE, FROM_FULL, FROM_FULL), to = linear ? 0x1B : 0x01; break;              /* A8, which is white */
     case 0x1A: from(FROM_GREEN, FROM_BLUE, FROM_BLUE), to = linear ? 0x17 : 0x28; break;             /* A8Y8 as G8B8 */
     case 0x05: from(FROM_FULL, FROM_BLUE, FROM_GREEN), to = linear ? 0x17 : 0x28; break;             /* R5G6B5, the same */
+    case 0x28: from(FROM_FULL, FROM_BLUE, FROM_GREEN); break;                                        /* G8B8 already */
     case 0x06:
         if (need == (NEED_S | NEED_T | NEED_U | NEED_CONSTANT)) offsets = OFFSETS_THREE;
         else kept = !(need & NEED_S) || (need & 6) == 6 ? NEED_T | NEED_U : need & NEED_U ? NEED_S | NEED_U : NEED_S | NEED_T;
@@ -517,12 +531,19 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     Changed* c = changed_texels(t.offset);
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
-        const uint32_t at = r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
+        /* The converter marks what it sees being read for offsets, and archives never share that. One it couldn't see stays as it is. */
+        const bool shared = !(r->flags & GXB_TEX_OFFSETS) && gxb_picture_shared && gxb_picture_shared(t.offset);
+        const uint32_t at = shared || r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
         c = &changed.list[changed.n++];
+        if (shared && !at) {
+            *c = Changed{t.offset, OFFSETS_NO, 0, SECOND_NO, 0, 0, 0};
+            return note(N_ind_not_marked, t.offset, r->width, r->height);
+        }
         *c = Changed{t.offset, offsets, kept, (uint8_t)(at ? SECOND_BENDS : SECOND_NO), (uint8_t)kind, at, at ? r->pixel_size : 0};
         done();                                                   /* the words that use them have to come after the driver's word on it */
         hw.drv->change_texels(t.offset, at ? at : t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
     }
+    if (c->offsets == OFFSETS_NO) return;
     if (kind == 0x06 && c->offsets == OFFSETS_SIGNED)
         from(c->kept & NEED_S ? (c->kept & NEED_T ? FROM_GREEN : FROM_BLUE) : FROM_NOWHERE, c->kept & NEED_T ? FROM_BLUE : FROM_NOWHERE,
              c->kept & NEED_U ? FROM_GREEN : FROM_NOWHERE);
@@ -638,6 +659,21 @@ void read_bend(unsigned stage, uint32_t ind) {
     t.bend = (uint8_t)(mtx | (~bias & 7) << 3 | (replace ? tev::kBendReplace : 0));
 }
 
+/* A map that is drawn and also bends in the same draw, as in two layouts of the game: the chip needs a picture for the one and offsets for
+ * the other. So the offsets get a map number that nothing uses, which reads the same registers. */
+void split_maps(uint8_t drawn) {
+    for (unsigned m = 0; m < 8; m++) {
+        if (!(drawn & made.ind_maps & 1u << m) || made.maps == 0xFF) continue;
+        const unsigned to = (unsigned)__builtin_ctz(~(uint32_t)made.maps);
+        made.source[to] = (uint8_t)m, made.need[to] = made.need[m];
+        made.maps |= (uint8_t)(1u << to), made.ind_maps ^= (uint8_t)(1u << to | 1u << m);
+        for (unsigned i = 0; i < made.raw.nstages; i++) {
+            tev::Stage& t = made.raw.st[i];
+            if (t.bend && (t.ind & 7) == m) t.ind = (uint8_t)((t.ind & ~7u) | to);
+        }
+    }
+}
+
 /* Registers -> tev::State. A stage that doesn't read its texture or color doesn't name it, so textures left over
  * from another material are never looked at. */
 void read_tev() {
@@ -676,6 +712,8 @@ void read_tev() {
     for (int i = 0; i < 4; i++)
         swap[i] = (uint8_t)((b[0xF6 + i * 2] & 15) | (b[0xF7 + i * 2] & 15) << 4);
     made.maps = made.ind_maps = 0;
+    for (uint8_t m = 0; m < 8; m++) made.source[m] = m;
+    uint8_t drawn = 0;
     made.three = false;
     if (only_alpha && !alpha_tested()) {       /* what the material does no longer matters: alpha 1 */
         s.nstages = 1;
@@ -710,7 +748,7 @@ void read_tev() {
         };
         const unsigned map = bits(order, 0, 3);
         t.tex = tev::kNoTex;
-        if (bits(order, 6, 1) && reads(8, 9, 4)) t.tex = (uint8_t)(map | bits(order, 3, 3) << 4), made.maps |= (uint8_t)(1u << map);
+        if (bits(order, 6, 1) && reads(8, 9, 4)) t.tex = (uint8_t)(map | bits(order, 3, 3) << 4), drawn |= (uint8_t)(1u << map), made.maps |= drawn;
         static const uint8_t ras[8] = {4, 5, 6, 6, 6, 7, 8, 6};
         t.ras = reads(10, 11, 5) ? ras[bits(order, 7, 3)] : 6;
         t.ras_swz = swap[bits(a, 0, 2)];
@@ -718,6 +756,7 @@ void read_tev() {
         /* an indirect stage moves this stage's coordinate if it has a matrix or adds the one before */
         if (bits(b[0], 16, 3) && t.tex != tev::kNoTex) read_bend(i, b[0x10 + i]);
     }
+    if (drawn & made.ind_maps) split_maps(drawn);
 }
 
 /* What the textures themselves change in the state */
@@ -868,13 +907,13 @@ void read_texgen(unsigned n) {
 /* What a coordinate is multiplied by for one texture: the chip scales by the size in the SU registers, which is
  * normally the texture's own, and converted textures may count differently. */
 void unit_scale(unsigned coord, unsigned map, float* s, float* t) {
-    const uint32_t size = hw.bp[map_reg(0x88, map)];
+    const uint32_t size = hw.bp[map_reg(0x88, made.source[map])];
     const uint32_t w = bits(size, 0, 10) + 1, h = bits(size, 10, 10) + 1;
     const uint32_t cw = (hw.bp[0x30 + coord * 2] & 0xFFFF) + 1, ch = (hw.bp[0x31 + coord * 2] & 0xFFFF) + 1;
     *s = made.tex[map].s, *t = made.tex[map].t;
     if (made.ind_maps >> map & 1) {           /* often on the coordinate of what it bends, and smaller, with a scale to match */
         for (unsigned i = 0; i < bits(hw.bp[0], 16, 3); i++)
-            if (bits(hw.bp[0x27], i * 6, 6) == (map | coord << 3)) {
+            if (bits(hw.bp[0x27], i * 6, 6) == (made.source[map] | coord << 3)) {
                 const uint32_t by = hw.bp[0x25 + i / 2] >> (i & 1) * 8;
                 *s *= as_float((127u - (by & 15)) << 23), *t *= as_float((127u - (by >> 4 & 15)) << 23);
                 break;
@@ -1285,12 +1324,18 @@ void send_words(unsigned index) {
             continue;
         }
         const Texture& t = made.tex[p.unit[u] & 7];
+        if (t.palette) {
+            /* the chip may keep the colors that it loaded, or lose them to another texture: each new texture names its palette again */
+            const unsigned at = place(0x1B20) + u * 16;
+            if (sent[place(0x1B00) + u * 16] != t.offset) known[at >> 5] &= ~(1u << (at & 31));
+        }
         set_n<0x1B00>(u * 16, t.offset);
         set_n<0x1B04>(u * 16, t.format);
         set_n<0x1B08>(u * 16, t.address);
         set_n<0x1B0C>(u * 16, t.control0);
         if (t.rect) set_n<0x1B10>(u * 16, t.control1), set_n<0x1B1C>(u * 16, t.rect);
         set_n<0x1B14>(u * 16, t.filter);
+        if (t.palette) set_n<0x1B20>(u * 16, t.palette);
     }
     set<0x1E70>(stages);
     set<0x1E78>((uint32_t)p.from[2] << 16 | (uint32_t)p.from[3] << 20);
@@ -1511,10 +1556,11 @@ bool resolve(const Source& s) {
         /* only other pictures: the program depends on three things of a texture, so mostly it stays */
         made.words_dirty = true;
         textures = false;
+        const uint32_t changed_maps = hw.tex_dirty;
         for (unsigned m = 0; m < 8; m++) {
-            if (!(made.maps & hw.tex_dirty & 1u << m)) continue;
+            if (!(made.maps >> m & changed_maps >> made.source[m] & 1)) continue;
             const Texture was = made.tex[m];
-            resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+            resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << made.source[m]);
             textures |= was.ok != made.tex[m].ok || was.blue != made.tex[m].blue || was.offsets != made.tex[m].offsets;
         }
     }
@@ -1522,9 +1568,13 @@ bool resolve(const Source& s) {
         made.words_dirty = true;
         const tev::Program* const old = program;
         read_tev();
-        for (unsigned m = 0; m < 8; m++)
-            if (made.maps >> m & 1 && (hw.tex_dirty >> m & 1 || made.tex[m].role != (made.ind_maps >> m & 1)))
-                resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << m);
+        const uint32_t changed_maps = hw.tex_dirty;
+        for (unsigned m = 0; m < 8; m++) {
+            /* A split one every time: its registers' bit may have been taken by a draw without it */
+            const bool other = made.source[m] != m || made.tex[m].source != m;
+            if (made.maps >> m & 1 && (changed_maps >> m & 1 || other || made.tex[m].role != (made.ind_maps >> m & 1)))
+                resolve_texture(m), hw.tex_dirty &= (uint8_t)~(1u << made.source[m]);
+        }
         apply_textures();
         program = find_program();
         if (!program) return false;
@@ -1863,6 +1913,14 @@ void gx_constants_lost(unsigned row, unsigned n) {
     for (; n-- && row < 192; row++) now_stale(row);
 }
 
+void draw_palettes() {
+    if (!hw.drv || !hw.drv->ring || hw.drv->ring_size < 2 * kPaletteBytes) return;
+    uint32_t* const to = (uint32_t*)(hw.drv->ring + hw.drv->ring_size - kPaletteBytes);
+    for (uint32_t i = 0; i < 256; i++) to[i] = (i & 15) * 0x111111 | (i >> 4) * 0x11000000;     /* GXB_TEX_PALETTE_IA4 */
+    for (uint32_t i = 0; i < 256; i++) to[256 + i] = (i & 15) * 0x11111111;
+    for (uint32_t i = 0; i < 256; i++) to[512 + i] = (i >> 4) * 0x11111111;
+}
+
 void draw_reset() {
     pending.count = 0;
     out = Push{};
@@ -1992,7 +2050,7 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
     (void)stride;
     uint32_t at = ring.at;
     if (ring.apart) at = (at + RING_LINE - 1 & ~(uint32_t)(RING_LINE - 1)) + RING_LINE, ring.apart = false;
-    const bool wrapped = at + bytes > d.ring_size;
+    const bool wrapped = at + bytes > d.ring_size - kPaletteBytes;
     if (wrapped) at = 0;
     const unsigned from = at / segment, to = (at + bytes - 1) / segment;
     unsigned mine = 0;            /* the segments of this draw, which isn't pushed yet */

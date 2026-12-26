@@ -54,6 +54,8 @@ pub(super) struct Materials {
     pub textures: BTreeMap<u32, u64>,
     pub indirect: BTreeMap<u32, u64>,
     pub blend: BTreeMap<u32, u64>,
+    /// With a map that one stage draws and another, or the same, is bent by.
+    pub drawn_and_bent_by: u64,
     states: BTreeMap<Vec<u8>, u64>,
 }
 
@@ -186,6 +188,7 @@ impl Materials {
                 t[0] & 3 | (t[1] & 3) << 2 | (t[2] & 3) << 4 | (t[3] & 3) << 6
             })
         };
+        let (mut drawn, mut bent_by) = (0u8, 0u8);
         for i in 0..usize::from(stages) {
             let s = mat.wide(STAGE, i, STAGES, 20)?;
             let order = mat.wide(ORDER, i, ORDERS, 4).unwrap_or(&[0xFF; 4]);
@@ -208,6 +211,16 @@ impl Materials {
                 // Matrix, wraps, bump alpha.
                 t[3] != 0 || t[4] != 0 || t[5] != 0 || t[8] != 0
             });
+            // The texture's color and alpha among the inputs, as `read_tev` in `src/sdk/gx/draw.cpp` looks for them.
+            let reads = s[1..5].iter().any(|v| matches!(v & 15, 8 | 9))
+                || s[10..14].iter().any(|v| v & 7 == 4);
+            if order[1] < 8 && reads {
+                drawn |= 1 << order[1];
+                if let (true, Some(r)) = (bent, indirect) {
+                    let t = r[INDIRECT_STAGES + i * 12];
+                    bent_by |= 1 << (r[4 + usize::from(t & 3) * 4 + 1] & 7);
+                }
+            }
             state.extend([
                 s[1] & 15 | (s[2] & 15) << 4,
                 s[3] & 15 | (s[4] & 15) << 4,
@@ -236,6 +249,7 @@ impl Materials {
         let bends = indirect.map_or(0, |r| r[1]);
         *self.indirect.entry(bends.into()).or_default() += 1;
         *self.blend.entry(blend[0].into()).or_default() += 1;
+        self.drawn_and_bent_by += u64::from(drawn & bent_by != 0);
         self.fog += u64::from(fog);
         self.alpha_test += u64::from(test[0] != 7 || test[3] != 7);
         *self.states.entry(state).or_default() += 1;

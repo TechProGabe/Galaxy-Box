@@ -9,6 +9,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::pack::format::Kind;
+use j3d::pattern::Pattern;
+use tex::exceptions::Rule;
 
 // To add a converter, put one `mod` line here and one line in `CONVERTERS`, both directly under your card's marker.
 // The markers keep the lines of different cards apart, so branches merge without conflicts. Leave them all in place.
@@ -96,6 +98,10 @@ pub struct Input<'a> {
     pub data: &'a [u8],
     /// The short form of the other file this one [needs](Converter::needs), from [`Companions::of`].
     companion: Option<&'a [u8]>,
+    /// See [`Self::moving_another`].
+    moves: Option<Rule>,
+    /// What the animations of textures in the same archive do.
+    patterns: &'a [Pattern],
     depth: u8,
     /// What [`convert`] picks from, so that files inside this one get the same list.
     list: &'a [&'a dyn Converter],
@@ -107,6 +113,8 @@ impl<'a> Input<'a> {
             path,
             data,
             companion: None,
+            moves: None,
+            patterns: &[],
             depth: 0,
             list: CONVERTERS,
         }
@@ -126,6 +134,12 @@ impl<'a> Input<'a> {
             data,
             // Unpacked, it is still the same file.
             companion: self.companion.filter(|_| path == self.path),
+            moves: self.moves.filter(|_| path == self.path),
+            patterns: if path == self.path {
+                self.patterns
+            } else {
+                &[]
+            },
             depth: self.depth + 1,
             list: self.list,
         })
@@ -134,6 +148,16 @@ impl<'a> Input<'a> {
     /// The same file along with what [`Companions::of`] gave for it.
     pub fn with(self, companion: Option<&'a [u8]>) -> Self {
         Input { companion, ..self }
+    }
+
+    /// The same file, of which another one in its archive says that it is a texture whose texels move a picture: [`Rule::for_uses`].
+    pub fn moving_another(self, moves: Option<Rule>) -> Self {
+        Input { moves, ..self }
+    }
+
+    /// The same file, with the animations of textures in its archive.
+    pub fn animated_by(self, patterns: &'a [Pattern]) -> Self {
+        Input { patterns, ..self }
     }
 
     /// For converters: the short form of the file they need.

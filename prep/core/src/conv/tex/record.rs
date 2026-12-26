@@ -1,7 +1,7 @@
 //! `GxbTexture`: the 64 bytes in front of every converted texture. The layout is in `docs/texture-format.md`.
 
 use super::gx::{level_side, GxFormat, PaletteFormat, Rgba, MAX_LEVELS, MAX_SIDE};
-use super::nv::{self, NvFormat, ALIGN};
+use super::nv::{self, NvFormat, Palette, ALIGN};
 use super::TexError;
 
 pub const MAGIC: [u8; 4] = *b"GXBT";
@@ -22,7 +22,11 @@ pub const MIPS_MADE: u32 = 1 << 5;
 pub const HAS_ALPHA: u32 = 1 << 6;
 /// Alpha is only ever 0 or 255.
 pub const BINARY_ALPHA: u32 = 1 << 7;
-const FLAGS_KNOWN: u32 = 0xFF;
+/// The console may write to these texels, to move another picture by them. Never shared between archives.
+pub const OFFSETS: u32 = 1 << 8;
+/// Its offsets are the next record, for the indirect stages that read it.
+pub const BOTH: u32 = 1 << 9;
+const FLAGS_KNOWN: u32 = 0x3FF;
 
 /// Sampler settings, as GX has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +91,8 @@ pub struct Record {
     pub height: u16,
     pub gx_format: GxFormat,
     pub palette_format: Option<PaletteFormat>,
+    /// The renderer's palette for [`NvFormat::P8`]. Nothing to do with a palette of the source.
+    pub palette: Option<Palette>,
     pub sampler: Sampler,
     /// From the start of the pixel section.
     pub pixel_offset: u32,
@@ -163,7 +169,12 @@ impl Record {
             at += b.len();
         };
         put(&MAGIC);
-        put(&[VERSION, self.levels, self.dropped, 0]);
+        put(&[
+            VERSION,
+            self.levels,
+            self.dropped,
+            self.palette.map_or(0, |p| p as u8),
+        ]);
         put(&self.flags.to_le_bytes());
         for r in self.registers() {
             put(&r.to_le_bytes());
@@ -220,6 +231,7 @@ impl Record {
                 0xFF => None,
                 p => Some(PaletteFormat::from_code(p.into()).ok_or(bad)?),
             },
+            palette: Palette::from_code(b[7]),
             sampler: Sampler {
                 wrap_s: b[58],
                 wrap_t: b[59],
@@ -242,7 +254,9 @@ impl Record {
         ];
         let longest = record.width.max(record.height);
         if flags & !FLAGS_KNOWN != 0
+            || flags & (OFFSETS | BOTH) == OFFSETS | BOTH
             || record.linear() != linear
+            || record.palette.is_some() != (format == NvFormat::P8)
             || !sides.into_iter().all(side_ok)
             || record.levels == 0
             || u32::from(record.levels) > MAX_LEVELS
@@ -282,6 +296,10 @@ impl Record {
         let level = pixels
             .get(start..start + size)
             .ok_or(TexError("pixel data is cut short"))?;
+        if let Some(palette) = self.palette {
+            let bytes = nv::decode_level(NvFormat::Ay8, level, lw, lh, false);
+            return Ok(bytes.into_iter().map(|b| palette.color(b[0])).collect());
+        }
         let mut out = nv::decode_level(self.format, level, lw, lh, self.linear());
         if self.flags & ALPHA_FROM_BLUE != 0 {
             for p in &mut out {

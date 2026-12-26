@@ -139,6 +139,7 @@ class Machine {
     void replace_end(const std::string& name, Native f);  // one that never returns: the innermost Script's call ends instead, with 0
     void observe(const std::string& name, Native f);
     void observe_at(u32 address, Native f);
+    void observe_too(const std::string& name, Native f);  // after what already observes or replaces it
     u32 function(std::function<u32(Script&)> body);                       // a function pointer for the program
 
     Thread& start(const std::string& name, std::function<u32(Script&)> body, int priority = 8);

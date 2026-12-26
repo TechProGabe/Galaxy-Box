@@ -23,7 +23,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
-    he should with his shadow, and does the same in a second run
+    he should with his shadow, and does the same in a second run. He has effects (src/sdk/particle/pool.cpp)
   - the state hash of that stage (src/port/statehash.cpp) is the same when the processor is so slow that four steps go into a picture,
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
@@ -679,6 +679,10 @@ def the_stage(s):
     s.say(f"a stage {stage.points['EggStarGalaxy'] - stage.points['title']:.1f} s after the title; {count} pictures in {took:.1f} s")
     s.compare("stage", images[in_air])
     s.problems += late(stage.log)
+    effects = [line for line in stage.log if "effects: scene loaded:" in line]
+    s.say(effects[-1] if effects else "no effects")
+    if not effects or " 0 unpacked" in effects[-1] or any("in the pool have emitters" in line for line in stage.log):
+        s.fail("the stage has no effects, or their pool is too small for them")
     if any("GXPeek" in line for line in stage.log):
         s.fail("something still wants to read the picture with GXPeekZ or GXPeekARGB")
     again, others, _ = s.run(20, "threads=1", f"compare={in_air}", until="stage+3", script=STAGE)
@@ -725,11 +729,22 @@ def state_hash(s):
         seen = {name: n["used"] for scene, name, n in measured.heaps if scene == "FileSelect" and name in told}
         s.say(f"tools/owner/measure.py's numbers with {room} memory: {seen}; {len(measured.stages)} stages in the tables")
         asked = sum(size for scene, name, how, size, _, _ in measured.callers if (scene, name, how) == ("FileSelect", "scene.napa", "asked"))
-        s.say(f"  {asked} of them with the function that asked for it")
+        s.say(f"  {asked} of them with the function that asked for it; {measured.tables} tables in memory at most, written to: {measured.wrote or 'none'}")
+        if measured.wrote or measured.tables < 20:
+            s.fail("columns of a table can share their bytes, so nobody may write to one")
         if not 0.9 * told.get("scene.napa", 0) < asked <= told.get("scene.napa", 0):
             s.fail("who asked for the memory in scene.napa isn't known for enough of it")
         if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 4:
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
+        most = {name: max(n["peak"] for _, other, n in measured.heaps if other == name) for name in {name for _, name, _ in measured.heaps}}
+        if heaps == "heaps=1":
+            # The player's two heaps get 5 MB each at the start, and other threads ask for memory while they are made
+            making, _ = s.state(heaps, "making=1")
+            asked = sum(scene == "making" for scene, _, _ in making.heaps)
+            wrong = {name: (n["peak"], most.get(name)) for _, name, n in making.heaps if n["peak"] > most.get(name, 0)}
+            s.say(f"  asked {asked} times more while a heap was being made: {wrong or 'no heap was fuller'}")
+            if wrong or asked < 50:
+                s.fail(f"a heap that isn't finished counts as full: {wrong}")
 
 
 @step("beside", developer=True)
@@ -974,6 +989,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     parser.add_argument("--only", metavar="STEP", nargs="+", choices=STEPS, help="only these: " + " ".join(STEPS))
+    parser.add_argument("--part", metavar="K/N", default="1/1", help="only every Nth step from the Kth on. The parts 1/N to N/N together run each step once")
     parser.add_argument("--jobs", metavar="N", type=int, default=2, help="so many steps at once, 2 without it. Each of them already uses several threads")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--update", action="store_true")
@@ -981,6 +997,10 @@ def main():
     options = parser.parse_args()
     developer = play.check_build(options.build)
     names = [name for name in STEPS if not options.only or name in options.only]
+    part, parts = map(int, options.part.split("/"))
+    if not 1 <= part <= parts:
+        parser.error("--part takes 1/3, 2/3 or 3/3, for example")
+    names = names[part - 1::parts]
     without = [] if developer else [name for name in names if STEPS[name][1]]
     if without and options.only:
         sys.exit(f"only a developer build has {' '.join(without)}: GXB_DEVELOPER=1 python3 tools/build.py")
