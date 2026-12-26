@@ -101,6 +101,8 @@ void describe(GxbTexture* t, int format, uint32_t w, uint32_t h, uint32_t levels
     t->nv_format = 0x29u | static_cast<uint32_t>(format) << 8 | levels << 16 | (linear ? 0 : log2_of(w) << 20 | log2_of(h) << 24);
     if (linear) t->nv_control1 = ((w * bytes_of(format) + 63) & ~63u) << 16, t->nv_image_rect = w << 16 | h;
     t->rt_gpu_address = gpu;
+    t->pixel_size = linear ? (t->nv_control1 >> 16) * h : format == DXT1 ? w * h / 2 : format == DXT5 ? w * h : w * h * bytes_of(format);
+    if (levels > 1) t->pixel_size = (t->pixel_size * 4 - bytes_of(format)) / 3;        // down to one texel
     t->src_width = t->width = static_cast<uint16_t>(w), t->src_height = t->height = static_cast<uint16_t>(h);
     t->gx_palette = 0xFF;
 }
@@ -185,7 +187,7 @@ void make_levels(Texture* t) {
 }
 
 enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS,
-       T_STEPS, T_BRICKS, T_ADD, TEXTURES };
+       T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, TEXTURES };
 Texture textures[TEXTURES];
 
 // --- drawing ------------------------------------------------------------------------------------------
@@ -756,6 +758,21 @@ void copy_cell(const char* label, bool half) {
     plain();
     answer(p, want);
 }
+// T_8888, repeated, moved by offsets from another texture. Its texels count from 128
+constexpr int kPush[4][2] = {{-32, 0}, {0, 32}, {32, 0}, {0, -32}};       // in T_PUSH, by quarter
+void bent(int map, const f32 matrix[2][3]) {
+    textured(), use(0, textures[T_8888], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR), use(1, textures[map]);
+    GXSetNumIndStages(1);
+    GXSetIndTexOrder(0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(0, 0, 0), GXSetIndTexMtx(1, matrix, 0);
+    GXSetTevIndWarp(GX_TEVSTAGE0, 0, GX_TRUE, GX_FALSE, 1);
+}
+Rgba moved(int x, int y) { return textures[T_8888].want[(y & 7) * 8 + (x & 7)]; }
+void moved_answer(Place p, Rgba (*f)(int x, int y)) {
+    plain();
+    Rgba want[64];
+    for (int i = 0; i < 64; i++) want[i] = f(i & 7, i >> 3), want[i].a = 255;
+    answer(p, want);
+}
 void page_tev(float) {
     const Texture& t = textures[T_8888];
     const Rgba tint = {128, 200, 255, 255};
@@ -808,16 +825,15 @@ void page_tev(float) {
     }
     draw_texture(p);
     tev_answer(p, [](Rgba c, int) { return Rgba{clamp8(c.r + 50.0f), clamp8(c.g + 30.0f), c.b, 255}; });
-    // not translated yet (G10): the picture must come out unmoved, not black and not garbage
+    // each quarter is moved another way: by three squares right, up, left, down
     p = cell("INDIRECT", 3);
-    textured(), use(0, t), use(1, textures[T_A8Y8]);
-    const f32 matrix[2][3] = {{0.5f, 0, 0}, {0, 0.5f, 0}};
-    GXSetNumIndStages(1);
-    GXSetIndTexOrder(0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(0, 0, 0), GXSetIndTexMtx(1, matrix, 1);
-    GXSetTevIndWarp(GX_TEVSTAGE0, 0, GX_TRUE, GX_FALSE, 1);
+    const f32 matrix[2][3] = {{0.09375f, 0, 0}, {0, 0.09375f, 0}};
+    bent(T_PUSH, matrix);
     draw_texture(p);
-    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
-    tev_answer(p, [](Rgba c, int) { return c; });
+    moved_answer(p, [](int x, int y) {
+        const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
+        return moved(x + by[0] * 3 / 32, y + by[1] * 3 / 32);
+    });
     // near, far, middle: the far one must not cover
     p = cell("DEPTH TEST", 1);
     box(p.x, p.y, kHalf, kHigh, kGray);
@@ -1065,9 +1081,9 @@ struct Model {
     GxbMeshLayout layout;
     gx::Mesh mesh;
 };
-Model ring_model, tube;
+Model ring_model, tube, patch;
 enum { RING = 32, ROUND = 16, TUBE_RINGS = 17, TUBE_ROUND = 12 };
-uint32_t ring_words[RING * ROUND * 3 + 16], tube_words[(TUBE_RINGS - 1) * TUBE_ROUND * 3 + 16];
+uint32_t ring_words[RING * ROUND * 3 + 16], tube_words[(TUBE_RINGS - 1) * TUBE_ROUND * 3 + 16], patch_words[16], patch_ways;
 
 uint32_t cmp(V3 n) {
     const auto f = [](float v, float k) { return static_cast<uint32_t>(static_cast<int32_t>(floorf(v * k + 0.5f))); };
@@ -1129,6 +1145,23 @@ void make_ring() {
     ring_model.mesh.gx_attrs = GXB_GX_POS | GXB_GX_NRM | GXB_GX_TEX(0);
     ring_model.mesh.slots = 1;
     ring_model.mesh.words = ring_words, ring_model.mesh.nwords = grid(ring_words, RING, ROUND);
+}
+
+// A square in pixels, and for each corner a way outward, as fur has them: src/fx/misc/fur.cpp. Two corners go by a length, two by 1
+void make_patch() {
+    begin_layout(&patch, 12);
+    attribute(&patch, GXB_SLOT_POS, GXB_NV_S16X4, 0), attribute(&patch, GXB_SLOT_COL0, GXB_NV_RGBA8, 8);
+    uint8_t* p = take(4 * 12, &patch.mesh.gpu);
+    uint8_t* const way = take(4 * 8, &patch_ways);
+    if (!p || !way) return;
+    for (uint32_t i = 0; i < 4; i++, p += 12) {
+        const float x = i & 1 ? 1.0f : -1.0f, y = i & 2 ? 1.0f : -1.0f;
+        put_texel(p, s16_pair(x * 16, y * 16, 1), 4), put_texel(p + 4, 0, 4), put_texel(p + 8, 0xFF3CC8F0u, 4);
+        put_texel(way + i * 8, s16_pair(i & 2 ? 0 : x, i & 2 ? y : 0, 32767), 4), put_texel(way + i * 8 + 4, i & 2 ? 1u << 16 : 0, 4);
+    }
+    patch.mesh.gx_attrs = GXB_GX_POS | GXB_GX_CLR(0);
+    patch.mesh.slots = 1;
+    patch.mesh.words = patch_words, patch.mesh.nwords = grid(patch_words, 1, 1);
 }
 
 constexpr unsigned kBone[4] = {0, 3, 10, 15};      // palette slots; GX itself has only 10
@@ -1247,6 +1280,73 @@ void page_skin(float seconds) {
     ortho();
 }
 
+// --- page: bent pictures, normal maps, fur --------------------------------------------------------------------------
+constexpr int kNormals[4][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {-24, 0, 0}};      // S, T, U in T_NORMALS, by quarter
+constexpr float kSpin[2][3] = {{0.0625f, 0.1875f, 0.3125f}, {0.1875f, 0.0625f, -0.0625f}};
+void page_bent(float) {
+    // S and T change places on their way
+    Place p = cell("BEND TURNED", 3);
+    const f32 crossed[2][3] = {{0, 0.09375f, 0}, {-0.09375f, 0, 0}};
+    bent(T_PUSH, crossed);
+    draw_texture(p);
+    moved_answer(p, [](int x, int y) {
+        const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
+        return moved(x + by[1] * 3 / 32, y - by[0] * 3 / 32);
+    });
+    // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
+    p = cell("BEND FAR", 3);
+    const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times the whole picture
+    draw_texture(p);
+    moved_answer(p, moved);
+    // The screen's own places on a surface that goes away from the eye, bent. It has to look as flat as the screen
+    p = cell("LEANING", 3);
+    const f32 straight[2][3] = {{0.09375f, 0, 0}, {0, 0.09375f, 0}};
+    bent(T_LEAN, straight);
+    const f32 screen[3][4] = {{kEye / 64, 0, (p.x - 320) / 64, 0}, {0, -kEye / 64, (p.y - 240) / 64, 0}, {0, 0, -1, 0}};
+    GXLoadTexMtxImm(screen, GX_TEXMTX0, GX_MTX3x4);
+    GXSetNumTexGens(2);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX0, GX_FALSE, GX_PTIDENTITY);
+    GXSetTexCoordGen2(1, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+    GXSetIndTexOrder(0, 1, GX_TEXMAP1);
+    perspective();
+    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
+    for (int i = 0; i < 4; i++) {
+        const bool right = i == 1 || i == 2, low = i > 1;
+        const float away = right ? 300 : 100;
+        corner((p.x + (right ? kHalf : 0) - 320) * away / kEye, (240 - p.y - (low ? kHigh : 0)) * away / kEye, away, kWhite);
+        GXTexCoord2f32(right, low);
+    }
+    ortho();
+    moved_answer(p, [](int x, int y) { return moved(x + 3, y - 3); });
+    // Three products of a normal and a matrix's row say where in the light's picture to look
+    p = cell("DOT PRODUCT", 3);
+    bent(T_NORMALS, kSpin);
+    GXSetTevIndirect(GX_TEVSTAGE0, 0, 0, 7, 1, 6, 6, GX_FALSE, GX_FALSE, 0);      // ITF_8, ITB_STU, ITM_0, ITW_0 twice
+    draw_texture(p);
+    moved_answer(p, [](int x, int y) {
+        const int* const n = kNormals[(x >> 2) + (y >> 2) * 2];
+        float at[2];
+        for (int i = 0; i < 2; i++) at[i] = kSpin[i][0] * static_cast<float>(n[0]) + kSpin[i][1] * static_cast<float>(n[1]) + kSpin[i][2] * static_cast<float>(n[2]);
+        return moved(static_cast<int>(floorf(at[0])), static_cast<int>(floorf(at[1])));
+    });
+    GXSetNumIndStages(0), GXSetTevDirect(GX_TEVSTAGE0);
+    // A square whose upper corners go sideways by the length and whose lower ones go down by 1, whatever the length is
+    p = cell("FUR SHELL", 1);
+    box(p.x, p.y, kHalf, kHigh, kGray);
+    load(0, turned(0, 0, {p.x + 32, p.y + 32, 0}));
+    gx::gx_set_shell(patch_ways, 12);
+    gx::gx_draw_mesh(patch.mesh);
+    gx::gx_set_shell(0, 0);
+    unmoved(), plain();
+    box(p.right(), p.y, kHalf, kHigh, kGray);
+    for (int i = 0; i < 33; i++) {                                  // the slanted sides, a line of pixels at a time
+        const float in = 12 * (static_cast<float>(i) + 0.5f) / 33;
+        const float l = ceilf(4 + in - 0.5f), r = ceilf(60 - in - 0.5f);
+        box(p.right() + l, p.y + 16 + static_cast<float>(i), r - l, 1, {240, 200, 60, 255});
+    }
+}
+
 struct Page {
     const char* name;
     void (*draw)(float seconds);
@@ -1262,9 +1362,10 @@ const Page pages[] = {
     {"FOG AND LIGHT", page_light, {HALVES, "FOG GOES FROM YELLOW TO BLUE. THE 3 LIGHTS ARE", "RED LEFT, GREEN RIGHT AND BLUE AT THE BOTTOM."}},
     {"TEXTURE FORMATS", page_formats, {HALVES, "8 BY 8 SHARP SQUARES. NO SHIFT BY HALF A SQUARE,", "NO SWAPPED COLORS."}},
     {"TEXTURE SAMPLING", page_sampling, {HALVES, "MIPMAPS FROM THE TOP: RED, YELLOW, GREEN, CYAN,", "BLUE, PINK. TEX MATRIX MOVES 4 TIMES A SECOND."}},
-    {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT SHOWS THE PLAIN PICTURE FOR NOW.", "NO PURPLE IN THE TWO COPY CELLS."}},
+    {"TEV, DEPTH, COPIES", page_tev, {HALVES, "INDIRECT IS A PICTURE IN FOUR MIXED UP QUARTERS.", "NO PURPLE IN THE TWO COPY CELLS."}},
     {"SCREEN COPIES", page_copies, {HALVES, "NO PURPLE. SMALL SPECKLES IN SCREEN 8888 ARE", "RIGHT, STRIPES OR SLANTED PICTURES ARE NOT."}},
     {"DEPTH, STENCIL, ALPHA", page_depth, {HALVES, "BUT DEPTH READ MAY DIFFER: NOBODY KNOWS IF THE", "CHIP CAN. PLEASE TAKE A PHOTO OF IT."}},
+    {"BENT PICTURES, FUR", page_bent, {HALVES, "BEND FAR: IF THE LEFT IS SHIFTED BY 4 SQUARES,", "PLEASE TAKE A PHOTO. NOBODY KNOWS THE CHIP THERE."}},
     {"SKINNED MESH", page_skin, {"BOTH TUBES BEND THE SAME WAY AT THE SAME TIME.", "RED, YELLOW, GREEN, BLUE FROM THE BOTTOM UP.", "NO SPIKES AND NO GAPS BETWEEN THE PIECES."}},
 };
 
@@ -1293,12 +1394,24 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         const uint8_t grain = static_cast<uint8_t>((x * 7 + y * 13) % 23);
         return joint ? Rgba{200, 195, 185, 255} : Rgba{static_cast<uint8_t>(200 - grain), static_cast<uint8_t>(105 - grain), static_cast<uint8_t>(80 - grain), 255};
     });
+    make(&textures[T_PUSH], A8Y8, 8, 8, [](uint32_t x, uint32_t y) {
+        const int* const by = kPush[(x >> 2) + (y >> 2) * 2];
+        const uint8_t t = static_cast<uint8_t>(128 + by[1]);
+        return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
+    });
+    make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
+    make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
+        const int* const n = kNormals[(x >> 2) + (y >> 2) * 2];
+        return Rgba{0, static_cast<uint8_t>(128 + n[2]), static_cast<uint8_t>(128 + n[1]), static_cast<uint8_t>(128 + n[0])};
+    });
     make_dxt(&textures[T_DXT1], false, false);
     make_dxt(&textures[T_DXT5], true, false);
     make_dxt(&textures[T_GRAY], false, true);
     make_levels(&textures[T_LEVELS]);
     make_ring();
     make_tube();
+    make_patch();
     return !full;
 }
 
