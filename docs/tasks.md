@@ -49,7 +49,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 |---|---|---|---|---|---|
 | ☐ | **S01** | Log, crash and hang handler, watchdog, one-sector black box, LED on a hang | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack. *Built; waiting for the owner: crashes and hangs in [first-boot.md](first-boot.md)* |
 | ☐ | **S02** | Clock, display check, code repair, our own `QueryPerformanceCounter`, real CPU and bus speed ([how others do it](boot-safety.md)) | `src/hw/{clock,code_repair}.cpp` | F02 | 20% skew test passes; correct speed on an overclocked console (**OWNER**). *Built; waiting for the owner: [the clock](first-boot.md#later-the-clock-s02)* |
-| ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
+| ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md`. *Built; waiting for the owner: memory tests in [first-boot.md](first-boot.md)* |
 | ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`). Every thread starts in `gxb_crash_guard` and calls `gxb_float_mode_set()` first | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens; a pack flag for files inside archives, so their table entries (about 0.5 MB, a guess) can be dropped at boot. `gxb_watchdog_loading(1)` and `(0)` around loads, `gxb_watchdog_progress()` per chunk in long checks | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed |
 | ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them. Try it on `gxfixture --size stage`. The pack's files lie beside `default.xbe`. The same watchdog calls around loads | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
@@ -61,7 +61,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
-| ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
+| ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where. Starting sizes are in [memory.md](memory.md), from S03 | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
 | ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09 | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
 | ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x20000 gives back 384 KB: G05 uses 115,712 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☐ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
@@ -96,9 +96,9 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☐ | **A01** | Hardware voice test: 64 ADPCM voices with pitch, volume and loops | `src/hw/audio.cpp` | F02 | CPU cost in `docs/results.md` |
-| ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
+| ☐ | **A02** | `JASDSPChannel` on hardware voices; sequencer thread and timing. `cmdEnvSet` can point at an envelope inside a sequence, which is big-endian; those from banks are not. Sound memory addresses are offsets below `0x04000000`, never 0. Check that sound transfers see the CPU's cache | `src/sdk/ax/`, `port/patches/src/JSystem/JAudio2/` | A01, S04, P10 | Title music right in pitch and tempo |
 | ☐ | **A03** | Streams | `src/sdk/ax/stream.cpp` | A01, S05 | No gaps during loads on a stock drive |
-| ☐ | **A04** | Sample cache per scene, 5 MB | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
+| ☐ | **A04** | Sample cache per scene, 5 MB. The `audio` ledger line is all inside the game's arenas: make room for DirectSound buffers | `src/hw/audio_cache.cpp` | A02, M01 | No missing sounds in play |
 | ☐ | **A05** | Reverb, Remote-speaker sounds, stuck-chip message | `src/hw/audio_fx.cpp` | A02 | As in the audio doc |
 
 ## I. Input
