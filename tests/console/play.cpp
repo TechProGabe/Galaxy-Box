@@ -10,7 +10,8 @@
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
 // less: one heap gets this size, for tests.
-// freed: memory that the game gives back to its heaps is filled with this byte. Whoever still uses it then fails, and not only now and then.
+// freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
+// may give them out again. Whoever still uses one then fails, and not only now and then.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
@@ -37,6 +38,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -60,6 +62,7 @@ static Console* the_console;
 
 // For freed=: JKRHeap, as in census.cpp, and the head of a block of a JKRExpHeap: 'HM' while it's in use, its size at 4.
 enum : u32 { kStart = 0x30, kEnd = 0x34, kBlock = 16, kInUse = 0x484D };
+constexpr u32 kHeld = 64, kHeldBytes = 1024;  // of each heap: too little to matter for its size
 
 extern "C" void gxb_log(const char* format, ...) {  // of the sound chip's model
     char words[300];
@@ -191,16 +194,29 @@ int main(int argc, char** argv) {
     }
     std::map<Thread*, std::vector<u32>> emptying;  // heaps, the innermost last
     std::set<u32> emptied_at;
+    std::map<u32, std::deque<u32>> held;  // of each heap, the oldest first
     if (freed >= 0) {
         k.observe("JKRExpHeap::do_free(void*)", [&](Thread& t) {
             const u32 heap = t.cpu.r[ECX], at = Machine::arg(t, 0);
             if (at < k.load<u32>(heap + kStart) + kBlock || at >= k.load<u32>(heap + kEnd) || k.load<u16>(at - kBlock) != kInUse) return;
-            memset(k.memory + at, freed, k.load<u32>(at - kBlock + 4));
+            const u32 bytes = k.load<u32>(at - kBlock + 4);
+            memset(k.memory + at, freed, bytes);
+            if (bytes > kHeldBytes) return;
+            // The heap gets the block that has waited longest instead, or null, which it ignores.
+            std::deque<u32>& waits = held[heap];
+            u32 instead = 0;
+            if (std::find(waits.begin(), waits.end(), at) == waits.end()) waits.push_back(at);  // else it was given back twice
+            if (waits.size() > kHeld) instead = waits.front(), waits.pop_front();
+            k.store<u32>(t.cpu.r[ESP] + 4, instead);
         });
         // When it's done: before that it calls the destructors of what lies in the heap.
         for (const auto& [name, head] : {std::pair<const char*, u32>{"JKRExpHeap::do_freeAll()", kBlock}, {"JKRSolidHeap::do_freeAll()", 0}}) {
             k.observe(name, [&, head = head](Thread& t) {
                 emptying[&t].push_back(t.cpu.r[ECX]);
+                for (auto one = held.begin(); one != held.end();) {  // its own, and those of heaps that lie in it
+                    const bool in = one->first == t.cpu.r[ECX] || (one->first >= k.load<u32>(t.cpu.r[ECX] + kStart) && one->first < k.load<u32>(t.cpu.r[ECX] + kEnd));
+                    one = in ? held.erase(one) : std::next(one);
+                }
                 const u32 back = k.load<u32>(t.cpu.r[ESP]);
                 if (!emptied_at.insert(back).second) return;
                 k.observe_at(back, [&, head](Thread& s) {
