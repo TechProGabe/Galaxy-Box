@@ -63,10 +63,18 @@ impl Converter for Archive {
         // Which entries stay on the list.
         let mut stays = Vec::new();
         let mut left_out = Vec::new();
-        // Only a layout knows what its textures are for, and they are files of their own.
-        let layouts = source.entries.iter().filter(|e| ends_in(e.name, b".brlyt"));
-        let offsets: Vec<String> = layouts
-            .flat_map(|e| super::lyt::offset_textures(e.data))
+        // Only a layout or a model knows what these textures are for, and they are files of their own.
+        let entries = source.entries.iter();
+        let offsets: Vec<String> = entries
+            .flat_map(|e| {
+                if ends_in(e.name, b".brlyt") {
+                    super::lyt::offset_textures(e.data)
+                } else if ends_in(e.name, b".bdl") {
+                    super::j3d::model::normal_maps(e.data)
+                } else {
+                    Vec::new()
+                }
+            })
             .collect();
         for (entry, path) in source.entries.iter().zip(&paths) {
             stays.push(true);

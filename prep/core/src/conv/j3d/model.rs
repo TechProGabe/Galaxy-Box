@@ -525,6 +525,18 @@ fn materials(s: &mut Swapper, old: bool) -> Result<Materials, String> {
     })
 }
 
+/// The files next to a model that `NormalMapBase::setupTexture` takes as normal maps: a texture called `Nswap_x` stands for `x.bti`.
+pub fn normal_maps(data: &[u8]) -> Vec<String> {
+    const MARK: &[u8] = b"Nswap_";
+    let starts = (0..data.len()).filter(|i| data[*i..].starts_with(MARK));
+    let names = starts.filter_map(|at| {
+        let name = &data[at + MARK.len()..];
+        let end = name.iter().take(64).position(|b| *b == 0)?;
+        Some(format!("{}.bti", name[..end].escape_ascii()))
+    });
+    names.collect()
+}
+
 /// `J3DTextureBlock`, put together anew: the structs, a record for each different texture, the names.
 fn textures(path: &str, block: Block, offsets: &[bool]) -> Result<(Vec<u8>, Vec<u8>), String> {
     let s = Swapper::new(block.data);
@@ -547,15 +559,11 @@ fn textures(path: &str, block: Block, offsets: &[bool]) -> Result<(Vec<u8>, Vec<
         if texels > MAX_TEXELS {
             return Err("over 64 million texels".into());
         }
-        // `NormalMapBase` looks for normal maps by this part of the name, and computes light with their texels.
+        // `NormalMapBase` looks for normal maps by this part of the name. They are offsets into its light, and `swapColorGB`
+        // writes to them.
         let normals = name.windows(5).any(|w| w == b"ormal");
-        let rule = if offsets.get(i) == Some(&true) {
-            Some(Rule::Offsets)
-        } else {
-            normals.then_some(Rule::Exact)
-        };
         let options = Options {
-            rule,
+            rule: (normals || offsets.get(i) == Some(&true)).then_some(Rule::Offsets),
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{}", printable(name)));

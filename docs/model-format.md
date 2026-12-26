@@ -55,7 +55,8 @@ by envelope.
 
 - an enabled indirect stage of any material reads it: its texels are offsets, and errors in them move the picture. It is never stored in a
   compressed format either, even one that would be exact, because the console has to change its bytes; or
-- its name contains `ormal`, the test `NormalMapBase` uses for normal maps.
+- its name contains `ormal`, the test `NormalMapBase` uses for normal maps. The same holds for them, and for the file `x.bti` beside a
+  model with a texture called `Nswap_x`.
 
 The exception list still wins; its key is `<path>:<texture name>`. A texture that only an animation (`.btp`) puts in an indirect
 stage can't be known here and needs an entry there.

@@ -490,6 +490,12 @@ fn textures_become_records() {
     assert!((record(3) + 64) <= names && !m.pixels.is_empty());
 }
 
+#[test]
+fn normal_maps_beside_the_model() {
+    let names = model::normal_maps(b"TEX1..body\0Nswap_Wave\0last\0Nswap_a\0Nswap_");
+    assert_eq!(names, ["Wave.bti", "a.bti"]);
+}
+
 /// The made-up material's second texture is read by an indirect stage. Here it and the first are CMPR.
 #[test]
 fn textures_of_offsets_are_never_compressed() {
