@@ -194,6 +194,11 @@ where skipping works. Who touches nothing sees nothing.
 Code: `src/port/skip.cpp`, `include/gxb/skip.h`. A scene asks `gxb_skip()` in every step in which it could end. While it asks, and until Start is
 let go afterwards, the game doesn't see Start: held on, it would open the pause menu. After a skip the next scene needs a new press.
 Tests: `tests/input/run.py` (the button), `tests/console/movie.py` (movies), the step `skip` of `tests/console/run.py` (camera and flight).
+Compared once by hand on the made-up console: the save written after a stage whose camera and flight were skipped is the save after watching them, but for
+the time of saving.
+
+A movie that is stopped while a read of it is under way keeps its buffer (in the movies' own heap, which nothing else uses) until the next movie opens or the
+scene ends: the disk still writes there. Everything else is given back at once.
 
 ### Step 1, built: what ends without harm
 
