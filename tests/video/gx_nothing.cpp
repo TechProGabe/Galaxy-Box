@@ -11,6 +11,7 @@ NOTHING(GXSetPixelFmt) NOTHING(GXSetProjection) NOTHING(GXSetScissor) NOTHING(GX
 NOTHING(GXSetTevColor) NOTHING(GXSetTevColorIn) NOTHING(GXSetTevColorOp) NOTHING(GXSetTevOrder) NOTHING(GXSetTexCoordGen2)
 NOTHING(GXSetViewport) NOTHING(GXSetVtxAttrFmt) NOTHING(GXSetVtxDesc) NOTHING(GXSetZCompLoc) NOTHING(GXSetZMode)
 NOTHING(GXSetZTexture) NOTHING(GXTexCoord2u8) NOTHING(OSCreateAlarm) NOTHING(OSCancelAlarm) NOTHING(OSSetAlarm)
+NOTHING(gxb_clear_picture)
 extern "C" float GXGetYScaleFactor() { return 1; }
 extern "C" unsigned short GXGetNumXfbLines() { return 456; }
 // J2DOrthoGraph, which only the debug console draws with: its constructor and setPort().
