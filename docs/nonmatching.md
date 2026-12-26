@@ -362,6 +362,43 @@ Numbers are written in native order. That is fine for our own saves, and rules o
 | 112-137 | Proven. `maxSeqDataSize` is unset if the sequence archive is missing | Random heap use, only with a broken pack | Fixed by A02: starts at 0 |
 | 389 | Suspicion. A dummy statement marks a branch Petari has not solved | Timer beeps may play or mute at the wrong volume set | Listen to a timed race |
 
+## Dividing whole numbers by 0
+
+The PowerPC goes on: the quotient is 0, or -1 for a signed number below 0, and the remainder, which it computes from that, is the number itself.
+0x80000000 / -1 is the same: -1, remainder 0x7FFFFFFF. x86 raises an exception. `divided_as_the_wii()` in `src/hw/crash.cpp` (S09) answers it: it
+decodes the `div` or `idiv`, puts the Wii's numbers into the registers and goes on behind it. It costs nothing until it happens.
+
+- **Only for the game's code**, by address: between `gxb_game_ctors_first` and `gxb_game_ctors_last`. ThinLTO keeps each file's functions together,
+  and `tools/check_link.py` fails the build if one of Petari's is outside or one of ours inside. What the compiler inlined counts as part of the
+  function it is in. Our own code still stops.
+- **Still a crash:** divisions of 64-bit numbers (in library code: `JUTException` and one 60 Hz window use them), and every form the decoder doesn't know.
+- **The log** has `[divide] whole number divided by 0 at 0022d395. Going on as the Wii does`, once for each of the first 8 places; `tools/sym.py`
+  adds the function. A crash or hang report has the count.
+
+**What the compiler may do before that.** To clang a division by 0 can't happen, so after `a / n` it removes a later `if (n == 0)`, and if one path
+sets `n` to 0, it takes that path for impossible. No flag turns this off; only the sanitizer's test before each division does. In the
+game's code it does no harm today: each file with a divisor that isn't a constant was compiled as it is and with the divisor hidden from the
+compiler. Three functions had another number of branches (`MogucchiHill::createPieces`, `J3DModelLoader::readVertex`,
+`AudMeTrack::setBaseNoteFromChord`), and in those no test was missing, only arranged differently. That comparison was made file by file, not after inlining across
+files. Where a divisor of 0 is normal, as in the particles, `gxb_divide` and `gxb_modulo` are the safe way.
+
+**Where a file or a level can make the divisor 0.** Read from the 110 lines that divide by a variable. None was seen with the game's own files, which
+we haven't tried. All of them now go on as on the Wii.
+
+| place | divisor | 0 when |
+|---|---|---|
+| `TicoEat::exeEatNow` (`TicoComet.cpp:174`) | `100 / _194`, then the step by that | a shop's Luma wants more than 100 Star Bits (argument 0 of `TicoShop`) |
+| `RockCreator.cpp:35`, `AirBubbleGenerator.cpp:54`, `BigBubbleGenerator.cpp:128` | time between two of them | argument 1, 0 and 0 of the object is 0 |
+| `FireBar.cpp:184`, `227`, `252` | `mStickCount` | argument 7 is 0 |
+| `FireBar.cpp:238`, `FlipPanel.cpp:76`, `107`, `182`, `SmallStone.cpp:436`, `ReturnDemoRailMove.cpp:12`, `ScenarioStarter.cpp:303`, `Hanachan.cpp:394`, `433`, `629` | length of an animation | it has no frames (`Hanachan`: one) |
+| `OceanRing.cpp:431`, `438` | points of the ring - 1 | a closed rail shorter than one interval |
+| `RailRider.cpp:283`, `BezierRail.cpp:45` | points of a rail | a closed rail without points |
+| `CustomTagProcessor.cpp:725` | letters under a ruby | the message's tag says 0 |
+| `ut_ResFontBase.cpp:196` to `200` | cells of a font's sheet | the font says 0 rows or lines |
+| `JAUSoundAnimator.cpp:159` | `mRepeatInterval` | a sound animation repeats every 0 steps |
+| `JPABaseShape.cpp`, 4 functions for texture numbers | `getTexAnmKeyNum()` | an effect animates its texture without keys |
+| `JKRUnitHeap.cpp:300`, `Overwrite.cpp:73` | `mUnitSize` | a heap that was never made |
+
 ## Seen outside the 30
 
 - `MapObj/Sandstorm.cpp:232` and `MapObj/MapPartsRailPosture.cpp:63` name a member function without `()`. Clang rejects both. Petari notes that
@@ -432,7 +469,7 @@ Patched by G09. The drawing half of `JPABaseShape`, `JPAExtraShape` and `JPAChil
 ([renderer.md](renderer.md), "Particles: JParticle"), and `JPAResource` makes no lists of functions for drawing. The loader checks the file first.
 
 - `JPABaseShape::makeColorTable` tests the index before it reads a key.
-- Divisions by a number of the file or by a count that can be 0 go through `gxb_divide` and `gxb_modulo` (`JPAMath.hpp`): the Wii goes on with 0 (-1 below zero), x86 stops the program.
+- Divisions by a number of the file or by a count that can be 0 go through `gxb_divide` and `gxb_modulo` (`JPAMath.hpp`): the Wii goes on with 0 (-1 below zero), x86 raises an exception.
   Volume emitters did it with whole files: a sphere's first point divides by 0.
 - A particle whose place isn't a number, after a force divided by 0, isn't drawn.
 - `mBaseAxis` changes when a particle is drawn, not when it moves. Kept, so two steps in a picture turn it once.

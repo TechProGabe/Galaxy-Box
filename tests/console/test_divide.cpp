@@ -35,6 +35,14 @@ struct Divider : Machine {
         });
         import(50, 4, [](Thread&) { return 0; });  // the light at the front
         replace_simple("gxb::hw::log_copy(char const*)", [](Thread&) { return 0; });
+        if (!has("gxb_crash_test")) return;
+        // That build looks for the kernel's own answer to a stack overflow, with sidt and sgdt. It gets an empty table.
+        for (u32 at = symbol("gxb_crash_guard"), to = at + 0x400; at < to; ++at) {
+            u8* code = memory + at;
+            if (code[0] == 0x0F && code[1] == 0x01 && code[2] == 0x4D && code[4] == 0x0F && code[5] == 0x01) {
+                put(at, {0x66, 0xC7, 0x45, code[3], 0, 0, 0x90, 0x90});  // movw $0, (the table's length)
+            }
+        }
     }
 
     // As a thread of the game, inside of gxb_crash_guard. True when it ends, false when it is stopped by a crash report.
@@ -149,7 +157,7 @@ void functions(const std::string& build) {
     for (const std::string& line : m.log) said += line.rfind("[divide] ", 0) == 0;
     check(more && said == 8, text("%u places are in the log, not 8", said));
     check(m.word("divided") >= 38, "the count is wrong");
-    if (!m.log.empty()) printf("%s\n", m.log.front().c_str());
+    if (!m.log.empty()) printf("%s\n", m.log.back().c_str());
 }
 
 // What has to stay a crash, with a report that names it
@@ -188,6 +196,20 @@ void crashes(const std::string& build) {
     }
 }
 
+// The crash test's page for a real console (docs/first-boot.md), where the build has it: tools/build.py --crash-test
+void page(const std::string& build) {
+    Divider m(build);
+    if (!m.has("gxb_crash_test")) return;
+    check(m.in_guard([&](Script& s) { s.call("gxb_crash_test", {11}); }), "the crash test's divisions stopped it");
+    u32 right = 0;
+    for (const std::string& line : m.log) {
+        if (line.rfind("divide test", 0) != 0) continue;
+        printf("%s\n", line.c_str());
+        right += line.find("numbers right, x87 and SSE kept") != line.npos;
+    }
+    check(right == 3, "the crash test's divisions went wrong");
+}
+
 // Without a handler it is what it was: the end of the run
 void nobody(const std::string& build) {
     Divider m(build);
@@ -212,6 +234,7 @@ int main(int count, char** words) {
         functions(words[1]);
         crashes(words[1]);
         nobody(words[1]);
+        page(words[1]);
     } catch (const std::exception& error) {
         printf("FAILED: %s\n", error.what());
         return 1;

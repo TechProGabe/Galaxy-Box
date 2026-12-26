@@ -61,14 +61,14 @@ def check_order(pieces, wanted):
 def check_range(pieces):
     """The game's functions, without the parts that were compiled into others."""
     code = [piece for piece in pieces if re.match(r"\.text(\$|$)", piece.section) and piece.size]
-    marks = [i for i, piece in enumerate(code) if re.search(r"ctors_(first|last)\.cpp", piece.file)]
+    marks = [i for i, piece in enumerate(code) if re.search(r"gxb_game_ctors_(first|last)$", piece.section)]
     if len(marks) != 2 or not code[marks[0]].start < code[marks[1]].start:
         return ["the marks around the game's code are missing (cmake/ctors_first.cpp)"]
     first, last = code[marks[0]].start, code[marks[1]].start
     outside = [piece for piece in code if source_of(piece) and not first < piece.start < last]
     return [f"{piece.section} of {source_of(piece)} is outside the marks" for piece in outside] + \
         [f"{piece.section} of {piece.file} is between the marks but isn't the game's" for piece in code
-         if first < piece.start < last and not source_of(piece)]
+         if first < piece.start < last and not source_of(piece) and piece.section != ".text$gxb_divide_test"]
 
 
 def check_overwrites(pieces):

@@ -493,6 +493,53 @@ __attribute__((noinline)) static int test_deep(int depth) {
     block[0] = static_cast<char>(depth);
     return test_deep(depth + 1) + block[0];
 }
+// A division by 0 in the game's part of the program, with every x87 and SSE register in use. Only a console can say whether its kernel
+// calls our handler and goes on with what that leaves.
+extern "C" void gxb_divide_test();
+extern "C" {
+__attribute__((used)) double gxb_divide_back[8];  // by name, there is no register left for its address
+}
+static bool test_division(int a, uint32_t* quotient, uint32_t* rest) {
+    alignas(16) static float in[8][4], out[8][4];
+    static double whole[8];
+    for (int i = 0; i < 32; ++i) in[i / 4][i % 4] = static_cast<float>(i) * 1.5f + 1;
+    for (int i = 0; i < 8; ++i) whole[i] = i + 0.25;
+    __asm__ volatile(
+        "movaps (%%esi), %%xmm0\n\tmovaps 16(%%esi), %%xmm1\n\tmovaps 32(%%esi), %%xmm2\n\tmovaps 48(%%esi), %%xmm3\n\t"
+        "movaps 64(%%esi), %%xmm4\n\tmovaps 80(%%esi), %%xmm5\n\tmovaps 96(%%esi), %%xmm6\n\tmovaps 112(%%esi), %%xmm7\n\t"
+        "fldl (%%ebx)\n\tfldl 8(%%ebx)\n\tfldl 16(%%ebx)\n\tfldl 24(%%ebx)\n\tfldl 32(%%ebx)\n\tfldl 40(%%ebx)\n\tfldl 48(%%ebx)\n\tfldl 56(%%ebx)\n\t"
+        "calll _gxb_divide_test\n\t"
+        "fstpl _gxb_divide_back+56\n\tfstpl _gxb_divide_back+48\n\tfstpl _gxb_divide_back+40\n\tfstpl _gxb_divide_back+32\n\t"
+        "fstpl _gxb_divide_back+24\n\tfstpl _gxb_divide_back+16\n\tfstpl _gxb_divide_back+8\n\tfstpl _gxb_divide_back\n\t"
+        "movaps %%xmm0, (%%edi)\n\tmovaps %%xmm1, 16(%%edi)\n\tmovaps %%xmm2, 32(%%edi)\n\tmovaps %%xmm3, 48(%%edi)\n\t"
+        "movaps %%xmm4, 64(%%edi)\n\tmovaps %%xmm5, 80(%%edi)\n\tmovaps %%xmm6, 96(%%edi)\n\tmovaps %%xmm7, 112(%%edi)"
+        : "=a"(*quotient), "=d"(*rest)
+        : "a"(a), "c"(0), "S"(in), "D"(out), "b"(whole)
+        : "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "st", "st(1)", "st(2)", "st(3)", "st(4)", "st(5)", "st(6)", "st(7)");
+    return !memcmp(in, out, sizeof in) && !memcmp(whole, gxb_divide_back, sizeof whole);
+}
+static void test_divisions() {
+    for (int level = 0; level < 3; ++level) {  // as always, no other thread, no interrupts
+        uint32_t quotient[2], rest[2], flags = 0;
+        KIRQL before = level == 1 ? KeRaiseIrqlToDpcLevel() : 0;
+        if (level == 2) __asm__ volatile("cli");
+        const bool first = test_division(7, &quotient[0], &rest[0]), second = test_division(-7, &quotient[1], &rest[1]);
+        const bool kept = first && second;
+        const uint32_t now = KeGetCurrentIrql();
+        __asm__ volatile("pushfl\n\tpopl %0" : "=r"(flags));
+        if (level == 1) KfLowerIrql(before);
+        if (level == 2) __asm__ volatile("sti");
+        const bool right = !quotient[0] && rest[0] == 7 && quotient[1] == ~0u && rest[1] == static_cast<uint32_t>(-7);
+        gxb_log("divide test %d: numbers %s, x87 and SSE %s, level %u, interrupts %s", level, right ? "right" : "WRONG", kept ? "kept" : "LOST", now,
+                flags & 0x200 ? "on" : "off");
+    }
+    const uint64_t start = gxb_time_ns();
+    for (int i = 0; i < 1000; ++i) {
+        int a = i, by = 0;
+        __asm__ volatile("calll _gxb_divide_test" : "+a"(a), "+c"(by) : : "edx", "cc");
+    }
+    gxb_log("divide test: 1000 divisions by 0 in %u us", static_cast<uint32_t>((gxb_time_ns() - start) / 1000));
+}
 __attribute__((noinline)) static void test_inner(unsigned kind) {
     static KEVENT never;
     switch (kind) {
@@ -515,6 +562,7 @@ __attribute__((noinline)) static void test_inner(unsigned kind) {
             break;
         }
         case 10: RtlAssert(const_cast<char*>("test"), const_cast<char*>(__FILE__), __LINE__, nullptr); break;
+        case 11: test_divisions(); break;  // no crash
     }
     __asm__ volatile("");
 }
@@ -527,6 +575,9 @@ __attribute__((noinline)) static void test_outer(unsigned kind) {
     __asm__ volatile("");
 }
 void gxb_crash_test(int kind) {
+    static bool divided_once;  // this one comes back, and the button is still held
+    if (kind == 11 && divided_once) return;
+    divided_once = kind == 11;
     gxb_log("crash test %d", kind);
     gxb_log_flush();
     test_outer(static_cast<unsigned>(kind));
