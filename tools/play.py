@@ -90,6 +90,7 @@ class Played:
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
+        self.stacks = []  # of each thread: its name, the most it used, its size
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
@@ -128,6 +129,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.details = process.stdout.read(int(rest))
                 elif kind == "profile":
                     result.profile = process.stdout.read(int(rest))
+                elif kind == "stack":
+                    used, size, name = rest.split(" ", 2)
+                    result.stacks.append((name, int(used), int(size)))
                 elif kind == "voices":
                     result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":

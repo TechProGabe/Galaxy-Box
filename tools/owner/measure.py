@@ -164,6 +164,9 @@ def details(result, ending, more):
     if result.voices:
         lines.append("voices: {} started, {} refused, {} stuck".format(*result.voices))
     lines += heap_table(result, more)
+    if result.stacks:
+        lines += ["", "stacks, the most that each thread used:",
+                  *(f"  {used:9,} of {size:9,}  {name}" for name, used, size in sorted(result.stacks, key=lambda row: -row[1] / row[2]))]
     if ending.kind != "plays":
         lines += ["", "failed: " + result.failed]
         if ending.near:

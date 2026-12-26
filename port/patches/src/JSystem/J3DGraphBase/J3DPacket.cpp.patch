@@ -1,0 +1,38 @@
+diff --git a/src/JSystem/J3DGraphBase/J3DPacket.cpp b/src/JSystem/J3DGraphBase/J3DPacket.cpp
+--- a/src/JSystem/J3DGraphBase/J3DPacket.cpp
++++ b/src/JSystem/J3DGraphBase/J3DPacket.cpp
+@@ -8,6 +8,10 @@
+ #include "JSystem/JKernel/JKRHeap.hpp"
+ #include <cstdio>
+ #include <mem.h>
++#ifdef GXB_PORT
++#include "JSystem/JUtility/JUTNameTab.hpp"
++#include "gxb/gpu.h"
++#endif
+ 
+ J3DError J3DDisplayListObj::newDisplayList(u32 maxSize) {
+     mMaxSize = ALIGN_NEXT(maxSize, 0x20);
+@@ -166,6 +170,13 @@ bool J3DMatPacket::isSame(J3DMatPacket* pOther) const {
+ }
+ 
+ void J3DMatPacket::draw() {
++#ifdef GXB_PORT
++    // For the log: a model has no name of its own, but its first joint is mostly called like it.
++    const J3DModelData* data = getShapePacket()->getModel()->getModelData();
++    const JUTNameTab* joints = data->getJointName();
++    const JUTNameTab* materials = data->getMaterialName();
++    gxb_draws(joints != NULL ? joints->getName(0) : NULL, materials != NULL ? materials->getName(mpMaterial->getIndex()) : NULL);
++#endif
+     mpMaterial->load();
+     callDL();
+ 
+@@ -181,6 +192,9 @@ void J3DMatPacket::draw() {
+         packet = (J3DShapePacket*)packet->getNextPacket();
+     }
+ 
++#ifdef GXB_PORT
++    gxb_draws(NULL, NULL);
++#endif
+     J3DShape::resetVcdVatCache();
+ }
+ 

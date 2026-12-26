@@ -58,6 +58,11 @@ void gxb_stencil_clean(void);          /* the caller has shown the whole picture
  * Nothing may draw with it once this is called. Memory the GPU never saw, NULL and sizes of 0 or below return at once. */
 void gxb_gpu_let_go(const void* start, long bytes);
 
+/* Whose material is drawn from here on, for what the log says about it: a model or a layout, and the material. The names have to stay
+ * until the next call; (NULL, NULL) after the last. gxb_draws_part() leaves the first name. */
+void gxb_draws(const char* of, const char* part);
+void gxb_draws_part(const char* part);
+
 #ifdef __cplusplus
 }
 

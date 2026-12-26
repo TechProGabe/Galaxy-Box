@@ -430,6 +430,16 @@ class Commands(Case):
         code, out = self.run_tool("check")
         self.assertEqual((code, out), (0, "ledger: 65536 of 65536 KiB, XBE 256.0 KiB: OK\n"))
 
+    def test_the_programs_copy(self):
+        path = self.write("src/sdk/mem/budgets.inc", "")
+        self.assertEqual(self.run_tool("budgets"), (0, "wrote src/sdk/mem/budgets.inc\n"))
+        self.assertEqual(path.read_text(encoding="utf-8").count("GXB_MEM_LINE("), LEDGER.count("[[line]]"))
+        self.assertEqual(self.run_tool("check")[0], 0)
+        path.write_text(path.read_text(encoding="utf-8").replace("5120", "5121"), encoding="utf-8")
+        code, out = self.run_tool("check")
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL budgets: src/sdk/mem/budgets.inc", out)
+
     def test_check_fails(self):
         for name, data, words in (
                 ("port/ledger.toml", LEDGER.replace("= 5120", "= 5121"), "FAIL total"),

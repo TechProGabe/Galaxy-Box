@@ -128,7 +128,7 @@ They never return null. Over budget, or no memory left, logs one line, writes it
 there is a crash report with the stack and every line's peak too, and the reset buttons work:
 `out of memory: pool audio, asked 262144 bytes, 0 of 5242880 free, for streams, scene AstroGalaxy`. A budget covers the line and
 the lines inside it. The sizes come from the ledger through `src/sdk/mem/budgets.inc`; after changing the ledger run
-`python3 tests/mem/test_mem.py --write-budgets`. A test fails when it is out of date.
+`python3 tools/ledger.py budgets`. The build and `ledger.py check` fail when it is out of date.
 
 **64 MB on a 128 MB console.** `gxb_mem_hold()` runs before anything allocates and takes every page above 64 MB, in blocks of 4 MB
 down to 4 KB: right after the log and the watchdog, before the code repair, the pads and Direct3D. From then on the kernel and Direct3D can only get the lower half too. Pages above 64 MB that the kernel already uses can't
