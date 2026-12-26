@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The game's own save classes, S04's threads and src/sdk/nand/, on the made-up drive.
+#include <algorithm>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
