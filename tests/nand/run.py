@@ -120,7 +120,8 @@ def game(cxx, folder, quick):
         for base, sources in ((["-x", "c++", *flags, *overlays["game"]], like_game), (host, like_host)):
             for source in sources:
                 objects[kind].append(folder / f"{kind}_{source.stem}.o")
-                jobs.append(([cxx, *base, *extra, "-c", source], objects[kind][-1]))
+                developer = ["-DGXB_DEVELOPER=1"] if source.stem == "nand" else []  # for gxb_save_off(); nothing else in it differs
+                jobs.append(([cxx, *base, *extra, *developer, "-c", source], objects[kind][-1]))
     compile_all(jobs)
     for kind, extra in KINDS.items():
         program = folder / f"game_{kind}"

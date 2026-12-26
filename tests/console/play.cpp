@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -15,6 +15,11 @@
 // the heaps are exactly as full as on a console.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
+// hand: in a developer build too, the script is what a hand does with a controller, and the program hears of none. So its saves are on the
+// drive as in play, and "quit" is a place too: the way back to the dashboard.
+// drive: a folder with what is on E: at the start; at the end it gets everything that is there then. A file's name is its path with % for \,
+// after "saves" for the game's (console.h) or "files" for the rest.
+// unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -43,6 +48,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -86,6 +92,7 @@ const struct { const char *name, *symbol; } kPoints[] = {
     {"title", "(anonymous namespace)::TitleSequenceProductLogoDisplay::execute(Spine*) const"},
     {"title-end", "NrvFileSelector::FileSelectorNrvTitleEnd::execute(Spine*) const"},
     {"file-select", "NrvFileSelector::FileSelectorNrvFileSelect::execute(Spine*) const"},
+    {"quit", "gxb_leave_game"},
 };
 
 bool has_symbol(const std::string& build, const std::string& name) {
@@ -107,7 +114,8 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
-    int heaps = 0;
+    int heaps = 0, hand = 0, unguarded = 0;
+    std::string drive;
     double patience = 0, wall = 0;
     std::string less;
     int freed = -1;
@@ -127,6 +135,9 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
+        if (!strncmp(argv[i], "hand=", 5)) hand = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "drive=", 6)) drive = argv[i] + 6;
+        if (!strncmp(argv[i], "unguarded=", 10)) unguarded = atoi(argv[i] + 10);
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
     std::map<std::string, std::pair<double, int>> points;  // seconds, and the number of the read of the pad
@@ -135,7 +146,7 @@ int main(int argc, char** argv) {
         return found == points.end() ? -1.0 : found->second.first;
     };
     // A developer build plays the script itself (src/port/autopad.cpp), and says where it is.
-    const bool plays = has_symbol(argv[1], "_gxb_autopad_start");
+    const bool developer = has_symbol(argv[1], "_gxb_autopad_start"), plays = developer && !hand;
     pad_script::When until;
     static pad_script::Script<1000> script;
     // A stage is a place too, by its name. Refused rather than waited for: a run to a place that never comes has no end
@@ -143,6 +154,11 @@ int main(int argc, char** argv) {
         if (!*name || std::any_of(std::begin(kPoints), std::end(kPoints), [&](const auto& p) { return !strcmp(p.name, name); })) return true;
         for (int i = 0; i < script.count; ++i) {
             if (script.lines[i].what == pad_script::Line::STAGE && (!strcmp(name, "stage") || !strcmp(name, script.lines[i].stage))) return plays;
+        }
+        // Of the list of stages (src/port/stage_list.cpp): the times it opened, and the stages that came from it
+        for (const char* again : {"list", "visit"}) {
+            const size_t n = strlen(again);
+            if (!strncmp(name, again, n) && isdigit(static_cast<unsigned char>(name[n]))) return developer;
         }
         return false;
     };
@@ -173,6 +189,15 @@ int main(int argc, char** argv) {
         if (!part(first.substr(0, first.size() - 4) + end, std::string("GALAXY") + end)) break;
     }
     the_console = &k;
+    if (!drive.empty()) {
+        for (const auto& entry : std::filesystem::directory_iterator(drive)) {
+            std::string name = entry.path().filename().string();
+            std::replace(name.begin(), name.end(), '%', '\\');
+            std::ifstream file(entry.path(), std::ios::binary);
+            (name[0] == 's' ? k.saves : k.files)[name.substr(5)].assign(std::istreambuf_iterator<char>(file), {});
+        }
+    }
+    if (unguarded) k.replace_simple("gxb_save_off", [](Thread&) { return 0; });
     k.plug_in_pad();
     plug_in_sound(k);
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
@@ -184,13 +209,18 @@ int main(int argc, char** argv) {
         printf("point %.3f %s\n", seconds(), name.c_str());
     };
     for (const auto& p : kPoints) {
-        // The program doesn't tell this one: it isn't on the way of somebody who plays
-        if (!plays || !strcmp(p.name, "file-select-loads")) k.observe(p.symbol, [&, name = p.name](Thread&) { point(name); });
+        // The program doesn't tell these two: one isn't on the way of somebody who plays, the other is the end
+        if (!plays || !strcmp(p.name, "file-select-loads") || !strcmp(p.name, "quit")) k.observe(p.symbol, [&, name = p.name](Thread&) { point(name); });
     }
     std::string no_stage;
+    int lists = 0;
     k.logged = [&](const std::string& line) {
         if (!line.compare(0, 15, "[script] place ")) point(line.substr(15));
         if (!line.compare(0, 26, "[script] there is no stage")) no_stage = line.substr(9);
+        if (plays || line.compare(0, 9, "[stages] ")) return;
+        // Without a script the program tells no places
+        if (line.find(" the list is open") != std::string::npos) point("list" + std::to_string(++lists));
+        if (line.find(" plays after ") != std::string::npos) point("visit" + std::to_string(atoi(line.c_str() + 9)));
     };
     std::string states;
     if (plays) {
@@ -255,7 +285,7 @@ int main(int argc, char** argv) {
         const pad_script::Pad pad = script.at(reads++, [&](const char* name) {
             const auto found = points.find(name);
             return found == points.end() ? -1 : found->second.second;
-        }, [](const char*, int) { return false; }, [] {}, [] {});
+        }, [](const char*, int) { return false; }, [] {}, [] {}, [] {});
         k.buttons = pad.buttons & 0xFFFF;
         for (int i = 0; i < 8; ++i) k.pressure[i] = pad.buttons >> (16 + i) & 1 ? 255 : 0;
         for (int i = 0; i < 4; ++i) k.sticks[i] = static_cast<int16_t>(pad.stick[i / 2][i % 2] * 32767);
@@ -343,7 +373,17 @@ int main(int argc, char** argv) {
             return false;
         }, patience > 0 ? 1ull << 62 : 600'000'000'000ull);
     } catch (const std::exception& e) {
-        code = 1, failed = e.what();
+        if (strcmp(until.point, "quit") || reached("quit") < 0) code = 1, failed = e.what();
+    }
+    if (!drive.empty()) {
+        const auto keep = [&](std::string name, const std::vector<u8>& bytes) {
+            std::replace(name.begin(), name.end(), '\\', '%');
+            std::ofstream(drive + "/" + name, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        for (const auto& [name, bytes] : k.saves) keep("saves" + name, bytes);
+        for (const auto& [name, bytes] : k.files) {
+            if (!name.compare(0, 2, "E:")) keep("files" + name, bytes);
+        }
     }
     log();
     if (census) census->print("now"), census->print_stages();
