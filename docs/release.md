@@ -44,8 +44,9 @@ The files are in `dist`. If something isn't as it has to be, the script says wha
 - All checks of `tools/checks/run.py` run, and in the strict way, where a check that can't run is a failure.
 
 **The same commit gives the same bytes**, in any folder. The zip has a fixed date and isn't compressed, because what compression gives
-depends on the version of zlib. RXDK's `imagebld` writes the time, the full path of the EXE and a signature over both into the XBE. The package's copy
-has the commit's time, no path, and zeros for the signature, as nxdk's programs have. Not proven yet: that Linux, Mac and Windows give the same
+depends on the version of zlib. Every build's XBE gets its header from
+`tools/xbe_header.py`, with the commit's time and without the folder it was built in ([toolchain.md](toolchain.md#the-xbes-header)). The package holds
+`build-xbox/default.xbe` as it is. Not proven yet: that Linux, Mac and Windows give the same
 XBE (card F06). Until then, a release comes only from the workflow.
 
 The map is the exception: ThinLTO puts a number made from the folder's path behind some names in it. Nothing else differs.
@@ -86,8 +87,8 @@ The owner decides or does these:
 1. **The source has to be open.** The program is under the GPL, and so is RXDK, which is linked into it. Whoever gets the program has to be able to get the
    source of that version. `README.txt` links to it, and the link works only once the repository is public. The mirror release `toolchain-1` and
    Petari's commit belong to it.
-2. **The logo in the XBE.** `imagebld` puts a picture of the word "Microsoft" into the header of every XBE. Our rules say no logos of theirs. It
-   has no option for it, so somebody has to decide whether it is replaced, and try that on a console.
+2. **Start it once on the console.** The picture in the XBE's header is ours now, and there is no signature. That is decided and in every build, but until a
+   build with this header has started on a real Xbox it is only tested on the made-up console.
 3. Is everything in [sources.md](sources.md) that needs a permission allowed, or not used?
 
 ## Making a release, step by step

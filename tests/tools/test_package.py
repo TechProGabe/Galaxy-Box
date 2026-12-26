@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import io
-import struct
 import sys
 import tempfile
 import unittest
@@ -11,39 +10,19 @@ from collections import namedtuple
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(REPO / "tools"), str(REPO / "tools" / "checks")]
+sys.path[:0] = [str(REPO / "tools"), str(REPO / "tools" / "checks"), str(REPO / "tests" / "tools")]
 import notices  # noqa: E402
 import package  # noqa: E402
+import xbe_header  # noqa: E402
+from test_xbe_header import WHEN, built  # noqa: E402
 
 COMMIT = "0123456789"
 WORDS = {"/srv/work/galaxy-box", "somebody", "Some Body"}
 LONG = "Permission is hereby granted, free of charge, to any person who reads this test. " * 4
 
 
-def built(folder=b"/srv/somewhere/build-xbox/", name=b"1.2.3 0123456789 release", more=b"starting the game", title=0x47580001, when=1234567890):
-    """An XBE as imagebld lays it out: header, certificate, one section's entry, path, logo; then the section."""
-    data = bytearray(0x1000)
-    data[:4] = b"XBEH"
-    data[4:0x104] = bytes(range(1, 256)) + b"\1"
-    path = 0x400
-    text = folder + b"default.exe\0"
-    logo = (path + len(text) + 3) & ~3
-    body = name + b"\0" + more + b"\0"
-    data[path:path + len(text)] = text
-    data[logo:logo + 10] = b"\7LOGOLOGO\7"
-    put = lambda at, *values: struct.pack_into(f"<{len(values)}I", data, at, *values)
-    put(0x104, 0x10000, (logo + 10 + 3) & ~3, 0x3000)
-    put(0x114, when, 0x10178, 1, 0x10350, 4)
-    put(0x14C, 0x10000 + path, 0x10000 + path + len(folder))
-    put(0x170, 0x10000 + logo, 10)
-    put(0x178, 0x1EC, when, title)
-    put(0x350, 0, 0x11000, len(body), 0x1000, len(body), 0x10388)
-    data[0x388:0x38E] = b".text\0"
-    return bytes(data) + body
-
-
 def xbe(**what):
-    return package.plain_header(built(**what), 1700000000)
+    return xbe_header.plain(built(**what), WHEN)
 
 
 def page(test_dol=b"null", wasm=b"\0asm" + bytes(400)):
@@ -63,7 +42,7 @@ def files(**changes):
 
 
 def problems(data, names=("alpha 1.0.0", "LLVM")):
-    return package.problems_of(data, "1.2.3", COMMIT, hashlib.sha256(b"a made-up song").hexdigest(), WORDS, names)
+    return package.problems_of(data, "1.2.3", COMMIT, WHEN, hashlib.sha256(b"a made-up song").hexdigest(), WORDS, names)
 
 
 class Looking(unittest.TestCase):
@@ -120,7 +99,9 @@ class Looking(unittest.TestCase):
         self.one("never starts the game", **{package.XBE: xbe(more=b"")})
         self.one("developer build: it has prof.bin", **{package.XBE: xbe(more=b"starting the game\0D:\\prof.bin")})
         self.one("title ID 47580002", **{package.XBE: xbe(title=0x47580002)})
-        self.one("still has imagebld's path", **{package.XBE: built()})
+        # Straight from imagebld: its path, its signature, its picture and another time, all at once.
+        found = problems(package.make_zip(files(**{package.XBE: built()})))
+        self.assertEqual((len(found), len([f for f in found if "isn't fit to be given away" in f])), (4, 4), found)
 
     def test_the_song_and_the_page(self):
         self.one("isn't the song", **{package.MUSIC: b"another song"})
@@ -134,29 +115,6 @@ class Looking(unittest.TestCase):
 
 
 class Making(unittest.TestCase):
-    def test_the_folder_and_the_time_dont_change_the_program(self):
-        here, there = built(), built(folder=b"C:\\Users\\anybody\\a much longer folder\\", when=99)
-        plain = package.plain_header(here, 1700000000)
-        self.assertEqual(plain, package.plain_header(there, 1700000000))
-        self.assertEqual(plain, package.plain_header(plain, 1700000000))
-        self.assertNotEqual(plain, package.plain_header(here, 1700000001))
-        self.assertEqual(plain[0x1000:], here[0x1000:])
-        self.assertNotIn(b"/srv", plain)
-        path, file = struct.unpack_from("<2I", plain, 0x14C)
-        logo, size = struct.unpack_from("<2I", plain, 0x170)
-        self.assertEqual((plain[path - 0x10000:][:12], file), (b"default.exe\0", path))
-        self.assertEqual(plain[logo - 0x10000:][:size], b"\7LOGOLOGO\7")
-        self.assertEqual(struct.unpack_from("<I", plain, 0x108)[0], logo - 0x10000 + 12)
-        self.assertEqual({struct.unpack_from("<I", plain, at)[0] for at in (0x114, 0x17C)}, {1700000000})
-
-    def test_a_header_laid_out_in_another_way(self):
-        behind, before = bytearray(built()), bytearray(built())
-        behind[0xF00] = 1                                  # something after the logo
-        struct.pack_into("<I", before, 0x170, 0x10200)     # the logo before the path
-        for changed in (behind, before):
-            with self.assertRaisesRegex(package.PackageError, "isn't laid out"):
-                package.plain_header(bytes(changed), 1)
-
     def test_tags(self):
         self.assertEqual(package.release_name(None, "0.2.0"), "0.2.0")
         self.assertEqual(package.release_name("v0.2.0", "0.2.0"), "0.2.0")

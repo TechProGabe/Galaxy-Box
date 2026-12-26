@@ -465,6 +465,15 @@ def check_limit64(build):
                               "build again from scratch with tools/build.py", "default.xbe")
 
 
+def check_header(build):
+    """the XBE's header: no folder of this computer, no signature, and no picture but ours"""
+    if str(common.REPO / "tools") not in sys.path:
+        sys.path.append(str(common.REPO / "tools"))
+    import xbe_header
+    for fault in xbe_header.faults(build.xbe.data):
+        yield Finding("header", "default.xbe", fault, "build again with tools/build.py, which runs tools/xbe_header.py", "default.xbe")
+
+
 STUB = re.compile(r"\.text\$gxbstub\$(\S+)")
 
 
@@ -535,7 +544,7 @@ def check_imports(build):
 
 
 CHECKS = {"cpu": check_cpu, "clock": check_clock, "unwind": check_unwind, "size": check_size, "limit64": check_limit64,
-          "stubs": check_stubs, "developer": check_developer, "imports": check_imports}
+          "header": check_header, "stubs": check_stubs, "developer": check_developer, "imports": check_imports}
 
 
 def summary(build):
