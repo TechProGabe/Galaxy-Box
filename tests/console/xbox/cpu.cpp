@@ -17,6 +17,7 @@ std::string text(const char* format, ...) {
 }
 
 static u32 instruction_start;
+static constexpr u32 kMachine = 0xFE000000;  // from here on: functions that the machine stands in for
 
 void Cpu::unknown(u32 from) const {
     std::string bytes;
@@ -706,6 +707,21 @@ void Cpu::escape_0f(u8 prefix) {
     unknown(instruction_start);
 }
 
+void Cpu::give_back() {
+    const u32 place = r[ESP], to = pop();
+    if (frames.empty() && to >= kMachine) return (void)(ip = to);  // the end of a thread
+    if (frames.empty() || frames.back().place != place || frames.back().back != to) {
+        const Frame f = frames.empty() ? Frame{} : frames.back();
+        if (f.back == to && name(f.function).starts_with("___chkstk")) return frames.pop_back(), void(ip = to);  // makes room for a big frame
+        throw Fault(name(instruction_start) + text(" returns to a wrong place, %08x: ", to) +
+                    (f.place == place ? "the address was written over" : text("the stack is %d bytes from where it was at the call of ",
+                                                                             static_cast<s32>(place - f.place)) + name(f.function)) +
+                    (f.pointer ? ". The last that it called through a pointer: " + name(f.pointer) : ""));
+    }
+    frames.pop_back();
+    ip = to;
+}
+
 void Cpu::step() {
     instruction_start = ip;
     segment = 0;
@@ -903,11 +919,11 @@ void Cpu::step() {
             });
         case 0xC2: {
             const u16 n = fetch<u16>();
-            ip = pop();
+            give_back();
             r[ESP] += n;
             return;
         }
-        case 0xC3: ip = pop(); return;
+        case 0xC3: return give_back();
         case 0xC6:
         case 0xC7:
             modrm();
@@ -927,6 +943,7 @@ void Cpu::step() {
             const u32 by = fetch<u32>();
             push(ip);
             ip += by;
+            called(ip);
             return;
         }
         case 0xE9: {
@@ -981,6 +998,7 @@ void Cpu::step() {
                 const u32 to = get_rm<u32>();
                 push(ip);
                 ip = to;
+                called(ip, true);
                 return;
             }
             if (reg == 4) return void(ip = get_rm<u32>());

@@ -48,12 +48,12 @@ void Gpu::kernel() {
                 s.call(m_.exported(159), {wake_, 0, 0, 0, 0});
                 s.t.irql = 2;
                 interrupt_raised_ = false;
-                if (pending_interrupts()) s.call(routine_, {interrupt_, context_});
+                if (pending_interrupts()) s.call_back(routine_, {interrupt_, context_});
                 while (!dpcs_.empty()) {
                     const std::array<u32, 3> dpc = dpcs_.front();
                     dpcs_.pop_front();
                     const std::array<u32, 2> to = dpc_routines_.at(dpc[0]);
-                    s.call(to[0], {dpc[0], to[1], dpc[1], dpc[2]});
+                    s.call_back(to[0], {dpc[0], to[1], dpc[1], dpc[2]});
                 }
                 s.t.irql = 0;
                 raise();
@@ -88,6 +88,7 @@ void Gpu::kernel() {
         struct Next {
             static void blank(Gpu* g) {
                 ++g->blanks;
+                if (g->blank) g->blank();
                 g->screen_interrupt_ = 1;
                 g->raise();
                 g->m_.after(g->blank_ns(), [g] { blank(g); });

@@ -23,6 +23,7 @@ class Gpu : public Io {
         u32 words, draws;
     };
     std::function<void(const Work&)> work_begins;
+    std::function<void()> blank;  // each vertical blank
     std::function<void(u32 surface)> flipped;  // that picture is ready, and nothing has drawn over it
 
     u32 blanks = 0, flips = 0;

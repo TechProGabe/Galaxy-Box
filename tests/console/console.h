@@ -7,7 +7,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -52,16 +51,12 @@ struct Console : Machine {
             replace_simple("gxb_video_black", [](Thread&) { return 0; });
         }
         if (gpu) {
-            check_wait_callback();
             for (const char* name : {"_D3DDevice_IsFencePending@4", "__ZN3D3D11BlockOnTimeEmm@8"}) {
                 observe(name, [this](Thread& t) { gpu->asked(arg(t, 0)); });
             }
         }
         drive();
     }
-
-    // Things a real console wouldn't survive, but this one goes on after. The test looks at them.
-    std::vector<std::string> faults;
 
     // A controller in port 1 that holds `buttons` (GXB_PAD_ bits, include/gxb/pad.h) and presses `pressure` (A first). Before power_on().
     u32 buttons = 0;
@@ -96,26 +91,6 @@ struct Console : Machine {
     bool booted_ = false;
     u32 pad_reads_ = 0;
     std::map<u32, std::string> opened_;
-
-    // Direct3D's library calls it as stdcall, though its header says cdecl: the caller leaves the argument to the callee. A callback
-    // that leaves it too makes the library return to a wrong place. Here the argument is taken away, and the fault written down.
-    void check_wait_callback() {
-        const std::string name = "gxb::nv2a::(anonymous namespace)::on_wait(unsigned long)";
-        if (names_with(name).empty()) return;
-        observe(name, [this](Thread& t) {
-            const u32 back = load<u32>(t.cpu.r[ESP]);
-            if (!name_of(back).starts_with("__ZN3D3D")) return;  // our own code may call it as it likes
-            stacks_[t.name] = t.cpu.r[ESP] + 8;
-            if (!callers_.insert(back).second) return;
-            observe_at(back, [this, back](Thread& s) {
-                if (s.cpu.r[ESP] + 4 != stacks_[s.name]) return;
-                if (faults.empty()) faults.push_back("on_wait() leaves its argument on the stack of " + name_of(back));
-                s.cpu.r[ESP] += 4;
-            });
-        });
-    }
-    std::map<std::string, u32> stacks_;
-    std::set<u32> callers_;
 
     // E: for the saves, in place of src/sdk/nand/disk_xbox.cpp and always in order. tests/nand has the drive that isn't.
     void drive() {
@@ -159,6 +134,7 @@ struct Console : Machine {
         s.t.cpu.fcw = 0x027F;  // gxb_float_mode_set
         s.call("gxb_mem_hold");
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
+        s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);
         store<u32>(screen, function([this](Script& t) {
@@ -184,7 +160,7 @@ struct Console : Machine {
         if (gpu) {  // which made Direct3D send the last of its own state
             s.call("_D3DDevice_KickPushBuffer@0");
             gpu->library_is_done();
-            // Direct3D waits rarely, for a full push buffer. Once here, so that its callback is always seen (check_wait_callback).
+            // Direct3D waits rarely, for a full push buffer. Once here, so that its callback always runs.
             s.call("__ZN3D3D21KickOffAndWaitForIdleEv@0");
         }
         s.call("gxb_os_init");
@@ -192,6 +168,7 @@ struct Console : Machine {
         if (gpu) store<u32>(symbol("gxb::nv2a::(anonymous namespace)::rest"), symbol("gxb_frame_rest"));
         else screen_without_gpu();
         s.call("gxb_frame_start");
+        s.call("gxb_options_install_game");
         in_game = true;
         s.call("gxb_run_game_ctors");
         say("constructors done");

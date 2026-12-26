@@ -6,8 +6,10 @@
   play.py --out DIR --until title+3       a number of seconds since the start, or a place in the game, or seconds after one
   play.py --out DIR --press pad.txt       what the controller does
   play.py --out DIR --every 1             every picture; 0 for none
+  play.py --out DIR --quiet               a made-up pack without sound files
 
-Writes DIR/00030.png and so on, DIR/boot.log (what the console's log would have) and DIR/pictures.txt (a line for each picture).
+Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
+DIR/pictures.txt (a line for each picture).
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
 It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. The places, the format of pad
@@ -22,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -39,6 +42,7 @@ def program(folder, sanitize=False):
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
     sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
+               CONSOLE / "second.cpp", ROOT / "tests" / "audio" / "chip.cpp",
                *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
     flags = [cxx, "-std=c++20", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
     if sanitize:
@@ -52,8 +56,8 @@ def program(folder, sanitize=False):
     return out
 
 
-def made_up_pack(folder):
-    subprocess.run(["cargo", "run", "--quiet", "--release", "--locked", "-p", "gxfixture", "--", "--size", "stage", folder],
+def made_up_pack(folder, size="stage"):
+    subprocess.run(["cargo", "run", "--quiet", "--release", "--locked", "-p", "gxfixture", "--", "--size", size, folder],
                    cwd=ROOT / "prep", check=True)
     return Path(folder) / "GALAXY.GXP"
 
@@ -68,10 +72,12 @@ class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
+        self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
 def play(exe, build, pack, until, every, script, image=None, options=()):
-    """Runs the game. image(number, width, height, bytes) gets each picture asked for, R8G8B8."""
+    """Runs the game. image(number, width, height, bytes) gets each picture asked for, R8G8B8. A still's number is a text, "231-1": the
+    first change of the screen after picture 231 that isn't a new picture."""
     result = Played()
     with tempfile.TemporaryDirectory(prefix="gxb-pad-") as folder:
         pad = Path(folder) / "pad.txt"
@@ -84,11 +90,22 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "picture":
                     number, seconds, steps, words, draws, pixels, copies, drawn = rest.split()
                     result.pictures.append((int(number), float(seconds), int(steps), int(words) * 4, int(draws), int(pixels), copies == "1", drawn == "1"))
+                    last = int(number)
                 elif kind == "image":
                     width, height = map(int, rest.split())
                     data = process.stdout.read(width * height * 3)
                     if image:
-                        image(result.pictures[-1][0], width, height, data)
+                        image(last, width, height, data)
+                elif kind == "still":
+                    number, seconds = rest.split()
+                    count = sum(name.startswith(number + "-") for name, _ in result.stills) + 1
+                    last = f"{number}-{count}"
+                    result.stills.append((last, float(seconds)))
+                elif kind == "sound":
+                    rate, frames = map(int, rest.split())
+                    result.sound = rate, process.stdout.read(frames * 4)
+                elif kind == "voices":
+                    result.voices = tuple(map(int, rest.split()))
                 elif kind == "note":
                     times, _, words = rest.partition(" ")
                     result.notes[words] = int(times)
@@ -119,6 +136,20 @@ def png(width, height, data):
             chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
+def file_name(number):
+    """00231.png, and 00231-1.png for a still."""
+    first, _, still = str(number).partition("-")
+    return f"{int(first):05}{'-' + still if still else ''}.png"
+
+
+def wav(path, rate, samples):
+    with wave.open(str(path), "wb") as file:
+        file.setnchannels(2)
+        file.setsampwidth(2)
+        file.setframerate(rate)
+        file.writeframes(samples)
+
+
 def outside(path):
     path = path.resolve()
     if path == ROOT or ROOT in path.parents:
@@ -130,6 +161,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True, help="the folder for the pictures; made if it isn't there")
     parser.add_argument("--pack", type=Path, help="GALAXY.GXP, or the folder with it. Without: a made-up one")
+    parser.add_argument("--quiet", action="store_true", help="the made-up pack without sound files")
     parser.add_argument("--until", default="file-select+2")
     parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, and with --pack also B at the start")
     parser.add_argument("--every", type=int, default=30, metavar="N")
@@ -141,24 +173,27 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="gxb-play-") as folder, ThreadPoolExecutor() as pool:
         exe = program(folder)
-        pack = options.pack or made_up_pack(Path(folder) / "pack")
+        pack = options.pack or made_up_pack(Path(folder) / "pack", "stage" if options.quiet else "loud")
         if pack.is_dir():
             pack = pack / "GALAXY.GXP"
         hashes, jobs = {}, []
 
         def image(number, width, height, data):
             hashes[number] = hashlib.sha256(data).hexdigest()[:16]
-            jobs.append(pool.submit(lambda: (out / f"{number:05}.png").write_bytes(png(width, height, data))))
+            jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
         result = play(exe, options.build, pack, options.until, options.every, script, image)
         for job in jobs:
             job.result()
         took = time.monotonic() - started
+        if result.voices and result.voices[0]:
+            wav(out / "sound.wav", *result.sound)
     lines = ["# " + COLUMNS]
     for number, seconds, steps, size, draws, pixels, copies, drawn in result.pictures:
         notes = " ".join(([] if drawn else ["not-drawn"]) + ([f"sha256:{hashes[number]}"] if number in hashes else []))
         lines.append(f"{number:6} {seconds:9.3f} {steps:3} {size:8} {draws:5} {pixels:9} {'copies' if copies else '-':6} {notes}".rstrip())
+    lines += [f"{name:>8} {seconds:7.3f} the processor drew on the screen  sha256:{hashes.get(name, '-')}" for name, seconds in result.stills]
     lines += [f"# {seconds:.3f} {name}" for name, seconds in result.points.items()]
     lines += [f"# note, {times} times: {words}" for words, times in result.notes.items()]
     (out / "pictures.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

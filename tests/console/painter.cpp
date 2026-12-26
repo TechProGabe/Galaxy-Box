@@ -220,6 +220,7 @@ void Painter::clear() {
     const u32 color = (what & 0x80 ? 0xFF000000u : 0) | (what & 0x10 ? 0xFF0000u : 0) | (what & 0x20 ? 0xFF00u : 0) | (what & 0x40 ? 0xFFu : 0);
     const u32 depth = (what & 1 ? 0xFFFFFF00u : 0) | (what & 2 ? 0xFFu : 0);
     const u32 from = across & 0xFFFF, to = across >> 16;
+    if (color && (reg(0x0208) & 15) != 8) return note("a clear of a surface with fewer than 32 bits isn't drawn");
     const auto fill = [&](u32 surface, u32 pitch, u32 mask, u32 v) {
         if (!mask || to < from) return;
         for (u32 y = down & 0xFFFF; y <= down >> 16; ++y) {
@@ -400,7 +401,7 @@ const Format kFormats[] = {
     {0x00, 1, 8, false, false},  {0x01, 1, 8, false, false},  {0x02, 2, 16, false, false}, {0x03, 2, 16, false, false}, {0x04, 2, 16, false, false},
     {0x05, 2, 16, false, false}, {0x06, 4, 32, false, false}, {0x07, 4, 32, false, false}, {0x0C, 8, 4, false, true},   {0x0E, 16, 8, false, true},
     {0x0F, 16, 8, false, true},  {0x10, 2, 16, true, false},  {0x11, 2, 16, true, false},  {0x12, 4, 32, true, false},  {0x19, 1, 8, false, false},
-    {0x1A, 2, 16, false, false}, {0x1B, 1, 8, true, false},   {0x1E, 4, 32, true, false},
+    {0x1A, 2, 16, false, false}, {0x1B, 1, 8, true, false},   {0x1E, 4, 32, true, false},  {0x20, 2, 16, true, false},
 };
 
 u32 texel(u32 kind, u32 v) {
@@ -413,7 +414,7 @@ u32 texel(u32 kind, u32 v) {
         case 0x05: case 0x11: return from_565(v);
         case 0x07: case 0x1E: return v | 0xFF000000;
         case 0x19: return argb(v, 255, 255, 255);
-        case 0x1A: return argb(v >> 8, v & 255, v & 255, v & 255);
+        case 0x1A: case 0x20: return argb(v >> 8, v & 255, v & 255, v & 255);
     }
     return v;
 }
@@ -553,10 +554,24 @@ struct Pipe {
     double depth_least, depth_most;
     bool depth_clamp;
     u8 *color, *depth;
-    u32 color_pitch, depth_pitch;
+    u32 color_pitch, depth_pitch, format;
 };
 
 namespace {
+
+// A surface's texels, by the last four bits of its format, from and to A8R8G8B8. An 8-bit surface takes blue, a 16-bit G8B8 one
+// green and blue.
+u32 bytes_of(u32 format) { return format == 8 ? 4 : format == 9 ? 1 : 2; }
+u32 from_surface(u32 format, const u8* p) {
+    if (format == 8) return load(p);
+    if (format == 9) return 0xFF000000u | p[0];
+    const u32 v = p[0] | static_cast<u32>(p[1]) << 8;
+    return format == 10 ? 0xFF000000u | v : from_565(v);
+}
+void to_surface(u32 format, u8* p, u32 v) {
+    if (format == 3) v = ((v >> 16 & 255) * 31 + 127) / 255 << 11 | ((v >> 8 & 255) * 63 + 127) / 255 << 5 | ((v & 255) * 31 + 127) / 255;
+    memcpy(p, &v, bytes_of(format));
+}
 
 int wrapped(int i, int n, u32 mode) {
     if (static_cast<unsigned>(i) < static_cast<unsigned>(n)) return i;
@@ -705,8 +720,11 @@ bool factor(u32 f, f4 s, f4 d, f4 constant, f4& out) {
 
 bool Painter::ready(Pipe& p) {
     const u32 surface = reg(0x0208), across = reg(0x0200), down = reg(0x0204);
-    if ((surface & 0xF0FF) != 0x0028 && (surface & 0xFFF) != 0x128) {
-        note("a surface format that the model doesn't know");
+    p.format = surface & 15;
+    if ((surface & 0xFF0) != 0x120 || (p.format != 3 && (p.format < 8 || p.format > 10))) {
+        char words[60];
+        snprintf(words, sizeof words, "a surface format that the model doesn't know: %08x", surface);
+        note(words);
         return false;
     }
     if (reg(0x032C)) note("the stencil test isn't drawn");
@@ -717,8 +735,11 @@ bool Painter::ready(Pipe& p) {
     bottom_ = static_cast<int>(std::min((down & 0xFFFF) + (down >> 16), (reg(0x02E0) >> 16) + 1));
     if (left_ >= right_ || top_ >= bottom_) return false;
     p.color_pitch = reg(0x020C) & 0xFFFF, p.depth_pitch = reg(0x020C) >> 16;
-    p.color = memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * 4);
+    p.color = memory(reg(0x0210), static_cast<u32>(bottom_ - 1) * p.color_pitch + static_cast<u32>(right_) * bytes_of(p.format));
     if (!p.color) return false;
+    if (p.color_pitch < (across >> 16) * bytes_of(p.format) || p.depth_pitch < (across >> 16) * 4 || p.color_pitch % 64) {
+        note("a surface pitch that stops the console");  // tests/nv2a/picture.h
+    }
     p.depth_test = reg(0x030C) != 0, p.depth_write = p.depth_test && reg(0x035C), p.depth_func = reg(0x0354);
     p.depth = nullptr;
     if (p.depth_test) {
@@ -771,7 +792,7 @@ bool Painter::ready(Pipe& p) {
             continue;
         }
         const u32 control0 = reg(o + 12), filter = reg(o + 20), kind = reg(o + 4) >> 8 & 255, min = filter >> 16 & 255, address = reg(o + 8);
-        to.linear = kind == 0x10 || kind == 0x11 || kind == 0x12 || kind == 0x1B || kind == 0x1E;
+        to.linear = kind == 0x10 || kind == 0x11 || kind == 0x12 || kind == 0x1B || kind == 0x1E || kind == 0x20;
         to.w = static_cast<float>(to.texture->levels[0].w), to.h = static_cast<float>(to.texture->levels[0].h);
         to.near_smooth = (filter >> 24 & 15) == 2, to.far_smooth = !(min & 1);
         to.mips = min <= 2 ? 0 : min <= 4 ? 1 : 2;
@@ -949,7 +970,7 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
     }
     if (p.keep == ~0u) return true;
     u32 have = 0;
-    if (p.blend || p.logic || p.keep) have = load(color);
+    if (p.blend || p.logic || p.keep) have = from_surface(p.format, color);
     if (p.blend) {
         const f4 s = f4{static_cast<float>(bytes[0]), static_cast<float>(bytes[1]), static_cast<float>(bytes[2]), static_cast<float>(bytes[3])} / 255.0f;
         const f4 d = unpack(have);
@@ -971,7 +992,7 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
         v = results[p.logic_op];
     }
     v = (v & ~p.keep) | (have & p.keep);
-    memcpy(color, &v, 4);
+    to_surface(p.format, color, v);
     return true;
 }
 
@@ -1000,6 +1021,8 @@ void Painter::draw(u32 primitive) {
             shade(in, vertices_.emplace_back());
         }
     }
+    left_out = whole_only && std::any_of(vertices_.begin(), vertices_.end(), [](const Vertex& v) { return !(v.w > 0); });
+    if (left_out) return;
     Pipe p;
     triangles_.clear();
     area_ = 0;
@@ -1069,7 +1092,7 @@ void Painter::draw(u32 primitive) {
                     for (int i = 0; i < 7; ++i) {
                         if (p.used >> i & 1) at[i] = t.base[i] + t.right_by[i] * dx + t.down_by[i] * dy;
                     }
-                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + x * 4, depth ? depth + x * 4 : nullptr);
+                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + static_cast<u32>(x) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
                 }
             }
         }

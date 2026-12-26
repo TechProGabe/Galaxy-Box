@@ -23,6 +23,8 @@ pub struct Model {
     pub skinned: bool,
     /// Half the side of a box.
     pub size: f32,
+    /// Boxes to be seen from within, as a sky is.
+    pub inside: bool,
 }
 
 pub fn block(tag: &str, header: usize) -> Big {
@@ -90,7 +92,9 @@ impl Model {
     pub fn write(&self) -> Vec<u8> {
         let mut blocks = Vec::new();
         if self.kind != "bmt3" {
-            blocks.extend([self.info(), vertices(self.size), self.envelopes()]);
+            // Each corner in the opposite place: that turns the sides around.
+            let half = if self.inside { -self.size } else { self.size };
+            blocks.extend([self.info(), vertices(half), self.envelopes()]);
             blocks.extend([self.draws(), self.joints(), self.shapes()]);
         }
         blocks.push(self.materials());

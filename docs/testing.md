@@ -25,8 +25,8 @@ what the game loads up to file select. A card that changes a converter's output 
 
 ## Pictures without a console
 
-`tests/console/` is a made-up Xbox: it runs `default.xbe` in an x86 interpreter, with a made-up kernel, disk, E: drive, controller and graphics
-chip. Direct3D's library and the driver in `src/nv2a/` run as they are. What they push is decoded and drawn on this computer's processor.
+`tests/console/` is a made-up Xbox: it runs `default.xbe` in an x86 interpreter, with a made-up kernel, disk, E: drive, controller, graphics
+chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/nv2a/` run as they are. What they push is decoded and drawn on this computer's processor.
 
 ```bash
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
@@ -38,6 +38,12 @@ The folder gets the pictures as PNG, `boot.log`, and `pictures.txt` with a line 
 pixels, whether it copied the screen into a texture. The folder can't be inside the repository. The pack is only read, all of it into memory.
 With your own pack, let a script begin with `0 press B` and `1 release B`: that skips the check of its files, which takes long here. Without
 `--press` that happens by itself.
+
+If the game played anything, the folder also gets `sound.wav`: what the sound chip's model heard, from the start on. `--quiet` makes the made-up pack
+without sound files.
+
+While the options screen is open the game stands still, and the processor draws on the picture that is shown. Each such change is saved too:
+`00238-1.png` is the first after picture 238.
 
 It needs clang++, on a Mac or Linux (on Windows: WSL2), and draws between 1000 and 2500 pictures of the made-up pack a minute.
 
@@ -64,10 +70,19 @@ When: seconds since the start, a place, or seconds after a place. A line that wa
 
 ### The test
 
-`python3 tests/console/run.py` boots a made-up pack twice, in about half a minute. It fails if the game doesn't get to the file select, if a method,
-value, texture format or blend turns up that the chip model doesn't know, if the two runs differ, or if the title or the file select
-doesn't look like the small pictures in `tests/console/pictures/` (the average color of every 16x16 pixels). After a change that is meant to be
-seen, look at the pictures with `--out DIR`, then `--update`. Faults that somebody else has to fix are in `KNOWN` in that file.
+`python3 tests/console/run.py` boots made-up packs with and without sound files, in about a minute. It fails if
+
+- the game doesn't get to the file select, or a method, value, texture format or blend turns up that the chip model doesn't know;
+- two runs of the same differ, in pictures, log or sound;
+- the title, the file select or the options screen doesn't look like the small pictures in `tests/console/pictures/` (the average color of every
+  16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
+- the title can't be heard, or the sound chip refused a voice;
+- the options screen draws outside of the safe borders, doesn't save, or the game's pictures after it aren't those of a run without it, to the byte;
+- a function doesn't return to where it was called from.
+
+The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
+convention: their caller returns with a stack that is off. The machine itself checks interrupt routines and DPCs. Not seen: a caller that takes its
+stack back from `ebp` before it returns, and the start function of a thread, which never returns to code of ours.
 
 `tests/dvd/test_dvd.py` uses the same console without the graphics chip.
 
@@ -79,7 +94,7 @@ seen, look at the pictures with `--out DIR`, then `--update`. Faults that somebo
 - **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
-- Sound, the stencil test, visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
+- The stencil test, visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
 
 ## State hash
 

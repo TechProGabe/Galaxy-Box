@@ -647,7 +647,7 @@ archives StageData FileSelect
   table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
     | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
 archives ObjectData CometNearOrbitSky
-  model $ size=2000
+  model $ size=35000 inside
   bck $
   btk $
 archives ObjectData FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet}

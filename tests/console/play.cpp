@@ -12,24 +12,42 @@
 //   log SECONDS WORDS
 //   point SECONDS NAME            the game got there
 //   picture NUMBER SECONDS STEPS WORDS DRAWS PIXELS COPIES DRAWN    of every picture, and then, if it is one of those to send:
+//   still NUMBER SECONDS          the screen changed while no picture came: the processor drew on it. Always followed by an image
 //   image WIDTH HEIGHT            followed by the bytes, R8G8B8 from the top
+//   sound RATE FRAMES             followed by 16-bit samples, left and right, from the start on; at the end, if the game opened the chip
+//   voices STARTED REFUSED STUCK
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
 //   methods NUMBER                how many different ones there were
 //   end SECONDS PICTURES | failed WORDS
 #include <algorithm>
+#include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <thread>
+#include <utility>
 
 #include <unistd.h>
 
-#include "../nv2a/picture.h"
+#include "../audio/on_console.h"
 #include "console.h"
 #include "pad_script.h"
 #include "painter.h"
+#include "second.h"
+
+static Console* the_console;
+
+extern "C" void gxb_log(const char* format, ...) {  // of the sound chip's model
+    char words[300];
+    va_list values;
+    va_start(values, format);
+    vsnprintf(words, sizeof words, format, values);
+    va_end(values);
+    the_console->say(words);
+}
 
 namespace {
 
@@ -46,44 +64,6 @@ std::string printable(std::string line) {
     std::replace(line.begin(), line.end(), '\n', '|');
     return line;
 }
-
-// Both draw the same picture, from the same memory.
-class Second {
-  public:
-    explicit Second(Console& k) : k_(k), chip_(1024, 4096), memory_(64u << 20) {
-        chip_.check_twice = false;
-        chip_.m.regions = {{0, memory_.data(), 64u << 20}};
-        chip_.m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& d) { if (on) screen_.draw(chip_, nv, d); };
-        chip_.on_immediate = [this](chip::Chip& c) { if (on) screen_.quad(c); };
-        chip_.m.on_clear = [this](const rec::Nv& nv) { if (on) screen_.clear(chip_, nv); };
-    }
-    bool on = false;
-    void begin() {
-        memcpy(memory_.data(), k_.memory + 0x80000000u, memory_.size());
-        on = true;
-    }
-    void method(u32 at, u32 v, bool library) {
-        if (!library || (at >= 0x0B00 && at < 0x0C00) || at == 0x1E9C || at == 0x1EA4 || at == 0x1EA0) return chip_.method(at, v);
-        chip_.own[at / 4] = chip_.m.nv.reg[at / 4] = v;
-        chip_.m.nv.set[at / 4] = true;
-    }
-    void end(u32 surface) {
-        on = false;
-        u32 differ = 0, most = 0;
-        for (u32 i = 0; i < 640 * 480 * 4; ++i) {
-            if (i % 4 == 3) continue;  // nobody sees the alpha
-            const u32 a = memory_[surface + i], b = k_.memory[0x80000000u + surface + i], d = a > b ? a - b : b - a;
-            differ += d > 2, most = std::max(most, d);
-        }
-        printf("compare %u of 921600 bytes differ by more than 2, the most by %u\n", differ, most);
-    }
-
-  private:
-    Console& k_;
-    chip::Chip chip_;
-    picture::Screen screen_;
-    std::vector<u8> memory_;
-};
 
 }  // namespace
 
@@ -131,7 +111,9 @@ int main(int argc, char** argv) {
         snprintf(end, sizeof end, ".%03d", i);
         if (!part(first.substr(0, first.size() - 4) + end, std::string("GALAXY") + end)) break;
     }
+    the_console = &k;
     k.plug_in_pad();
+    plug_in_sound(k);
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
     for (const auto& p : kPoints) {
         k.observe(p.symbol, [&, name = p.name](Thread&) {
@@ -154,7 +136,7 @@ int main(int argc, char** argv) {
 
     painter::Painter painter(k.memory + 0x80000000u, 64u << 20, threads);
     std::unique_ptr<Second> second;
-    if (compare) second = std::make_unique<Second>(k);
+    if (compare) second = std::make_unique<Second>(k.memory + 0x80000000u);
     Gpu& gpu = *k.gpu;
     gpu.ns_word *= slow, gpu.ns_draw *= slow, gpu.ns_picture *= slow;
     u32 sent = 0;                       // words
@@ -170,26 +152,50 @@ int main(int argc, char** argv) {
         painter.drawing = wanted(gpu.flips + 1) || w.copies || !w.whole;
         drawn = drawn && painter.drawing, copies = copies || w.copies;
         sent += w.words;
-        if (second && gpu.flips + 1 == compare && !second->on) second->begin();
+        if (second && gpu.flips + 1 == compare && !second->is_on()) second->begin();
+        painter.whole_only = second && second->is_on();
     };
     gpu.method = [&](u32 at, u32 v) {
         painter.method(at, v, !gpu.library_done);
-        if (second) second->method(at, v, !gpu.library_done);
+        if (second) second->leave_out(painter.left_out), second->method(at, v, !gpu.library_done);
+    };
+    u32 flips_seen = 0;
+    std::map<u32, u64> shown;           // the sum of each surface's bytes, as last seen
+    const auto image = [&k](u32 surface) {
+        const u32 width = 640, height = 480;
+        std::vector<u8> bytes(width * height * 3);
+        const u8* from = k.memory + 0x80000000u + surface;
+        for (size_t i = 0; i < width * height; ++i, from += 4) bytes[i * 3] = from[2], bytes[i * 3 + 1] = from[1], bytes[i * 3 + 2] = from[0];
+        printf("image %u %u\n", width, height);
+        fwrite(bytes.data(), 1, bytes.size(), stdout);
+        fflush(stdout);
+    };
+    const auto sum = [&k](u32 surface) {
+        u64 h = 0, v;
+        for (u32 at = 0; at < 640 * 480 * 4; at += 8) memcpy(&v, k.memory + 0x80000000u + surface + at, 8), h = (h ^ v) * 0x9E3779B97F4A7C15ull, h ^= h >> 29;
+        return h;
     };
     gpu.flipped = [&](u32 surface) {
         log();
         printf("picture %u %.3f %u %u %u %llu %d %d\n", gpu.flips, seconds(), steps, sent, painter.draws, static_cast<unsigned long long>(painter.pixels),
                copies, drawn);
         steps = sent = painter.draws = 0, painter.pixels = 0, copies = false, drawn = true;
-        if (second && second->on) second->end(surface);
+        if (second && second->is_on()) printf("compare %s\n", second->end(surface).c_str());
+        shown[surface] = sum(surface);
         if (!wanted(gpu.flips) || gpu.flips == compare) return;
-        const u32 width = 640, height = 480;
-        std::vector<u8> image(width * height * 3);
-        const u8* from = k.memory + 0x80000000u + surface;
-        for (size_t i = 0; i < width * height; ++i, from += 4) image[i * 3] = from[2], image[i * 3 + 1] = from[1], image[i * 3 + 2] = from[0];
-        printf("image %u %u\n", width, height);
-        fwrite(image.data(), 1, image.size(), stdout);
-        fflush(stdout);
+        image(surface);
+    };
+    // While the options screen is up the game stands still, and the processor draws on the picture that is shown.
+    u32 blanks = 0;
+    gpu.blank = [&] {
+        if (gpu.flips != flips_seen) flips_seen = gpu.flips, blanks = 0;
+        if (++blanks < 6 || !gpu.flips) return;
+        const u32 front = gpu.reg(0x600800) & 0x03FFFFFF;
+        const u64 now = sum(front);
+        if (now == std::exchange(shown[front], now)) return;
+        log();
+        printf("still %u %.3f\n", gpu.flips, seconds());
+        if (every) image(front);
     };
 
     int code = 0;
@@ -205,7 +211,21 @@ int main(int argc, char** argv) {
     }
     log();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
-    for (const std::string& fault : k.faults) printf("note 1 %s\n", fault.c_str());
+    if (gxb_audio_is_open()) {
+        const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
+        if (frames > chip.frames) chip.run(static_cast<int>(frames - chip.frames));
+        const size_t whole = static_cast<size_t>(chip.frames) * ChipModel::kFrame, first = whole - chip.left.size();  // before: not open yet
+        std::vector<int16_t> samples(whole * 2);
+        const auto sample = [](float x) { return static_cast<int16_t>(std::lround(std::min(std::max(x, -1.0f), 1.0f) * 32767)); };
+        for (size_t i = 0; i < chip.left.size(); ++i) {
+            samples[(first + i) * 2] = sample(chip.left[i]), samples[(first + i) * 2 + 1] = sample(chip.right[i]);
+        }
+        printf("sound 48000 %zu\n", whole);
+        fwrite(samples.data(), 2, samples.size(), stdout);
+        GxbAudioStats stats;
+        gxb_audio_stats(&stats);
+        printf("voices %u %u %u\n", stats.started, stats.refused, stats.stuck);
+    }
     printf("methods %zu\n", painter.methods.size());
     if (code) printf("failed %.3f s: %s\n", seconds(), printable(failed).c_str());
     else printf("end %.3f %u\n", seconds(), gpu.flips);

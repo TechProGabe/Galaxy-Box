@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the game on the made-up console with a made-up pack, from its entry point to the file select, and looks at the pictures.
 
-  run.py                 everything below, about half a minute
+  run.py                 everything below, about a minute
   run.py --out DIR       also saves the pictures it looked at
   run.py --update        writes tests/console/pictures/ anew. Look at the pictures first
   run.py --sanitize      the player with the address and undefined-behavior sanitizers. Slow, not in CI
@@ -11,11 +11,16 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
   - the title and the file select look like the small pictures in tests/console/pictures/, loading screen, logo and fade as they should
   - two runs give the same pictures to the byte, whatever is saved, and with one thread or many
   - a picture of the file select is the same when tests/nv2a/picture.h draws it
+  - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
+  - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
+    saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - every function returns to where it was called from: a callback with the wrong calling convention stops the run (xbox/cpu.h)
 
 It needs a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. What this can't show is in docs/testing.md,
 "Pictures without a console". CXX picks the compiler. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
+import array
 import hashlib
 import os
 import subprocess
@@ -30,11 +35,9 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import play  # noqa: E402
 
-# Faults of the game's side that are known and reported. Take a line away with its fault.
-KNOWN = {
-    "on_wait() leaves its argument on the stack of": "src/nv2a/device.cpp: Direct3D's library calls the wait callback as stdcall",
-}
 SCRIPT = "title+0.6 press A B\ntitle-end release A B\n"  # the title stays long enough to be seen
+OPTIONS = SCRIPT + "file-select+0.4 tap BACK\nfile-select+0.7 tap DOWN\nfile-select+1 tap LEFT\nfile-select+1.3 tap B\n"
+SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
 COLUMNS, ROWS = 40, 30  # of a small picture: 16x16 pixels each
 NEAR = 1.6              # sixteenths of the brightness that a part may differ
 FEW = 12                # parts of 1200 that may differ more
@@ -76,6 +79,23 @@ def compare(name, parts, update):
             f"{max(columns) * 16 + 16}, y {min(rows) * 16} to {max(rows) * 16 + 16}. See it with --out; if it's right, --update")
 
 
+def loudest(sound, start, end):
+    """The highest sample between two times."""
+    rate, data = sound
+    samples = array.array("h", data[int(start * rate) * 4:int(end * rate) * 4])
+    return max(map(abs, samples), default=0)
+
+
+def outside_of_safe(width, height, data):
+    """Are there pixels outside of the safe borders that aren't like the corner's?"""
+    left, top, right, bottom = SAFE
+    corner = data[:3]
+    if data[:width * 3 * top] != corner * (width * top) or data[width * 3 * bottom:] != corner * (width * (height - bottom)):
+        return True
+    lines = [data[y * width * 3:(y + 1) * width * 3] for y in range(top, bottom)]
+    return any(line[:left * 3] != corner * left or line[right * 3:] != corner * (width - right) for line in lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
@@ -92,33 +112,32 @@ def main():
         painter = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-ffp-contract=off", "-Wall",
                    "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src", HERE / "test_painter.cpp", HERE / "painter.cpp",
                    "-o", temp / "test_painter"]
-        test = pool.submit(lambda: subprocess.run(painter, check=True))
-        pack = pool.submit(play.made_up_pack, temp / "pack")
+        cpu = [cxx, "-std=c++20", "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror",
+               HERE / "test_cpu.cpp", HERE / "xbox" / "cpu.cpp", "-o", temp / "test_cpu"]
+        tests = [pool.submit(subprocess.run, command, check=True) for command in (painter, cpu)]
+        packs = pool.submit(lambda: [play.made_up_pack(temp / size, size) for size in ("loud", "stage")])  # one after the other: cargo
         exe = play.program(temp, options.sanitize)
-        test.result()
-        subprocess.run([temp / "test_painter"], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
-        pack = pack.result()
+        for test in tests:
+            test.result()
+        for name in ("test_painter", "test_cpu"):
+            subprocess.run([temp / name], check=True, env=dict(os.environ, ASAN_OPTIONS="symbolize=0"))
+        loud, quiet = packs.result()
 
-        def run(every, *more):
+        def run(every, *more, pack=loud, until="file-select+2", script=SCRIPT):
             images = {}
             started = time.monotonic()
-            result = play.play(exe, options.build, pack, "file-select+2", every, SCRIPT,
+            result = play.play(exe, options.build, pack, until, every, script,
                                lambda number, width, height, data: images.__setitem__(number, (width, height, data)), more)
             if result.failed:
                 sys.exit("the game stopped: " + "\n".join(result.failed.splitlines()[:30]))
+            for words, times in result.notes.items():
+                problems.append(f"{words} ({times} times)")
             return result, images, time.monotonic() - started
 
         result, images, took = run(1)
         count = len(result.pictures)
         print(f"the file select after {result.points['file-select']:.1f} s of the made-up console's time; {count} pictures in {took:.1f} s, "
               f"{result.methods} methods")
-        for words, times in result.notes.items():
-            reason = next((KNOWN[k] for k in KNOWN if words.startswith(k)), None)
-            if reason:
-                print(f"known: {words} ({reason})")
-            else:
-                problems.append(f"{words} ({times} times)")
-
         # The first picture at or after a place
         def at(place, seconds):
             since = result.points[place] + seconds
@@ -148,7 +167,7 @@ def main():
 
         again, others, took = run(20, "threads=1", f"compare={count - 5}")
         both = [(images[n], others[n]) for n in others]
-        if len(both) < 5 or [p[:5] for p in again.pictures] != [p[:5] for p in result.pictures] or again.log != result.log:
+        if len(both) < 5 or [p[:5] for p in again.pictures] != [p[:5] for p in result.pictures] or again.log != result.log or again.sound != result.sound:
             problems.append("the second run went another way")
         elif any(a != b for a, b in both):
             problems.append("the second run has other pictures")
@@ -158,6 +177,38 @@ def main():
         print(f"picture {count - 5} drawn with tests/nv2a/picture.h: {again.compare}")
         if not again.compare or int(again.compare.split()[0]) > 1500:
             problems.append("painter.cpp and picture.h don't agree")
+
+        started, refused, stuck = result.voices or (0, 0, 0)
+        title = loudest(result.sound, result.points["title"], result.points["file-select"]) if result.sound else 0
+        print(f"{started} voices; the loudest sample from the title to the file select is {title}")
+        if not started or refused or stuck or title < 1000:
+            problems.append(f"sound: {started} voices, {refused} refused, {stuck} stuck")
+
+        opened, more, took = run(1, until="file-select+3.5", script=OPTIONS)
+        print(f"the options screen: {len(opened.stills)} pictures of it, {len(opened.pictures)} of the game, in {took:.1f} s")
+        if len(opened.stills) != 4 or len(opened.pictures) < count:
+            problems.append(f"the options screen changed {len(opened.stills)} times, not 4")
+        else:
+            screens = [more[name] for name, _ in opened.stills]  # opened, down, 90%, saving
+            problems += filter(None, [compare("options", small(*screens[2]), options.update)])
+            if any(outside_of_safe(*screen) for screen in screens):
+                problems.append("the options screen draws outside of the safe borders")
+            if out:
+                (out / "options.png").write_bytes(play.png(*screens[2]))
+        said = [line for line in opened.log if line in ("[options] open", "[settings] saved", "[options] closed")]
+        if said != ["[options] open", "[settings] saved", "[options] closed"]:
+            problems.append(f"the options screen didn't open, save and close: {said}")
+        other = next((n for n in range(1, count + 1) if images[n] != more.get(n)), None)
+        if other:
+            problems.append(f"after the options screen, picture {other} isn't what it is without")
+
+        first, some, _ = run(20, pack=quiet)
+        second, same, _ = run(20, "threads=1", pack=quiet)
+        print(f"without sound data: {len(first.pictures)} pictures, {first.voices[0] if first.voices else 'no'} voices")
+        if (some, first.log, first.pictures, first.sound) != (same, second.log, second.pictures, second.sound):
+            problems.append("two runs without sound data aren't the same")
+        if first.voices and first.voices[0]:
+            problems.append("there are voices without sound data")
     for problem in problems:
         print("FAILED: " + problem)
     if not problems:

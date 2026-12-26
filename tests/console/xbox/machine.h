@@ -56,6 +56,7 @@ class Script {
     u32 arg(int i) const;                                           // of the function that this stands for
     u32 call(u32 function, std::vector<u32> args = {}, u32 self = 0);  // self: `this`
     u32 call(const std::string& name, std::vector<u32> args = {}, u32 self = 0);
+    u32 call_back(u32 function, std::vector<u32> args);             // as the kernel does: the function has to take its arguments off the stack
     u32 string(const std::string& s);                               // on the thread's stack, until the script ends
     u32 room(u32 bytes);
     void sleep_ms(u32 ms);                                          // without the game's scheduler knowing
@@ -71,7 +72,8 @@ class Script {
     std::condition_variable turn_;
     bool mine_ = false, ended_ = false, quit_ = false;
     std::exception_ptr error_;
-    u32 entry_sp_, sp_, target_ = 0, self_ = 0, result_ = 0;
+    u32 entry_sp_, sp_, target_ = 0, self_ = 0, result_ = 0, args_at_ = 0;
+    bool takes_ = false;
     std::vector<u32> args_;
 };
 
@@ -164,7 +166,9 @@ class Machine {
         u32 object;
         std::string path;
         bool writes;
+        u32 place = 0;  // of the next read or write without one
     };
+    std::set<std::string> folders_;
 
     void load_program(const std::string& build);
     void load_map(const std::string& path);

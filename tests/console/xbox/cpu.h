@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 using u8 = uint8_t;
 using u16 = uint16_t;
@@ -130,7 +131,26 @@ struct Cpu {
     // Runs one instruction.
     void step();
 
+    // Where each function that runs was called: a second stack that the program can't damage. A function must return from the place
+    // where its call put the address. If not, somebody in it left arguments on the stack or took too many: a callback with the
+    // wrong calling convention. On a console that is a crash somewhere else.
+    struct Frame {
+        u32 place, back, function;  // the address on the stack, what it was, and who was called
+        u32 pointer;                // whom this function called last through a pointer
+    };
+    std::vector<Frame> frames;
+    static inline std::function<std::string(u32)> name = [](u32 at) { return text("%08x", at); };
+    void called(u32 function, bool by_pointer = false) {
+        while (!frames.empty() && frames.back().place <= r[ESP]) frames.pop_back();
+        if (by_pointer && !frames.empty()) frames.back().pointer = function;
+        frames.push_back({r[ESP], load<u32>(r[ESP]), function, 0});
+    }
+    void returned() {  // by the machine, from a function that it stood in for
+        while (!frames.empty() && frames.back().place < r[ESP]) frames.pop_back();
+    }
+
   private:
+    void give_back();  // ret
     // Of the instruction being run.
     u32 ea = 0, segment = 0;
     int reg = 0, rm = 0;
