@@ -208,8 +208,7 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_LEFT, 0);
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_RIGHT, 0);
     voices.open(bytes);
-    if (gxb::audio::say_all) gxb_log("audio: DirectSound is there, now its voices");
-    gxb::audio::say_all = false;  // the voices ask for the same four things 80 times
+    gxb::audio::trace_voices();
     bool good = make_buffers(samples, bytes);
     if (good && !chip_moves()) {
         gxb::audio::say_units("not moving");
@@ -224,13 +223,13 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
     }
     DSCAPS caps = {};
     IDirectSound_GetCaps(sound, &caps);
-    const uint32_t took = before - free_kb(), line = GXB_POOL("audio.hw", 384 * 1024);
-    gxb_mem_note("audio.hw", "DirectSound", line);
+    const uint32_t took = before - free_kb(), line = GXB_POOL("audio.hw", 456 * 1024);
+    gxb_mem_note("audio.hw", "DirectSound", took * 1024 < line ? took * 1024 : line);  // more than the line would stop the game
     gxb_log("audio: open in %lu ms: %d voices on %u KB, %lu page entries and %lu voices left",
             static_cast<ULONG>((gxb_time_ns() - start) / 1000000u), GXB_AUDIO_VOICES, bytes / 1024, caps.dwFreeBufferSGEs,
             caps.dwFree2DBuffers);
-    gxb_log("audio: free memory %u KB before, %u KB after: DirectSound took %u KB, says %lu KB, the ledger has %u KB%s", before,
-            before - took, took, caps.dwMemoryAllocated / 1024, line / 1024, took * 1024 > line ? ". TOO SMALL" : "");
+    gxb_log("audio: free memory %u KB before, %u KB after: DirectSound took %u KB, the ledger has %u KB%s", before,
+            before - took, took, line / 1024, took * 1024 > line ? ". TOO SMALL" : "");
     const gxb::audio::Taken& taken = gxb::audio::taken;
     gxb_log("audio: %lu objects of %lu bytes, %lu contiguous pieces of %lu bytes", static_cast<ULONG>(taken.objects), static_cast<ULONG>(taken.object_bytes),
             static_cast<ULONG>(taken.contiguous), static_cast<ULONG>(taken.contiguous_bytes));

@@ -200,7 +200,7 @@ void cost_page() {
         for (int step = 0; step < 800; ++step) {
             while (gxb_time_ns() < due) {}
             due += kStep;
-            const bool moves = step % 2;
+            const bool moves = step % 2 == 0;  // (step / 2) % 2 below changes at every even step
             Timer& timer = moves ? change : same;
             timer.begin();
             for (int i = 0; i < count; ++i) {
@@ -288,7 +288,7 @@ void test_run(const TestScreen& how) {
     constexpr uint32_t bytes = GXB_POOL("audio.aram", 128 * 1024);
     memory = static_cast<uint8_t*>(gxb_mem_take("audio.aram", "sound test", bytes, 0, GXB_MEM_CACHED));
     make_waves();
-    say_all = true;
+    trace_start();
     draw("STARTING THE SOUND CHIP", 0.0f);
     if (!gxb_audio_open(memory, bytes)) {
         while (!draw(gxb_audio_stuck() ? "NO SOUND: THE CHIP DOESN'T ANSWER\nSWITCH THE CONSOLE OFF AND ON."
@@ -299,7 +299,7 @@ void test_run(const TestScreen& how) {
     for (;;) {
         page_start = gxb_time_ns();
         gxb_log("[sound] page %d", page + 1);
-        say_steps = page == 6 ? 0 : static_cast<uint8_t>(page + 1);  // the last page measures time
+        trace_steps(page == 6 ? 0 : static_cast<uint8_t>(page + 1));  // the last page measures time
         run_page();
         page = (page + moved + 7) % 7;
         say_units("after a page");

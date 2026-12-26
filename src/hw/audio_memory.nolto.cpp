@@ -20,13 +20,19 @@ namespace gxb::audio {
 constexpr uint32_t kChip = 0xFE800000, kCodec = 0xFEC00100, kOut = kCodec + 0x10, kDigital = kCodec + 0x70;
 
 Taken taken;
-bool say_all;
-uint8_t say_steps;
+#if GXB_AUDIO_TRACE
+bool say_all = true;
+uint8_t say_steps = 1;
+void trace_voices() {
+    gxb_log("audio: DirectSound is there, now its voices");
+    say_all = false;
+}
+#endif
 
 namespace {
 
 void* pool(uint32_t bytes, const char* what) {
-    void* const block = ExAllocatePool(bytes);
+    void* const block = ExAllocatePool(bytes);  // GXB_NOT_A_POOL: DirectSound's, which src/hw/audio.cpp measures and notes on the line audio.hw
     ++(block ? taken.objects : taken.failed);
     if (block) taken.object_bytes += ExQueryPoolBlockSize(block);
     if (!block || say_all) gxb_log("audio: %s of %lu bytes: %p%s", what, static_cast<ULONG>(bytes), block, block ? "" : ". NO MEMORY");
@@ -68,6 +74,7 @@ void __cdecl gxb_dsound_delete(void* block) {
 static PVOID __stdcall table(SIZE_T bytes) { return pool(bytes, "table"); }
 
 static PVOID __stdcall contiguous(SIZE_T bytes, ULONG_PTR lowest, ULONG_PTR highest, ULONG align, ULONG protect) {
+    // GXB_NOT_A_POOL: as above
     void* const block = MmAllocateContiguousMemoryEx(bytes, lowest, highest, align, protect);
     ++(block ? taken.contiguous : taken.failed);
     if (block) taken.contiguous_bytes += MmQueryAllocationSize(block);

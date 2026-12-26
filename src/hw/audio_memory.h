@@ -14,11 +14,17 @@ struct Taken {
 };
 extern Taken taken;
 
-// 1: every request is logged with its result, not only the ones that failed. For the start in the sound test.
+// The trace, in developer builds and in the sound test: every request with its result, and the first call of each kind to the chip before it is
+// made. So a start that never ends says where. Other builds only log requests that fail.
+#ifndef GXB_AUDIO_TRACE
+#define GXB_AUDIO_TRACE 0
+#endif
+#if GXB_AUDIO_TRACE
 extern bool say_all;
-
-// Not 0: the first call of each kind to the chip is logged before it is made, again each time this number changes. The sound test sets its page.
-extern uint8_t say_steps;
+extern uint8_t say_steps;  // not 0: calls are logged, once more each time it changes
+void trace_voices();       // no more requests: the voices ask for the same four things 80 times
+inline void trace_start() { say_all = true; }
+inline void trace_steps(uint8_t number) { say_steps = number; }
 #define GXB_AUDIO_STEP(what, voice)                          \
     do {                                                     \
         static uint8_t said;                                 \
@@ -27,6 +33,13 @@ extern uint8_t say_steps;
             if (said) gxb_log("audio: " what ", voice %d", voice); \
         }                                                    \
     } while (0)
+#else
+constexpr bool say_all = false;
+inline void trace_voices() {}
+inline void trace_start() {}
+inline void trace_steps(uint8_t) {}
+#define GXB_AUDIO_STEP(what, voice) static_cast<void>(0)
+#endif
 
 // One line each: how the sound units were left by whoever ran before, or how they are now. Only reads.
 void say_units(const char* when);

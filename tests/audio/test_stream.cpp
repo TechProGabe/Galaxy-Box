@@ -60,7 +60,7 @@ struct Watch {
     double off_low = 0.0, off_high = 0.0;  // our place less the chip's, samples
 
     Watch(const Music& m, int where) : music(m), ring(where), stream(game_stream(m.file, where)) {}
-    uint32_t ring_start() const { return 3200u * 1024 - static_cast<uint32_t>(2 - ring) * kRingBlocks * kStreamBlock; }
+    uint32_t ring_start() const { return GXB_MEM_ARAM_BYTES - static_cast<uint32_t>(2 - ring) * kRingBlocks * kStreamBlock; }
     int in_file(int row) const { return row < music.rows ? row : music.loop_row < 0 ? -1 : music.loop_row + (row - music.rows) % (music.rows - music.loop_row); }
     double told() const {
         unsigned loops;

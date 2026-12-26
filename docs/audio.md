@@ -6,7 +6,7 @@ effects that follow the background music. The sequencer and sound logic stay as 
 | Wii | Xbox |
 |---|---|
 | `JASDSPChannel` voices mixed on the DSP | one DirectSound hardware voice each, playing Xbox ADPCM |
-| Samples in ARAM | one contiguous block, 3,200 KB: 2,786 KB are a cache of single waves, 394 KB the rings of two streams, 20 KB for the oscillators, the reverb, the Remote and a movie |
+| Samples in ARAM | one contiguous block, 3,128 KB: 2,714 KB are a cache of single waves, 394 KB the rings of two streams, 20 KB for the oscillators, the reverb, the Remote and a movie |
 | `JASAramStream` (AST, 32 kHz) | a ring in the sample memory for each stream, played by ordinary voices |
 | AUX reverb and delay | made on the CPU, 120 ms ahead, and played by two voices (A05) |
 | Remote speaker | one more voice, in the middle of the TV's sound (A05) |
@@ -26,14 +26,15 @@ Notes:
 ## The voices (A01)
 
 `include/gxb/audio.h` is the whole interface: open, start, set, stop, finish, work. `src/hw/audio.cpp` puts it on DirectSound, `include/gxb/audio_core.h`
-decides everything that can be tested without a console. **On a console only the start has run, and it failed** (December 2026: `8007000e`, see "Memory" below). The fix has not run there yet.
+decides everything that can be tested without a console. **The sound test ran on the owner's console in December 2026** (version 1.0 or 1.1, 64 MB): all seven pages, and the owner says that everything worked. Before that, the
+start had failed with `8007000e`: see "Memory" below. The game's own sound has not run on a console yet.
 
 Read in RXDK's DirectSound, and what follows from it:
 
 | fact | so |
 |---|---|
 | `SetBufferData` waits until the voice has gone off, up to 500 ms if it is stuck | Every buffer is mapped once, on **all** the sample memory. A note only sets a play region and a loop region |
-| Buffers with the same address and size share the chip's page entries | 80 buffers on 3,200 KB take 800 of the 2,047 entries, not 64,000 |
+| Buffers with the same address and size share the chip's page entries | 80 buffers on 3,128 KB take 782 of the 2,047 entries, not 64,000 |
 | `Play` waits while a voice is still turning off, up to 0.7 ms and more | 80 voices for the game's 64. One that was stopped rests until `GetStatus` says it's off |
 | `Play` from the middle waits 0.7 ms | The play region starts there instead. Only a start in the middle of a loop has to wait |
 | Pitch is 1/4096 octave, from 188 to 191,983 Hz | Within 0.2 cents of the game's own number. Higher is played at the limit |
@@ -45,7 +46,8 @@ Read in RXDK's DirectSound, and what follows from it:
 master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices together can go over full scale, and are cut off there, on the Wii as here.
 
 **Which cache does the chip see?** DirectSound never writes back the CPU's cache, though the chip reads tables that the CPU wrote normally. That suggests that it sees the
-cache, but nobody says so. So samples are written past the cache, which is right either way. Page 6 below answers it.
+cache, but nobody says so. Page 6 below asks it: the owner "thinks" the beep was high, which would mean that the chip sees the cache. Nothing here depends on it. Samples are written past the
+cache, which is right either way, and stays so: a wave that is loaded doesn't push everything else out of the cache.
 
 **Memory for DirectSound's objects.** The library makes its objects with the program's `operator new`. In this program that is `JKRHeap`'s, which gives nothing before the game's first heap
 exists, and later would put them into whichever heap is current. So the build links a copy of the library in which `new`, `delete` and three kernel calls have other names (`cmake/xbe.cmake`), and
@@ -84,12 +86,32 @@ For Gabe. It uses no game data; every sound is made by the program.
    to the chip. So if it stops, the last line is where. The lines that count:
 
 ```
-audio: free memory ? KB before, ? KB after: DirectSound took ? KB, says ? KB, the ledger has 384 KB
+audio: free memory ? KB before, ? KB after: DirectSound took ? KB, the ledger has 456 KB
 [sound] voices=64 set_all_us=? set_all_most_us=? set_same_us=? work_us=? work_most_us=? start_us=? stop_us=? others_slower=?%
 ```
 
 `set_all_us` is a step in which every voice gets a new pitch and volume, the most there can be; `set_same_us` one where nothing changed. A step comes every 2,498 us.
 `others_slower` is what the chip's interrupts and memory traffic take from all other code while voices play.
+
+**Measured on the owner's console, December 2026** (build `ae3b1d2`; its log has the names `set_all` and `set_same` the wrong way round, a mistake of the test, corrected here and since):
+
+| voices | everything changes | nothing changes | work | a start | a stop | others slower |
+|---|---|---|---|---|---|---|
+| 16 | 50.6 us | 10.6 us | 0.21 us | 25.6 us | 4.9 us | 0.19% |
+| 32 | 101.2 us | 21.1 us | 0.23 us | 24.4 us | 4.7 us | 0.32% |
+| 64 | 203.1 us | 42.2 us | 0.25 us | 22.8 us | 5.5 us | 0.67% |
+
+So 3.2 us for a voice with a new pitch and volume: 8% of the CPU if all 64 had them in every step. The 0.7 us for a voice that stays as it is went into logarithms. Since then those are only
+worked out for a number that changed; what that costs now isn't measured. 330 notes, none missing, no voice stuck, opened in 223 ms.
+
+**What healthy looks like** in the lines about the units, from the same run (state 1: stands still, control 1d: runs, with interrupts):
+
+| | chip status | interrupts | front end | setup engine | processors | codec | both outputs |
+|---|---|---|---|---|---|---|---|
+| as found, before the start | 0 | d8 | 00071f8f | 7 | 0 1 | control 2, status 00300100 | state 1, control 0 |
+| while it runs | 0, or 4 for a moment | d9 | 00071f0f or 00079f0f | f | 3 3 | the same | state 0, control 1d |
+
+How a stuck one looks isn't known yet: the first log with `THE CHIP DOESN'T ANSWER` will say.
 
 ## The game's sound (A02)
 
@@ -319,7 +341,7 @@ With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 3. send `boot.log`. `[audio]` comes once a minute: `steps` must be 24,021, `lost_ms`, `refused` and `stuck` 0. `step_us` is what the sequencer costs in each step of 2,498 us.
    The line `audio: free memory ...` must not say `TOO SMALL`.
 4. For streams: `[audio] streams:` must say `dry=0 silent=0 failed=0`, also while scenes load. `row_most_ms` is the longest that a row took; the simulation's worst is 82.
-5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2786 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
+5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2714 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
    number that decides whether 2.7 MB are enough.** Once a minute `[audio] waves: notes= late= late_most_ms= missed= read_kb= broken=`: `missed` and `broken` must be 0.
 6. For reverb: go where the game has some, a cave or a ghost house, and compare with a Wii: an echo a sixth of a second later, no clicks, no hum. `[audio] reverb: steps= step_us= voices_most= left_out= restarts=`
    comes once a minute: **send `step_us`**; `restarts` must be 0, and a line `the reverb took ... us` means that it was too slow.

@@ -298,7 +298,7 @@ what = "The game's sound system heap, in MEM1. As on the Wii"
 id = "audio.aram"
 owner = "A04"
 kind = "pool"
-budget_kib = 3200  # GXB_MEM_ARAM_BYTES in gxb/mem.h says the same
+budget_kib = 3128  # GXB_MEM_ARAM_BYTES in gxb/mem.h says the same
 basis = "estimate"
 what = "Sound samples, the start of MEM2. The Wii has 14336"
 
@@ -306,9 +306,9 @@ what = "Sound samples, the start of MEM2. The Wii has 14336"
 id = "audio.hw"
 owner = "A01"
 kind = "pool"
-budget_kib = 384
+budget_kib = 456
 basis = "estimate"
-what = "What DirectSound takes by itself, outside the game's arenas. Counted from RXDK's source"
+what = "What DirectSound takes by itself, outside the game's arenas. 448 on the owner's console"
 
 [[line]]
 id = "files"
