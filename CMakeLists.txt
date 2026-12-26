@@ -115,6 +115,10 @@ target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
   GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST} GXB_SOUND_TEST=${GXB_SOUND_TEST})
+if(GXB_GFX_TEST)  # src/hw/gpu_error.cpp
+  set_property(SOURCE src/hw/gpu_error.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_GFX_TEST=1)
+  target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")
+endif()
 # The only files that differ in a developer build
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/sdk/nand/disk_xbox.cpp src/port/autopad.cpp src/port/autopad_game.cpp src/port/settings.cpp
