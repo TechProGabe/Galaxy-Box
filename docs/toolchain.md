@@ -116,20 +116,68 @@ files change?" step.
 
 ## Building Petari for x86
 
-Tested in a scratch copy with stock clang 18. In order of how many files each one unblocks:
+1,802 of the 1,807 files we want parse with RXDK's clang and 1,801 build. [parse-status.md](parse-status.md) lists the rest, and the ones that
+build but do nothing yet. All fixes are in `include/gxb/compat.h`, the flags in `tools/parse_petari.py`, and small patches.
 
-1. `operator new` overloads take `u32` (`unsigned long`); x86 wants `size_t` (`unsigned int`):
-   `JKRHeap.hpp`, `JASHeapCtrl.hpp`, MSL's `<new>`.
-2. `register` is gone in C++17: `-Dregister=`.
-3. Unqualified calls into template bases (`get`, `set`) in `TVec.hpp`, `TMatrix.hpp`, `JAUBankTable.hpp`:
-   build with `-fdelayed-template-parsing` or add `this->`.
-4. PowerPC inline assembly in `nw4r/math/arithmetic.h`, `runtime.h`, `MathUtil.cpp`. Most of JSystem's
-   already has an `#else` without assembly, though some of those are only declarations and need bodies.
-5. `J3DTevs.hpp`: the same tables declared both inside and outside `extern "C"`.
-6. Metrowerks-only names: `__fabs`, `__builtin_va_info`, `FLT_MAX` and `NAN` in `<limits>`.
-7. `JAISeMgr.hpp`, `JASGadget.hpp`: conversions and injected class names Metrowerks let through.
+```bash
+python3 tools/parse_petari.py                    # parse everything, about 15 seconds; add --emit to build objects too
+python3 tools/parse_petari.py src/Game/Map       # one folder or file; --full shows all compiler output
+python3 tools/parse_petari.py --warn return-type # list every place that gives one warning
+python3 tools/parse_petari.py --report           # rewrite parse-status.md
+```
 
-After 1 to 3, 1,142 of 1,806 files built, with stock clang 18 and again with RXDK's clang 24.
+`tools/parse_petari.py` is the only place that knows which files we build and with which flags. CMake reads both from `--print-sources` and
+`--print-flags` (one per line; add `--c` for C files). Optimization level and LTO are not in there: they belong to the build type.
+
+**Flags for old code.** Decompiled code relies on things C++ leaves undefined, so these stay on in every build:
+
+| flag | because |
+|---|---|
+| `-fno-strict-aliasing` | floats are read as integers, `Vec` is cast to `TVec3f` |
+| `-fwrapv` | signed overflow must wrap |
+| `-fno-delete-null-pointer-checks` | `this` and references are compared with null |
+| `-fno-strict-return` | without it, a missing `return` runs into whatever code comes next |
+| `-fno-finite-loops` | without it, an empty endless loop may be removed |
+| `-fno-threadsafe-statics` | Metrowerks had no lock around local statics either |
+| `-fno-math-errno` | nothing reads `errno`; `sqrtf` becomes one instruction |
+
+Never `-ffast-math`. Not `-fno-strict-float-cast-overflow` either: it clamps `(u8)300.0f` to 255 where the Wii gives 44.
+
+**Which headers game code sees.** Only Petari's own (`libs/*/include`, including its small copy of Metrowerks' C headers), `include/gxb/`, and
+clang's built-in ones. RXDK's headers are not on the path, so including one by mistake fails at once. The functions behind the C names
+(`memcpy`, `sprintf`, `sin`) come from RXDK's libraries at link time. For the port layer that means:
+
+- A file in `src/sdk/` includes Petari's SDK headers, never `windows.h` or `d3d8.h`. A file in `src/hw/` or `src/nv2a/` does the opposite. They
+  meet in `include/gxb/`.
+- `u32` is `unsigned long`, `s32` is `long`, `size_t` is `unsigned int`, `BOOL` is `int`, `wchar_t` is 16 bits. Petari's `uint32_t` is
+  `unsigned long` but RXDK's is `unsigned int`, so C++ functions that take one get different names on the two sides. Functions in
+  `include/gxb/` are `extern "C"`.
+- `FILE` and `errno` differ between the two. Game code must not use them for real; `__files` shows up at link if it does.
+
+**What patches change.** `__MWERKS__` is not defined. `GXB_PORT` is, for the places where Petari's `#else` was only good enough for an editor:
+
+- List offsets (`ut::LinkList<Pane, 0>`) were 0. They now use the real offset.
+- `ATTRIBUTE_ALIGN`, `ATTRIBUTE_PACKED` and `ATTRIBUTE_WEAK` were empty. Weak matters: `Overwrite.cpp` replaces JAudio2 functions.
+- `GXPosition3f32` and the other vertex calls wrote to a hardware register. They are now ordinary functions for `src/sdk/gx/` to define (G05).
+- `OS_BUS_CLOCK` read a fixed address. It is now the constant 243,000,000, so one tick of `OSGetTime` is 1/60,750,000 second (S02, S04).
+- `main` is `gxbGameMain()`, for `src/hw/main.cpp` to call.
+- Copying a `va_list` with `*copy = *args` wrote through a wild pointer. Ten functions returned the address of a dead local.
+
+**Compiles, but means something else on x86.** Not fixed here:
+
+| what | who |
+|---|---|
+| Bit-fields start at the other end; see [nonmatching.md](nonmatching.md#bitfields-read-as-whole-words) | D07 |
+| A derived class may start inside its base's padding, which Metrowerks may not do. Check types with a base class that are read from disc | D07 |
+| `JASSeqReader::read16` and `read24` read big-endian words in place. `read24` stays wrong even if the data is swapped | A cards |
+| `f32` to `s32` too large: the Wii gives `0x7FFFFFFF`, x86 `0x80000000`. NaN: both `0x80000000`. `f32` to `u32` below zero: the Wii gives 0 | D08 |
+| `__frsqrte` returns the exact value, not the Wii's 12-bit estimate, so results after the refining step can differ in the last bits | D04, O06 |
+| Multiply-add rounds twice instead of once. `double` math runs on the x87 unit: set it to 53-bit precision at boot | D04, S02 |
+| An enum with no negative value is unsigned; Metrowerks used `int`. No comparison in the game depends on it (checked with `-Wsign-compare`) | - |
+| Function arguments may be evaluated in another order. Only matters where two of them have side effects, such as two random numbers | D08 |
+| 47 files have constructors that run before `main`, and the order between files is the link order. Keep Petari's | D05 |
+
+`char` is signed, `long` and `long double` are 4 and 8 bytes, enums are 4 bytes: the same on both, and `compat.h` fails the build if that changes.
 
 Defines: `VERSION=1` with `RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4`. Source files are UTF-8 but the
 game expects Shift-JIS strings at run time (`-enc SJIS` in Petari). Clang has no such option, so D03 converts
@@ -139,7 +187,8 @@ Three tables that Petari extracts from the disc's `main.dol` are missing in a cl
 (`StoryProgressTable`, `PowerStarNumTable`, `ErrorMessageArchive`). CI has no disc, so they go in the
 pack and are loaded at boot (P05, D06).
 
-Drop from the build: Bluetooth (`bte`, `wpad`, `wud`), `vf`, `nwc24`, `net`, `nand`, `fs`, `esp`, `euart`, `usb`,
+Only Petari's `Game`, `JSystem` and `nw4r` are on the list. Its SDK is rewritten in `src/sdk/`, and RXDK's C library replaces Metrowerks'. If a
+card wants to reuse an SDK file, such as `mtx`, never take these: Bluetooth (`bte`, `wpad`, `wud`), `vf`, `nwc24`, `net`, `nand`, `fs`, `esp`, `euart`, `usb`,
 MetroTRK, NDEV, and RVLFaceLib. That is well over 400 KB of code before counting data.
 
 ## Patches

@@ -1,0 +1,12 @@
+diff --git a/src/Game/MapObj/Sandstorm.cpp b/src/Game/MapObj/Sandstorm.cpp
+--- a/src/Game/MapObj/Sandstorm.cpp
++++ b/src/Game/MapObj/Sandstorm.cpp
+@@ -229,7 +229,7 @@ void Sandstorm::exeStormEnd() {
+ 
+         // BUG: Invokes `__ptmf_test` instead of calling the function.
+ 
+-        if (isSunakazeKun) {
++        if (&Sandstorm::isSunakazeKun) {
+             MR::startSound(this, "SE_OJ_SANDSTORM_S_BIND_END");
+         } else {
+             MR::startSound(this, "SE_OJ_SANDSTORM_BIND_END");

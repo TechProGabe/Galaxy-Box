@@ -1,0 +1,32 @@
+diff --git a/libs/RVL_SDK/include/revolution/os.h b/libs/RVL_SDK/include/revolution/os.h
+--- a/libs/RVL_SDK/include/revolution/os.h
++++ b/libs/RVL_SDK/include/revolution/os.h
+@@ -14,8 +14,8 @@ extern "C" {
+ u32 __OSBusClock : (0x8000 << 16 | 0x00F8);
+ u32 __MEM2End : (0x8000 << 16 | 0x3128);
+ #else
+-u32 __OSBusClock = 0x800000F8;
+-u32 __MEM2End = 0x80003128;
++static const u32 __OSBusClock = 243000000;
++extern u32 __MEM2End;
+ #endif
+ 
+ #define OS_BUS_CLOCK __OSBusClock
+@@ -139,6 +139,8 @@ inline s16 __OSf32tos16(__REGISTER f32 inF) {
+         psq_st inF, 0(tmpPtr), 0x1, 5
+         lha out, 0(tmpPtr)
+     }
++#else
++    out = gxb_f32_to_s16(inF);
+ #endif
+     // clang-format on
+ 
+@@ -159,6 +161,8 @@ inline u8 __OSf32tou8(__REGISTER f32 inF) {
+         psq_st inF, 0(tmpPtr), 0x1, 2
+         lbz out, 0(tmpPtr)
+     }
++#else
++    out = gxb_f32_to_u8(inF);
+ #endif
+     // clang-format on
+ 

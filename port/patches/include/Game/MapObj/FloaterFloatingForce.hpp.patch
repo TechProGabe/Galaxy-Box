@@ -1,0 +1,13 @@
+diff --git a/include/Game/MapObj/FloaterFloatingForce.hpp b/include/Game/MapObj/FloaterFloatingForce.hpp
+--- a/include/Game/MapObj/FloaterFloatingForce.hpp
++++ b/include/Game/MapObj/FloaterFloatingForce.hpp
+@@ -18,7 +18,8 @@ public:
+     }
+ 
+     virtual const TVec3f& getCurrentVelocity() const {
+-        return TVec3f(0.0f, 0.0f, 0.0f);
++        static const TVec3f zero(0.0f, 0.0f, 0.0f);
++        return zero;
+     }
+ 
+     /* 0x18 */ const char* _18;

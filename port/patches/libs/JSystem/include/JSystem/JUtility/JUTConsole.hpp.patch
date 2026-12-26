@@ -1,0 +1,14 @@
+diff --git a/libs/JSystem/include/JSystem/JUtility/JUTConsole.hpp b/libs/JSystem/include/JSystem/JUtility/JUTConsole.hpp
+--- a/libs/JSystem/include/JSystem/JUtility/JUTConsole.hpp
++++ b/libs/JSystem/include/JSystem/JUtility/JUTConsole.hpp
+@@ -120,8 +120,8 @@ public:
+ 
+     static JUTConsoleManager* createManager(JKRHeap*);
+ 
+-#ifdef __MWERKS__
+-    typedef JGadget::TLinkList< JUTConsole, -offsetof(JUTConsole, mListNode) > ConsoleList;
++#if defined(__MWERKS__) || defined(GXB_PORT)
++    typedef JGadget::TLinkList< JUTConsole, -(int)offsetof(JUTConsole, mListNode) > ConsoleList;
+ #else
+     typedef JGadget::TLinkList< JUTConsole, 0 > ConsoleList;
+ #endif

@@ -1,0 +1,20 @@
+diff --git a/libs/MSL_C/include/cctype b/libs/MSL_C/include/cctype
+--- a/libs/MSL_C/include/cctype
++++ b/libs/MSL_C/include/cctype
+@@ -4,6 +4,8 @@
+ #include "ctype.h"
+ #include "locale.h"
+ 
++#ifdef __MWERKS__
++
+ inline int isalpha(int c) {
+     return ((c < 0) || (c >= 0x100)) ? 0 : (int)(_current_locale.ctype_cmpt_ptr->ctype_map_ptr[c] & 0x1);
+ }
+@@ -32,4 +34,6 @@ inline int tolower(int c) {
+     return ((c < 0) || (c >= 0x100)) ? c : (int) (_current_locale.ctype_cmpt_ptr->lower_map_ptr[c]);
+ }
+ 
++#endif
++
+ #endif // CCTYPE_H
+\ No newline at end of file

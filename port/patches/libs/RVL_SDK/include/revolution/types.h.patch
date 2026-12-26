@@ -1,0 +1,26 @@
+diff --git a/libs/RVL_SDK/include/revolution/types.h b/libs/RVL_SDK/include/revolution/types.h
+--- a/libs/RVL_SDK/include/revolution/types.h
++++ b/libs/RVL_SDK/include/revolution/types.h
+@@ -73,19 +73,19 @@ typedef int BOOL;
+ #define NO_INLINE
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(GXB_PORT)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #else
+ #define ATTRIBUTE_ALIGN(num)
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(GXB_PORT)
+ #define ATTRIBUTE_PACKED __attribute__((packed))
+ #else
+ #define ATTRIBUTE_PACKED
+ #endif
+ 
+-#if __MWERKS__
++#if defined(__MWERKS__) || defined(GXB_PORT)
+ #define ATTRIBUTE_WEAK __attribute__((weak))
+ #else
+ #define ATTRIBUTE_WEAK

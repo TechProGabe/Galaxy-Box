@@ -1,0 +1,26 @@
+diff --git a/src/nw4r/db/db_assert.cpp b/src/nw4r/db/db_assert.cpp
+--- a/src/nw4r/db/db_assert.cpp
++++ b/src/nw4r/db/db_assert.cpp
+@@ -66,10 +66,12 @@ namespace nw4r {
+ 
+         __declspec(weak) void VPanic(const char* file, int line, const char* fmt, va_list vlist, bool halt) {
+             register u32 stackPointer;
++#ifdef __MWERKS__
+             asm {
+         mr  stackPointer, r1
+             }
+             stackPointer = *((u32*)stackPointer);
++#endif
+             (void)OSDisableInterrupts();
+             (void)OSDisableScheduler();
+ 
+@@ -80,7 +82,9 @@ namespace nw4r {
+                 (void)detail::DirectPrint_SetupFB(NULL);
+             }
+ 
++#ifdef __MWERKS__
+             ShowStack_(stackPointer);
++#endif
+ 
+             if (sAssertionConsole) {
+                 Console_Printf(sAssertionConsole, "%s:%d Panic:", file, line);

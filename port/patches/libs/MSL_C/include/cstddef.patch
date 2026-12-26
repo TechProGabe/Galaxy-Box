@@ -1,0 +1,11 @@
+diff --git a/libs/MSL_C/include/cstddef b/libs/MSL_C/include/cstddef
+--- a/libs/MSL_C/include/cstddef
++++ b/libs/MSL_C/include/cstddef
+@@ -2,4 +2,4 @@
+ #include <size_t.h>
+ 
+ typedef unsigned long uintptr_t;
+-#define offsetof(type, member) ((__std(size_t)) &(((type *) 0)->member))
+\ No newline at end of file
++#define offsetof(type, member) __builtin_offsetof(type, member)
+\ No newline at end of file

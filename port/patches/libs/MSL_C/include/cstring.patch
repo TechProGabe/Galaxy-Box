@@ -1,0 +1,12 @@
+diff --git a/libs/MSL_C/include/cstring b/libs/MSL_C/include/cstring
+--- a/libs/MSL_C/include/cstring
++++ b/libs/MSL_C/include/cstring
+@@ -9,7 +9,7 @@ extern "C" {
+ 
+ int strncmp(const char*, const char*, size_t);
+ 
+-void* memcpy(void*, const void*, unsigned long);
++void* memcpy(void*, const void*, size_t);
+ void* memmove(void*, const void*, size_t);
+ void* memchr(const void*, int, size_t);
+ int memcpi(const void*, const void*, size_t);

@@ -1,0 +1,20 @@
+diff --git a/src/Game/Demo/DemoStartRequestHolder.cpp b/src/Game/Demo/DemoStartRequestHolder.cpp
+--- a/src/Game/Demo/DemoStartRequestHolder.cpp
++++ b/src/Game/Demo/DemoStartRequestHolder.cpp
+@@ -4,6 +4,16 @@
+ #include "Game/Util/StringUtil.hpp"
+ #include <revolution/types.h>
+ 
++#ifndef __MWERKS__
++// The definitions below come after the first use.
++template <>
++MR::FixedRingBuffer< const DemoStartInfo*, 16 >::iterator::iterator(const DemoStartInfo**, const DemoStartInfo**);
++template <>
++void MR::FixedRingBuffer< const DemoStartInfo*, 16 >::push_back(const DemoStartInfo* const&);
++template <>
++void MR::FixedRingBuffer< const DemoStartInfo*, 16 >::iterator::operator++();
++#endif
++
+ DemoStartInfo::DemoStartInfo() {
+     _0 = nullptr;
+     _4 = nullptr;

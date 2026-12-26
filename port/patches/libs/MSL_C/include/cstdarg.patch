@@ -1,0 +1,26 @@
+diff --git a/libs/MSL_C/include/cstdarg b/libs/MSL_C/include/cstdarg
+--- a/libs/MSL_C/include/cstdarg
++++ b/libs/MSL_C/include/cstdarg
+@@ -7,6 +7,8 @@ extern "C" {
+ 
+ #include <va_list.h>
+ 
++#ifdef __MWERKS__
++#define va_copy(dst, src) (*(dst) = *(src))
+ extern void* __va_arg(void*, int);
+ 
+ #define __va_start(ap,fmt) ((void)fmt,__builtin_va_info(&ap))
+@@ -16,6 +18,13 @@ extern void* __va_arg(void*, int);
+ #define va_end   __va_end
+ 
+ #define __va_end(ap) ((void)0)
++#else
++#define va_start(ap, fmt) __builtin_va_start(ap, fmt)
++#define va_arg(ap, t) __builtin_va_arg(ap, t)
++#define va_copy(dst, src) __builtin_va_copy(dst, src)
++/* Two callers pass nothing. It does nothing on x86 either way. */
++#define va_end(...) ((void)0)
++#endif
+ 
+ #ifdef __cplusplus
+ }

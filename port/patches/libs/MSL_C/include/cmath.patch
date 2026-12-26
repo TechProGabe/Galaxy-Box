@@ -1,0 +1,15 @@
+diff --git a/libs/MSL_C/include/cmath b/libs/MSL_C/include/cmath
+--- a/libs/MSL_C/include/cmath
++++ b/libs/MSL_C/include/cmath
+@@ -58,6 +58,11 @@ int __float_epsilon[];
+ #define INFINITY (*(float*)__float_huge)
+ #define NAN (*(float*)__float_nan)
+ #define HUGE_VAL (*(double*)__double_huge)
++#else
++#define FLT_MAX __FLT_MAX__
++#define INFINITY __builtin_inff()
++#define NAN __builtin_nanf("0x3FFFFF")
++#define HUGE_VAL __builtin_huge_val()
+ #endif
+ 
+ #define FLT_EPSILON 1.1920929e-7f
