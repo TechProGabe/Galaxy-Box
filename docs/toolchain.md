@@ -256,8 +256,8 @@ linker's list and Petari's headers; what a stub returns is in that script.
 - The host build has them too, with its own log.
 - A new call to a missing function fails the link with its name. `tools/stubs.py` then adds a stub for it.
 
-**C library.** RXDK's, except `swprintf`: there `%s` means a wide string and the game means a narrow one, so it gets `gxb_swprintf` from
-`src/sdk/clib.cpp`. `sprintf` and its family allocate memory only for a format longer than 126 characters, and no format written in the
+**C library.** RXDK's, except `snprintf`, `sprintf`, `vsnprintf` and `swprintf`, which come from `src/sdk/clib.cpp`: Metrowerks prints nothing for `%s`
+with a null pointer, which the game counts on, and RXDK `(null)`. In RXDK's `swprintf`, `%s` also means a wide string; the game means a narrow one. `sprintf` and its family allocate memory only for a format longer than 126 characters, and no format written in the
 game's code is. `new` and `delete` are the game's own, on `JKRHeap`, for the whole program, so **port code can't use `new`** before the
 game has made its heaps. Of what we link, only RXDK's own code calls `malloc`.
 
