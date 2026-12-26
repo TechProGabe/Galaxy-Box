@@ -140,3 +140,20 @@ Only after the first boot worked. The pack is made by a script and has no game d
 2. Copy that file beside `default.xbe` (newest normal build) on the Xbox.
 3. Hold **L + R + Y** while the program starts, until it says it checks the game files. Then wait for **IT WORKS** and quit as usual.
 4. Send back `boot.log`, and say which hard drive is in the console. Then delete `GALAXY.GXP` from the Xbox: it isn't the game.
+
+## Later: the graphics test (G03)
+
+Only after the first boot worked. It draws nine test pages made by code and needs no game files.
+
+1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
+   `Remove-Item Env:GXB_GFX_TEST`.
+2. Copy `default.xbe` over and start it. Page 1 shows a brick ring that should turn smoothly for 20 seconds, with no holes, flicker or
+   tearing. Its last line should end in `TILES OK`.
+3. The other pages turn every 10 seconds. **A** or right is next, left is back; turning one by hand stops the automatic turning. Take a photo
+   of each page. In every cell the left and right half should look the same.
+4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
+   real hang.
+5. If the picture freezes, wait 70 seconds, turn the console off and on, and send `hang.log` too.
+6. Build again without the option before the next test.
+
+`python3 tests/nv2a/run.py --pictures DIR` saves the pages as they should look.

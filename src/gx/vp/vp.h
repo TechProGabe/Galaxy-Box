@@ -221,8 +221,9 @@ void vp_put_unit(VpRow* c, int u, const VpUnit& unit, const float m[3][4], const
 
 /* GXSetFog's arguments, after vp_put_proj. zfar: how far the draw's vertices
  * reach (the projection's far plane). Returns what goes in VpState.fog_flat.
- * The fog unit runs in LINEAR mode with FOG_PARAMS (1, 1, 0), so its factor is
- * oFog.x itself, the amount of fog color, clamped to 0..1 per pixel. */
+ * The fog unit runs in LINEAR mode with FOG_PARAMS (2, -1, 0), so its factor is
+ * 1 - oFog.x: oFog.x is the amount of fog color, and the combiners want 1 for
+ * no fog. Clamped to 0..1 per pixel. */
 unsigned vp_put_fog(VpRow* c, unsigned type, float startz, float endz, float nearz, float farz, float zmax,
                     float zfar);
 

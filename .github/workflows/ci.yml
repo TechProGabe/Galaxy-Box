@@ -111,6 +111,9 @@ jobs:
       - name: GX layer tests
         run: python3 tests/gx/run.py --need-petari
 
+      - name: Graphics driver on a model of the chip
+        run: python3 tests/nv2a/run.py
+
       - name: Math tests against the original assembly
         run: python3 tests/math/test_math.py
 

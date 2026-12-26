@@ -15,6 +15,7 @@ Clone into `ref/` (ignored by git). Never edit there. Pinned to what the plan wa
 | [Majoras-X](https://github.com/Team-Resurgent/Majoras-X), [Banjo-Kazooie-X](https://github.com/Team-Resurgent/Banjo-Kazooie-X) | `05f60eb9`, `64a80fe2` | no license file: read, don't copy | RXDK build flags, ThinLTO, PGO |
 | [PrometheOS-Firmware](https://github.com/Team-Resurgent/PrometheOS-Firmware) | `6c46f93a` | GPL-3.0 | reading real CPU and bus speed: `cpu_gpu.cpp`, `xboxConfig.cpp` |
 | [Dethrace-X](https://github.com/Team-Resurgent/Dethrace-X) | `30eaa1ea` | GPL-3.0 | a decompiled C game on RXDK |
+| [xemu](https://github.com/xemu-project/xemu) | `ed6d2262` | LGPL-2.0-or-later for `hw/xbox/nv2a/nv2a_regs.h` | the register list for `tests/nv2a/methods.inc`, notice kept; tests only, not in the XBE |
 | [Nebula](https://github.com/keepvaibin/nebula) | `e10421e3` | GPL-3.0-**only** plus a notice to keep; `native/petari/` is CC0 | a finished PC port built from Petari. See "Other Galaxy ports" |
 | [smg-ps2](https://github.com/danielnuld/smg-ps2) | `1ebd3462` | none: read, don't copy | Galaxy on a PlayStation 2, playable to the ending in 32 MB. See "Other Galaxy ports" |
 

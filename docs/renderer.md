@@ -162,7 +162,7 @@ a light exactly at a vertex gives no diffuse light, where GX without attenuation
 ### What the state layer has to set (G03, G05)
 
 - Execution mode program, constants addressed 0..191, `NV097_SET_TRANSFORM_PROGRAM_CXT_WRITE_EN` 0.
-- Fog unit: LINEAR with `FOG_PARAMS` (1, 1, 0). The factor is then `oFog.x`, the amount of fog **color**, clamped per pixel.
+- Fog unit: LINEAR with `FOG_PARAMS` (2, -1, 0). `oFog.x` is the amount of fog **color**; the factor is then 1 - `oFog.x`, 1 for no fog, clamped per pixel.
 - `oD1` reaches the combiners only with `NV097_SET_SPECULAR_ENABLE`, and its alpha only if the light control keeps separate alpha.
 - `oPts` counts only with point parameters enabled; otherwise the fixed point size wins.
 - Outputs a program doesn't write hold leftovers. The combiners must not read a unit or color the pass didn't ask for.

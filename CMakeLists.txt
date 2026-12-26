@@ -33,6 +33,11 @@ set(GXB_CACHE_TEST 0)
 if("$ENV{GXB_CACHE_TEST}")
   set(GXB_CACHE_TEST 1)
 endif()
+# And for the graphics test (docs/renderer.md, "The test program"): GXB_GFX_TEST=1 python3 tools/build.py
+set(GXB_GFX_TEST 0)
+if("$ENV{GXB_GFX_TEST}")
+  set(GXB_GFX_TEST 1)
+endif()
 
 file(GLOB_RECURSE GXB_SOURCES RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS src/*.c src/*.cpp)
 list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/host/")
@@ -97,7 +102,7 @@ target_compile_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}
-  GXB_CACHE_TEST=${GXB_CACHE_TEST})
+  GXB_CACHE_TEST=${GXB_CACHE_TEST} GXB_GFX_TEST=${GXB_GFX_TEST})
 
 # Commit and build kind for the log and the loading screen; the header changes only when they do.
 add_custom_target(gxb_build_id

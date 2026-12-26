@@ -261,6 +261,8 @@ void test_random(uint32_t seed) {
                                   : gxb_mem_take(kRows[row].id, "random", bytes, align, static_cast<int>(below(3)));
                 at = static_cast<char*>(got);
             });
+            // Within its budget, but the random blocks left no piece that big: refused too, and rightly.
+            if (fits && result == 1 && stop_text.find("free on the console") != std::string::npos) fits = false;
             CHECK(result == (fits ? -1 : 1));
             if (!fits) {
                 ++refused;

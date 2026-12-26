@@ -639,9 +639,9 @@ void setup() {                    /* once after somebody else used it; the drive
         {0x037C, 0x1D01},         /* smooth shading */
         {0x03A0, 0x0900},         /* front faces are clockwise, as GX's are once y points down */
         {0x02B4, 0},              /* window clip rectangles include */
-        {0x029C, 0x2601},         /* fog: the factor is oFog.x, through LINEAR with (1, 1, 0) */
+        {0x029C, 0x2601},         /* fog: the factor is oFog.x, through LINEAR with (2, -1, 0), 1 for no fog */
         {0x02A0, 0},
-        {0x09C0, 0x3F800000}, {0x09C4, 0x3F800000}, {0x09C8, 0},
+        {0x09C0, 0x40000000}, {0x09C4, 0xBF800000}, {0x09C8, 0},
         {0x1E78, 0},              /* no unit reads another's result */
         {0x1E94, 6},              /* vertex programs, constants 0..191 */
         {0x1E98, 0},              /* which don't write constants */
@@ -1062,6 +1062,7 @@ void draw(const Source& s) {
     } else {
         const uint32_t n = p.each ? s.count / p.each : s.count - p.first + 1;     /* primitives */
         if (passes > 1 && program->overlap && n > 1 && n <= 16) {
+            if (pending.count) push_pending();     /* send_pass() does it only if the first pass changes something */
             /* the passes of one primitive before the next one, as GX blends */
             for (uint32_t k = 0; k < n; k++)
                 for (unsigned i = 0; i < passes; i++) send_pass(i), push_one(p, first, k);
