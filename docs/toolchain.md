@@ -44,7 +44,8 @@ The archived `Team-Resurgent/RXDK` repo is **not** what we use. It points to the
 
 | file | holds |
 |---|---|
-| `CMakeLists.txt` | flags, the title ID, the main thread's stack size, which files get no LTO |
+| `cmake/abi_flags.txt` | the flags our code and the game must share; read by CMake and by `tools/parse_petari.py` |
+| `CMakeLists.txt` | all other flags, the title ID, the main thread's stack size, which files get no LTO |
 | `cmake/rxdk.cmake` | the toolchain file: which compiler, for which target |
 | `cmake/xbe.cmake`, `check_xbe.cmake` | link line and `imagebld`; then the header check: 64 MB flag, stack, title ID, no `.eh_frame` |
 | `cmake/cxxabi.cpp` | the few C++ runtime symbols that are only in `libcpp.lib` |
@@ -126,10 +127,12 @@ python3 tools/parse_petari.py --warn return-type # list every place that gives o
 python3 tools/parse_petari.py --report           # rewrite parse-status.md
 ```
 
-`tools/parse_petari.py` is the only place that knows which files we build and with which flags. CMake reads both from `--print-sources` and
-`--print-flags` (one per line; add `--c` for C files). Optimization level and LTO are not in there: they belong to the build type.
+`tools/parse_petari.py` is the only place that knows which of Petari's files we build and with which flags. CMake reads both from
+`--print-sources` and `--print-flags` (one per line; add `--c` for C files). Flags that must match the rest of the XBE come from
+`cmake/abi_flags.txt`. Optimization level and LTO are not included: they belong to the build type. Don't link the game's files to the CMake
+target `gxb_abi`: it adds RXDK's headers and defines.
 
-**Flags for old code.** Decompiled code relies on things C++ leaves undefined, so these stay on in every build:
+**Flags for old code.** Decompiled code relies on things C++ leaves undefined, so these stay on in every build, on top of the shared ones:
 
 | flag | because |
 |---|---|
@@ -138,8 +141,6 @@ python3 tools/parse_petari.py --report           # rewrite parse-status.md
 | `-fno-delete-null-pointer-checks` | `this` and references are compared with null |
 | `-fno-strict-return` | without it, a missing `return` runs into whatever code comes next |
 | `-fno-finite-loops` | without it, an empty endless loop may be removed |
-| `-fno-threadsafe-statics` | Metrowerks had no lock around local statics either |
-| `-fno-math-errno` | nothing reads `errno`; `sqrtf` becomes one instruction |
 
 Never `-ffast-math`. Not `-fno-strict-float-cast-overflow` either: it clamps `(u8)300.0f` to 255 where the Wii gives 44.
 
@@ -154,7 +155,7 @@ clang's built-in ones. RXDK's headers are not on the path, so including one by m
   `include/gxb/` are `extern "C"`.
 - `FILE` and `errno` differ between the two. Game code must not use them for real; `__files` shows up at link if it does.
 
-**What patches change.** `__MWERKS__` is not defined. `GXB_PORT` is, for the places where Petari's `#else` was only good enough for an editor:
+**What patches change.** `__MWERKS__` is not defined, and neither is `_XBOX`. `GXB_PORT` is, for the places where Petari's `#else` was only good enough for an editor:
 
 - List offsets (`ut::LinkList<Pane, 0>`) were 0. They now use the real offset.
 - `ATTRIBUTE_ALIGN`, `ATTRIBUTE_PACKED` and `ATTRIBUTE_WEAK` were empty. Weak matters: `Overwrite.cpp` replaces JAudio2 functions.

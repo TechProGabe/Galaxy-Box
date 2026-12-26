@@ -21,12 +21,12 @@ import sys
 import types
 from pathlib import Path
 
-import build
 import setup
 
 REPO = Path(__file__).resolve().parent.parent
 PETARI = REPO / "third_party" / "petari"
 OUT = REPO / "build-petari"
+ABI_FLAGS = REPO / "cmake" / "abi_flags.txt"
 REPORT = REPO / "docs" / "parse-status.md"
 VERSIONS = {"RMGJ01": 0, "RMGE01": 1, "RMGP01": 2, "RMGK01": 3, "SHIELD": 4}
 VERSION = "RMGE01"
@@ -42,21 +42,22 @@ INCLUDES = [
 ]
 
 
-def base_flags():
-    """tools/build.py's flags without the parts that belong to one build type or to RXDK's headers."""
-    flags = list(build.COMPILE)
-    at = flags.index("picolibc.h")
-    del flags[at - 1:at + 1]
-    return [flag for flag in flags if flag != "-flto=thin" and not flag.startswith(("-O", "-std="))]
+def abi_flags(c_file=False):
+    """The flags the game shares with the rest of the XBE, from the file CMake reads too."""
+    flags = {"target": [], "all": [], "c++": []}
+    for number, line in enumerate(ABI_FLAGS.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            where, _, flag = line.partition(" ")
+            if where not in flags or not flag.strip():
+                sys.exit(f"{relative(ABI_FLAGS)}:{number}: expected target, all or c++, then a flag")
+            flags[where].append(flag.strip())
+    return flags["target"] + flags["all"] + ([] if c_file else flags["c++"])
 
 
 def flags_for(c_file=False, warnings=("-w",)):
     clang_include = setup.tool_dir(setup.load_pins(), "llvm") / "lib" / "clang" / "24" / "include"
-    flags = base_flags()
-    if c_file:
-        flags = [f for f in flags if f not in ("-fcheck-new", "-fno-rtti")] + ["-std=gnu11"]
-    else:
-        flags += CXX_FLAGS
+    flags = abi_flags(c_file) + (["-std=gnu11"] if c_file else CXX_FLAGS)
     flags += [*SAFE_FLAGS, *warnings]
     flags += [f"-D{name}={number}" for name, number in VERSIONS.items()] + [f"-DVERSION={VERSIONS[VERSION]}"]
     flags += ["-include", (REPO / "include/gxb/compat.h").as_posix(), "-I" + (REPO / "include").as_posix()]
@@ -73,8 +74,6 @@ SAFE_FLAGS = [
     "-fno-delete-null-pointer-checks",  # "this" and references are compared with null
     "-fno-strict-return",               # a missing return falls out of the function instead of crashing
     "-fno-finite-loops",                # an empty endless loop stays a loop
-    "-fno-threadsafe-statics",          # Metrowerks had no lock around local statics either; saves a call per use
-    "-fno-math-errno",                  # nothing reads errno; lets sqrtf be one instruction
 ]
 
 

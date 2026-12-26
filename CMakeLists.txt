@@ -39,14 +39,12 @@ include(cmake/xbe.cmake)
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
 
 # Needed by everything that ends up in the XBE, the game included.
+gxb_abi_flags(all GXB_ABI_ALL)
+gxb_abi_flags(c\\+\\+ GXB_ABI_CXX)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS cmake/abi_flags.txt)
 add_library(gxb_abi INTERFACE)
 target_compile_options(gxb_abi INTERFACE
-  -mlong-double-64 -fms-extensions -fms-compatibility -femulated-tls
-  -fno-exceptions -fdwarf-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables
-  # Statics inside functions get no lock, as on the Wii; the lock's code is in the library we don't link.
-  $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>
-  -fno-stack-protector -fno-math-errno -ffunction-sections -fdata-sections
-  $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti> $<$<COMPILE_LANGUAGE:CXX>:-fcheck-new>
+  ${GXB_ABI_ALL} "$<$<COMPILE_LANGUAGE:CXX>:${GXB_ABI_CXX}>"
   "SHELL:-include picolibc.h"
   "-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")  # no local paths in the XBE
 target_compile_definitions(gxb_abi INTERFACE _XBOX XBOX GXB_TITLE_ID=0x${GXB_TITLE_ID}u GXB_TITLE_ID_TEXT="${GXB_TITLE_ID}"
