@@ -46,17 +46,25 @@ class StageFiles(unittest.TestCase):
             return out.getvalue()
 
     def test_sums(self):
-        # The stage and its zone, the dome's third model, the planet, the map. Its low model may be used.
-        first = 11 + 22 + 1000 + 10000 + 100000
+        # The stage and its zone, the dome's third model, both of the planet, the map.
+        first = 11 + 22 + 1000 + 30000 + 100000
         second = first + 200000 + 800000
         lines = [line.split() for line in self.run_it().splitlines()[2:]]
         self.assertEqual([line[:2] + line[4:] for line in lines],
-                         [[str(second), str(second + 20000 + 400000), "agalaxy", "2"], [str(first), str(first + 20000), "agalaxy", "1"]])
+                         [[str(second), str(second + 400000), "agalaxy", "2"], [str(first), str(first), "agalaxy", "1"]])
 
     def test_one_stage(self):
         text = self.run_it("--stage", "AGalaxy")
         self.assertIn("   400000 most -        objectdata/prologuestarsteward.arc", text)
         self.assertNotIn("ticocomet", text)
+
+    def test_what_is_known(self):
+        game = stage_files.Game(stage_files.GAME)
+        for luigi, player in ((False, "Mario"), (True, "Luigi")):
+            sure, most = game.archives("BenefitItemInvincible", None, None, lambda _: True, luigi)
+            self.assertIn("Invincible" + player, sure)
+            self.assertEqual({a for a in sure | most if a.startswith(("Bee", "Ice", "Teresa", "Hopper"))}, set())
+        self.assertEqual(game.archives("Tico", None, None, lambda _: True)[0], {"Tico", "TicoMiddle", "TicoLow"})
 
     def test_every_function_is_found(self):
         game = stage_files.Game(stage_files.GAME)

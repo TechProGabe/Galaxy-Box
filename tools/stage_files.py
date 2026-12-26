@@ -6,7 +6,7 @@
   stage_files.py REPORT --stage S    one stage: every archive with its bytes
 
 Two figures for each: "sure" is what the game asks for in any case, "most" also what depends on the player's progress or on numbers of an
-object that the census doesn't write down. Both leave out what no placed object asks for by name: archives that an object opens itself while
+object that the census doesn't write down, all of it at once even where the game picks one. The player is Mario, or Luigi with --luigi. Both leave out what no placed object asks for by name: archives that an object opens itself while
 it is made. "resident" is the part of the sure figure that is always loaded today, so a stage doesn't pay for it. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
@@ -35,6 +35,31 @@ def functions(text):
     return found
 
 
+def no(a):
+    return None if a is None else not a
+
+
+def both(a, b):
+    return False if a is False or b is False else None if a is None or b is None else True
+
+
+def either(a, b):
+    return no(both(no(a), no(b)))
+
+
+def holds(condition, name, luigi):
+    """True, False, or None if this can't know it."""
+    result = False
+    for part in condition.split("||"):
+        every = True
+        for one in part.split("&&"):
+            asked = re.fullmatch(r'\s*(!?)\(*(?:MR::isEqualObjectName|MR::isObjectName)\(rIter, "(\w+)"\)\)*\s*', one)
+            value = asked[2] == name if asked else luigi if "isPlayerLuigi()" in one else None
+            every = both(every, no(value) if one.strip().startswith("!") else value)
+        result = either(result, every)
+    return result
+
+
 class Game:
     """What `NameObjFactory::getMountObjectArchiveList` knows."""
 
@@ -59,17 +84,32 @@ class Game:
         if len(self.objects) < 100 or len(self.calls) < 20 or not self.display:
             sys.exit("the game's tables were not found where this expects them")
 
-    def called(self, function, name, sure, most, seen=()):
-        """The names in a function: outside of any condition they are sure."""
+    def called(self, function, name, luigi, sure, most, seen=()):
+        """The names in a function. What it asks about the object's name and the player is known here; what hangs on anything else is `most`."""
         if function in seen:
             return
         body = self.bodies.get(function)
         if body is None:
             sys.exit(f"{function}() was not found")
-        depth, sure_here = 0, True
+        blocks = [(True, None)]  # does this one run: True, False or None for unknown; and was a branch of its `if` taken
         for line in body.splitlines():
-            depth -= line.strip().startswith("}")
-            into = sure if depth == 0 and sure_here else most
+            line = line.strip()
+            taken = None
+            if line.startswith("}"):
+                taken = blocks.pop()[1] if len(blocks) > 1 else None
+            runs = blocks[-1][0]
+            if line.endswith("{"):
+                condition = re.search(r"if \((.*)\) \{$", line)
+                own = holds(condition[1], name, luigi) if condition else None if line.startswith("switch") else True
+                if line.startswith("} else"):
+                    own, taken = both(own, no(taken)), either(own, taken)
+                else:
+                    taken = own
+                blocks.append((both(runs, own), taken))
+                continue
+            if runs is False:
+                continue
+            into = sure if runs else most
             into.update(re.findall(r'addArchive\("(\w+)"\)', line))
             if "CocoNut::getModelName()" in line or function.startswith("CocoNut") and "getModelName()" in line:
                 into.add("CocoNut")
@@ -80,21 +120,22 @@ class Game:
                 most.add(f"{name}Goods*")
                 most.update(f"{item}Goods*" for item in re.findall(r'item\("(\w+)"\)', line))
             for inner in re.findall(r"(\w+::makeArchiveList\w*)\(", line):
-                self.called(inner, name, into, most, (*seen, function))
-            if "return;" in line and depth > 0:
-                sure_here = False
-            depth += line.rstrip().endswith("{")
+                self.called(inner, name, luigi, into, most, (*seen, function))
+            if line == "return;":
+                # Nothing after this runs, or perhaps nothing.
+                blocks = [(False if runs else both(block, None), was) for block, was in blocks]
 
-    def archives(self, name, shape, dome, exists):
+    def archives(self, name, shape, dome, exists, luigi=False):
         sure, most = set(), set()
         if shape is not None:
             return {f"{name}{shape:02d}"}, most
         if name.lower() not in self.objects:
-            # A planet. Which of the others it has is in a table of the disc; the game drops those that don't exist, too.
+            # A planet. Which of the others it has is in a table of the disc, and the game drops those that don't exist. This takes all
+            # that exist. A few planets have only their "Low" in some scenarios, which is less.
             if not exists(name):
                 return sure, most
             sure.add(name)
-            most.update(f"{name}{part}" for part in SUBMODELS)
+            sure.update(f"{name}{part}" for part in SUBMODELS)
         elif self.objects[name.lower()]:
             sure.add(self.objects[name.lower()])
         sure.update(self.more.get(name, []))
@@ -105,7 +146,7 @@ class Game:
         elif function == "MR::makeArchiveListDummyDisplayModel":
             most.update(self.display)
         elif function:
-            self.called(function, name, sure, most)
+            self.called(function, name, luigi, sure, most)
         return sure, most - sure
 
 
@@ -153,14 +194,14 @@ def scenarios(placed):
     return stages, zones
 
 
-def load(game, disc, zones, layers):
+def load(game, disc, zones, layers, luigi=False):
     """Two sets of paths: sure and most. The most has the sure ones too."""
     sure, most = set(), set()
     for zone, bits in layers.items():
         sure.update(p for p in (f"stagedata/{zone}.arc",) if p in disc.size)
         for layer, name, shape, dome in zones.get(zone, []):
             if bits >> layer & 1:
-                a, b = game.archives(name, shape, dome, disc.find)
+                a, b = game.archives(name, shape, dome, disc.find, luigi)
                 sure.update(p for n in a for p in disc.find(n))
                 most.update(p for n in b for p in disc.find(n))
     return sure, most | sure
@@ -170,6 +211,7 @@ def main(arguments=None, out=sys.stdout):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("report", type=Path)
     parser.add_argument("--stage")
+    parser.add_argument("--luigi", action="store_true")
     parser.add_argument("--game", type=Path, default=GAME, help=argparse.SUPPRESS)
     options = parser.parse_args(arguments)
     game = Game(options.game)
@@ -179,7 +221,7 @@ def main(arguments=None, out=sys.stdout):
     total = lambda paths: sum(disc.size[p] for p in paths)
     rows = []
     for galaxy, number, layers in stages:
-        sure, most = load(game, disc, zones, layers)
+        sure, most = load(game, disc, zones, layers, options.luigi)
         rows.append((total(most), galaxy, number, sure, most))
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
     if options.stage:
@@ -192,7 +234,7 @@ def main(arguments=None, out=sys.stdout):
                 print(f"{disc.size[path]:>9} {'sure' if path in sure else 'most'} {'resident' if path in always else '-':8} {path}", file=out)
     print(f"\n{'sure':>10} {'most':>10} {'resident':>9} {'files':>5}  stage, scenario      (room {ROOM})", file=out)
     for most_bytes, galaxy, number, sure, most in rows:
-        over = "  TOO MUCH" if most_bytes > ROOM else ""
+        over = "  TOO MUCH" if total(sure) > ROOM else "  most: TOO MUCH" if most_bytes > ROOM else ""
         print(f"{total(sure):>10} {most_bytes:>10} {total(sure & always):>9} {len(most):>5}  {galaxy} {number}{over}", file=out)
     return 0
 
