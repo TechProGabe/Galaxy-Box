@@ -376,6 +376,11 @@ The estimate is `tests/fx`'s, not a measurement: for each pass the longer of 4 p
 bytes it moves at 3.2 GB/s, which is half of what the memory can do, and 20 us for each change of target. Depth counts as if it weren't compressed. An
 effect that is off sends no words and holds no memory. All four together would be 8.8 ms and 897,408 bytes.
 
+**The setting** Bloom (`gxb_bloom`): full is the game's. simple leaves out the second drawing of the bright models and the saved picture: bloom areas glow as
+`BloomEffectSimple` makes them, 1.3 ms and 433,200 pixels instead of 2.6 and 1,109,298. off draws neither, nor the bright models.
+
+**Never two at once.** `ImageEffectDirector` has one current effect, which fades out before the next starts, so the dearest picture has 3.6 ms of these, not 8.8.
+
 **Not as in the game**: sizes, rings, thresholds and strengths are the game's, and so are the pictures, within 0.1 of 255 on average for the simple
 bloom, 1.3 for the other and for a depth of field with the widest ramp. The depth levels are the only thing simplified. The screen blur was made for
 one step a picture. With more, its strength is taken to that power (`gxb_fx_trail`), so trails last as long in time. Its first picture has nothing to
@@ -413,6 +418,61 @@ chip's early test should beat. Large volumes cost most: 90 as tall as the pictur
 **Only a console can show** whether the early depth test and the stencil get along. The test program's cells PASS COUNTS and FAIL COUNTS count the same volume in
 the two ways the chip has. If only the second is right, `gx_stencil_on_fail` in `src/sdk/gx/hw.cpp` becomes `true`: volumes then count where the depth test fails.
 
+### Water
+
+Card G11. Code: `src/fx/water/`, `include/gxb/water.h`, and the patches of the classes below. Tests: `tests/fx/water`. No console has drawn any of this yet.
+
+The common ones first. Which levels hold these objects is in the game's files, so the kinds of level are what the code says.
+
+| class | where | what it asks of GX |
+|---|---|---|
+| `OceanBowl`, `OceanBowlBloomDrawer` | seas in a bowl; bloom in HeavenlyBeachGalaxy and OceanRingGalaxy | 25x25 points moved by the CPU, 4 stages, 5 textures, one of them a copy of the screen, bent |
+| `OceanRing`, `OceanRingBloomDrawer`, `OceanRingPipe` inside and outside | rivers along a rail, water in tubes | 4 stages, 4 textures, bent. The inside of a pipe bends a texture by itself |
+| `OceanSphere` | round seas; SkullSharkGalaxy and TearDropGalaxy have their own numbers | the same, on a ball |
+| `WaterRoad` | roads of water in the air | near: 5 stages, 5 textures, writes depth. Far: 4 stages, nothing bent |
+| `WhirlPool`, `WhirlPoolAccelerator` | whirlpools, funnels | as the ring |
+| `WaterCameraFilter` | the camera under water | the whole picture bent, tinted by depth |
+| `MarineSnow` | specks under water | one texture, blended |
+| `WaterPlant` | sea grass | plain, and the only one with fog. Nothing changed |
+
+There is no class for fog in water: the filter's tint does that.
+
+**The contour**, the thin pale line on every surface, is where half the sum of two wave textures equals 20 exactly (`GX_TEV_COMP_R8_EQ`). That works because
+the chip's combiners round to 8 bits. An emulator that computes them in floating point shows no line.
+
+**Waves stay on the CPU.** The chip's vertex programs have no sine, and one surface has a few hundred points. The points go straight into the vertex ring, once each, 24 bytes,
+and a list of indices joins them, where the game sends each point twice for each pass:
+
+| what | ring, bytes | the game's own calls | instructions to draw | the game's own calls |
+|---|---|---|---|---|
+| `OceanBowl` | 15,000 | 57,600 | 164,613 | 1,192,976 |
+| `OceanSphere` | 34,704 | 165,984 | 273,757 | 2,773,345 |
+| `OceanRing` | 45,720 | 151,200 | 144,201 | 1,574,345 |
+| `WaterRoad` | 20,280 | 74,880 | 152,029 | 864,477 |
+| `WhirlPool` | 4,200 | 12,000 | 114,964 | 168,759 |
+| `MarineSnow` | 71,616 | 260,160 | 130,328 | 11,304,851 |
+
+The instructions are a PC's, with the test's own chip in them, so only their ratio says something. With bending, the bowl above water takes two passes and is drawn in 24
+strips, one after the other, or its waves would blend in the wrong order: 542,645.
+
+**Screen copies**: the one the game takes for everything that bends (640x456 in 16 bits). Water needs no other, so the pool's peak stays 1,497,472 bytes with blur or bloom.
+
+What it costs, from `python3 tests/fx/water/run.py`, by the rule above. **An estimate, not a measurement**, with the bending counted:
+
+| what | time | | what | time |
+|---|---|---|---|---|
+| bowl | 1.6 ms, near 2.1 | | road over the whole picture | 3.8 ms, 2.4 at 16:9 |
+| bowl from below | 0.9 ms | | road, far | 2.5 ms |
+| bowl's bloom | 0.8 ms | | whirlpool, funnel | 0.3, 0.5 ms |
+| sphere | 1.0 ms, tear 1.2 | | 40 plants | 0.2 ms |
+| ring | 1.0 ms, near 1.1, far 0.1 | | marine snow | 0.1 ms |
+| ring's bloom | 0.5 ms | | filter under water | 1.9 ms |
+| pipe outside, inside | 1.0, 0.6 ms | | no water | 0: no pass, no word |
+
+Two steps in one picture draw the same as one; waves move once a step.
+
+**Not as in the game**: the far parts of a ring move, where the game shows a still display list.
+
 ### Freeing what the GPU reads
 
 The GPU is a picture or two behind. `gxb_gpu_let_go(start, bytes)` (`src/hw/gpu_free.cpp`) comes before memory with textures or meshes is
@@ -443,13 +503,15 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with twelve pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, depth with stencil and alpha, bent pictures and fur, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with thirteen pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
 time, waits, push-buffer bytes and the tile check. A or right: next page. Left: back. L + R + Back + Black: dashboard. Pages turn
 by themselves until one is turned by hand.
+
+The page WATER has the strips, the contour and the specks in cells, and below them an ocean with everything at once: its frame time is what that costs.
 
 ### Checks on a PC
 
@@ -459,7 +521,7 @@ by themselves until one is turned by hand.
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All twelve pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- All thirteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
 
@@ -726,7 +788,7 @@ Two steps in one picture draw nothing twice: steps only compute.
 | effect | files | approach |
 |---|---|---|
 | Bloom | `BloomEffect`, `BloomEffectSimple` | done: "Effects over the whole picture" |
-| Water surfaces | `OceanBowl`, `OceanSphere`, `OceanRing*`, `WaterRoad`, `WhirlPool*` | bump-offset stage over a copy of the screen, or scrolling layers if too slow |
+| Water surfaces | `OceanBowl`, `OceanSphere`, `OceanRing*`, `WaterRoad`, `WhirlPool*` | done: "Water" |
 | Heat haze, underwater filter | `HeatHazeEffect`, `WaterCameraFilter` | done: "Bending" |
 | Glass and normal-mapped objects | `NormalMapBase` and users | done: "Normal maps" |
 | Fur | `FurDrawer` | done: "Fur" |

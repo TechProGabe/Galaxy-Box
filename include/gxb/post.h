@@ -10,6 +10,10 @@
 extern "C" {
 #endif
 
+/* The setting: 0 as the game has it; 1 no second drawing of the bright models, their areas glow like BloomEffectSimple's; 2 none.
+ * Read by the patches while they draw. */
+extern int gxb_bloom;
+
 /* BloomEffect: the screen holds nothing but the bright models, on black, and `saved` is a copy of the picture before them.
  * Draws the picture again, with their glow. */
 typedef struct {

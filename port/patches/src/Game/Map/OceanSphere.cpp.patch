@@ -1,0 +1,158 @@
+diff --git a/src/Game/Map/OceanSphere.cpp b/src/Game/Map/OceanSphere.cpp
+--- a/src/Game/Map/OceanSphere.cpp
++++ b/src/Game/Map/OceanSphere.cpp
+@@ -15,6 +15,9 @@
+ #include <JSystem/JKernel/JKRHeap.hpp>
+ #include <JSystem/JUtility/JUTTexture.hpp>
+ #include <revolution/gx/GXVert.h>
++#ifdef GXB_PORT
++#include "gxb/water.h"
++#endif
+ 
+ GXColor sOceanSphereTevReg0Face = {0x48, 0x80, 0xBE, 0x1C};
+ GXColor sOceanSphereTevReg1FrontDefault = {0x00, 0x51, 0x70, 0x6F};
+@@ -50,6 +53,14 @@ namespace {
+         return (((((count - 1) * 3 + stride * count) >> 2) & 0x07FFFFFF) + 2) << 5;
+     }
+ 
++#ifdef GXB_PORT
++    GxbWaterStrips sStrips;
++
++    // Called once, when the list of indices is made
++    void beginDrawPolygon(int, s32, bool) {
++        gxb_water_strip(&sStrips);
++    }
++#else
+     void beginDrawPolygon(int idx, s32 pointCount, bool useGD) {
+         if (useGD) {
+             GDOverflowCheck(1);
+@@ -63,6 +74,7 @@ namespace {
+             GXBegin(GX_TRIANGLESTRIP, GX_VTXFMT0, vtxCount);
+         }
+     }
++#endif
+ };  // namespace
+ 
+ OceanSpherePlane::OceanSpherePlane(s32 pointCount, const TVec3f* pCenter, const TVec3f& rAxis1, const TVec3f& rAxis2, const TVec2f& rTex1,
+@@ -315,6 +327,38 @@ void OceanSphere::initPoints() {
+     mEdge7 = new OceanSpherePlaneEdge(mPointCount, &mPosition, -::sPosAxisZ, ::sPosAxisX, TVec2f(0.0f, 0.0f), TVec2f(1.0f, 0.0f));
+ }
+ 
++#ifdef GXB_PORT
++void OceanSphere::initDisplayList() {
++    const s32 n = mPointCount;
++    const u32 room = gxb_water_words(8 * (n - 1), 8 * (n - 1) * (n + 1));
++    mAll = new OceanSpherePoint*[4 * (n - 1) * (n - 1) + 2];
++    mAllNum = 0;
++    mStrips = new unsigned int[room];
++    gxb_water_strips(&::sStrips, mStrips, room);
++    drawSphere(false, true);
++    mStripsNum = gxb_water_end(&::sStrips);
++}
++
++bool OceanSphere::loadPoints() const {
++    GxbWaterPoint* pTo = gxb_water_points(mAllNum);
++    if (pTo == nullptr) {
++        return false;
++    }
++
++    for (s32 i = 0; i < mAllNum; i++, pTo++) {
++        OceanSpherePoint* pPoint = mAll[i];
++        pPoint->updatePos(mRadius, mWaveTime1, mWaveTime2);
++        pTo->x = pPoint->mPos.x;
++        pTo->y = pPoint->mPos.y;
++        pTo->z = pPoint->mPos.z;
++        pTo->more = gxb_water_normal(pPoint->mNormal.x, pPoint->mNormal.y, pPoint->mNormal.z);
++        pTo->s = pPoint->mTexCoord.x;
++        pTo->t = pPoint->mTexCoord.y;
++    }
++
++    return true;
++}
++#else
+ void OceanSphere::initDisplayList() {
+     MR::ProhibitSchedulerAndInterrupts prohibit(false);
+     u32 sizeFace = ::calcDisplayListSize(mPointCount, 0x1C);
+@@ -337,6 +381,7 @@ void OceanSphere::initDisplayList() {
+     mDispListBackLen = obj.ptr - obj.start;
+     DCStoreRange(mDispListBack, sizeBack);
+ }
++#endif
+ 
+ void OceanSphere::control() {
+     mIsCameraInside = false;
+@@ -352,12 +397,14 @@ void OceanSphere::control() {
+     mWaveTime1 += -0.1f;
+     mWaveTime2 += -0.1f;
+ 
++#ifndef GXB_PORT  // once a picture, in loadPoints
+     if (!mAlwaysUseRealDrawing && MR::calcDistanceToPlayer(this) > 10000.0f) {
+         mUseDisplayList = true;
+     } else {
+         mUseDisplayList = false;
+         updatePoints();
+     }
++#endif
+ 
+     const f32 add = 0.0008f;
+     const f32 sub = -0.0008f;
+@@ -576,6 +623,12 @@ void OceanSphere::draw() const {
+         return;
+     }
+ 
++#ifdef GXB_PORT
++    if (!loadPoints()) {
++        return;
++    }
++#endif
++
+     if (mIsStartPosCamera && !mIsCameraInside) {
+         loadMaterialBack();
+ 
+@@ -636,6 +689,10 @@ void OceanSphere::loadMaterialFace() const {
+     GXSetNumTexGens(2);
+     GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+     GXSetTexCoordGen2(GX_TEXCOORD1, GX_TG_MTX3x4, GX_TG_TEX1, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
++#ifdef GXB_PORT
++    gxb_water_coord(0, 0, 1.0f, 1.0f, mTexOffs0X, mTexOffs0Y);
++    gxb_water_coord(1, 1, 1.0f, 1.0f, mTexOffs1X, mTexOffs1Y);
++#endif
+     mWaterTex->load(GX_TEXMAP0);
+     GXSetNumIndStages(0);
+     GXSetNumTevStages(4);
+@@ -715,6 +772,13 @@ void OceanSphere::loadMaterialBack() const {
+ void OceanSphere::drawSphere(bool useEnvMap, bool useGD) const {
+     const OceanSpherePoint* pPoint;
+ 
++#ifdef GXB_PORT
++    if (!useGD) {
++        gxb_water_draw(GXB_WATER_NORMAL, mStrips, mStripsNum);
++        return;
++    }
++#endif
++
+     for (s32 i = 0; i < mPointCount - 1; i++) {
+         ::beginDrawPolygon(i, mPointCount, useGD);
+         sendVertex(getPlanePointLeftUpper(i, i), useEnvMap, useGD);
+@@ -807,6 +871,15 @@ void OceanSphere::drawSphere(bool useEnvMap, bool useGD) const {
+ }
+ 
+ void OceanSphere::sendVertex(const OceanSpherePoint* pPoint, bool useEnvMap, bool useGD) const {
++#ifdef GXB_PORT
++    OceanSpherePoint* pNew = const_cast< OceanSpherePoint* >(pPoint);
++    if (pNew->mIndex < 0) {
++        OceanSphere* pThis = const_cast< OceanSphere* >(this);
++        pNew->mIndex = pThis->mAllNum;
++        pThis->mAll[pThis->mAllNum++] = pNew;
++    }
++    gxb_water_index(&::sStrips, pPoint->mIndex);
++#else
+     if (useGD) {
+         f32 posX, posY, posZ;
+         posX = pPoint->mPos.x;
+@@ -852,4 +925,5 @@ void OceanSphere::sendVertex(const OceanSpherePoint* pPoint, bool useEnvMap, boo
+             GXTexCoord2f32(mTexOffs1X + u1, mTexOffs1Y + v1);
+         }
+     }
++#endif
+ }

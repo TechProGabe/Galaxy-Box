@@ -235,6 +235,27 @@ void off() {
     printf("  no words for the GPU, no memory\n");
 }
 
+/* The setting. What the game does with it is a line in SceneFunction::executeDrawImageEffect, which this test can't run */
+void setting() {
+    Machine m;
+    m.show(), scene();
+    const Image before = m.look();
+    g_effect('s', 15), g_effect('b', 15);
+    const uint64_t words = m.c.put;
+    gxb_bloom = 2;
+    g_simple(), g_bloom_before();
+    GXFlush();
+    CHECK(m.c.put == words && nv2a::most.copies_bytes == 0);
+    gxb_bloom = 1;
+    Cost from = m.so_far();
+    g_bloom_before();
+    CHECK(m.so_far().passes == from.passes);
+    g_bloom_after();
+    under_budget("BloomEffect, simple", m.so_far() - from, 1.5);
+    gxb_bloom = 0;
+    CHECK(brightest(m.look(), before) > 30);
+}
+
 /* All at once, twice over: the pool has room, and gives nothing back early */
 void budget() {
     Machine m;
@@ -257,4 +278,4 @@ void budget() {
 
 } /* namespace */
 
-const FxTest kPostTests[] = {{"simple", simple}, {"bloom", bloom}, {"depth_of_field", depth_of_field}, {"trail", trail}, {"off", off}, {"post_budget", budget}, {nullptr, nullptr}};
+const FxTest kPostTests[] = {{"simple", simple}, {"bloom", bloom}, {"depth_of_field", depth_of_field}, {"trail", trail}, {"off", off}, {"setting", setting}, {"post_budget", budget}, {nullptr, nullptr}};

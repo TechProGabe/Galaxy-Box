@@ -1,0 +1,12 @@
+diff --git a/include/Game/Map/OceanBowl.hpp b/include/Game/Map/OceanBowl.hpp
+--- a/include/Game/Map/OceanBowl.hpp
++++ b/include/Game/Map/OceanBowl.hpp
+@@ -60,4 +60,8 @@ public:
+     /* 0xAB4 */ JUTTexture* mMaskTex;
+     /* 0xAB8 */ OceanBowlBloomDrawer* mBloomDrawer;
+     /* 0xABC */ bool mIsClipped;
++#ifdef GXB_PORT
++    bool loadPoints() const;  // into the vertex ring, where the waves have them now
++    static unsigned int sStrips[660], sStripsNum, sStrip[40], sStripNum;  // all and one of them, the same for every bowl
++#endif
+ };

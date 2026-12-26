@@ -1,7 +1,17 @@
 diff --git a/src/Game/Scene/SceneExecutor.cpp b/src/Game/Scene/SceneExecutor.cpp
 --- a/src/Game/Scene/SceneExecutor.cpp
 +++ b/src/Game/Scene/SceneExecutor.cpp
-@@ -230,7 +230,9 @@ void SceneFunction::executeDrawListOpa() {
+@@ -11,6 +11,9 @@
+ #include "Game/Util/DrawUtil.hpp"
+ #include "Game/Util/ScreenUtil.hpp"
+ #include <JSystem/J3DGraphBase/J3DSys.hpp>
++#ifdef GXB_PORT
++#include "gxb/post.h"
++#endif
+ 
+ void SceneFunction::movementStopSceneController() {
+     MR::getSceneObj< StopSceneController >(SceneObj_StopSceneController)->movement();
+@@ -230,7 +233,9 @@ void SceneFunction::executeDrawListOpa() {
      CategoryList::execute(MR::DrawType_KirairaChain);
      CategoryList::execute(MR::DrawType_WaterPlant);
      CategoryList::execute(MR::DrawType_BigBubbleGoal);
@@ -11,3 +21,15 @@ diff --git a/src/Game/Scene/SceneExecutor.cpp b/src/Game/Scene/SceneExecutor.cpp
      CategoryList::execute(MR::DrawType_AstroDomeOrbit);
      MR::loadLightPlayer();
      CategoryList::execute(MR::DrawType_Player);
+@@ -299,7 +304,11 @@ void SceneFunction::executeDrawAfterIndirect() {
+ }
+ 
+ void SceneFunction::executeDrawImageEffect() {
++#ifdef GXB_PORT
++    if (MR::isNormalBloomOn() && gxb_bloom != 2) {
++#else
+     if (MR::isNormalBloomOn()) {
++#endif
+         MR::reinitGX();
+         CategoryList::execute(MR::DrawType_BloomEffectPreDraw);
+ 
