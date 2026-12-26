@@ -1,0 +1,2 @@
+# Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
+# Card D05 fills this. docs/toolchain.md says how a stub is marked so that the check sees it.

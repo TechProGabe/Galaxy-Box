@@ -1,0 +1,16 @@
+# Exceptions to the checks. One per line: rule pattern [until=path] # reason
+# The rule is the word in [brackets] in the message. The pattern is a path, or library:function for the build
+# checks; * matches anything. With until=, the entry ends by itself once that path is in the repo.
+
+timing tests/splash/test_splash.cpp # a made-up CPU speed to draw on the loading screen, not a clock
+timing src/hw/clock.cpp # the one place for our own QueryPerformanceCounter and the CPU speed shown at boot (S02)
+binary port/pgo/galaxy.profdata # compiler profile: function names, hashes and counts (docs/performance.md)
+
+# Read in the disassembly: D3D times vertical blanks in cycles only to fill TimeUntilSwapVBlank and
+# TimeBetweenSwapVBlanks for a swap callback. When to flip is decided by counting blanks. Don't use those two fields.
+rdtsc libd3d8.lib:D3D::CMiniport::VBlank() # only fills swap callback times
+rdtsc libd3d8.lib:D3D::CMiniport::SoftwareMethod(unsignedlong) # only fills swap callback times
+
+# S02 replaces these. The entries end when its file is there, and then linking RXDK's versions fails.
+rdtsc libxapi.lib:_QueryPerformanceCounter@4 until=src/hw/clock.cpp # until S02 links our own
+rxdkclock libxapi.lib:_QueryPerformance*@4 until=src/hw/clock.cpp # until S02 links our own
