@@ -402,7 +402,7 @@ archives LayoutData Font
   font MessageFont26 MenuFont64 NumberFont PictureFont CinemaFont26
 
 archives ParticleData Effect
-  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain
+  effects TitleLogoLight{,B,C,D,E,F,G} StarPieceLight StarPieceBreak CoinCounterLight StarPointerTouch ScenarioSelectEffect Charge SlipUp WallSpark Damage StepOn SuperSpinDriverEnd BringBubble BringBubbleBreak WaterSplashRight WaterSplashLeft WaterSplashSRight WaterSplashSLeft SpinLightBurst ElectricDamage FireDamageSmoke BlueFireDamageSmoke SpinLight IceMarioSpinLight FireMarioSpinLight BeeMarioSpinLight BeeLuigiSpinLight Sweat CarryStartShort AirRecover Invincible Ice FireBallThrow Throw DieBuryBody DieBuryHand DieDeathMudBody DieDeathMudHand SpinLightConcentrate FooMarioHandGlowL FooMarioHandGlowR FooMarioBrakeLampL FooMarioBrakeLampR FooMarioEndL FooMarioEndR WallHit BarrierBound WaterBound IceWallJump CeilingCrash Coin PunchHit WaterRipple SwimWaitRipple SwimSpinLight DiveBubble SurfaceWave BodyBubble MouthBubble SeaSmoke Metamorphosis MetamorphosisEnd BeeFlowerPollen SkateL SkateR IceJumpLand Blur SpinRing Vanish LandRubber DieDarkMatter HopperMarioHipDropBlur HopperLuigiHipDropBlur HipDropBlur HipDropBlurLuigi GetAgain WaterColumnS PointerTouch PointerTouchManual StarWandHitMark InvalidHitMark
   # `AutoEffectInfo`. Layouts and models ask for theirs by group and unique name.
   table AutoEffectList.bcsv {GroupName,UniqueName,AnimName,ContinueAnimEnd,JointName,EffectName,ParentName}:s {OffsetX,OffsetY,OffsetZ}:f {StartFrame,EndFrame}:i {Affect,Follow}:s {ScaleValue,RateValue}:f {PrmColor,EnvColor}:s LightAffectValue:f DrawOrder:s
     | TitleLogo TitleLogoLight - - TitleLogo TitleLogoLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -485,6 +485,11 @@ archives ParticleData Effect
     | Mario HipDropBlur - - - HipDropBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario HipDropBlurLuigi - - - HipDropBlurLuigi - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared WaterColumnS - - - WaterColumnS - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared PointerTouch - - - PointerTouch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared PointerTouchManual - - - PointerTouchManual - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared StarWandHitMark - - - StarWandHitMark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | Shared InvalidHitMark - - - InvalidHitMark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
 archives StageData ObjNameTable
   table ObjNameTable.tbl en_name:s jp_name:s
     | Coin Coin
@@ -513,27 +518,94 @@ archives UsEnglish/MessageData Message
     > GalaxyNameShort_{EggStarGalaxy,Unknown,New}
 
 # The galaxies that `GalaxyCometScheduler` looks up at the end of the logo: `ScenarioDataParser` reads all of them.
+# It gets a galaxy's spelling from its zones; here each group has all of its names there.
 archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/CannonFleetGalaxyScenario CosmosGardenGalaxy/CosmosGardenGalaxyScenario EggStarGalaxy/EggStarGalaxyScenario FactoryGalaxy/FactoryGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
     | 2 Test 2 - Red 0 0 0
     | 3 Test 4 - Purple 0 0 0
   table ZoneList.bcsv ZoneName:s
-    | Test
+    | BattleShipGalaxy
+    | CannonFleetGalaxy
+    | CosmosGardenGalaxy
+    | EggStarGalaxy
+    | FactoryGalaxy
 archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario HoneyBeeKingdomGalaxy/HoneyBeeKingdomGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
     | 2 Test 2 - Red 0 0 0
     | 3 Test 4 - Purple 0 0 0
   table ZoneList.bcsv ZoneName:s
-    | Test
+    | HeavenlyBeachGalaxy
+    | HellProminenceGalaxy
+    | HoneyBeeKingdomGalaxy
+    | IceVolcanoGalaxy
+    | OceanPhantomCaveGalaxy
 archives StageData OceanRingGalaxy/OceanRingGalaxyScenario PhantomGalaxy/PhantomGalaxyScenario ReverseKingdomGalaxy/ReverseKingdomGalaxyScenario SandClockGalaxy/SandClockGalaxyScenario StarDustGalaxy/StarDustGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
     | 2 Test 2 - Red 0 0 0
     | 3 Test 4 - Purple 0 0 0
   table ZoneList.bcsv ZoneName:s
-    | Test
+    | OceanRingGalaxy
+    | PhantomGalaxy
+    | ReverseKingdomGalaxy
+    | SandClockGalaxy
+    | StarDustGalaxy
+
+# Those that `GameEventFlagTable` names: `GameDataAllGalaxyStorage` has one entry for each galaxy on the disc.
+archives StageData BeltConveyerExGalaxy/BeltConveyerExGalaxyScenario BreakDownPlanetGalaxy/BreakDownPlanetGalaxyScenario CocoonExGalaxy/CocoonExGalaxyScenario FlipPanelExGalaxy/FlipPanelExGalaxyScenario FloaterOtaKingGalaxy/FloaterOtaKingGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | BeltConveyerExGalaxy
+    | BreakDownPlanetGalaxy
+    | CocoonExGalaxy
+    | FlipPanelExGalaxy
+    | FloaterOtaKingGalaxy
+archives StageData HeavensDoorGalaxy/HeavensDoorGalaxyScenario HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario OceanFloaterLandGalaxy/OceanFloaterLandGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | HeavensDoorGalaxy
+    | HoneyBeeExGalaxy
+    | OceanFloaterLandGalaxy
+    | CubeBubbleExLv1Galaxy
+    | CubeBubbleExLv2Galaxy
+archives StageData DarkRoomGalaxy/DarkRoomGalaxyScenario FishTunnelGalaxy/FishTunnelGalaxyScenario KoopaBattleVs1Galaxy/KoopaBattleVs1GalaxyScenario KoopaBattleVs2Galaxy/KoopaBattleVs2GalaxyScenario KoopaBattleVs3Galaxy/KoopaBattleVs3GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | DarkRoomGalaxy
+    | FishTunnelGalaxy
+    | KoopaBattleVs1Galaxy
+    | KoopaBattleVs2Galaxy
+    | KoopaBattleVs3Galaxy
+archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | KoopaJrShipLv1Galaxy
+    | PeachCastleFinalGalaxy
+    | PeachCastleGardenGalaxy
+    | SkullSharkGalaxy
+    | SnowCapsuleGalaxy
+archives StageData SurfingLv1Galaxy/SurfingLv1GalaxyScenario SurfingLv2Galaxy/SurfingLv2GalaxyScenario TamakoroExLv1Galaxy/TamakoroExLv1GalaxyScenario TamakoroExLv2Galaxy/TamakoroExLv2GalaxyScenario TearDropGalaxy/TearDropGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | SurfingLv1Galaxy
+    | SurfingLv2Galaxy
+    | TamakoroExLv1Galaxy
+    | TamakoroExLv2Galaxy
+    | TearDropGalaxy
+archives StageData TeresaMario2DGalaxy/TeresaMario2DGalaxyScenario TransformationExGalaxy/TransformationExGalaxyScenario TriLegLv1Galaxy/TriLegLv1GalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | 1 Test 1 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | TeresaMario2DGalaxy
+    | TransformationExGalaxy
+    | TriLegLv1Galaxy
 
 # ---- Title screen and file select: scene Game, stage FileSelect ----
 
