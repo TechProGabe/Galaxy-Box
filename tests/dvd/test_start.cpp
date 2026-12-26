@@ -65,9 +65,9 @@ void hear() {
     const double left = tone(chip.left), right = tone(chip.right);
     GxbAudioStats stats;
     gxb_audio_stats(&stats);
-    printf("the title's music: %.2f Hz on the left, %.2f Hz on the right, and %u sounds\n", left, right, stats.started - 2);
+    printf("the title's music: %.2f Hz on the left, %.2f Hz on the right, then %u notes and sounds\n", left, right, stats.started - 2);
     if (fabs(left / 320.0 - 1.0) > 0.0006 || fabs(right / 480.0 - 1.0) > 0.0006) throw std::runtime_error("it should be 320 and 480 Hz");  // a cent
-    if (stats.started < 3 || stats.refused || stats.stuck) throw std::runtime_error("a voice is missing");
+    if (stats.started < 3 + 8 || stats.refused || stats.stuck) throw std::runtime_error("a voice is missing");
 }
 
 }  // namespace
@@ -116,6 +116,13 @@ int main(int argc, char** argv) {
             if (next == std::size(steps)) selecting = console.now;
         });
     }
+    // The file select's music has a second half with a rhythm (AudMultiBgm), which the made-up archive has not. It plays the sequence
+    // there: four notes and four drums, from two tracks.
+    console.observe("MR::startStageBGM(char const*, bool)", [&](Thread& t) {
+        const char other[] = "BGM_MADE_MELODY";
+        if (console.string(console.arg(t, 0)) != "MBGM_FILE_SELECT") return;
+        for (u32 i = 0; i < sizeof(other); ++i) console.store<u8>(console.arg(t, 0) + i, static_cast<u8>(other[i]));
+    });
     bool left = false;
     if (what == "quit") {
         console.replace("LogoScene::calcAnim()", [&](Script& s) { return s.call("gxbRemoteQuit()"); });
