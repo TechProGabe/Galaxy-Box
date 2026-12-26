@@ -16,7 +16,14 @@
 #include "gxb/mem.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
+#include "nv2a/device.h"
+#include "nv2a/gfx_test.h"
 #include "port/splash_simple.h"
+
+#ifndef GXB_GFX_TEST
+#define GXB_GFX_TEST 0
+#endif
+constexpr bool kDraws = GXB_GFX_TEST || GXB_START_GAME;  // the GX layer's driver runs, so it gets its buffers
 
 namespace {
 
@@ -67,7 +74,7 @@ bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best) {
 
 bool open_video() {
     gxb_log("video: cable %lu, standard %lu, dashboard flags %02lx", XGetAVPack(), XGetVideoStandard(), XGetVideoFlags());
-    // Direct3D's defaults, written out so the ledger can see them. G03 sets the real size.
+    // Direct3D's defaults, written out so the ledger can see them. nv2a::device_wanted() has the real size.
     // GXB_POOL("push", 512 * 1024)
     Direct3D_SetPushBufferSize(512 * 1024, 32 * 1024);
     IDirect3D8* d3d = Direct3DCreate8(D3D_SDK_VERSION);
@@ -85,6 +92,7 @@ bool open_video() {
     want.FullScreen_RefreshRateInHz = mode.RefreshRate;
     want.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_ONE;
     want.Flags = mode.Flags;
+    if (kDraws) gxb::nv2a::device_wanted(&want);
     // GXB_POOL("video", 2 * 640 * 480 * 4)
     HRESULT result = d3d->CreateDevice(0, D3DDEVTYPE_HAL, nullptr, D3DCREATE_HARDWARE_VERTEXPROCESSING, &want, &device);
     if (FAILED(result)) {
@@ -92,8 +100,8 @@ bool open_video() {
         device = nullptr;
         return false;
     }
-    gxb_mem_note("push", "push buffer", 512 * 1024);
-    gxb_mem_note("video", "two color buffers", 2 * 640 * 480 * 4);
+    gxb_mem_note("push", "push buffer", kDraws ? gxb::nv2a::kPushBytes : 512 * 1024);
+    gxb_mem_note("video", kDraws ? "two color buffers and depth" : "two color buffers", (kDraws ? 3 : 2) * 640 * 480 * 4);
     snprintf(video_text, sizeof video_text, "480%c %u Hz", mode.Flags & D3DPRESENTFLAG_PROGRESSIVE ? 'p' : 'i',
              mode.RefreshRate);
     refresh_hz = mode.RefreshRate;
@@ -217,6 +225,18 @@ void name_buttons(uint32_t held, char* out, size_t size) {
     HalReturnToFirmware(HalQuickRebootRoutine);  // only if the line above failed
 }
 
+// The graphics test asks once a frame how many pages to move by.
+int test_input() {
+    static uint32_t seen;
+    uint32_t held;
+    XINPUT_GAMEPAD state;
+    read_pad(held, state);
+    if ((held & PAD_QUIT) == PAD_QUIT) quit_to_dashboard("L + R + Back + Black");
+    uint32_t pressed = held & ~seen;
+    seen = held;
+    return pressed & (PAD_A | XINPUT_GAMEPAD_DPAD_RIGHT) ? 1 : pressed & XINPUT_GAMEPAD_DPAD_LEFT ? -1 : 0;
+}
+
 // The screen Gabe looks at. The bar fills once every 10 seconds by our clock, so a wrong clock can be seen with a watch.
 [[noreturn]] void live_screen() {
     char text[160];
@@ -322,6 +342,12 @@ static void run(void*) {
         gxb_mem_cache_test(device, gxb_time_ns);
         gxb_watchdog_loading(0);
     }
+    if (GXB_GFX_TEST) {  // after the cache test, which borrows the memory of the vertex ring
+        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
+        gxb_log_start_writer();
+        gxb::nv2a::test_run(test_input);
+        quit_to_dashboard("the graphics test could not start");
+    }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
     gxb_mem_report();
     gxb_log("boot steps done");
@@ -331,6 +357,7 @@ static void run(void*) {
         // 60 seconds after this the watchdog writes down where every thread is.
         gxb_watchdog_loading(1);
         gxb_log("starting the game");
+        gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_run_game_ctors();
         gxbGameMain();
         quit_to_dashboard("the game ended");

@@ -34,8 +34,9 @@ struct TestCell {            /* of the page drawn last: the left half; the right
 };
 const TestCell* test_cells(unsigned* count);
 
-/* gfx_test_loop.cpp, only on the console. next: called once a frame; returns 0, or the pages to move by */
-int test_run(void (*log)(const char* line), int (*next)());
+/* gfx_test_loop.cpp, only on the console. next: called once a frame; returns 0, or the pages to move by. Returns only if
+ * it can't start */
+void test_run(int (*next)());
 
 } /* namespace nv2a */
 } /* namespace gxb */

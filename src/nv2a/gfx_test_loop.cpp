@@ -5,6 +5,8 @@
 #include <stdio.h>
 
 #include "gxb/clock.h"
+#include "gxb/log.h"
+#include "gxb/mem.h"
 #include "nv2a/device.h"
 #include "nv2a/gfx_test.h"
 
@@ -24,14 +26,14 @@ unsigned tenths(uint32_t us, uint32_t frames) { return static_cast<unsigned>((us
 
 }  // namespace
 
-int test_run(void (*log)(const char* line), int (*next)()) {
-    if (!device_start(log, kTestCopies)) return 1;
-    // GXB_NOT_A_POOL: only in test builds, where no game is loaded. The game brings this block itself.
-    void* const fifo = VirtualAlloc(nullptr, gx::kFifoUsed + 64, MEM_COMMIT, PAGE_READWRITE);
+void test_run(int (*next)()) {
+    if (!device_start(kTestCopies)) return;
+    // The game isn't loaded in these builds, so the part of "frame" that it would use is free.
+    void* const fifo = gxb_mem_take_pages("frame", "test, as the FIFO", GXB_POOL("frame", gx::kFifoUsed + 64), GXB_MEM_CACHED);
     TestMemory m = {nullptr, 0, kTestMemory};
-    m.at = device_memory("the test's textures and meshes", m.bytes, &m.gpu);
-    if (!fifo || !m.at) return log_line("test: out of memory"), 1;
-    if (!test_load(m, fifo, gx::kFifoUsed + 64)) return log_line("test: kTestMemory is too small"), 1;
+    m.at = static_cast<uint8_t*>(gxb_mem_take("frame", "test pictures and meshes", GXB_POOL("frame", kTestMemory), 0, GXB_MEM_COMBINED));
+    m.gpu = gxb_gpu_address(m.at);
+    if (!test_load(m, fifo, gx::kFifoUsed + 64)) return log_line("test: kTestMemory is too small");
 
     char status[64] = "";
     Average now = {}, page_sum = {};
@@ -68,7 +70,7 @@ int test_run(void (*log)(const char* line), int (*next)()) {
         if (frames++ > 1) page_sum.add(last);        // the first ones include loading
         if (frames == 3) {
             log_line("test: what a hang would log, to see that it can:");
-            dump(log);
+            dump(gxb_log);
         }
         if (now.frames < 30) continue;
         const unsigned f = tenths(now.frame_us, now.frames), c = tenths(now.cpu_us, now.frames), w = tenths(now.wait_us, now.frames);

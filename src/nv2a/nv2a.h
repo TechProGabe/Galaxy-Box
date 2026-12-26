@@ -34,6 +34,7 @@ struct Gpu {
     void (*surfaces)(Surfaces* s);
     uint64_t (*now)();                    /* ns; about a microsecond a call, so never per draw */
     void (*relax)();                      /* between two looks at a fence: lets other threads run */
+    void (*sync)();                       /* gxb_mem_gpu_sync(): what the CPU wrote to memory is there for the GPU */
     uint32_t (*reg)(uint32_t offset);     /* a register of the chip, from its first */
     const uint32_t* push;                 /* the push buffer, only read by dump() */
     uint32_t push_gpu, push_bytes;
@@ -56,6 +57,10 @@ void start(const Config& c);
  * frame behind, so input is never older than that. */
 void present();
 
+/* Textures or meshes were written this very frame and are drawn before the next one. Without this they may be drawn with
+ * holes: the driver empties the CPU's caches only once a frame, before its first command. */
+void data_written();
+
 /* --- waits ------------------------------------------------------------------------------------- */
 enum Wait : uint8_t {
     WAIT_NONE,
@@ -75,6 +80,7 @@ struct Frame {
     uint32_t cpu_us;                      /* of that, not spent waiting */
     uint32_t wait_us[WAIT_KINDS];
     uint32_t waits;
+    uint32_t sync_us;                     /* emptying the CPU's caches; part of cpu_us */
     uint32_t push_bytes, ring_bytes;
     uint32_t draws, joined, vertices;
 };
@@ -85,6 +91,7 @@ struct Marks {                            /* the most seen since start() */
     uint32_t push_behind;                 /* bytes the GPU had not read when a frame was presented */
     uint32_t frame_us, cpu_us;
     uint32_t wait_us;                     /* one wait */
+    uint32_t sync_us;
     uint32_t copies_bytes;
 };
 extern Marks most;
@@ -95,11 +102,9 @@ enum { kReportFrames = 600 };
 void report();
 
 /* --- when the GPU hangs ------------------------------------------------------------------------- */
-/* For S01's watchdog and crash handler: the chip's status, what the driver was doing, and the push-buffer words around
- * the place the GPU has reached. No heap, no waiting, no Direct3D, 200 bytes of stack; safe before start(). A wait of
- * our own that lasts longer than kHangMs calls it once with the log. */
-enum { kHangMs = 3000 };
-void dump(void (*line)(const char* text));
+/* For the reports in src/hw/crash.cpp: the chip's status, what the driver was doing, and the push-buffer words around the
+ * place the GPU has reached. No heap, no lock, no waiting, no Direct3D, 200 bytes of stack; safe before start(). */
+void dump(void (*print)(const char* format, ...));
 
 /* --- tiled memory ------------------------------------------------------------------------------ */
 /* What the chip's registers say about a surface. */

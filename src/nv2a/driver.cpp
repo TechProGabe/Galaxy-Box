@@ -40,7 +40,7 @@ struct State {
     Noted noted[kNoted];
     uint32_t nnoted, unnoted, unnoted_us;
     uint32_t reported;        // frame number of the last report
-    bool hang_told;
+    bool synced;              // the GPU sees all that the CPU wrote before this frame
 } s;
 
 void wait_ended() {
@@ -59,23 +59,27 @@ void tell(const char* line) {
     if (config.log) config.log(line);
 }
 
-// Not Direct3D's BlockOnFence: it can't be given up on, so a hung GPU would leave no trace in the log.
+// Not Direct3D's BlockOnFence: it forgets all but the newest 64 fences, and returns at once for an older one.
 void wait_until_passed(uint32_t fence, Wait why) {
     const Gpu& g = config.gpu;
     if (!g.pending(fence)) return;
     g.kick();
     wait_began(why);
-    while (g.pending(fence)) {
-        g.relax();
-        if (s.hang_told || g.now() - s.wait_start < kHangMs * 1000000ull) continue;
-        s.hang_told = true;   // once: the GPU won't come back, and the watchdog ends the program
-        dump(tell);
-    }
+    while (g.pending(fence)) g.relax();   // for ever if the GPU hangs: the watchdog sees that no frame comes, and reports
     wait_ended();
 }
 
 // --- gx::Driver ------------------------------------------------------------------------------------
+// Before the first words of a frame, so before Direct3D can kick any of them.
+void sync() {
+    s.synced = true;
+    const uint64_t from = config.gpu.now();
+    config.gpu.sync();
+    s.now.sync_us += static_cast<uint32_t>((config.gpu.now() - from) / 1000);
+}
+
 uint32_t* room(uint32_t words) {
+    if (!s.synced) sync();
     s.room = config.gpu.begin(words);
     if (s.waiting != WAIT_NONE) wait_ended();
     return s.room;
@@ -129,6 +133,8 @@ void wait_began(Wait why) {
     s.wait_start = config.gpu.now();
     s.waiting = why;
 }
+
+void data_written() { s.synced = false; }
 
 void start(const Config& c) {
     config = c;
@@ -185,21 +191,22 @@ void present() {
     f.ring_bytes = g.ring_bytes - s.stats.ring_bytes;
     f.draws = g.draws - s.stats.draws, f.joined = g.joined - s.stats.joined, f.vertices = g.vertices - s.stats.vertices;
     raise(most.push_bytes, f.push_bytes), raise(most.ring_bytes, f.ring_bytes);
-    raise(most.frame_us, f.frame_us), raise(most.cpu_us, f.cpu_us);
+    raise(most.sync_us, f.sync_us), raise(most.frame_us, f.frame_us), raise(most.cpu_us, f.cpu_us);
     last = f;
     s.stats = g;
     s.frame_start = t;
     f = Frame{};
     f.number = last.number + 1;
+    s.synced = false;
     if (last.number - s.reported >= kReportFrames) report();
 }
 
 void report() {
     log_line("gpu: frame %u: most in a frame: push %u bytes, ring %u, cpu %u us, frame %u us; gpu behind by %u bytes, "
-             "longest wait %u us, copies hold %u",
+             "longest wait %u us, cache %u us, copies hold %u",
              static_cast<unsigned>(last.number), static_cast<unsigned>(most.push_bytes), static_cast<unsigned>(most.ring_bytes),
              static_cast<unsigned>(most.cpu_us), static_cast<unsigned>(most.frame_us), static_cast<unsigned>(most.push_behind),
-             static_cast<unsigned>(most.wait_us), static_cast<unsigned>(most.copies_bytes));
+             static_cast<unsigned>(most.wait_us), static_cast<unsigned>(most.sync_us), static_cast<unsigned>(most.copies_bytes));
     // Several waits a line: "wait: 1201 frame 312, 1202 fence 40" is frame number, reason, microseconds.
     char line[160];
     int used = 0;
@@ -242,9 +249,9 @@ struct Text {
 
 }  // namespace
 
-void dump(void (*line)(const char* text)) {
-    if (!line) return;
-    if (!s.started) return line("gpu: driver not started");
+void dump(void (*print)(const char* format, ...)) {
+    const auto line = [print](const char* text) { print("%s", text); };
+    if (!s.started) return line("[gpu] driver not started");
     const Gpu& g = config.gpu;
     static const struct { const char* name; uint32_t at; } regs[] = {
         {"put", 0x3240}, {"get", 0x3244}, {"dma state", 0x3228}, {"dma sub", 0x324C}, {"cache status", 0x3214},
@@ -252,25 +259,25 @@ void dump(void (*line)(const char* text)) {
         {"pgraph status", 0x400700}, {"trapped method", 0x400704}, {"trapped data", 0x400708}, {"scan-out", 0x600800}};
     {
         Text t;
-        t.add("gpu: frame ").dec(s.now.number).add(", draw ").dec(gx::gx_stats.draws - s.stats.draws);
+        t.add("[gpu] frame ").dec(s.now.number).add(", draw ").dec(gx::gx_stats.draws - s.stats.draws);
         t.add(", waiting for: ").add(kWaitName[s.waiting < WAIT_KINDS ? s.waiting : WAIT_NONE]);
         t.add(", fence ").hex(s.fence);
         line(t.end());
     }
     for (unsigned i = 0; i < sizeof regs / sizeof *regs;) {
         Text t;
-        t.add("gpu:");
+        t.add("[gpu]");
         for (unsigned k = 0; k < 4 && i < sizeof regs / sizeof *regs; k++, i++) t.add(" ").add(regs[i].name).add(" ").hex(g.reg(regs[i].at));
         line(t.end());
     }
     // Where the GPU reads now. It fetches ahead of what it executes, so the culprit is usually some words before.
     const uint32_t words = g.push_bytes / 4, get = (g.reg(0x3244) - g.push_gpu) / 4;
-    if (!g.push || !words || get >= words) return line("gpu: get is outside the push buffer");
+    if (!g.push || !words || get >= words) return line("[gpu] get is outside the push buffer");
     enum { BEFORE = 96, AFTER = 32, ROW = 8 };
     for (uint32_t i = 0; i < BEFORE + AFTER; i += ROW) {
         const uint32_t at = (get + words - BEFORE + i) % words;
         Text t;
-        t.add(i == BEFORE ? "gpu>" : "gpu ").hex(g.push_gpu + at * 4).add(":");
+        t.add(i == BEFORE ? "[gpu]>" : "[gpu] ").hex(g.push_gpu + at * 4).add(":");
         for (uint32_t k = 0; k < ROW; k++) t.add(" ").hex(g.push[(at + k) % words]);
         line(t.end());
     }

@@ -22,6 +22,7 @@ typedef void* PIMAGE_TLS_DIRECTORY_32;  // the SDK's next header uses this name 
 #include "gxb/report.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
+#include "nv2a/nv2a.h"
 
 #ifndef GXB_CRASH_TEST
 #define GXB_CRASH_TEST 0
@@ -280,6 +281,7 @@ void say_memory() {
     say("[memory] %lu KB total, %lu KB free, stacks %lu KB, pool %lu KB, cache %lu KB", stats.TotalPhysicalPages * 4,
         stats.AvailablePages * 4, stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
     gxb_mem_crash_lines(say);
+    gxb::nv2a::dump(say);
 }
 
 uint32_t crash_headline(char* out, uint32_t room) {

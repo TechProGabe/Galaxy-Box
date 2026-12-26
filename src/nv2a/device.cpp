@@ -12,6 +12,9 @@
 #include <xboxkrnl/xboxkrnl.h>
 
 #include "gxb/clock.h"
+#include "gxb/log.h"
+#include "gxb/mem.h"
+#include "gxb/watchdog.h"
 
 extern "C" void GXFlush(void);
 
@@ -22,9 +25,9 @@ bool tiled;
 
 namespace {
 
-constexpr uint32_t kPushBytes = 1024 * 1024, kKickBytes = 32 * 1024;
+constexpr uint32_t kKickBytes = 32 * 1024;
 constexpr uint32_t kRingBytes = gx::kRingSize;
-constexpr uint32_t kPhysical = 0x0FFFFFFF;   // the kernel maps all memory at 0x80000000, and again write-combined
+constexpr uint32_t kPhysical = 0x0FFFFFFF;
 
 uint32_t read_register(uint32_t offset) { return *reinterpret_cast<volatile uint32_t*>(0xFD000000u + offset); }
 
@@ -34,7 +37,10 @@ void end(uint32_t* p) { D3DDevice_EndPush(reinterpret_cast<DWORD*>(p)); }
 void kick() { D3DDevice_KickPushBuffer(); }
 uint32_t fence() { return D3DDevice_InsertFence(); }
 bool pending(uint32_t f) { return D3DDevice_IsFencePending(f) != FALSE; }
-void swap() { D3DDevice_Swap(0); }
+void swap() {
+    D3DDevice_Swap(0);
+    gxb_watchdog_frame();
+}
 uint64_t now() { return gxb_time_ns(); }
 void relax() {
     for (int i = 0; i < 32; i++) __asm__ volatile("pause");
@@ -66,11 +72,11 @@ void find_push_buffer(Gpu* g) {
     uint32_t* const p = begin(2);
     end(p);
     const uint32_t at = reinterpret_cast<uint32_t>(p), physical = at & kPhysical, page = physical & ~4095u;
-    const uint32_t left = MmQueryAllocationSize(reinterpret_cast<void*>(0x80000000u | page));
+    const uint32_t left = MmQueryAllocationSize(gxb_gpu_cached(page));
     if (!left || left > kPushBytes || page + left < kPushBytes) return log_line("gpu: push buffer not found; a hang dump will lack its words");
     g->push_gpu = page + left - kPushBytes;
     g->push_bytes = kPushBytes;
-    g->push = reinterpret_cast<const uint32_t*>((at & ~kPhysical) | g->push_gpu);
+    g->push = static_cast<const uint32_t*>(gxb_gpu_combined(g->push_gpu));
 }
 
 // Asks for the same tiles again, with the GPU idle
@@ -78,11 +84,11 @@ void set_tiles(const Surfaces& s) {
     const uint32_t front = surface_address(D3DDevice_GetBackBuffer2(-1));
     const uint32_t bytes = s.color_pitch * s.height, first = front && front < s.color ? front : s.color;
     D3DTILE color = {}, depth = {};
-    color.pMemory = reinterpret_cast<void*>(0x80000000u | first);
+    color.pMemory = gxb_gpu_cached(first);
     color.Size = front && (front + bytes == s.color || s.color + bytes == front) ? bytes * 2 : bytes;
     color.Pitch = s.color_pitch;
     depth.Flags = D3DTILE_FLAGS_ZBUFFER | D3DTILE_FLAGS_ZCOMPRESS | D3DTILE_FLAGS_Z32BITS;
-    depth.pMemory = reinterpret_cast<void*>(0x80000000u | s.depth);
+    depth.pMemory = gxb_gpu_cached(s.depth);
     depth.Size = s.depth_pitch * s.height;
     depth.Pitch = s.depth_pitch;
     D3DDevice_BlockUntilIdle();
@@ -93,16 +99,6 @@ void set_tiles(const Surfaces& s) {
 
 }  // namespace
 
-// SEAM S03: becomes a call of include/gxb/mem.h, with the same line names.
-uint8_t* device_memory(const char* what, uint32_t bytes, uint32_t* gpu) {
-    // GXB_POOL("frame.ring", 512 * 1024)
-    // GXB_POOL("copies", 1740 * 1024): at most; device_start's caller decides
-    void* const p = MmAllocateContiguousMemoryEx(bytes, 0, 0x03FFFFFF, 0x4000, PAGE_READWRITE | PAGE_WRITECOMBINE);
-    if (!p) return log_line("gpu: no memory for %s, %u bytes", what, static_cast<unsigned>(bytes)), nullptr;
-    *gpu = MmGetPhysicalAddress(p);
-    return static_cast<uint8_t*>(p);
-}
-
 void device_wanted(D3DPRESENT_PARAMETERS* want) {
     // GXB_POOL("push", 1024 * 1024)
     Direct3D_SetPushBufferSize(kPushBytes, kKickBytes);
@@ -112,9 +108,9 @@ void device_wanted(D3DPRESENT_PARAMETERS* want) {
     want->AutoDepthStencilFormat = D3DFMT_LIN_D24S8;
 }
 
-bool device_start(void (*log)(const char* line), uint32_t copies_bytes) {
+bool device_start(uint32_t copies_bytes) {
     Config c = {};
-    c.log = log;
+    c.log = [](const char* line) { gxb_log("%s", line); };
     config = c;
     D3DSurface* const back = D3DDevice_GetBackBuffer2(0);
     D3DSurface* const depth = D3DDevice_GetDepthStencilSurface2();
@@ -124,11 +120,12 @@ bool device_start(void (*log)(const char* line), uint32_t copies_bytes) {
     surface_address(back), depth_address = surface_address(depth);
 
     c.ring_bytes = kRingBytes;
-    c.ring = device_memory("the vertex ring", c.ring_bytes, &c.ring_gpu);
-    if (!c.ring) return false;
-    if (copies_bytes > kCopiesMost) copies_bytes = kCopiesMost;
-    if (copies_bytes) c.copies = device_memory("screen copies", copies_bytes, &c.copies_gpu);
-    if (c.copies) c.copies_bytes = copies_bytes;
+    c.ring = static_cast<uint8_t*>(gxb_mem_take("frame.ring", "vertex ring", GXB_POOL("frame.ring", kRingBytes), 0x4000, GXB_MEM_COMBINED));
+    c.ring_gpu = gxb_gpu_address(c.ring);
+    if (copies_bytes) {
+        c.copies = static_cast<uint8_t*>(gxb_mem_take("copies", "screen copies", copies_bytes, 0x4000, GXB_MEM_COMBINED));   // GXB_POOL("copies", 1740 * 1024) at most
+        c.copies_gpu = gxb_gpu_address(c.copies), c.copies_bytes = copies_bytes;
+    }
 
     Surfaces s;
     surfaces(&s);
@@ -146,7 +143,7 @@ bool device_start(void (*log)(const char* line), uint32_t copies_bytes) {
     D3DDevice_BeginVisibilityTest();
     D3DDevice_EndVisibilityTest(0);
     D3DDevice_SetWaitCallback(on_wait);
-    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, read_register, nullptr, 0, 0};
+    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0};
     find_push_buffer(&c.gpu);
     start(c);
     return true;
