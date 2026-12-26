@@ -562,4 +562,5 @@ Scenes are those of `--scenes`, the same file `pack` takes. Without one, everyth
 
 "Samples" lists every bank and wave file with its converted bytes, number of waves and longest wave. "Samples of a stage against memory" adds them up for each stage and scenario, with Mario and
 with Luigi, and says whether all of it fits at once ([audio.md](audio.md#samples-of-a-scene-a04)). Which banks a stage loads is in `prep/core/src/census/stages.txt`; `tests/audio` compares that list
-with what the game's own code loads. Only the command line has the census. It watches the converters and changes nothing in them, so packs are the same with and without it.
+with what the game's own code loads. "Banks of instruments" lists what the console's check
+of a bank (`src/sdk/ax/check.cpp`) would stumble over: the field, its place and size, and how far it leads behind the bank's end. Only the command line has the census. It watches the converters and changes nothing in them, so packs are the same with and without it.

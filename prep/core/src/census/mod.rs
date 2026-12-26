@@ -10,6 +10,7 @@
 //! It does not stop at the first file that fails: every error is collected with its path, also inside archives. One
 //! file is held at a time (an archive with everything in it), never the disc.
 
+mod bank;
 mod bend;
 mod report;
 mod sound;
