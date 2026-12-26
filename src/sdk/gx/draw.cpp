@@ -1736,6 +1736,10 @@ uint32_t draw_fence() {
 
 bool gx_passed(uint32_t fence) { return !hw.drv || hw.drv->passed(fence); }
 
+void gx_data_written() {
+    if (hw.drv && hw.drv->data_written) hw.drv->data_written();
+}
+
 LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence) {
     if (hw.inside) return LET_GO_BUSY;
     for (unsigned i = changed.n; i--;)

@@ -23,6 +23,11 @@
 
 using namespace gxb::save;
 
+extern "C" {
+bool gxb_save_busy(void);
+void gxb_save_off(void);
+}
+
 namespace {
 
 bool loud;
@@ -383,6 +388,41 @@ void words() {
     language = 1;
 }
 
+std::string on_the_drive() {
+    disk->mark();
+    std::string all;
+    for (int copy = 0; copy < 4; ++copy) {
+        for (const unsigned sector : disk->sectors_of(file(copy))) all.append(reinterpret_cast<const char*>(disk->platter(sector)), 512);
+    }
+    return all;
+}
+
+// A stage came from the list of stages. Last, because there is no way back.
+void switched_off() {
+    new_drive("saves that are switched off");
+    again();
+    until(nullptr);
+    save(50);
+    disk->delay_us = 100;
+    game_set(51);
+    game_save(0);
+    while (!gxb_save_busy()) frame();
+    gxb_save_off();  // waits for what is under way
+    CHECK(!gxb_save_busy());
+    disk->delay_us = 0;
+    const std::string before = on_the_drive();
+    const long clusters = disk->free_clusters();
+    until(nullptr);
+    CHECK(game_result() == 2);
+    save(52);
+    save(53);
+    CHECK(on_the_drive() == before && disk->free_clusters() == clusters);
+    again();
+    until(nullptr);  // whole, and read as always
+    const unsigned value = loaded();
+    CHECK(value == 50 || value == 51);
+}
+
 }  // namespace
 
 extern "C" {
@@ -433,6 +473,7 @@ int main(int count, char** words_given) {
     broken();
     newer();
     words();
+    switched_off();
     printf("game: %ld checks\n", checks);
     fflush(stdout);
     _Exit(0);  // the other threads never end

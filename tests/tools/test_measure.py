@@ -39,6 +39,9 @@ print("log [mem] id=free owner=x")
 heap("-", "stationed.gddr", 1000, 900)
 print("stage 2 AGalaxy"), print("stage 0 BGalaxy"), print("stage 0 FileSelect")
 print("note 3 a method nobody knows")
+print("by - stationed.napa made 5000 3 Fonts::init(int, int)"), print("by - scene.napa made 7 1 Early::init()")
+print("by now stationed.napa made 5001 4 Late::init()"), print("by now scene.napa asked 1234 2 operator new(unsigned int)")
+print("by now scene.napa made 2345 6 Kuribo::init(JMapInfoIter const&)")
 print("pool now size=20 peak=7 count=2 full_size=10 full_peak=6 name=hit sensors")
 def failed(text):
     print("failed 1.234 s: " + text.replace("\\n", "|"))
@@ -103,7 +106,16 @@ class Case(unittest.TestCase):
         self.assertRegex(report, r"hit sensors +20 +7  6 of 10, one of 2\n")
         self.assertIn("3 times: a method nobody knows", report)
         self.assertNotIn("failed:", report)
-        self.assertEqual(sorted(p.name for p in (self.out / "AGalaxy-2").iterdir()), ["boot.log", "last-not-plain.png", "last.png", "report.txt", "result.json"])
+        self.assertEqual(sorted(p.name for p in (self.out / "AGalaxy-2").iterdir()), ["boot.log", "callers.txt", "last-not-plain.png", "last.png", "report.txt", "result.json"])
+
+    def test_who_has_the_memory(self):
+        """The stationed heaps after the start, the others at the end of a scene or of the run."""
+        self.measure("good", "AGalaxy")
+        text = (self.out / "AGalaxy" / "callers.txt").read_text(encoding="utf-8")
+        self.assertRegex(text, r"== stationed\.napa, after the start, by what the scene was making ==\n.*\n +5,000 +3  Fonts::init\(int, int\)\n")
+        self.assertRegex(text, r"== scene\.napa, at the end of the run, by what the scene was making ==\n.*\n +2,345 +6  Kuribo::init\(JMapInfoIter const&\)\n")
+        self.assertRegex(text, r"by the function that asked for the memory ==\n.*\n +1,234 +2  operator new")
+        self.assertNotRegex(text, "Early|Late")
 
     def test_too_little_memory(self):
         code, printed = self.measure("memory", "AGalaxy")

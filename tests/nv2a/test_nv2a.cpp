@@ -182,7 +182,7 @@ void frames() {
     const uint32_t before = t.c.syncs;
     g.draw(GX_TRIANGLES, 6), GXFlush();
     CHECK(t.c.syncs == before);
-    nv2a::data_written();
+    gxb::gx::gx_data_written();
     g.draw(GX_TRIANGLES, 6), GXFlush();
     CHECK(t.c.syncs == before + 1);
     t.end();

@@ -69,6 +69,7 @@ struct Driver {
 
     /* --- may be NULL --- */
     void (*let_go)(const void* start, uint32_t bytes); /* the game's memory there is about to be freed: forget its copies */
+    void (*data_written)();                            /* gx_data_written() */
     bool (*peek)(uint16_t x, uint16_t y, uint32_t* depth24, uint32_t* argb);
     /* Runs f on converted texels in place: an indirect texture's are written once in the form that the GPU bends with.
      * It has to see to it that the GPU reads the new ones. Without it nothing is bent */
@@ -158,6 +159,11 @@ void gx_set_shell(uint32_t gpu, float length);
 enum LetGo { LET_GO_FREE, LET_GO_WAIT, LET_GO_BUSY };
 LetGo gx_let_go(const void* start, uint32_t bytes, uint32_t gpu, uint32_t* fence);
 bool gx_passed(uint32_t fence);
+
+/* Textures or meshes were written in the middle of a picture that shows them. The CPU's cache is written back only once a picture, before its
+ * first draw: without this call the GPU reads old memory in places (docs/renderer.md). What only the CPU reads needs none:
+ * display lists, matrices and the game's vertex arrays. */
+void gx_data_written();
 
 /* --- counters and the census --- */
 struct Stats {

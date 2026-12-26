@@ -78,6 +78,7 @@ uint32_t direct[kLineCount];  // on this line itself
 uint32_t peak[kLineCount];
 bool in_arena[kLineCount];
 uint32_t machine_peak;
+bool peaks_by_scene;
 
 void* arena_low[2];
 void* arena_high[2];
@@ -402,6 +403,9 @@ void gxb_mem_scene_end(const char* name) {
 }
 
 void gxb_mem_scene_freed(void) {
+    for (int i = 0; peaks_by_scene && i < kLineCount; ++i) {
+        if (in_arena[i]) peak[i] = 0;  // what is in use counts again right below
+    }
     uint32_t kept = all_in_use();
     say("[mem] change=%u freed=%u kept=%u scene=%s", number(++changes),
         number(before_change > kept ? before_change - kept : 0), number(kept), scene);
@@ -416,6 +420,21 @@ void gxb_mem_watch(const char* id, void* heap, void* start, void (*read)(void*, 
     }
     misuse(id, "has no place left in the table of heaps");
 }
+
+int gxb_mem_heap_at(int index, const char** id, uint32_t* size, uint32_t* used, uint32_t* most) {
+    for (const Heap& slot : heaps) {
+        if (!slot.heap || index--) continue;
+        uint32_t free = 0;
+        slot.read(slot.heap, size, &free);
+        *id = kLines[slot.line].id;
+        *used = in_use(slot.line);
+        *most = peak[slot.line];
+        return 1;
+    }
+    return 0;
+}
+
+void gxb_mem_peaks_by_scene(void) { peaks_by_scene = true; }
 
 void gxb_mem_unwatch(void* heap) {
     for (Heap& slot : heaps) {

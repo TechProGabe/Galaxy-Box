@@ -17,6 +17,7 @@
 #include "gxb/video.h"
 #include "gxb/watchdog.h"
 #include "hw/video.h"
+#include "port/stage_list.h"
 #include "sdk/wpad/remote.h"
 
 extern "C" {
@@ -93,10 +94,16 @@ bool wanted;
 
 void between() {
     gxb_shaders_picture();
+#if GXB_DEVELOPER
+    gxb_stage_list_between(&kGame);
+#endif
     wanted = gxb_options_wanted() || wanted;
     if (!wanted || gxb_save_busy()) return;  // during a save it opens when the save has ended
     wanted = false;
     gxb_options_hold(&kGame);
+#if GXB_DEVELOPER
+    gxb_stage_list_held();
+#endif
     gxb_video_borders();
 }
 
@@ -111,5 +118,8 @@ extern "C" void gxb_options_install_game() {
     gxb_shaders_writer([] { SetEvent(work); });
     gxb::remote_hooks.buttons = gxb_options_watch;
     gxb_frame_between(between);
+#if GXB_DEVELOPER
+    gxb_stage_list_install();
+#endif
 }
 #endif

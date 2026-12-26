@@ -162,7 +162,7 @@ struct Console : Machine {
         s.call("gxb_mem_hold");
         s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
-        if (files.count("script.txt")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
+        if (has("gxb_autopad_start")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
         if (files.count("prof.txt")) s.call("gxb_prof_start");
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
         const u32 screen = s.room(12);
