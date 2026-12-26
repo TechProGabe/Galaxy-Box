@@ -14,6 +14,7 @@
 #include "gxb/frame.h"
 #include "gxb/log.h"
 #include "gxb/mem.h"
+#include "gxb/options.h"
 #include "gxb/pack.h"
 #include "gxb/pad.h"
 #include "gxb/settings.h"
@@ -117,6 +118,32 @@ namespace {
     gxb_leave_game();
 }
 
+// --- the options screen over the loading screen (src/port/options/). The game's own thread doesn't exist yet, so saving
+// here is fine ---
+void options_poll(gxb::OptionsInput* input) {
+    gxb_pad_poll();
+    if (gxb_pad_quit()) quit_to_dashboard("L + R + Back + Black");
+    gxb_options_read_pads(input);
+}
+
+void options_picture(const gxb::Options* options) {
+    const gxb::video::Picture picture = gxb::video::begin();
+    gxb::options_draw(picture.pixels, 640, 480, picture.pitch, *options);
+    gxb::video::show();
+}
+
+void options_wait() {
+    device->BlockUntilVerticalBlank();
+    gxb_watchdog_frame();
+}
+
+void options_stop_rumble() {
+    for (int i = 0; i < GXB_PADS; ++i) gxb_pad_rumble(i, 0);
+}
+
+const GxbOptionsHost kOptions = {options_poll, options_picture, options_wait, time_ms, options_stop_rumble,
+                                 [] { gxb_settings_save(); }, nullptr, [] { quit_to_dashboard("the options screen"); }};
+
 // The graphics test asks once a frame how many pages to move by.
 int test_input() {
     static uint32_t seen;
@@ -137,6 +164,13 @@ int test_input() {
         gxb_pad_poll();
         const uint32_t held = gxb_pad_any();
         if (gxb_pad_quit()) quit_to_dashboard("L + R + Back + Black");
+        gxb_options_watch(held);
+        if (gxb_options_wanted()) {
+            const uint32_t from = time_ms();
+            gxb_options_hold(&kOptions);
+            start += time_ms() - from;  // the clock check below doesn't count this
+            continue;
+        }
 #if GXB_CRASH_TEST
         // Hold WHITE and press another button.
         static const uint32_t tests[] = {GXB_PAD_A, GXB_PAD_B, GXB_PAD_X, GXB_PAD_Y, GXB_PAD_BLACK, GXB_PAD_START, GXB_PAD_UP,
@@ -160,7 +194,7 @@ int test_input() {
         if (!found) {
             snprintf(text, sizeof text, "PLUG IN A CONTROLLER");
         } else if (!used) {
-            snprintf(text, sizeof text, "IT WORKS. PRESS ANY BUTTON.\nX RUMBLES, L+R+BACK+BLACK QUITS");
+            snprintf(text, sizeof text, "PRESS ANY BUTTON. BACK: OPTIONS\nX RUMBLES, L+R+BACK+BLACK QUITS");
         }
         uint32_t passed = time_ms() - start;
         screen.progress = static_cast<int32_t>(passed % 10000 / 10);
