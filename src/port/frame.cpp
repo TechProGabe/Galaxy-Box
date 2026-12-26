@@ -61,8 +61,9 @@ void write_report(uint64_t now) {
     const uint64_t lost = frames.pacer.lost_ns();
     const uint32_t tenths = static_cast<uint32_t>((now - frames.reported) / 100000000u);
     // "undrawn" are the doubled steps: another one followed before the next picture.
-    gxb_log("frame: %u.%u s: %u pictures, %u steps, %u undrawn, %u pictures late, %u ms not made up for; slowest %u.%u ms; waited "
-            "%u ms for the GPU, %u ms for the vertical blank; on screen for 1, 2, 3, 4+ blanks: %u, %u, %u, %u",
+    // One line of the log holds 256 bytes with the time.
+    gxb_log("frame: %u.%u s, %u pictures, %u steps (%u undrawn), %u late, %u ms lost, slowest %u.%u ms, waited %u ms for GPU, "
+            "%u ms for blank, stood 1-4 blanks: %u %u %u %u",
             static_cast<unsigned>(tenths / 10), static_cast<unsigned>(tenths % 10), static_cast<unsigned>(r.pictures),
             static_cast<unsigned>(r.steps), static_cast<unsigned>(r.steps - r.pictures), static_cast<unsigned>(r.many),
             static_cast<unsigned>((lost - frames.lost_ns) / 1000000u), static_cast<unsigned>(r.slowest_us / 1000),
