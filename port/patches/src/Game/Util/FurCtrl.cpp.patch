@@ -1,0 +1,26 @@
+diff --git a/src/Game/Util/FurCtrl.cpp b/src/Game/Util/FurCtrl.cpp
+--- a/src/Game/Util/FurCtrl.cpp
++++ b/src/Game/Util/FurCtrl.cpp
+@@ -18,6 +18,9 @@
+ #include <cmath>
+ #include <cstdio>
+ #include <cstring>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ FurMulti* FurBank::check(J3DModelData* pModelData, u32 layer) {
+     for (u32 i = 0; i < mCount; i++) {
+@@ -130,7 +133,12 @@ void FurCtrl::drawFur() {
+     mDrawer->setupMaterial(&mDynamicParam);
+ 
+     if (mDrawer->mMixFog) {
++#ifdef GXB_PORT
++        const u32 steps = gxb_frame_last_steps();
++        mDrawer->mMixFog -= mDrawer->mMixFog < steps ? mDrawer->mMixFog : steps;
++#else
+         mDrawer->mMixFog--;
++#endif
+     }
+ 
+     J3DShape* pShape = pModelData->getShapeNodePointer(mShapeIndex);

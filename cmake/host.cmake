@@ -18,6 +18,7 @@ set(GXB_HOST_SHARED)
 set(GXB_HOST_REPLACED
   src/hw/main.cpp=src/host/main.cpp  # with files.cpp, log.cpp, pools.cpp for its log, clock and memory
   src/hw/clock.cpp=src/host/log.cpp
+  src/hw/video.cpp=src/sdk/vi/host_display.cpp
   src/hw/mem.cpp=src/host/pools.cpp
   src/hw/mem_cache_test.cpp=none
   src/hw/pack.cpp=src/host/pack.cpp

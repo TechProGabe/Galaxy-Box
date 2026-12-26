@@ -1,0 +1,13 @@
+diff --git a/src/Game/System/GameSystemSceneController.cpp b/src/Game/System/GameSystemSceneController.cpp
+--- a/src/Game/System/GameSystemSceneController.cpp
++++ b/src/Game/System/GameSystemSceneController.cpp
+@@ -324,6 +324,9 @@ void GameSystemSceneController::exeNormal() {
+ }
+ 
+ void GameSystemSceneController::exeWaitDrawDoneScene() {
++#ifdef GXB_PORT
++    GXDrawDone();  // the other steps of this picture don't end with one
++#endif
+     const Nerve* pNerve;
+ 
+     if (isCurrentNerve(GET_NERVE(GameSystemSceneController, GameSystemSceneControllerWaitDrawDoneScene))) {

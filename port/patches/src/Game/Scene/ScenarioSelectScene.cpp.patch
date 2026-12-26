@@ -1,0 +1,15 @@
+diff --git a/src/Game/Scene/ScenarioSelectScene.cpp b/src/Game/Scene/ScenarioSelectScene.cpp
+--- a/src/Game/Scene/ScenarioSelectScene.cpp
++++ b/src/Game/Scene/ScenarioSelectScene.cpp
+@@ -120,6 +120,11 @@ void ScenarioSelectScene::calcViewAndEntry() {
+         setupCameraMtx();
+         j3dSys.mDrawBuffer[0] = _20;
+         j3dSys.mDrawBuffer[1] = _24;
++#ifdef GXB_PORT
++        // draw() empties them, but there can be several steps before the next one
++        _20->frameInit();
++        _24->frameInit();
++#endif
+         mScenarioLayout->calcViewAndEntryStarModel();
+         OSUnlockMutex(&MR::MutexHolder< 0 >::sMutex);
+     }

@@ -42,7 +42,9 @@ void swap() {
     gxb_watchdog_frame();
 }
 uint64_t now() { return gxb_time_ns(); }
+void (*rest)();
 void relax() {
+    if (rest) return rest();
     for (int i = 0; i < 32; i++) __asm__ volatile("pause");
     SwitchToThread();
 }
@@ -148,6 +150,8 @@ bool device_start(uint32_t copies_bytes) {
     start(c);
     return true;
 }
+
+void device_rest(void (*fn)()) { rest = fn; }
 
 void query_begin() {
     GXFlush();

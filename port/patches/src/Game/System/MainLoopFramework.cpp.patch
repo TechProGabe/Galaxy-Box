@@ -1,0 +1,53 @@
+diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFramework.cpp
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -10,6 +10,9 @@
+ #include <JSystem/JUtility/JUTXfb.hpp>
+ #include <revolution/gx/GXRegs.h>
+ #include <runtime.h>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ MainLoopFramework* MainLoopFramework::sManager;
+ 
+@@ -176,8 +179,12 @@ void MainLoopFramework::copyXfb_triple() {
+             mPreRenderCallback();
+         }
+         prepareCopyDisp();
++#ifdef GXB_PORT
++        GXFlush();  // endFrame() shows it: until then the screen can be captured
++#else
+         GXCopyDisp(pXfbMgr->getDrawingXfb(), GX_FALSE);
+         GXPixModeSync();
++#endif
+     }
+ }
+ 
+@@ -210,7 +217,11 @@ void MainLoopFramework::endGX() {
+ }
+ 
+ void MainLoopFramework::waitForRetrace() {
++#ifdef GXB_PORT
++    gxb_frame_wait();
++#else
+     ::waitForTick(mTickDuration, mRetraceCount);
++#endif
+     JUTVideo::getManager()->waitRetraceIfNeed();
+ }
+ 
+@@ -280,8 +291,14 @@ void MainLoopFramework::endFrame() {
+             GXFlush();
+             break;
+         case 3:
++#ifdef GXB_PORT
++            if (xfb->mDrawingXfbIndex >= 0) {
++                gxb_frame_show(xfb->getDrawingXfb());
++            }
++#else
+             ::waitDrawDoneAndSetAlarm();
+             GXFlush();
++#endif
+             break;
+         }
+     }

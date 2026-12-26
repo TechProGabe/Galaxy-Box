@@ -37,24 +37,6 @@ NANDOpen
 NANDRead
 NANDWrite
 
-# S08: video
-VIConfigure
-VIEnableDimming
-VIFlush
-VIGetCurrentFrameBuffer
-VIGetDTVStatus
-VIGetDimmingCount
-VIGetNextFrameBuffer
-VIGetRetraceCount
-VIGetTvFormat
-VIInit
-VISetBlack
-VISetNextFrameBuffer
-VISetPostRetraceCallback
-VISetPreRetraceCallback
-VISetTrapFilter
-VIWaitForRetrace
-
 # G07: texture palettes
 TPLBind
 TPLGet
