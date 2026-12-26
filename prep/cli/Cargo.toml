@@ -9,3 +9,8 @@ publish.workspace = true
 
 [dependencies]
 gxprep-core = { path = "../core" }
+
+# For the test that a disc gives the same pack here and on the page.
+[dev-dependencies]
+gxfixture = { path = "../../tests/fixtures/gen" }
+gxprep-web = { path = "../web" }

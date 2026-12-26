@@ -51,6 +51,15 @@ function gxprep(mib) {
   expected[mib] = { files: Object.fromEntries(files), root: /^root (\w{40})$/m.exec(said)[1] };
 }
 
+// The dumps themselves, by gxprep: the pack of their files.
+function gxprepOfDumps() {
+  for (const [name, more] of [["disc.rvz", []], ["disc.iso", ["--key", disc("test.key")]], ["extracted", []]]) {
+    const out = join(work, `gxprep's pack of ${name}`);
+    execFileSync(GXB_PREP, ["pack", "--unchecked", ...more, "--part-mib", "1", disc(name), out]);
+    samePack(Object.fromEntries(readdirSync(out).map((part) => [part, readFileSync(join(out, part))])), 1);
+  }
+}
+
 before(async () => {
   const html = readFileSync(GXB_PAGE, "utf8");
   testPage = makeTestPage(html, "test page.html");
@@ -60,6 +69,8 @@ before(async () => {
   assert.ok(Object.keys(expected[1].files).length > 2);
   browser = await chromium.launch();
 });
+
+test("gxprep makes the same pack of a dump as of its files", gxprepOfDumps);
 
 after(async () => {
   await browser?.close();

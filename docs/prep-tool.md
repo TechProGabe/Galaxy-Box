@@ -43,7 +43,7 @@ wherever the repo is; `tests/web/run.py` builds it in two folders and compares. 
 WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
 
 - **Workers**: one reader, and up to four converters. The reader opens the dump, checks it, sends files out and puts the results into the pack in the planned order,
-  so the pack doesn't depend on which converter is first. It is the pack that `gxprep pack` makes of a folder with the disc's files and
+  so the pack doesn't depend on which converter is first. It is the pack that `gxprep pack` makes of the same dump, or of a folder with the disc's files and
   `main.dol`, byte for byte. The tests compare without `main.dol`, because its converter takes only the real one.
 - **Memory**: the dump is read in 1 MiB slices. While building, at most 64 MiB is on its way, or one file if that is bigger, plus 16 MiB waiting to be saved.
   A converter that grew past 96 MiB starts afresh. Used buffers are given back at once (`src/discard.js`): the browser itself waits too long.
@@ -299,8 +299,16 @@ Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_ST
 
 ### Command line
 
-`gxprep pack <folder> <out folder>`, `list`, `verify` and `root`; `gxprep help` has the options. `verify` names each damaged chunk and
-the files in it. `pack --raw` stores files unconverted, for test packs: without it, a file that no converter claims is an error.
+`gxprep pack [--key <file>] <dump> <out folder>`, `list`, `verify` and `root`; `gxprep help` has the options. `verify` names each damaged
+chunk and the files in it.
+
+`pack` takes the dumps that `check` takes, makes the same checks first, and then the page's pack to the byte: what goes in, in which order,
+and what is left out is `prep/core/src/plan.rs`, for both. Files are read from the dump one at a time, and nothing is unpacked to the drive.
+Memory is about twice the biggest file: 212 MB for a made-up disc of 410 MB with a movie of 90 MB in it.
+It refuses an out folder that has a pack in it. With `--replace` the old pack goes once the new one is complete, so until then both need room.
+
+It also takes a plain folder with the disc's files and `main.dol`, which it can't check. `pack --raw` stores such a folder unconverted, for test
+packs: without it, a file that no converter claims is an error.
 
 ## Xbox ISO
 

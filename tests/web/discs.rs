@@ -9,7 +9,9 @@ use std::path::Path;
 use gxprep_core::conv::Companions;
 use gxprep_core::disc::{validate, Folder as _, Input, Key, Target};
 use gxprep_core::pack::sha1::{hex, sha1};
-use gxprep_web::steps::{self, Source};
+use gxprep_core::pack::SceneList;
+use gxprep_core::plan::{self, Planned, Source};
+use gxprep_web::steps;
 
 #[allow(dead_code)]
 #[path = "../../prep/core/src/disc/crypt.rs"]
@@ -279,24 +281,25 @@ fn discs() {
     // Only that there is no list of files yet, and not even that once there is one: it doesn't fit this disc.
     assert_eq!(notes.len(), 1, "{notes:?}");
     // A real disc's program goes through its converter too. That one takes only the real program, so here it says no.
-    let plan = steps::plan(&disc, true).unwrap().files;
-    assert!(plan.windows(2).all(|w| w[0].0 < w[1].0));
-    assert!(plan.contains(&("main.dol".into(), Source::Program)));
+    let scenes = SceneList::default();
+    let plan = plan::plan(&disc, true, &scenes).unwrap().files;
+    assert!(plan.windows(2).all(|w| w[0].path < w[1].path));
+    let program = plan.iter().find(|f| f.source == Source::Program).unwrap();
+    assert_eq!(program.path, "main.dol");
     let error = steps::convert("main.dol", &made.dol, None, &mut |_| Ok(())).unwrap_err();
     assert!(error.starts_with("main.dol: program: "), "{error}");
 
-    let plan = steps::plan(&disc, false).unwrap();
-    assert_eq!(plan.skipped, ["opening.bnr"]);
+    let plan = plan::plan(&disc, false, &scenes).unwrap();
+    assert_eq!(plan.skipped, [("opening.bnr".into(), "Wii Menu banner")]);
     assert_eq!(plan.files.len(), made.files.len() - 1);
     let mut companions = Companions::default();
     let mut with_companion = Vec::new();
-    for (n, (path, source)) in plan.files.iter().enumerate() {
+    for (n, Planned { path, source, .. }) in plan.files.iter().enumerate() {
         let &Source::File(i) = source else {
             panic!("{path}");
         };
-        let mut data = vec![0; disc.files()[i].size as usize];
-        disc.read_file(i, 0, &mut data).unwrap();
-        let companion = steps::companion(&mut companions, &plan.files, n, &mut disc).unwrap();
+        let data = plan::whole(&mut disc, i).unwrap();
+        let companion = plan::companion(&mut companions, &plan.files, n, &mut disc).unwrap();
         if companion.is_some() {
             with_companion.push(path.as_str());
         }
@@ -311,8 +314,12 @@ fn discs() {
     let waves = ["audiores/waves/made1_0.aw", "audiores/waves/made2_0.aw"];
     assert_eq!(with_companion, waves);
     // Without the archive, both names are in the message.
-    let alone = [(waves[0].to_string(), Source::File(0))];
-    let missing = steps::companion(&mut Companions::default(), &alone, 0, &mut disc);
+    let alone = [Planned {
+        path: waves[0].into(),
+        source: Source::File(0),
+        scene: 0,
+    }];
+    let missing = plan::companion(&mut Companions::default(), &alone, 0, &mut disc);
     let missing = missing.unwrap_err();
     assert_eq!(
         missing,
