@@ -549,7 +549,7 @@ The script reads the sources with our patches in. "No body found" and "much less
 purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not something Petari lacks.
 
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 33 look, 327 unknown, 148 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 34 look, 326 unknown, 148 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -558,6 +558,7 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | ElectricRailMoving.cpp | look | 7,244 | matches no version; much less source than machine code: `updatePointPos` |
+| BrightObj.cpp | look | 5,444 | matches no version; 1 function with no body found: `checkVisible` |
 | StarPiece.cpp | unknown | 15,184 | matches no version |
 | NormalMapBase.cpp | unknown | 13,796 | matches no version |
 | SuperSpinDriver.cpp | unknown | 12,540 | matches no version |
@@ -572,7 +573,6 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | Sandstorm.cpp | unknown | 6,640 | matches no version |
 | SpinningBox.cpp | unknown | 6,328 | matches no version |
 | SpiderThread.cpp | unknown | 5,712 | matches no version |
-| BrightObj.cpp | unknown | 5,444 | matches no version |
 | ItemBubble.cpp | unknown | 4,356 | matches no version |
 | RailMoveObj.cpp | unknown | 4,092 | matches no version |
 | AstroMapObj.cpp | unknown | 3,988 | matches no version |

@@ -25,6 +25,7 @@ HEAD, MAGIC = 256, b"GXBPROF1 "  # include/gxb/prof.h
 NOBODY, UNREADABLE, LATE, NAME, END = range(5)
 GAME = "main"  # the thread that runs the game's steps and draws
 TICK = 0.001
+JUMP = "(on the way into the kernel)"  # one of the linker's jumps to a kernel function. The map can't say which
 
 
 class Profile:
@@ -77,6 +78,8 @@ def function_of(symbols, sample):
     if address is None:
         return "(place not readable)", ""
     found = symbols.find(address) if address else None
+    if address and not found and symbols.jumps[0] <= address < symbols.jumps[1]:
+        return JUMP, ""
     name, source = (found[1], found[2]) if found else ("(not in the map)" if address else "(caller not found)", "")
     return (f"kernel, for {name}" if kernel else name), source
 

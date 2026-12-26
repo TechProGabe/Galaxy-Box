@@ -121,6 +121,7 @@ changes nothing but the shares.
   What the screen or the GPU wakes isn't bound to the clock.
 - Inlined functions: they count for the one they went into, as in `sym.py`. `--inside NAME` shows where in it, in steps of 16 bytes.
 - The caller of kernel code is a guess, the first return address on the stack ("kernel, for ...").
+- "(on the way into the kernel)" is one of the linker's jumps to a kernel function, one instruction each. The map doesn't name them: 1 of 10,956 samples in the test.
 - Threads that `gxb_crash_guard` doesn't know count as nobody, like the idle loop.
 - Why something is slow. A wait for memory or for the GPU's registers looks like work.
 

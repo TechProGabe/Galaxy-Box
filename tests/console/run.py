@@ -331,8 +331,18 @@ def main():
             symbols = sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
             names = {prof.function_of(symbols, sample)[0] for sample in profile.samples if sample[1] == prof.GAME}
             print(f"the profiler in the stage: {len(profile.samples)} samples, {len(names)} functions in the game's own thread")
-            if difference or len(names) < 50 or "(not in the map)" in names or sym.check_build(profile.build, symbols):
-                problems.append("the profiler changed the game, or found too few functions: " + str(difference))
+            if difference:
+                problems.append(f"the profiler changed the game: {difference}")
+            if len(names) < 50:
+                problems.append(f"the profiler found only {len(names)} functions")
+            problems += sym.check_build(profile.build, symbols)
+            nowhere = sorted({hex(s[3]) for s in profile.samples if "not in the map" in prof.function_of(symbols, s)[0]})
+            if nowhere:
+                problems.append(f"the profiler has samples from where the map has nothing: {', '.join(nowhere[:8])}")
+            jumps = sum(prof.function_of(symbols, sample)[0] == prof.JUMP for sample in profile.samples)
+            print(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
+            if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
+                problems.append("that is more than such jumps can take, or something else is behind the last function")
         else:
             print("NOT RUN: a stage. Only a developer build can start there: GXB_DEVELOPER=1 python3 tools/build.py")
     for problem in problems:

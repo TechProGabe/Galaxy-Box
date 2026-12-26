@@ -100,6 +100,13 @@ class Prof(unittest.TestCase):
         self.assertEqual(self.run_it(b"something else")[0], 1)
         self.assertEqual(self.run_it(file([]))[0], 0)
 
+    def test_jumps_to_the_kernel(self):
+        """Behind the last function of .text, where the map has no line. Elsewhere a place without a function stays one."""
+        data = file([*NAMES, *[sample(MAIN, 0x13FFA)] * 3, sample(MAIN, 0x15000), *END])
+        out = self.run_it(data)[1]
+        self.assertRegex(out, r"75\.0% .*  \(on the way into the kernel\)")
+        self.assertRegex(out, r"25\.0% .*  \(not in the map\)")
+
     def test_wrong_map(self):
         data = file([*self.WORDS, *END], build="1.2.2 0123456789 release")
         code, out, err = self.run_it(data)
