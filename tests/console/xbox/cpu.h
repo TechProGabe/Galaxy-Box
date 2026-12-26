@@ -3,8 +3,8 @@
 // The Xbox's CPU, as far as our program uses it: a plain interpreter for 32-bit x86 with x87 and SSE (card S06). For tests on a
 // computer that can't run such code itself. It is slow and simple on purpose, about 100 million instructions a second.
 //
-// Doubles are rounded to 53 bits after every x87 operation, which is what the port sets the console to. Not here: MMX, 64-bit x87
-// precision, exceptions, and anything that no code of ours has. An unknown instruction stops with its bytes.
+// Doubles are rounded to 53 bits after every x87 operation, which is what the port sets the console to. Of MMX there is what the movies use.
+// Not here: 64-bit x87 precision, exceptions, and anything that no code of ours has. An unknown instruction stops with its bytes.
 #pragma once
 
 #include <math.h>
@@ -68,6 +68,8 @@ struct Cpu {
     u16 fcw = 0x037F, fsw = 0;
     u32 mxcsr = 0x1F80;
     Vector x[8] = {};
+    u64 mm[8] = {};
+    bool mmx = false;  // since the last emms. The console keeps mm in the x87's registers, so nothing of that may run meanwhile
 
     static bool is_register_of_chip(u32 at) { return at >> 24 == 0xFD; }
     template <class T> T load(u32 at) const {
@@ -213,6 +215,7 @@ struct Cpu {
     template <class T> void multiply_wide(T b, bool is_signed);
     void escape_0f(u8 prefix);
     void sse(u8 op, u8 prefix);
+    void simd64(u8 op);  // MMX
     void x87(u8 op);
     void save_floats();
     void load_floats();

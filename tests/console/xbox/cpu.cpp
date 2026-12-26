@@ -252,7 +252,12 @@ void Cpu::save_floats() {
     to[4] = 0xFF;
     memcpy(to + 24, &mxcsr, 4);
     for (int i = 0; i < 8; ++i) {
-        store_80(to + 32 + 16 * i, fp(i));
+        if (mmx) {  // a number whose exponent is all ones, as the CPU writes it
+            memcpy(to + 32 + 16 * i, &mm[i], 8);
+            memset(to + 40 + 16 * i, 0xFF, 2);
+        } else {
+            store_80(to + 32 + 16 * i, fp(i));
+        }
         memcpy(to + 160 + 16 * i, &x[i], 16);
     }
 }
@@ -262,13 +267,17 @@ void Cpu::load_floats() {
     memcpy(&fsw, from + 2, 2);
     top = fsw >> 11 & 7;
     memcpy(&mxcsr, from + 24, 4);
+    mmx = true;
+    for (int i = 0; i < 8; ++i) mmx &= from[40 + 16 * i] == 0xFF && from[41 + 16 * i] == 0xFF;
     for (int i = 0; i < 8; ++i) {
-        fp(i) = load_80(from + 32 + 16 * i);
+        if (mmx) memcpy(&mm[i], from + 32 + 16 * i, 8);
+        else fp(i) = load_80(from + 32 + 16 * i);
         memcpy(&x[i], from + 160 + 16 * i, 16);
     }
 }
 
 void Cpu::x87(u8 op) {
+    if (mmx) throw Fault(name(instruction_start) + " uses the x87 while MMX has its registers: emms is missing");
     modrm();
     const u32 at = ea;
     if (!is_register) {
@@ -562,6 +571,49 @@ void Cpu::sse(u8 op, u8 prefix) {
     unknown(instruction_start);
 }
 
+// What src/sdk/thp/picture.cpp has, and the same with memory
+void Cpu::simd64(u8 op) {
+    if (op == 0x77) return void(mmx = false);
+    modrm();
+    mmx = true;
+    switch (op) {
+        case 0x2D: {
+            const u64 v = is_register ? x[rm].q[0] : load<u64>(ea);
+            float f[2];
+            memcpy(f, &v, sizeof f);
+            const int how = mxcsr >> 13 & 3;
+            mm[reg] = u64{static_cast<u32>(to_s32(f[1], how))} << 32 | static_cast<u32>(to_s32(f[0], how));
+            return;
+        }
+        case 0x67:
+        case 0x6B: {
+            const u64 from[2] = {mm[reg], is_register ? mm[rm] : load<u64>(ea)};
+            u64 out = 0;
+            if (op == 0x67) {
+                for (int i = 0; i < 8; ++i) {
+                    const s32 v = static_cast<s16>(from[i / 4] >> (i % 4 * 16));
+                    out |= u64{static_cast<u8>(v < 0 ? 0 : v > 255 ? 255 : v)} << (i * 8);
+                }
+            } else {
+                for (int i = 0; i < 4; ++i) {
+                    const s32 v = static_cast<s32>(from[i / 2] >> (i % 2 * 32));
+                    out |= u64{static_cast<u16>(v < -32768 ? -32768 : v > 32767 ? 32767 : v)} << (i * 16);
+                }
+            }
+            mm[reg] = out;
+            return;
+        }
+        case 0x6E: mm[reg] = get_rm<u32>(); return;
+        case 0x7E: return set_rm<u32>(static_cast<u32>(mm[reg]));
+        case 0x6F: mm[reg] = is_register ? mm[rm] : load<u64>(ea); return;
+        case 0x7F:
+            if (is_register) mm[rm] = mm[reg];
+            else store<u64>(ea, mm[reg]);
+            return;
+    }
+    unknown(instruction_start);
+}
+
 void Cpu::escape_0f(u8 prefix) {
     const u8 op = fetch<u8>();
     if ((op & 0xF0) == 0x80) {
@@ -701,6 +753,7 @@ void Cpu::escape_0f(u8 prefix) {
         }
         case 0x0B: throw Fault(text("ud2 at %08x: code that can't be reached was", instruction_start));
     }
+    if (!prefix && (op == 0x2D || op == 0x67 || op == 0x6B || op == 0x6E || op == 0x6F || op == 0x77 || op == 0x7E || op == 0x7F)) return simd64(op);
     if ((op >= 0x10 && op <= 0x17) || (op >= 0x28 && op <= 0x2F) || (op >= 0x50 && op <= 0x5F) || op == 0xC2 || op == 0xC6) {
         return sse(op, prefix);
     }
