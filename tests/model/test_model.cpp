@@ -525,7 +525,7 @@ void broken() {
         while (t.joints.size() < joints) t.joints.push_back({{}, (int)t.joints.size() - 1, {}});
         return t;
     };
-    own("deep.bdl", write(chain(250)));  /* the disc's deepest has more than 64 levels */
+    own("deep.bdl", write(chain(150)));  /* the disc's deepest has 127 levels */
     Model odd = snake(m, 2, false);
     if (odd.envelopes.size() % 2 == 0) odd.joints.push_back({{}, 0, {}}), odd.envelopes.push_back({{{(int)odd.joints.size() - 1, 0.5f}, {0, 0.5f}}});
     own("odd.bdl", write(odd));
@@ -557,7 +557,7 @@ void broken() {
         return true;
     };
     for (const Converted& c : all) if (!run(c)) printf("%s: %s\n", c.name.c_str(), stopped.c_str()), rec::fail("a good file is refused");
-    const Written too_deep = write(chain(300));
+    const Written too_deep = write(chain(170));
     CHECK(!run({"too deep.bdl", {too_deep.file, {}, too_deep.vertices, too_deep.commands}}) && stopped.find("INF1") != std::string::npos);
     int rounds = 0;
     for (int i = 0; i < 12000; i++, rounds++) {

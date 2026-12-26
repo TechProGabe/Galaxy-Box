@@ -22,7 +22,7 @@
 namespace {
 
 constexpr char kFile[] = "D:\\script.txt";
-constexpr int kLines = 200, kPlaces = 16;
+constexpr int kLines = 160, kPlaces = 16;
 
 pad_script::Script<kLines> script;
 char text[8192];

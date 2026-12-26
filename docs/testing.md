@@ -81,7 +81,7 @@ lines wait with it. Buttons:
 ### Developer builds
 
 `GXB_DEVELOPER=1 python3 tools/build.py` makes a program that plays `D:\script.txt`, the folder of `default.xbe`, when it finds one. At most 8 KB and
-200 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
+160 lines. The same file does the same on a console, in xemu and in `play.py`, which gives its script to a developer build this way. Without the
 file, the program is like a normal one.
 
 - **The script is controller 1.** The real one can only quit: L, R, BACK and BLACK together. The log has `[script]` lines: places, stages, mistakes.

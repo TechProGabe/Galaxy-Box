@@ -268,8 +268,9 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
 void hierarchy(const Block& b, const uint32_t counts[3]) {
     // J3D's functions call themselves for each level, on a thread with 64 KB of stack when a scene is built. Measured on the made-up console:
     // 36 bytes a level in makeHierarchy(), 136 in recursiveCalc() (44 and 160 in a debug build). Joints beside each other cost nothing: the
-    // compiler makes a jump of that call. The Wii has no limit; the disc's deepest model needs more than 64 levels.
-    constexpr uint32_t kDepth = 256, kMost = 4096;
+    // compiler makes a jump of that call. The Wii has no limit. The disc's deepest model has 127 levels, the
+    // next one 58.
+    constexpr uint32_t kDepth = 160, kMost = 4096;
     uint8_t seen[3][kMost / 8];
     __builtin_memset(seen, 0, sizeof seen);
     uint32_t p = b.table(0x14, 1, 4, "hierarchy"), level = 0, placed[3] = {};
