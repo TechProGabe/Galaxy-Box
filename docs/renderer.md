@@ -34,6 +34,62 @@ in the title's save folder and prebuilt on the next loading screen, so there is 
 overscan. Widescreen works as on the Wii: the same 640 pixels stretched, with a wider camera and layout. The game
 has this built in, so set its own 16:9 switch from the Xbox's setting.
 
+## TEV to combiners
+
+`src/gx/tev/`. Fill a `State`, `canonicalize()` it, look up `hash()`, and `compile()` when it is new. The result is 1 to 4 passes with
+the raw combiner words, which texture and coordinate each unit binds, where each constant comes from (`load_const()` per draw), and
+the pass's blend, depth, alpha test and write masks in GX's own numbers.
+
+**How stages are saved.** Color and alpha are scheduled separately. Unused results are dropped, so an opaque material pays nothing for
+alpha. Copies cost nothing. A product feeding a sum joins it, and two lone products share a stage. With fog off, the last
+`a*(1-c) + b*c + d` moves into the final combiner, which does exactly that for free.
+
+**How passes are split.** Only when one doesn't fit. The final color is followed back through stages that just add or multiply:
+
+| material | passes after the first | limit |
+|---|---|---|
+| opaque | frame buffer times a number or a color, plus the rest | depth is EQUAL after the first pass, so alpha-tested pixels stay out |
+| `SRCALPHA` or `ONE` blending, subtract | each adds its share with destination `ONE` | sums that clamp in GX come out too bright, and are flagged |
+| other blends, or the last stages subtract, bias, scale or compare | none | plain fallback with an error code |
+
+`overlap` is set where a split draw goes wrong if it overlaps itself: anything blended or without depth writes.
+
+**What isn't exact** gets reason bits (`why`) and a worst case (`max_error`, in 1/255 steps):
+
+| reason | hardware limit |
+|---|---|
+| rounding adds up | results are 8 bits plus a sign, rounded once more than GX does; about one step per multiplying stage, so 3 in a row can exceed 2 |
+| leaves -1..1 | combiner registers stop there, TEV's reach -4..4 |
+| 8-bit wrap | GX cuts signed inputs to 8 bits, combiners clamp them |
+| compare on computed | one step of rounding can flip it. Compares on textures, colors and constants are exact |
+| alpha test pair | the NV2A has one alpha test. Pairs that amount to one test are exact |
+| clamp, fog across passes | the frame buffer clamps later than GX would; fog can't follow a multiplying pass exactly |
+| indirect | ignored here; those materials need their own version (below) |
+
+The rounding reason is a worst-case bound, not a visible fault: don't paint those pink.
+
+**Constants have no sign**, so the state says for each TEV register whether its value is positive, negative or mixed
+(`State::reg`). Mixed costs one step of precision. The tracker must set this from the real values.
+
+**Fog** has its own final combiner words, from `fog_words()`, and expects FOG.a = 1 for no fog.
+
+**Measured with software models on made-up states** (`tests/tev/run.py`, seed 1, 5,000 states a group). The mix is a guess until the census:
+
+| | exact | approximate | of those, rounding only | fallback | more than one pass |
+|---|---|---|---|---|---|
+| realistic, 1 to 5 stages | 65.4% | 34.5% | 32.8% | 0.1% | 0.3% |
+| heavy, 6 to 10 stages, up to 8 textures | 9.4% | 75.8% | 66.1% | 14.7% | 25.1% |
+
+Of the realistic states flagged for rounding only, 96% stayed within 2/255 on every pixel tried; the worst was 5. Heavy states fall back mostly
+because they read more than 4 textures and end in a stage that can't be split.
+
+**Not checked on a console.** The combiner model follows the OpenGL extension for this unit and xemu's source. Unknown on hardware:
+exact step size and rounding, whether 0.5 is exact in the mux test that compares depend on, and writing to T0-T3, V0 and V1 as spare registers.
+`run.py --float` runs the model without rounding, as xemu does.
+
+**Census:** one state per line, the hex of `gxb::tev::State` (`tev.h`), then how often it was seen and a name:
+`python3 tests/tev/run.py --states FILE --list`. `tests/tev/materials.txt` is an example. Multiplicities weight the counts.
+
 ## Effects that need their own version
 
 | effect | files | approach |
