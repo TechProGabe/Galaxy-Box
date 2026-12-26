@@ -190,6 +190,7 @@ Skin skin;
 
 // In units of a layout: 608 across and 456 down, y goes up, the middle is 0. All inside the borders that a TV may hide.
 constexpr f32 kWide = 520.0f, kHigh = 388.0f, kEdge = 222.0f;
+constexpr f32 kMark = 446.0f;  // of the marked row at first. Lit up, the game's button is some 50 units wider, which has to stay inside the frame
 constexpr f32 kTitleY = 158.0f, kFirstY = 116.0f, kStep = 33.0f, kHelpY = -108.0f, kLine = 21.0f, kHintY = -170.0f;
 constexpr int kFit = 7;
 struct Letters {
@@ -295,7 +296,9 @@ void draw_page(Page& page, const gxb::Options& options, int first, int count, f3
         while (*help == ' ') ++help;
     }
     page.line(-kEdge, y, 0, kSmall, kGrey, gxb_settings_problems() ? "settings.ini repaired: see the log" : when);
-    page.line(kEdge, kHintY, 2, kSmall, kGrey, options.is_saving() ? "Saving" : "A  change     B  back");
+    const char* const hint = options.is_saving() ? "Saving" : "L R  page     A  change     B  back";
+    const f32 wide = page.width(kSmall, hint);
+    page.line(kEdge, kHintY, 2, {wide > 2.0f * kEdge ? kSmall.wide * 2.0f * kEdge / wide : kSmall.wide, kSmall.high}, kGrey, hint);
 }
 
 void start(const char* animation) {
@@ -415,7 +418,7 @@ void gxb_skin_draw() {
         if (nw4r::ut::DynamicCast<TextBox*>(pane)) pane->SetVisible(false);
     });
     stretch(skin.button, skin.box, skin.box_rest, window, centered(skin.rest), 0.0f,
-            kFirstY - static_cast<f32>(options.cursor() - first) * step, 2.0f * kEdge + 28.0f, step - 5.0f);
+            kFirstY - static_cast<f32>(options.cursor() - first) * step, kMark, step - 5.0f);
     skin.button->Draw(info);
     unstretch(skin.button, widths);
     show_all(skin.button);

@@ -241,6 +241,25 @@ static void pages() {
     CHECK(o.cursor() == before);
 }
 
+// Mario was running when Back was pressed: the stick, or the d-pad, moves nothing until it was at rest.
+static void held_at_the_start() {
+    for (const bool dpad : {false, true}) {
+        Options o;
+        o.open(false, dpad ? GXB_PAD_DOWN : 0);
+        const auto push = [&](float y) { return dpad ? frame(o, y ? GXB_PAD_DOWN : 0) : frame(o, 0, 0, y); };
+        for (int i = 0; i < 60; ++i) CHECK(push(-1) == OptionsEvent::kNone && o.cursor() == 0);
+        if (!dpad) {
+            for (int i = 0; i < 20; ++i) push(i & 1 ? -0.45f : -0.55f);  // still held, only less
+            CHECK(o.cursor() == 0);
+        }
+        CHECK(tap(o, GXB_PAD_R) == OptionsEvent::kNone && o.cursor() != 0);  // buttons do count
+        tap(o, GXB_PAD_L);
+        push(0);
+        push(-1);
+        CHECK(o.cursor() == 1);
+    }
+}
+
 static void repeats_and_stick() {
     gxb_settings_defaults();
     Options o;
@@ -393,6 +412,7 @@ int main(int argc, char** argv) {
     rows_and_values(false);
     rows_and_values(true);
     pages();
+    held_at_the_start();
     repeats_and_stick();
 #ifndef GXB_OPTIONS_ALL_ROWS
     loop();

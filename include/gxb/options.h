@@ -36,7 +36,7 @@ enum OptionsRow { kRowCheckFiles = GXB_SETTINGS, kRowDefaults, kRowQuit, kRowsMo
 
 class Options {
 public:
-    // `held`: what is down now, which counts for nothing until it was let go.
+    // `held`: what is down now, which counts for nothing until it was let go. The same goes for the sticks and the d-pad.
     void open(bool can_check_files, unsigned held);
     // Once a picture. Sets changed() when the screen looks different.
     OptionsEvent update(const OptionsInput& input, uint32_t now_ms);
@@ -62,6 +62,7 @@ private:
     int count_ = 0, cursor_ = 0, top_ = 0;
     unsigned before_ = 0;
     int direction_ = 0;
+    bool rested_ = false;  // stick and d-pad, once since it opened
     uint32_t repeat_at_ = 0;
     bool changed_ = false, asking_ = false, check_asked_ = false, saving_ = false;
 };

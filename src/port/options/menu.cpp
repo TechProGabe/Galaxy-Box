@@ -14,7 +14,7 @@ constexpr bool kAllRows = false;
 
 enum { kUp = 1, kDown, kLeft, kRight };
 constexpr uint32_t kRepeatFirstMs = 350, kRepeatMs = 100;
-constexpr float kPush = 0.5f;
+constexpr float kPush = 0.5f, kRest = 0.3f;  // well below, for a stick that is held at the edge of a push
 
 int direction(const OptionsInput& in) {
     if (in.held & GXB_PAD_UP) return kUp;
@@ -25,6 +25,10 @@ int direction(const OptionsInput& in) {
     if (ay >= kPush && ay >= ax) return in.y > 0 ? kUp : kDown;
     if (ax >= kPush) return in.x > 0 ? kRight : kLeft;
     return 0;
+}
+
+bool at_rest(const OptionsInput& in) {
+    return !(in.held & (GXB_PAD_UP | GXB_PAD_DOWN | GXB_PAD_LEFT | GXB_PAD_RIGHT)) && in.x * in.x + in.y * in.y < kRest * kRest;
 }
 
 }  // namespace
@@ -113,7 +117,8 @@ OptionsEvent Options::update(const OptionsInput& input, uint32_t now_ms) {
         // Not on the way to L + R + Back + Black.
         if (!(input.held & (GXB_PAD_L | GXB_PAD_R | GXB_PAD_BLACK))) return OptionsEvent::kClose;
     }
-    const int now = direction(input);
+    if (at_rest(input)) rested_ = true;
+    const int now = rested_ ? direction(input) : 0;  // Mario may have been running
     int step = 0;
     if (now != direction_) {
         direction_ = now;

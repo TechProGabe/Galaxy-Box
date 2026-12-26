@@ -165,6 +165,7 @@ both looks.
 | Pages | L and R |
 | Change | left and right stop at the ends; A goes round. A value takes effect as it changes |
 | Defaults, Quit | A twice |
+| Held while it opens | counts for nothing until it was let go: buttons, d-pad and stick |
 | Buttons | the screen waits until all are let go before the game goes on |
 | Drawing | `gxb::options_draw()` into a 640x480 buffer, with the loading screen's font |
 
