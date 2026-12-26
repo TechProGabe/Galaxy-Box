@@ -1,6 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The driver in src/nv2a against the chip model. run.py builds and runs this; each test can be named on the command line. */
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
 #include "../gx/generate.h"
 #include "chip.h"
 #include "nv2a/gfx_test.h"

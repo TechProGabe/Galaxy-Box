@@ -2,10 +2,13 @@
 //   crash_test                            runs the checks
 //   crash_test scan <code> <base> <stack> prints the calls found, as crash.cpp prints them; test_crash.py makes the files
 #include <math.h>
+#include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
