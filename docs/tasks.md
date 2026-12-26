@@ -25,7 +25,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **D06** | Load the three `main.dol` tables from the pack: `programdata/storyprogresstable.bcsv`, `powerstarnumtable.bcsv`, `errormessagearchive.arc` | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☑ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)), and `JMapInfo`'s `bool*` getter, which must read the column's own width | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
-| ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings. The pack has no `HomeButton2/`, `ModuleData/` or `MiiFaceDatabase.arc`: take them off `StationedFileInfo.cpp`'s list and out of the code that loads them | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
+| ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings. The pack has no `HomeButton2/`, `ModuleData/`, `LayoutData/HomeButton.arc` or `MiiFaceDatabase.arc`: take them off `StationedFileInfo.cpp`'s list and out of the code that loads them | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
 
 ## P. Prep tool
 
