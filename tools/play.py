@@ -44,7 +44,7 @@ def program(folder, sanitize=False):
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
-    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
+    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
                CONSOLE / "second.cpp", ROOT / "tests" / "audio" / "chip.cpp",
                *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
     flags = [cxx, "-std=c++20", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
@@ -87,6 +87,7 @@ class Played:
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
+        self.heaps = []  # (scene, id, {name: number}), with the option heaps=
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
 
 
@@ -133,6 +134,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "point":
                     seconds, name = rest.split()
                     result.points[name] = float(seconds)
+                elif kind == "heap":
+                    scene, name, *numbers = rest.split()
+                    result.heaps.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
                 elif kind == "methods":
                     result.methods = int(rest)
                 elif kind == "end":

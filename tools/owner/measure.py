@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Runs the game with your own pack on a made-up console on this computer, and writes down how much memory each heap needs and how it ended.
+
+  measure.py --pack FOLDER --out DIR title            from power-on to the title
+  measure.py --pack FOLDER --out DIR fileselect       to the file select
+  measure.py --pack FOLDER --out DIR EggStarGalaxy:2  into a stage, scenario 2 (without a number 1), and ten seconds of it
+  measure.py ... title fileselect AstroGalaxy         several, each in a run of its own. --jobs N at the same time
+  measure.py ... --build DIR                          the program of another branch: the folder with its default.xbe and default.map
+
+DIR/overview.txt has a line for each. DIR/<target>/ has report.txt, boot.log (what the console's log would have) and last.png, the last
+picture that the game drew. If the game's memory was too small, there is a second run with much more room than a console has, so that one
+sees what it would need: its files are in DIR/<target>/more-room/, and the report says which numbers are from there.
+
+report.txt has names, sizes, counts and the program's own messages. The pictures and boot.log are of your game: DIR can't be inside this
+repository. The pack is only read.
+
+It needs clang++ and a developer build: GXB_DEVELOPER=1 python3 tools/build.py. docs/memory.md, "Measured with the real files", says what
+the numbers mean, and what they can't show. SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import argparse
+import re
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import play  # noqa: E402
+
+HEAPS = ("stationed.napa", "stationed.gddr", "scene.napa", "scene.files", "scene.gddr", "audio.heap", "system.game_heap")
+PLACES = {"logo": "the logo", "file-select-loads": "the loading of the file select", "title": "the title", "title-end": "the title's end",
+          "file-select": "the file select", "FileSelect": "the file select's scene"}
+OUT_OF_MEMORY = re.compile(r"OUT OF MEMORY, (?P<what>.+?), FOR (?P<whom>.*?), ASKED (?P<asked>\d+) BYTES, (?P<room>.*), SCENE (?P<scene>\S+)")
+# What stands in the stack between somebody who wants memory and the message. The first other name is who asked
+PLUMBING = re.compile(r"gxb_fatal|gxb_mem_|out_of_memory|gxbHeap|snprintf|JUTWarning|HeapMemoryWatcher::memoryError|^JKR\w*Heap::|operator new|OSPanic")
+HANGS = ("nothing new for too long", "every thread waits", "this computer's time is up", "it takes too long")
+
+
+class Target:
+    def __init__(self, text):
+        self.text = text
+        self.folder = text.replace(":", "-")
+        if text == "title":
+            self.until, self.script = "title+2", ""
+        elif text == "fileselect":
+            self.until, self.script = "file-select+2", play.TO_FILE_SELECT
+        else:
+            self.until, self.script = "stage+10", play.stage_line(text)
+        self.script += play.SKIP_CHECK
+
+
+def functions(stack):
+    """The names in a stack, without places in them."""
+    rows = [re.sub(r"^[0-9a-f]{8} ", "", row.strip()) for row in stack]
+    return [re.sub(r"\+[0-9a-f]+$", "", row).lstrip("_") for row in rows if row]
+
+
+class Ending:
+    """How a run ended. kind: plays, memory, hang, refused, crash.."""
+    def __init__(self, result, target):
+        self.words, self.asked = "", None
+        if not result.failed:
+            self.kind = "plays"
+            return
+        first, *stack = re.sub(r"^[\d.]+ s: ", "", result.failed).splitlines()
+        self.words, self.stack = first, stack
+        full = OUT_OF_MEMORY.match(first)
+        if full:
+            self.kind = "memory"
+            who = next((name for name in functions(stack) if not PLUMBING.search(name)), "?")
+            self.words = f"out of memory: {full['what']}, asked {int(full['asked']):,} bytes, {full['room']}, by {who}"
+            self.heap = full["what"].split()[-1]
+        elif first.startswith(HANGS):
+            self.kind = "hang"
+            self.words = f"stands still: {first}"
+        elif first.startswith("there is no stage"):
+            self.kind = "refused"
+        else:
+            self.kind = "crash"
+            # The running thread is the first one
+            end = next((i for i, row in enumerate(stack[1:], 1) if row.startswith("  thread ")), len(stack))
+            names = [name for name in functions(row for row in stack[:end] if not row.startswith("  thread ")) if not PLUMBING.search(name)]
+            place = ", in " + ", called by ".join(names[:3]) if names else ""
+            null = re.match(r"no memory at 0000([0-9a-f]{4}),", first)
+            itself = stack and "gxb_fatal" in stack[0]
+            self.words = (f"the program stopped itself: {first}" if itself else f"crash: a null pointer, {int(null[1], 16)} bytes behind it" if null
+                          else f"crash: {first}") + place
+
+
+def got_to(result):
+    if not result.points:
+        return "nowhere yet"
+    name = max(result.points, key=lambda n: (result.points[n], n != "stage"))
+    return f"{PLACES.get(name, name)} at {result.points[name]:.1f} s"
+
+
+def scenes(result):
+    """[(scene, {heap: numbers})]. The heaps are told of twice when a stage ends; the first time has all of them."""
+    found = []
+    for scene, heap, numbers in result.heaps:
+        if not found or found[-1][0] != scene or heap in found[-1][1]:
+            found.append((scene, {}))
+        found[-1][1][heap] = numbers
+    seen = []
+    for scene, heaps in found:
+        if seen and seen[-1][0] == scene and scene != "now":
+            continue
+        seen.append((scene, heaps))
+    return seen
+
+
+def heap_table(result, more):
+    lines = []
+    names = {"-": "from power-on to the end of the logo", "now": "from then to the end of the run"}
+    for scene, heaps in scenes(result):
+        lines += ["", f"{names.get(scene, scene)}:",
+                  f"  {'heap':<17}{'has':>12}{'peak':>12}{'left':>12}  {'files':>12}{'objects':>12}  {'in use now':>12}{'biggest free':>14}  blocks taken"]
+        for heap in sorted(heaps, key=lambda h: HEAPS.index(h) if h in HEAPS else 99):
+            n = heaps[heap]
+            left = n["has"] - n["peak"]
+            piece = "-" if more else f"{n['piece']:,}"
+            lines.append(f"  {heap:<17}{n['has']:>12,}{n['peak']:>12,}{left:>12,}  {n['peak_files']:>12,}{n['peak'] - n['peak_files']:>12,}  "
+                         f"{n['used']:>12,}{piece:>14}  {n['blocks']:,}" + ("  TOO SMALL" if left < 0 else ""))
+        sound = heaps.get("audio.heap")
+        if sound and sound["biggest"] > sound["size"] * 3 // 4:
+            lines.append(f"  audio.heap: one block of {sound['biggest']:,} bytes takes it nearly whole, and the sound system shares that out itself. So this is not "
+                         "a heap that ran full, and how much of the block is used can't be seen here.")
+    return lines
+
+
+def last_block(log):
+    """The program's own last report of its memory: the heaps' lines."""
+    rows = [i for i, line in enumerate(log) if "[mem] id=free" in line]
+    if not rows:
+        return []
+    start = rows[-1]
+    while start and "[mem] id=" in log[start - 1]:
+        start -= 1
+    return [line for line in log[start:rows[-1] + 1] if re.search(r"id=(stationed|scene|audio|free)", line)]
+
+
+def details(result, ending, more):
+    """The report of one run."""
+    lines = [f"got to: {got_to(result)}", f"ended: {'it plays' if ending.kind == 'plays' else ending.words}"]
+    places = [line for line in result.log if line.startswith("[script] place ")]
+    lines += [f"last place: {places[-1] if places else 'none'}",
+              f"pictures: {len(result.pictures)}" + (f", the last one at {result.pictures[-1][1]:.1f} s" if result.pictures else "")]
+    if result.voices:
+        lines.append("voices: {} started, {} refused, {} stuck".format(*result.voices))
+    lines += heap_table(result, more)
+    if ending.kind != "plays":
+        lines += ["", "failed: " + result.failed]
+        for title, rows in (("the last [load] lines", [line for line in result.log if line.startswith("[load]")][-15:]),
+                            ("the program's last [mem] report", last_block(result.log)), ("the last lines of the log", result.log[-10:])):
+            lines += ["", title + ":", *("  " + row for row in rows or ["none"])]
+    lines += ["", "notes of the painter: what the game asked of the graphics chip that this model can't do or doesn't know",
+              *(f"  {times} times: {words}" for words, times in result.notes.items())]
+    if not result.notes:
+        lines.append("  none")
+    return lines
+
+
+class Runner:
+    def __init__(self, options, exe):
+        self.options, self.exe = options, exe
+
+    def once(self, target, out, more):
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ("last.png", "last-not-plain.png", "boot.log", "report.txt"):
+            (out / name).unlink(missing_ok=True)
+        last, not_plain = None, None
+
+        def image(number, width, height, data):
+            nonlocal last, not_plain
+            last = number, width, height, data
+            if data != data[:3] * (width * height):
+                not_plain = last
+
+        started = time.monotonic()
+        result = play.play(self.exe, self.options.build, self.options.pack, target.until, 1, target.script, image,
+                           [f"heaps={2 if more else 1}", f"patience={self.options.patience}", f"wall={self.options.minutes * 60}",
+                            f"threads={max(1, 8 // self.options.jobs)}", *self.options.player])
+        took = time.monotonic() - started
+        if last:
+            (out / "last.png").write_bytes(play.png(*last[1:]))
+        if not_plain and not_plain is not last:
+            (out / "last-not-plain.png").write_bytes(play.png(*not_plain[1:]))
+        (out / "boot.log").write_text("\n".join(result.log + ([result.failed] if result.failed else [])) + "\n", encoding="utf-8", newline="\n")
+        return result, Ending(result, target), took, not_plain[0] if not_plain and not_plain is not last else None
+
+    def target(self, target):
+        out = self.options.out / target.folder
+        lines, short = [f"# {target.text}", ""], []
+        runs = [True] if self.options.more_room else [False, True]
+        for more in runs:
+            result, ending, took, plain = self.once(target, out / "more-room" if more else out, more)
+            title = "WITH MORE ROOM THAN A CONSOLE HAS. Only this computer can do that; it shows what would be needed" if more else "with the memory of a console"
+            lines += [f"== {title} ==", f"({took:.0f} s on this computer)", *details(result, ending, more), ""]
+            if plain:
+                lines += [f"the last picture has a single color; last-not-plain.png is number {plain}", ""]
+            short.append(("with more room: " if more else "") + f"got to {got_to(result)}, " + ("it plays" if ending.kind == "plays" else ending.words))
+            if ending.kind != "memory":
+                break
+        (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        return f"{target.text}: " + ". ".join(short), ending.kind == "plays" and len(short) == 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("targets", nargs="+", metavar="target", help="title, fileselect, or a stage's name with or without :scenario")
+    parser.add_argument("--pack", type=Path, required=True, help="GALAXY.GXP, or the folder with it")
+    parser.add_argument("--out", type=Path, required=True, help="a folder outside of the repository; made if it isn't there")
+    parser.add_argument("--build", type=Path, default=play.ROOT / "build-xbox", help="where default.xbe and default.map are")
+    parser.add_argument("--jobs", type=int, default=1, metavar="N", help="runs at the same time")
+    parser.add_argument("--more-room", action="store_true", help="only the run with more room")
+    parser.add_argument("--patience", type=int, default=90, metavar="SECONDS", help="of the console's time without a new place, and then it counts as standing still")
+    parser.add_argument("--minutes", type=int, default=30, help="of this computer's time, the most for one run")
+    parser.add_argument("--player", action="append", default=[], help=argparse.SUPPRESS)  # an option of tests/console/play.cpp, for tests
+    options = parser.parse_args()
+    options.out = play.outside(options.out)
+    if options.pack.is_dir():
+        options.pack = options.pack / "GALAXY.GXP"
+    if not options.pack.exists():
+        sys.exit(f"there's no pack at {options.pack}")
+    if not play.check_build(options.build):
+        sys.exit("this needs a developer build: GXB_DEVELOPER=1 python3 tools/build.py")
+    options.jobs = max(1, options.jobs)
+    targets = [Target(text) for text in dict.fromkeys(options.targets)]
+    options.out.mkdir(parents=True, exist_ok=True)
+    all_play, rows = True, {}
+    with tempfile.TemporaryDirectory(prefix="gxb-measure-") as folder, ThreadPoolExecutor(options.jobs) as pool:
+        runner = Runner(options, play.program(folder))
+        jobs = {pool.submit(runner.target, target): target.text for target in targets}
+        for job in as_completed(jobs):
+            rows[jobs[job]], plays = job.result()
+            all_play = all_play and plays
+            print(rows[jobs[job]], flush=True)
+            # Again after each, so that a stop in the middle leaves what is known
+            (options.out / "overview.txt").write_text("\n".join(rows[t.text] for t in targets if t.text in rows) + "\n", encoding="utf-8", newline="\n")
+    print(f"the reports are in {options.out}")
+    return 0 if all_play else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

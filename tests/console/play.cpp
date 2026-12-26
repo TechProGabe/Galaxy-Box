@@ -2,12 +2,16 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [patience=S] [wall=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
+// heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
+// less: one heap gets this size, for tests.
+// patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
+// wall: the same for this computer's time, of the whole run.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -19,11 +23,14 @@
 //   sound RATE FRAMES             followed by 16-bit samples, left and right, from the start on; at the end, if the game opened the chip
 //   voices STARTED REFUSED STUCK
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
+//   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks= biggest=
+//                                 since the change of scene before. has: what it has on a console, piece: the largest free one, biggest: the largest block
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
 //   details BYTES, and the bytes: its state.txt
 //   end SECONDS PICTURES | failed WORDS
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -37,6 +44,7 @@
 #include <unistd.h>
 
 #include "../audio/on_console.h"
+#include "census.h"
 #include "console.h"
 #define GXB_DEVELOPER 1  // for the layout of a record
 #include "gxb/autopad.h"
@@ -85,6 +93,9 @@ int main(int argc, char** argv) {
     if (argc < 6) return 2;
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
+    int heaps = 0;
+    double patience = 0, wall = 0;
+    std::string less;
     std::string poke, prof;
     for (int i = 6; i < argc; ++i) {
         if (!strncmp(argv[i], "threads=", 8)) threads = static_cast<unsigned>(atoi(argv[i] + 8));
@@ -93,6 +104,10 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
+        if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
+        if (!strncmp(argv[i], "less=", 5)) less = argv[i] + 5;
+        if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
+        if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
     }
     const u32 every = static_cast<u32>(atoi(argv[4]));
@@ -123,19 +138,15 @@ int main(int argc, char** argv) {
 
     if (!until.read(argv[3]) || !known(until.point)) return printf("failed --until %s: no such time or place\n", argv[3]), 2;
 
+    if (heaps > 1) Machine::ram = Census::kBigger;
     Console k(argv[1], true, plays);
+    std::unique_ptr<Census> census;
+    if (heaps) census = std::make_unique<Census>(k, heaps > 1, less);
     if (plays) k.files["script.txt"].assign(words.begin(), words.end());
     if (!prof.empty() && !plays) return printf("failed only a developer build has the profiler\n"), 2;
     if (!prof.empty()) k.files["prof.txt"].assign(prof.begin(), prof.end()), k.ticks = true;
     // The first part, and those after it beside it: .001, .002 (docs/prep-tool.md, "Files and parts")
-    const auto part = [&k](const std::string& path, const std::string& name) {
-        std::ifstream file(path, std::ios::binary | std::ios::ate);
-        if (!file) return false;
-        std::vector<u8>& data = k.files[name];
-        data.resize(static_cast<size_t>(file.tellg()));
-        file.seekg(0);
-        return static_cast<bool>(file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size())));
-    };
+    const auto part = [&k](const std::string& path, const std::string& name) { return k.map_file(path, name); };
     const std::string first = argv[2];
     if (!part(first, "GALAXY.GXP")) return printf("failed there's no pack at %s\n", argv[2]), 2;
     for (int i = 1; i < 1000 && first.size() > 4; ++i) {
@@ -148,8 +159,11 @@ int main(int argc, char** argv) {
     plug_in_sound(k);
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
     int reads = 0;
+    double last_point = 0;
     const auto point = [&](const std::string& name) {
-        if (points.emplace(name, std::pair(seconds(), reads)).second) printf("point %.3f %s\n", seconds(), name.c_str());
+        if (!points.emplace(name, std::pair(seconds(), reads)).second) return;
+        last_point = seconds();
+        printf("point %.3f %s\n", seconds(), name.c_str());
     };
     for (const auto& p : kPoints) {
         // The program doesn't tell this one: it isn't on the way of somebody who plays
@@ -192,7 +206,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 4; ++i) k.sticks[i] = static_cast<int16_t>(pad.stick[i / 2][i % 2] * 32767);
     };
 
-    painter::Painter painter(k.memory + 0x80000000u, 64u << 20, threads);
+    painter::Painter painter(k.memory + 0x80000000u, Machine::ram, threads);
     std::unique_ptr<Second> second;
     if (compare) second = std::make_unique<Second>(k.memory + 0x80000000u);
     Gpu& gpu = *k.gpu;
@@ -264,15 +278,20 @@ int main(int argc, char** argv) {
     std::string failed;
     try {
         k.power_on();
+        const auto started = std::chrono::steady_clock::now();
         k.run([&] {
             if (!no_stage.empty()) return true;
             const double from = until.point[0] ? reached(until.point) : 0;
-            return from >= 0 && seconds() >= from + until.seconds;
-        });
+            if (from >= 0) return seconds() >= from + until.seconds;
+            if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
+            if (wall > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > wall) throw Fault("this computer's time is up");
+            return false;
+        }, patience > 0 ? 1ull << 62 : 600'000'000'000ull);
     } catch (const std::exception& e) {
         code = 1, failed = e.what();
     }
     log();
+    if (census) census->print("now");
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
     if (gxb_audio_is_open()) {
         const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
