@@ -63,6 +63,7 @@ struct Entry {
     uint32_t at, bytes;       // in config.copies
     uint32_t frame;           // written or read last
     uint32_t turn;            // the same, finer: counts every use
+    uint32_t made;            // frame it was written in
     bool read;                // since it was written
     GxbTexture record;
 };
@@ -100,17 +101,17 @@ void once(bool& told, const char* what, const gx::Copy& c) {
     told = true;
 }
 
-// Who makes room: what this picture hasn't used, oldest first; then what it has used and read, for a picture may take more
-// copies than fit at once and be done with each after a draw. What it has yet to read never goes.
+// Who makes room: what this picture hasn't used, oldest first; then what it has both made and read, for a picture may take more
+// copies than fit at once and be done with each after a draw; last what it read from an earlier picture, because that one can't
+// be taken again: the pause's, or a blur's. What it has yet to read never goes.
 Entry* victim() {
-    Entry *old = nullptr, *done = nullptr;
+    Entry* best[3] = {};
     for (Entry& e : entries) {
-        if (!e.dest) continue;
-        Entry*& to = e.frame != frame() ? old : done;
-        if (e.frame == frame() && !e.read) continue;
+        if (!e.dest || (e.frame == frame() && !e.read)) continue;
+        Entry*& to = best[e.frame != frame() ? 0 : e.made == frame() ? 1 : 2];
         if (!to || turns - e.turn > turns - to->turn) to = &e;
     }
-    return old ? old : done;
+    return best[0] ? best[0] : best[1] ? best[1] : best[2];
 }
 
 // The entry for this copy, with enough memory. What an entry held may be given away while the GPU still draws with it: the
@@ -289,7 +290,7 @@ void copy_texture(const gx::Copy& c) {
     Entry* const e = entry_for(c, pitch * height);
     if (source) source->read = true;
     if (!e) return once(told_full, "out of memory", c);
-    use(*e), e->read = false;
+    use(*e), e->read = false, e->made = frame();
 
     GxbTexture& t = e->record;
     t = GxbTexture{};
