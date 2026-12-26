@@ -40,6 +40,7 @@ int game_width = kWidth, game_height = 456;
 core::Area area = {0, 12, kWidth, 456};  // where the game's picture goes
 bool placed, borders = true;             // the game said its size; what is beside the picture has to be made black
 bool game_shown, black;
+bool focus;                              // the TV signal comes from the Focus chip
 
 // Written by the interrupt.
 volatile unsigned blanks;
@@ -83,7 +84,7 @@ bool pick_mode(IDirect3D8* d3d, D3DDISPLAYMODE& best, bool wide, bool interlaced
 }
 
 void place() {
-    area = core::picture_area(game_width, game_height, wish, screen.progressive, screen.wide);
+    area = core::picture_area(game_width, game_height, wish, screen.progressive, screen.wide, focus);
     borders = true;
     if (!placed) return;
     gxb::gx::gx_set_target(gxb::gx::Target{static_cast<float>(area.x), static_cast<float>(area.y), static_cast<float>(area.width) / game_width,
@@ -109,8 +110,9 @@ void blacken_borders() {
 // error and no more. The 1.6's chip is not asked.
 const char* encoder() {
     ULONG value;
+    focus = false;
     if (HalReadSMBusValue(0x8A, 0, FALSE, &value) >= 0) return "Conexant";
-    if (HalReadSMBusValue(0xD4, 0, FALSE, &value) >= 0) return "Focus";
+    if (HalReadSMBusValue(0xD4, 0, FALSE, &value) >= 0) return focus = true, "Focus";
     return "neither Conexant nor Focus";
 }
 
