@@ -28,7 +28,7 @@ set(GXB_START_GAME 0)
 if("$ENV{GXB_START_GAME}")
   set(GXB_START_GAME 1)
 endif()
-# The same for the cache-mode test (docs/first-boot.md): GXB_CACHE_TEST=1 python3 tools/build.py
+# The same for the cache-mode test and the times of src/hw/string.c (docs/first-boot.md): GXB_CACHE_TEST=1 python3 tools/build.py
 set(GXB_CACHE_TEST 0)
 if("$ENV{GXB_CACHE_TEST}")
   set(GXB_CACHE_TEST 1)
@@ -108,6 +108,9 @@ list(REMOVE_ITEM GXB_WITH_LTO ${GXB_NO_LTO} "")
 
 add_library(gxb_nolto OBJECT ${GXB_NO_LTO} cmake/cxxabi.cpp cmake/ctors.cpp)
 target_link_libraries(gxb_nolto PRIVATE gxb_port)
+# Direct3D and DirectSound call these too and don't expect SSE's or the FPU's registers to change. -fno-builtin is for this
+# file only: without it the compiler makes a call of memcpy out of the loop in memcpy.
+set_property(SOURCE src/hw/string.c APPEND PROPERTY COMPILE_OPTIONS -fno-builtin -mno-sse -mno-mmx -mno-80387)
 
 add_executable(galaxybox ${GXB_WITH_LTO})
 target_compile_options(galaxybox PRIVATE ${GXB_LTO})
