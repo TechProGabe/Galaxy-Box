@@ -42,6 +42,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **P09** | `census` report. Also the list of files the prep tool leaves out on purpose (HOME menu, Mii faces), so a real disc doesn't stop on them. For each bank and wave file the converted bytes, number of waves and longest wave, and the sum per stage against the room for samples (A04) | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report. *Built; waiting for the owner: `gxprep census <dump> census.md`* |
 | ☑ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
 | ☑ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
+| ☑ | **P12** | The real disc: every file type on it converts or is left out for a reason; the list of its files | `prep/core/`, `prep/manifest/` | P01, P09 | `gxprep census` on the owner's disc: no errors |
 
 ## S. System layer
 
@@ -67,6 +68,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x28000 gives back 352 KB: the GX layer uses 162,816 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
+| ☐ | **M07** | The files that are always loaded need 17.4 MB with us and have 9.7 MB: smaller pictures, or loaded when they are needed | `prep/core/src/conv/`, `src/sdk/mem/` | P12 | Fits by `loaded.txt` of the real disc; the look is kept |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
 | ☑ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
