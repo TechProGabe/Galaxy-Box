@@ -20,7 +20,7 @@ using rec::fail;
 
 /* ---- the list of methods ---- */
 
-enum Kind { ANY, ZERO, BOOL, FLOAT, ENUM, MASK, BITS };
+enum Kind { ANY, ZERO, BOOL, FLOAT, EIGHT, ENUM, MASK, BITS };
 struct Method {
     struct Field { uint32_t mask; std::vector<uint32_t> values; };
     uint32_t at, words, stride;
@@ -58,6 +58,7 @@ struct Methods {
         case ZERO: return v ? "must be 0" : nullptr;
         case BOOL: return v > 1 ? "must be 0 or 1" : nullptr;
         case FLOAT: return std::isfinite(f) ? nullptr : "not a finite float";
+        case EIGHT: return f >= -8 && f < 8 ? nullptr : "not from -8 up to 8";
         case ENUM: return among(m.values, v) ? nullptr : "not one of its values";
         case MASK: return v & ~m.mask ? "bits outside its fields" : nullptr;
         case BITS:

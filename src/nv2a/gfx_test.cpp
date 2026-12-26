@@ -189,7 +189,7 @@ void make_levels(Texture* t) {
 }
 
 enum { T_FONT, T_AY8, T_A8Y8, T_565, T_1555, T_4444, T_8888, T_DXT1, T_DXT5, T_GRAY, T_LIN8888, T_LIN565, T_LIN8, T_PADDED, T_OBLONG, T_LEVELS,
-       T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, TEXTURES };
+       T_STEPS, T_BRICKS, T_ADD, T_PUSH, T_FAR, T_LEAN, T_NORMALS, T_FINE, TEXTURES };
 Texture textures[TEXTURES];
 
 // --- drawing ------------------------------------------------------------------------------------------
@@ -1422,8 +1422,10 @@ void page_bent(float) {
     // Nothing public says whether the chip takes a signed byte over 127 or over 128. So far that the other one shows
     p = cell("BEND FAR", 3);
     const f32 far[2][3] = {{0.5f, 0, 0}, {0, 0, 0}};
-    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times the whole picture
-    draw_texture(p);
+    bent(T_FAR, far), GXSetIndTexMtx(1, far, 3);                     // 120 x 4 texels, 60 times what is seen
+    // The chip takes a matrix up to 8 pictures, so the picture is 64 texels wide, and 8 of them are seen
+    use(0, textures[T_FINE], GX_REPEAT, GX_REPEAT, GX_NEAR, GX_NEAR);
+    picture(p.x, p.y, kHalf, kHigh, 0, 0, 0.125f, 0.125f);
     moved_answer(p, moved);
     // The screen's own places on a surface that goes away from the eye, bent. It has to look as flat as the screen
     p = cell("LEANING", 3);
@@ -1611,6 +1613,7 @@ bool test_load(const TestMemory& m, void* fifo, uint32_t fifo_bytes) {
         return Rgba{t, t, t, static_cast<uint8_t>(128 + by[0])};
     });
     make(&textures[T_FAR], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{128, 128, 128, 248}; });
+    make(&textures[T_FINE], A8R8G8B8, 64, 64, [](uint32_t x, uint32_t y) { return patches(x & 7, y & 7); });
     make(&textures[T_LEAN], A8Y8, 8, 8, [](uint32_t, uint32_t) { return Rgba{96, 96, 96, 160}; });
     make(&textures[T_NORMALS], A8R8G8B8, 8, 8, [](uint32_t x, uint32_t y) {
         const int* const n = kNormals[(x >> 2) + (y >> 2) * 2];

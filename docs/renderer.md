@@ -799,6 +799,17 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **A picture seen from the front** (the copy of the screen on a surface in space): the chip doesn't divide a bent coordinate by its q. The vertex program puts q
   into the place of w, so it is right between vertices too.
 - **At 0 it costs nothing**: a matrix of zeros turns the stage back into a plain one.
+- **The chip's matrix goes from -8 to 8, 8 itself not** ([Microsoft on `D3DTSS_BUMPENVMAT00`](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dtexturestagestatetype)).
+  More is a data error that stops the chip: the console refused 12.65 at 0x1B6C. For most textures 8 is eight times the whole picture. The copy of the screen has
+  coordinates in pixels, so there it is 8 pixels at the largest offset. The state layer then makes the offsets in the texture larger and the matrix
+  smaller by the same factor (sixteenths, at most 16 times). Pixels that would move more than 8 move by 8. The log says `ind_far` with the factors and how many bytes were cut.
+
+| The game's own effects that bend the screen | matrix | most a GX offset can move it | over 8 |
+|---|---|---|---|
+| `WaterCameraFilter` | 0.05 | 6.4 pixels | no |
+| `OceanBowl`, `OceanRingDrawer` | 0.1 | 12.7 | from an offset of 80 of 127 |
+| `WaterRoad`, `WhirlPool` | 0.2 | 25.4 | from 40 of 127 |
+| Haze, glass, bubbles, particles | in the game's files | the log tells | |
 
 Where it isn't GX:
 
@@ -810,6 +821,7 @@ Where it isn't GX:
 | Vertex colors, alpha and fog on such a surface | straight in the picture, not in space |
 | A second bent texture in the same draw with a q of its own; a bent coordinate with perspective that isn't projected | the same |
 | Coordinates wrapped before the offset, offsets below 8 bits, a coordinate as the matrix, the stage before added | not bent, logged as `ind_kind`. The game's code has none; its files may |
+| The screen bent by more than 8 pixels | by 8, see above |
 | Compressed offsets | not bent, `ind_format`. The converter keeps such textures exact |
 
 ### Fur

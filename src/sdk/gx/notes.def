@@ -42,4 +42,5 @@ NOTE(ind_kind, "an indirect stage that can't be drawn: its texture stays in plac
 NOTE(ind_format, "an indirect texture whose texels can't be offsets, compressed or unknown: nothing is bent (format, width, height)")
 NOTE(ind_shared, "a texture is a picture and also offsets, or offsets of two kinds: one of them is wrong (address, kinds)")
 NOTE(ind_three, "three separate offsets on a coordinate that isn't constant: the first is left out (map)")
+NOTE(ind_far, "a picture is bent farther than the GPU's 8: its offsets are made larger, and the largest cut (address, blue and green in 1/16, bytes cut)")
 NOTE(ind_full, "too many indirect textures at once: nothing is bent (address)")

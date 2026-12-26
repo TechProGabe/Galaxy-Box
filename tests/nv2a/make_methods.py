@@ -17,12 +17,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 # name, words, stride if not 4, kind. Kinds:
 #   any    every value is right          bool   0 or 1               float  finite
+#   eight  a float from -8 up to 8, without 8
 #   zero   only 0                         enum   one of the header's NAME_V_*, or the values given
 #   bits   the fields given, masks from the header; a field with values in the header must have one of them
 #   mask   nothing outside the number given
 # Not in xemu's header. In envytools and in nxdk's nv_regs.h: the line's width in eighths of a pixel, 9 bits; and the
 # order to forget fetched vertices.
-MISSING = {"SET_LINE_WIDTH": 0x0380, "BREAK_VERTEX_BUFFER_CACHE": 0x1710}
+MISSING = {"SET_LINE_WIDTH": 0x0380, "BREAK_VERTEX_BUFFER_CACHE": 0x1710,
+           **{"SET_TEXTURE_SET_BUMP_ENV_MAT_%d" % i: 0x1B68 + i * 4 for i in range(4)}}     # of units 1 to 3
 GL_COMPARE = list(range(0x200, 0x208))
 # zero, keep, replace, up and down to the ends, invert, up and down around: the header has them once, under NV097_SET_STENCIL_OP
 STENCIL_OPS = [0, 0x1E00, 0x1E01, 0x1E02, 0x1E03, 0x150A, 0x8507, 0x8508]
@@ -66,6 +68,9 @@ METHODS = [
     ("SET_TEXTURE_CONTROL1", 4, "mask", 0xFFC00000, 64),
     ("SET_TEXTURE_FILTER", 4, "mask", 0xFF07FFFF, 64),
     ("SET_TEXTURE_IMAGE_RECT", 4, "any", None, 64),
+    # -8 to 8 without 8: D3DTSS_BUMPENVMAT00 and so on in Microsoft's D3D9 reference. The console refused 12.65 with a data error (G17)
+    ("SET_TEXTURE_SET_BUMP_ENV_MAT_0", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_1", 3, "eight", None, 64),
+    ("SET_TEXTURE_SET_BUMP_ENV_MAT_2", 3, "eight", None, 64), ("SET_TEXTURE_SET_BUMP_ENV_MAT_3", 3, "eight", None, 64),
     ("BACK_END_WRITE_SEMAPHORE_RELEASE", 1, "any"), ("SET_ZMIN_MAX_CONTROL", 1, "bits", "ZCLAMP_EN"),
     ("SET_ZSTENCIL_CLEAR_VALUE", 1, "any"), ("SET_COLOR_CLEAR_VALUE", 1, "any"), ("CLEAR_SURFACE", 1, "mask", 0xF3),
     ("SET_CLEAR_RECT_HORIZONTAL", 1, "mask", 0x0FFF0FFF), ("SET_CLEAR_RECT_VERTICAL", 1, "mask", 0x0FFF0FFF),

@@ -176,7 +176,11 @@ struct Loaded { uint32_t serial; uint8_t start, n; };
 enum { OFFSETS_NO, OFFSETS_SIGNED, OFFSETS_THREE };
 enum { FROM_BLUE, FROM_GREEN, FROM_FULL, FROM_NOWHERE };    /* FULL: 255 in every texel */
 enum { NEED_S = 1, NEED_T = 2, NEED_U = 4, NEED_CONSTANT = 8 };
-struct Changed { uint32_t gpu; uint8_t offsets, kept; };    /* pixels that were rewritten; kept: NEED_* that are in them */
+struct Changed {                  /* pixels that were rewritten */
+    uint32_t gpu, bytes;
+    uint8_t offsets, kept;        /* kept: NEED_* that are in them */
+    uint8_t larger[2];            /* blue and green are this many sixteenths of GX's */
+};
 struct {
     Changed list[64];
     unsigned n;
@@ -483,7 +487,7 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
         c = &changed.list[changed.n++];
-        *c = Changed{t.offset, offsets, kept};
+        *c = Changed{t.offset, r->pixel_size, offsets, kept, {16, 16}};
         done();                                                   /* the words that use them have to come after the driver's word on it */
         hw.drv->change_texels(t.offset, r->pixel_size, change_texels, kind | (offsets == OFFSETS_THREE ? (unsigned)offsets : kept << 4u) << 8);
     }
@@ -496,6 +500,59 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     t.offsets = c->offsets;
     t.format = (t.format & ~0xFF00u) | to << 8;
     if (t.offsets == OFFSETS_SIGNED) t.filter |= 3u << 30;       /* green and blue have a sign, also between two texels */
+}
+
+/* The bump matrix takes -8 to 8, 8 itself not: D3D says so of BUMPENVMAT, and the console stopped at 12.65 (G17). In the copy of the
+ * screen, whose coordinates are pixels, that is all a picture can be moved, and the game's water moves it by 13 and 25. So the offsets
+ * are made larger, and the matrix smaller. Those that would pass a byte then stay at its end: such pixels move by 8 and no farther.
+ * how: bytes of a texel, then blue's and green's factor in 1/1024 */
+enum { kMostBend = 8 };
+uint32_t offsets_cut;
+void enlarge_texels(uint8_t* p, uint32_t bytes, unsigned how) {
+    const uint32_t step = how & 7;
+    const int by[2] = {(int)(how >> 3 & 0x3FFF), (int)(how >> 17)};
+    for (uint32_t i = 0; i + step <= bytes; i += step)
+        for (unsigned c = 0; c < (step == 1 ? 1u : 2u); c++) {
+            const int v = (int8_t)p[i + c] * by[c], x = (v + (v < 0 ? -512 : 512)) / 1024;
+            const int to = x > 127 ? 127 : x < -127 ? -127 : x;
+            offsets_cut += x > 128 || x < -128;
+            p[i + c] = (uint8_t)to;
+        }
+}
+/* to: [s, t][blue, green], what goes into the matrix. Afterwards all of it is in the range */
+void keep_bend_in_range(const Texture& t, float to[2][2]) {
+    Changed* c = nullptr;
+    for (unsigned i = 0; i < changed.n; i++)
+        if (changed.list[i].gpu == t.offset) c = &changed.list[i];
+    const float most = kMostBend * (1 - 1.0f / 1024);
+    const uint32_t color = t.format >> 8 & 0xFF, step = color == 0x01 || color == 0x1B ? 1 : color == 0x28 || color == 0x17 ? 2 : 4;
+    const uint8_t none[2] = {16, 16};
+    /* texels for the dot products count from 128, not from 0, and are noted as ind_shared: only the matrix is cut */
+    const bool can = c && c->offsets == OFFSETS_SIGNED;
+    const uint8_t* const larger = can ? c->larger : none;
+    uint8_t want[2] = {larger[0], larger[1]};
+    for (unsigned k = 0; k < 2; k++) {
+        const float a = __builtin_fabsf(to[0][k]), b = __builtin_fabsf(to[1][k]), need = (a > b ? a : b) * 16 / most;
+        if (need <= (float)want[k]) continue;
+        /* a matrix that grows from picture to picture shouldn't rewrite them every time */
+        const float next = want[k] > 16 && need < (float)want[k] * 1.25f ? (float)want[k] * 1.25f : need;
+        want[k] = next >= 254 ? 255 : (uint8_t)(next + 1);
+    }
+    if (step == 1) want[0] = want[1] = want[0] > want[1] ? want[0] : want[1];
+    if (can && (want[0] != larger[0] || want[1] != larger[1])) {
+        const uint32_t blue = want[0] * 1024u / c->larger[0], green = want[1] * 1024u / c->larger[1];
+        done();
+        hw.drv->wait(hw.drv->fence());                            /* draws from before still read the old ones */
+        offsets_cut = 0;
+        hw.drv->change_texels(c->gpu, c->bytes, enlarge_texels, step | blue << 3 | green << 17);
+        c->larger[0] = want[0], c->larger[1] = want[1];
+        note(N_ind_far, c->gpu, want[0], want[1], offsets_cut);
+    }
+    for (unsigned k = 0; k < 2; k++)
+        for (unsigned i = 0; i < 2; i++) {
+            const float v = to[i][k] * 16 / (float)larger[k];
+            to[i][k] = v > most ? most : v < -most ? -most : v;
+        }
 }
 
 /* ---- TEV ---- */
@@ -1196,6 +1253,7 @@ void send_words(unsigned index) {
             const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
             for (unsigned c = 0; c < 3; c++)
                 if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 127, to[1][from[c]] += m[1][c] * 127;
+            keep_bend_in_range(made.tex[p.unit[p.from[u]] & 7], to);
             for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[i & 1][i >> 1]));
         }
         if (p.unit[u] == kNoTex) {
