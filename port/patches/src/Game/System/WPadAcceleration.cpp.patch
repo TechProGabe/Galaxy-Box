@@ -1,0 +1,33 @@
+diff --git a/src/Game/System/WPadAcceleration.cpp b/src/Game/System/WPadAcceleration.cpp
+--- a/src/Game/System/WPadAcceleration.cpp
++++ b/src/Game/System/WPadAcceleration.cpp
+@@ -48,6 +48,7 @@ bool WPadAcceleration::isStationary() const {
+ }
+ 
+ bool WPadAcceleration::isBalanced() const {
++    const_cast< WPadAcceleration* >(this)->updateAccAverage();
+     return _1C < 0.018f;
+ }
+ 
+@@ -111,20 +112,7 @@ void WPadAcceleration::update() {
+         }
+     }
+ 
+-    _62C.zero();
+-
+-    for (s32 j = 0; j < _628; j++) {
+-        TVec3f acceleration;
+-        getPastAcceleration(&acceleration, j);
+-        _62C += acceleration;
+-    }
+-
+-    if (_628 > 0) {
+-        _62C.scale(1.0f / _628);
+-    }
+-
+-    updateRotate();
+-    updateAccAverage();
++    // Nobody reads the mean of all, _62C, nor what updateRotate() finds. isBalanced() works its part out when somebody asks.
+     updateIsStable();
+ }
+ 

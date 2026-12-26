@@ -18,3 +18,15 @@ diff --git a/src/Game/Animation/XanimeResource.cpp b/src/Game/Animation/XanimeRe
  
      case 2:
          return getGroupInfo(pArg, mDirectories);
+@@ -404,7 +405,11 @@ void XanimeResourceTable::createSortTable() {
+ 
+ void* XanimeResourceTable::findResMotion(const char* pTarget) const {
+     const char* pName = swapBckName(pTarget, mSwapTable);
++#ifdef GXB_PORT
++    return mResourceHolder->mMotionResTable->getRes(pName);  // null too if it isn't there, with one search
++#else
+     return (!mResourceHolder->mMotionResTable->isExistRes(pName)) ? nullptr : mResourceHolder->mMotionResTable->getRes(pName);
++#endif
+ }
+ 
+ const char* XanimeResourceTable::findStringMotion(const char* pArg) const {

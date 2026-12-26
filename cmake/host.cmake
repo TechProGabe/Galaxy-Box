@@ -22,6 +22,8 @@ set(GXB_HOST_REPLACED
   src/hw/video.cpp=src/sdk/vi/host_display.cpp
   src/hw/mem.cpp=src/host/pools.cpp
   src/hw/mem_cache_test.cpp=none
+  src/hw/string.c=none  # Linux has its own
+  src/hw/string_test.cpp=none
   src/hw/pack.cpp=src/host/pack.cpp
   src/nv2a/device.cpp=none
   src/nv2a/driver.cpp=none
@@ -44,7 +46,7 @@ list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
 list(REMOVE_ITEM GXB_SOURCES src/sdk/mem/let_go.cpp)  # for the same heaps
 list(REMOVE_ITEM GXB_SOURCES src/sdk/particle/check.cpp src/sdk/particle/draw.cpp)  # need the game's JParticle. tests/particle/ runs them
-list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/remote.cpp src/sdk/ax/stream.cpp src/sdk/ax/voices.cpp src/sdk/ax/waves.cpp)  # they call the game's JAudio2. tests/audio/ runs them
+list(REMOVE_ITEM GXB_SOURCES src/sdk/ax/ai.cpp src/sdk/ax/remote.cpp src/sdk/ax/stream.cpp src/sdk/ax/voices.cpp src/sdk/ax/waves.cpp src/sdk/thp/game.cpp)  # they call the game's JAudio2. tests/audio/ runs them
 foreach(pair IN LISTS GXB_HOST_REPLACED)
   string(REGEX MATCH "^([^=]+)=(.+)$" ok "${pair}")
   set(stand_in ${CMAKE_MATCH_2})

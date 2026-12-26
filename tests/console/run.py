@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the game on the made-up console with a made-up pack, from its entry point to the file select, and looks at the pictures.
 
-  run.py                 everything below, about a minute
+  run.py                 everything below, about four minutes
   run.py --out DIR       also saves the pictures it looked at
   run.py --update        writes tests/console/pictures/ anew. Look at the pictures first
   run.py --sanitize      the player with the address and undefined-behavior sanitizers. Slow, not in CI
@@ -14,6 +14,7 @@ Direct3D's library and the driver of src/nv2a run as on a console, and what they
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
   - in a developer build: a stage of the made-up pack, started by the game's own scene change. Mario walks and jumps there, looks as
     he should with his shadow, and does the same in a second run
@@ -40,6 +41,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import movie  # noqa: E402
 import play  # noqa: E402
 import prof  # noqa: E402
 import statehash  # noqa: E402
@@ -199,6 +201,7 @@ def main():
             print("the profiler, with a load that is known:")
             problems += profiled(temp / "test_prof", options.build, temp)
         loud, quiet = packs.result()
+        movies = pool.submit(movie.run, temp, options.build, loud)
 
         def run(every, *more, pack=loud, until="file-select+2", script=SCRIPT):
             images = {}
@@ -286,6 +289,9 @@ def main():
             problems.append("two runs without sound data aren't the same")
         if first.voices and first.voices[0]:
             problems.append("there are voices without sound data")
+        text, wrong = movies.result()
+        print(text, end="")
+        problems += wrong
 
         if developer:
             stage, images, took = run(1, until="stage+3", script=STAGE)

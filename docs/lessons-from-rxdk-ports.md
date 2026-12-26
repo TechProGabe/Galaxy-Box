@@ -29,7 +29,7 @@ license file, so take the idea and write our own code.
 
 | lesson | from | what we do |
 |---|---|---|
-| RXDK's `memcmp`, `memmove` and `memset` are one `rep` byte instruction. `memcpy` is good | Majoras-X `lusx_string.c` | Our own three (O12), integer-only because D3D and DirectSound call them too |
+| RXDK's `memcmp`, `memmove` and `memset` are one `rep` byte instruction. So is the pinned RXDK's `memcpy`, which that port calls good | Majoras-X `lusx_string.c` | Our own four (O12), integer-only because D3D and DirectSound call them too |
 | `-ffreestanding` or `-fno-builtin` turns every `sqrtf`, `fabsf` and small copy into a call | `build.py` | Never on game code. Add `-fno-math-errno` |
 | Shader constants were the biggest part of drawing: 3 to 3.75 ms a frame on a 733 MHz machine | `gfx_direct3d8.cpp` | Keep a copy, send only what changed (G03) |
 | With the default 512 KB push buffer the CPU waited up to 5.7 ms a frame for room | `gfx_xbox.cpp` | 1 MB, and log time spent waiting (G03) |

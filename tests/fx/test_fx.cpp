@@ -3,6 +3,8 @@
  * main(). run.py builds and runs this. */
 #include "scene.h"
 
+#include <algorithm>
+
 int main(int argc, char** argv) {
     std::vector<FxTest> all;
     for (const FxTest* list : {kPostTests, kShadowTests}) for (; list->name; list++) all.push_back(*list);

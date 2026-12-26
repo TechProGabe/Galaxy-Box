@@ -1,9 +1,12 @@
 # The list of the disc's files
 
 `rmge01.json` holds the path, size and SHA-1 of every file on the USA disc, and nothing from the files themselves. The prep tool checks a
-player's dump against it. It isn't here yet: only someone with the disc can make it, once.
+player's dump against it. It was made in December 2026 from the owner's own disc: 2,371 files, 3,385,058,837 bytes. The whole image had the SHA-1 in
+[prep-tool.md](../../docs/prep-tool.md#validation).
 
-## Making it (owner)
+## Making it again (owner)
+
+Only needed if the format changes. The numbers above must come out the same.
 
 1. In `prep/`, with your own dump. RVZ needs no key:
 
@@ -15,13 +18,13 @@ player's dump against it. It isn't here yet: only someone with the disc can make
    made from is checked against them. It also checks the disc ID and `main.dol`. If anything is wrong it says what, and writes nothing.
 
 2. Read what it prints. With a full `.iso` (and `--key <your key file>`) it also says whether the whole-image SHA-1 in
-   [prep-tool.md](../../docs/prep-tool.md) matches. If it does, that value is no longer unconfirmed: say so in your report.
+   [prep-tool.md](../../docs/prep-tool.md) matches.
 
-3. In `embed.rs`, change `None` to `Some(include_str!("rmge01.json"))`.
+3. `embed.rs` builds `rmge01.json` into the tool.
 
-4. `cargo test --locked`. It fails if step 3 was forgotten or the list doesn't fit the tool.
+4. `cargo test --locked`. It fails if step 3 was undone or the list doesn't fit the tool.
 
-5. Commit both files. A second dump, or the same one in another format, must give the same file, byte for byte.
+5. Commit the file. A second dump, or the same one in another format, must give the same file, byte for byte.
 
 ## Format
 

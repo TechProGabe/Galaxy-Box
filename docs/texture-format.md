@@ -210,5 +210,5 @@ All math is in integers and in a fixed order. A test holds a hash over 198 made-
 | Does the NV2A mix DXT1's middle colors at 16 bits? GeForce chips of that time did, which shows as bands in smooth skies | Assumed not. If a console shows it, `dxt5` in the exception list avoids it at twice the size |
 | Exact rounding of widened and mixed colors on the NV2A | Repeated bits, and mixes cut down. xemu differs by 1 of 255 at most |
 | How many cutout textures have colored holes? They double in size | Count with the census. A rule `dxt1` accepts the dark rim |
-| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Not used. Worth adding if the census shows many C8 textures failing DXT |
+| Would 8-bit palettes (`P8`, exact, 1 byte a texel plus 1 KB) beat the 16- and 32-bit fallbacks? | Answered by the real disc (P12): no. It has no texture with a palette |
 | Are 33 and 22 dB right? | Set from real textures by P09 |

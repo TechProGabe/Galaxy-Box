@@ -8,7 +8,7 @@ use crate::wii::model::{Material, Model};
 use crate::wii::motion::{animation, sounds, KINDS};
 use crate::wii::program::dol;
 use crate::wii::texture::{tpl, Picture, FORMATS};
-use crate::wii::{camera, collision, font, message, movie, particle, sound, table};
+use crate::wii::{camera, collision, font, ghost, message, movie, particle, sound, table};
 use gxprep_core::conv::dol::{FOLDER, ITEMS};
 use gxprep_core::pack::format::canonical_path;
 
@@ -187,14 +187,36 @@ impl Folder {
                     );
                 }
             }
+            "ghost" => {
+                let frames = u32::from(i.number("frames", 30)?);
+                for n in &i.names {
+                    let about = format!("race of {frames} frames for the ghost");
+                    self.add(format!("{n}.gst"), ghost::race(frames), about);
+                }
+            }
+            "settings" => {
+                for n in &i.names {
+                    let text = b"\t4\tmLayerNum\r\n\t2\tmGradTexMode\r\n";
+                    self.add(n, text.to_vec(), "settings as text");
+                }
+            }
+            "leftover" => {
+                for n in &i.names {
+                    self.add(n, b"1".to_vec(), "a tool's file that no code asks for");
+                }
+            }
             "movie" => {
                 let sound = i.flag("sound");
                 let frames = u32::from(i.number("frames", 3)?);
+                // KB in all: for a test that puts a real one there.
+                let room = usize::from(i.number("room", 0)?) * 1024;
                 for n in &i.names {
+                    let mut data = movie::movie(frames, sound);
+                    data.resize(data.len().max(room), 0);
                     let with = if sound { "with" } else { "without" };
                     self.add(
                         format!("{n}.thp"),
-                        movie::movie(frames, sound),
+                        data,
                         format!("{frames} empty frames {with} sound"),
                     );
                 }

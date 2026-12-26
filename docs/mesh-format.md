@@ -269,12 +269,16 @@ subchannel 0 on the 3D class, as Prime-X's code assumes (G03); that a cached con
 32-byte vertex fetch line and the size of the cache for already-transformed vertices (from memory; they affect speed only); how many constants
 D3D8 keeps for itself (G03, G04).
 
+## Vertices without a position
+
+GX takes the highest index of an array (0xFF or 0xFFFF) for "no vertex" when it is the position's, and leaves that vertex out. `StarManFort.bdl` has some. The converter does the same; for colors, normals and coordinates it is an index like any other.
+
 ## Open questions for the census
 
 | question | default until then |
 |---|---|
 | Are there f32 positions worth storing as s16? | No, keep f32: planets are large and errors show as cracks |
-| Do any shapes exceed 65,535 vertices, or lack a first matrix? | Conversion error that names the shape |
+| Do any shapes exceed 65,535 vertices, or lack a first matrix? | Answered by the real disc (P12): no. The largest has 31,536 |
 | Do attributes exist that the shape's material never reads (often color)? | Kept: the game swaps materials |
 | Are many color arrays one constant value? | Kept, 4 bytes a vertex |
 | Would reordering opaque triangles for the vertex cache pay? | Source order. O09 decides with console numbers |

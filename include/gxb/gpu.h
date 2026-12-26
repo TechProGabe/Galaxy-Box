@@ -15,6 +15,11 @@ extern "C" {
  * only so that effects that add up to more than the pool (1.7 MB) fit. Any other pointer does nothing. */
 void gxb_copy_done(const void* image);
 
+/* Before GXCopyTex(image, ...): will the copy be drawn with indirect textures, that is, bent? Then it is kept in a way that can be
+ * bent by any distance, but with 512 columns for the screen's 640. A copy that is shown as it is stays sharp with 0. Without this
+ * call the first draw that bends it farther than 8 pixels decides, and only the next copy is right. */
+void gxb_copy_bends(const void* image, int yes);
+
 /* Is there a copy of that name now? 0 before the first, and when others needed its room. */
 int gxb_copy_held(const void* image);
 

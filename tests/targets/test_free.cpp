@@ -147,7 +147,7 @@ File load(uint32_t size) {
     t.magic = GXB_TEX_MAGIC, t.version = GXB_TEX_VERSION, t.levels = 1, t.flags = GXB_TEX_LINEAR;
     t.nv_format = 0x00011229, t.nv_control1 = 64 << 16, t.nv_image_rect = 16 << 16 | 16, t.width = t.height = t.src_width = t.src_height = 16;
     t.gx_palette = 0xFF, t.gx_format = 6;
-    t.rt_gpu_address = gpu_of(at(f.owner)) + (size / 2 & ~127u);
+    t.rt_gpu_address = (gpu_of(at(f.owner)) + size / 2) & ~127u;
     memcpy(at(f.owner), &t, sizeof t);
     /* commands long enough to be called where they lie: the GPU reads them there, much later */
     uint32_t w[COMMANDS] = {1u << 18 | 0x17FC, 5, 0x40000000u | (COMMANDS - 6) << 18 | 0x1800};

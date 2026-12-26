@@ -11,7 +11,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **F03** | CI checks listed in [toolchain.md](toolchain.md): data and key scan, banned calls, SSE2 scan, `.eh_frame`, size budget, stub list | `tools/checks/` | F01 | Each check has a test that makes it fail |
 | ☐ | **F04** | Release workflow: zip with XBE, icon, prep page and notes; make-xiso step. License notices of the crates compiled into the prep page | `.github/workflows/release.yml`, `tools/package.py` | F02, P08 | A tag makes a complete release |
 | ☐ | **F05** | Pages workflow for the prep tool | `.github/workflows/pages.yml` | P07 | Page is live, or skipped with a clear message while private |
-| ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py`, fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
+| ☐ | **F06** | Mac and Windows development: CI jobs for both, `deploy.py` (done, H06), fresh-computer setup guide. **OWNER** tries it on one of each | `docs/dev-setup.md`, `tools/deploy.py`, `.github/workflows/dev-hosts.yml` | F01, F02 | Same XBE from all three systems, or the difference is explained; no security settings changed |
 
 ## D. Decomp to x86
 
@@ -22,7 +22,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☑ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices, and every helper in "Math helpers with no body" in [nonmatching.md](nonmatching.md) | `port/patches/**/{MathUtil,JMath,J3D*}*`, `port/patches/**/JGeometry/`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |
 | ☑ | **D05** | Link the whole game with stubs for every missing SDK call; each stub logs its name once. Write the missing `forceOutsideScreenEdge` and fix `JKRDvdRipper.cpp:237` ([nonmatching.md](nonmatching.md)). Compile `layout_asserts.cpp` with `-DGXB_GAME_BUILD` at `-O2`; add `-fno-strict-bool` to the game flags | `src/sdk/stubs.cpp`, `cmake/petari.cmake` | D02, D03, D04 | Links under 7.5 MB; stub list committed |
-| ☐ | **D06** | Load the three `main.dol` tables from the pack: `programdata/storyprogresstable.bcsv`, `powerstarnumtable.bcsv`, `errormessagearchive.arc` | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
+| ☑ | **D06** | Load the three `main.dol` tables from the pack: `programdata/storyprogresstable.bcsv`, `powerstarnumtable.bcsv`, `errormessagearchive.arc` | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☑ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)), and `JMapInfo`'s `bool*` getter, which must read the column's own width | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
 | ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings. The pack has no `HomeButton2/`, `ModuleData/`, `LayoutData/HomeButton.arc` or `MiiFaceDatabase.arc`: take them off `StationedFileInfo.cpp`'s list and out of the code that loads them | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only. *Built; the run itself comes with G06* |
@@ -42,6 +42,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **P09** | `census` report. Also the list of files the prep tool leaves out on purpose (HOME menu, Mii faces), so a real disc doesn't stop on them. For each bank and wave file the converted bytes, number of waves and longest wave, and the sum per stage against the room for samples (A04) | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report. *Built; waiting for the owner: `gxprep census <dump> census.md`* |
 | ☑ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
 | ☑ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
+| ☑ | **P12** | The real disc: every file type on it converts or is left out for a reason; the list of its files | `prep/core/`, `prep/manifest/` | P01, P09 | `gxprep census` on the owner's disc: no errors |
 
 ## S. System layer
 
@@ -64,9 +65,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **M01** | Measure every heap in every scene, in the host build with the real pack. **OWNER** runs it | `src/port/mem_census.cpp`, `reports/memory.md` | H02, S06 | Real numbers replace the estimates in [memory.md](memory.md) |
 | ☐ | **M02** | Heap sizes and layout from M01; overflow says what and where. Starting sizes are in [memory.md](memory.md), from S03 | `port/patches/**/HeapMemoryWatcher*` | M01 | All small scenes load on 64 MB |
 | ☐ | **M03** | Split always-loaded data: per character, per scene. Patches the same file list as D09. `stationed.gddr` has 2,081,280 bytes free: the Wii's three frame buffers are no longer allocated. Whatever frees converted textures or meshes one at a time must call `gxb_gpu_let_go` or `gxbBlockLetGo` first | `port/patches/**/Stationed*` | M01 | At or under 14 MB |
-| ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x20000 gives back 384 KB: G05 uses 115,712 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
+| ☐ | **M04** | Pool sizes from peaks plus 10%: particles, draw buffers, actors, sound. `GX_FIFO_SIZE` to 0x28000 gives back 352 KB: the GX layer uses 162,816 bytes of the 512 KB block | `port/patches/src/{JSystem,Game}/**` | M01 | 1 MB or more saved, asserts in place |
 | ☑ | **M05** | Free GPU data only after the GPU is done with it | `src/hw/gpu_free.cpp` | S03, G03 | 500 scene changes, no growth |
 | ☐ | **M06** | LZ4 on or off per type, from drive and CPU timings | `src/hw/lz4.c`, `prep/core/src/pack/lz.rs` | S05 | Load times in `docs/results.md` |
+| ☐ | **M07** | The files that are always loaded need 17.4 MB with us and have 9.7 MB: smaller pictures, or loaded when they are needed | `prep/core/src/conv/`, `src/sdk/mem/` | P12 | Fits by `loaded.txt` of the real disc; the look is kept |
 | ☐ | **M07** | Largest scenes under budget | listed per scene | M02, M03, M04, G08 | Every scene keeps 1.5 MB free |
 | ☐ | **M08** | Only if M07 fails: disc-backed pages or planet streaming | design first | M07 | Reviewed with Gabe |
 | ☑ | **M09** | Memory ledger: every pool, stack and big array with owner, budget and peak; CI check; report compares it with what the console logged | `port/ledger.toml`, `tools/ledger.py` | F01 | CI fails when the sum passes 64.0 MB or a pool isn't listed |
@@ -87,10 +89,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **G10** | Bloom, blur, depth of field. No depth copies: quads use the depth test. Sets `ready` for its rows in the table in `settings.cpp` | `src/fx/post/` | G08 | Under 4 ms of GPU time. *Built; the time needs a console. Estimates: 1.3 to 3.6 ms each, never more than one at a time, says the code* |
 | ☐ | **G11** | Water family | `src/fx/water/` | G08 | Each type in the renderer doc drawn. *Built; waiting for the owner: graphics test, page WATER, in [first-boot.md](first-boot.md)* |
 | ☐ | **G12** | Shadows with stencil. Constant destination alpha is drawn too | `src/sdk/gx/draw.cpp` | G05 | No leaks; correct on curved ground. *Built; waiting for the owner: graphics test, page DEPTH, STENCIL, ALPHA, in [first-boot.md](first-boot.md)* |
-| ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer. | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
-| ☐ | **G14** | Depth and color reads through visibility tests. Draw-sync answers arrive one picture later (S08) | `src/fx/query.cpp` | G03 | No GPU stall |
-| ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync |
-| ☐ | **G16** | Saved shader list, prebuilt while loading | `src/gx/cache.cpp` | G06 | No hitch over 5 ms on second visit |
+| ☐ | **G13** | Fur, glass, haze, mirrors, normal maps. One way to bend a picture for models, 2D, particles and the screen, in the GX layer | `src/fx/misc/`, `src/sdk/gx/` | G08 | As in the renderer doc. *Built; waiting for the owner: graphics test, page BENT PICTURES, FUR, in [first-boot.md](first-boot.md)* |
+| ☐ | **G14** | Depth and color reads through visibility tests. Answers arrive two pictures later, in the same step however fast the GPU is | `src/fx/query.cpp` | G03 | No GPU stall. *Built; waiting for the owner: graphics test, page VISIBILITY COUNTS, in [first-boot.md](first-boot.md)* |
+| ☐ | **G15** | Movies. THP files stay big-endian: swap everything read | `src/sdk/thp/` | G05, A03 | Full speed with sound in sync. *Built; waiting for the owner: [audio.md](audio.md), "Tests", number 9* |
+| ☐ | **G16** | A list on the drive of the programs each stage needed, made while it loads the next time. If first visits hitch: likely states from the materials in the owner's pack, worked out by the prep tool | `src/sdk/gx/shader_list.*`, `src/port/shaders.cpp` | G06 | No hitch over 5 ms on second visit. *Built, no program made on the second visit; waiting for the owner: play a stage twice, in [first-boot.md](first-boot.md)* |
 
 ## A. Audio
 
@@ -132,7 +134,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **H03** | Scripted input and stage select. `GXB_DEVELOPER=1`; the format is in `include/gxb/pad_script.h` | `src/port/autopad.cpp` | I02 | Any stage from a script |
 | ☑ | **H04** | State hash and compare tool. On the made-up console, not in the host build | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found. Its cost on a console is still unknown |
 | ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
-| ☐ | **H06** | Owner scripts | `tools/owner/` | H02 | One command each on Mac and Windows |
+| ☐ | **H06** | Owner scripts: `tools/owner/test.py` builds, lays out, reads the logs and packs them for each test of [first-boot.md](first-boot.md) | `tools/owner/`, `tools/deploy.py` | H02 | One command each on Mac and Windows. *Built; waiting for the owner's first use* |
 | ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
 
 ## O. Optimization
@@ -150,9 +152,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **O09** | Draw cost. The GPU calls each batch's commands where they lie, shapes outside the picture aren't sent, and registers that don't change cost nothing: the made-up stage draws with 42% of the instructions it took. Merged shapes and recorded models weren't needed | `src/sdk/gx/{draw,hw,stream}.cpp` | G06 | Draw time at or under 7 ms. *Built; waiting for the owner: the graphics test's pages SPINNING MODEL and SKINNED MESH in [first-boot.md](first-boot.md) look as before, then the time in a real stage (O01)* |
 | ☐ | **O10** | GPU cost per effect, texture cache use, fill rate. `CaptureScreenDirector` copies the screen in every picture (0.57 ms), also when nobody reads it: copy at the first use. Many overlapping shadow volumes: a pixel budget, nearest first | `src/fx/` | O05, G10, G11 | 28 ms or less on every benchmark |
 | ☐ | **O11** | 60 fps mode. Sets `ready` for its rows in the table in `settings.cpp` | `src/port/frame.cpp` | Q04 | Stretch |
-| ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes |
+| ☐ | **O12** | Fast `memcmp`, `memmove`, `memset`, built without LTO and without SSE | `src/hw/string.c`, `tests/string/` | F02 | Map file shows ours everywhere, D3D8 included; faster on a console at 4 to 4,096 bytes. *Built, `memcpy` too; waiting for the times from a console: Test 2 in [first-boot.md](first-boot.md)* |
 | ☐ | **O13** | Profile tool: raw version 11 to 10, merge in Actions, preload flags cleared | `tools/pgo.py`, `tests/pgo/` | F01 | Made-up counts go in and come back out of `llvm-profdata show` |
-| ☐ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
+| ☑ | **O14** | Searches in every step, in instructions a picture in O09's made-up stage: `MR::StageEffect::getMovingSe` 330,000 (72 searches by name, one after the other), `strstr` under `AreaObjContainer::getAreaObj` 184,000, `WPadAcceleration::update` 104,000 to 132,000. Same answers, found faster | `port/patches/src/Game/**` | H04 | State hash unchanged; each a tenth or less |
+| ☑ | **O15** | `XanimePlayer::isRun`: Mario asks for animations by name, 82,000 instructions a picture, most of it hashing names that never change. About 260 calls. More of the kind in [performance.md](performance.md) | `port/patches/src/Game/{Animation,Player}/` | O14 | State hash unchanged; a tenth or less |
 
 ## Q. Whole game
 

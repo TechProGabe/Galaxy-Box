@@ -53,5 +53,28 @@ int main() {
     // mov dword [esp], 5; ret
     said = run(takes, {0xC7, 0x04, 0x24, 5, 0, 0, 0, 0xC3});
     check("a return address that was written over", said.find("written over") != said.npos, said);
+
+    // MMX: saturation, a switch between two instructions, and the x87 before emms
+    std::vector<u8> memory(0x10000);
+    const auto go = [&](Cpu& cpu, const std::vector<u8>& code) -> std::string {
+        std::copy(code.begin(), code.end(), memory.begin() + kCaller);
+        cpu.memory = memory.data(), cpu.r[EBX] = 0x4000, cpu.ip = kCaller;
+        try {
+            while (cpu.ip < kCaller + code.size()) cpu.step();
+        } catch (const Fault& fault) {
+            return fault.what();
+        }
+        return "";
+    };
+    const float in[4] = {-3.5f, 254.5f, 70000.0f, 12.6f};
+    std::copy_n(reinterpret_cast<const u8*>(in), 16, memory.begin() + 0x4000);
+    Cpu one, two;
+    // cvtps2pi mm0, [ebx]; cvtps2pi mm1, [ebx + 8]; fxsave [ebx + 0x100]
+    said = go(one, {0x0F, 0x2D, 0x03, 0x0F, 0x2D, 0x4B, 8, 0x0F, 0xAE, 0x83, 0, 1, 0, 0});
+    // fxrstor [ebx + 0x100]; packssdw mm0, mm1; packuswb mm0, mm0; movd eax, mm0; movq [ebx + 0x20], mm0; emms; fldz
+    if (said.empty()) said = go(two, {0x0F, 0xAE, 0x8B, 0, 1, 0, 0, 0x0F, 0x6B, 0xC1, 0x0F, 0x67, 0xC0, 0x0F, 0x7E, 0xC0, 0x0F, 0x7F, 0x43, 0x20, 0x0F, 0x77, 0xD9, 0xEE});
+    check("MMX over a switch", said.empty() && two.r[EAX] == 0x0DFFFE00 && two.load<u32>(0x4024) == 0x0DFFFE00, said);
+    said = go(two, {0x0F, 0x6E, 0xC0, 0xD9, 0xEE});
+    check("the x87 without emms", said.find("emms is missing") != said.npos, said);
     return problems != 0;
 }

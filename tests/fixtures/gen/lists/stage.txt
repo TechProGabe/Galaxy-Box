@@ -339,7 +339,7 @@ archives LayoutData CinemaFrame
   layout $ pictures=PicUp,PicDown
   move End Wait Open Appear Close
 archives LayoutData CinemaSuper
-  layout $ texts=TxtSubtitle font=CinemaFont26
+  layout $ texts=Text00 font=CinemaFont26
 archives LayoutData CoinCounter
   layout $ panes=$,Position{001,010,100} texts=Counter font=NumberFont
   move Appear End Flash Wait
@@ -558,6 +558,10 @@ archives UsEnglish/MessageData Message
     > Left
     > Right
     > GetStar_{PowerStar,GrandStar}
+    > Layout_StoryDemoKoopaTalk{000,001,002,003,004,005,006}
+    > Layout_StoryDemoPeachTalk000
+    > Layout_StoryDemoKameckTalk000
+    > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
     > GalaxyName_{EggStarGalaxy,PeachCastleGardenGalaxy} Test Galaxy
     > GalaxyNameShort_{EggStarGalaxy,PeachCastleGardenGalaxy,Unknown,New}
     > ScenarioName_{EggStarGalaxy1,EggStarGalaxy2,EggStarGalaxy3,PeachCastleGardenGalaxy1} A Test
@@ -726,3 +730,19 @@ archives LayoutData P2Manual
   move Picture Appear Wait PageOut PageIn End ButtonOff @button
 archives LayoutData MiiFont
   font MiiFont26
+
+# ---- Movies: `GameScene` makes all of `MoviePlayingSequence` where a story needs one ----
+
+# tests/console/movie.cpp writes movies with pictures and sound into the room.
+disc
+  movie MovieData/EndingB sound room=3500
+  movie MovieData/EpilogueA MovieData/FinalBattle sound room=1200
+  movie MovieData/EndingA
+archives ObjectData MoviePadRumble{PrologueA,PrologueB,FinalBattle,EpilogueA,EndingA}
+  table PadRumbleData.bcsv PadRumbleName:s StartFrame:i
+archives ObjectData MoviePadRumbleEndingB
+  table PadRumbleData.bcsv PadRumbleName:s StartFrame:i
+    | Weak 100
+    | Middle 101
+    | Strong 102
+    | Weak 1501

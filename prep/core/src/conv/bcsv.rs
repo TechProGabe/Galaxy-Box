@@ -28,13 +28,15 @@ impl Converter for Table {
     }
 
     /// Tables have no signature, so this goes by the names the game attaches a `JMapInfo` to: `.bcsv`; `.banmt`
-    /// (`BckCtrl`); `.tbl` (message IDs and object names); `.pa` (`KCollisionServer`); and the files without an
-    /// extension that `StageDataHolder` finds under `jmp` in a stage archive. `.bcam` is one too, but belongs to the
-    /// camera converter, which can call [`to_little_endian`].
+    /// (`BckCtrl`); `.tbl` (message IDs and object names); `.pa` (`KCollisionServer`); and what `StageDataHolder` finds
+    /// under `jmp` in a stage archive: files without an extension, and the points of each rail, where the rail's number
+    /// takes the extension's place (`jmp/path/CommonPathPointInfo.7`). `.bcam` is one too, but belongs to the camera
+    /// converter, which can call [`to_little_endian`].
     fn matches(&self, input: &Input) -> bool {
         let (folder, name) = input.path.rsplit_once('/').unwrap_or(("", input.path));
+        let in_jmp = || folder.split('/').any(|f| f.eq_ignore_ascii_case("jmp"));
         input.has_extension(&["bcsv", "banmt", "tbl", "pa"])
-            || (!name.contains('.') && folder.split('/').any(|f| f.eq_ignore_ascii_case("jmp")))
+            || ((!name.contains('.') || is_rail_points(name)) && in_jmp())
     }
 
     fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
@@ -46,6 +48,15 @@ impl Converter for Table {
             data,
         })
     }
+}
+
+/// `StageDataHolder::getCommonPathPointInfoFromRailDataIndex` prints the number with `%d`.
+fn is_rail_points(name: &str) -> bool {
+    name.split_once('.').is_some_and(|(name, number)| {
+        name.eq_ignore_ascii_case("CommonPathPointInfo")
+            && !number.is_empty()
+            && number.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 /// Padding after the last string is dropped; nothing can reach it.
@@ -536,10 +547,20 @@ pub(crate) mod tests {
             "o/a.arc/a.banmt",
             "o/a.arc/a.pa",
             "s/a.arc/jmp/placement/common/objinfo",
+            "s/a.arc/jmp/path/commonpathpointinfo.0",
+            "s/a.arc/jmp/path/CommonPathPointInfo.81",
         ] {
             assert_eq!(kinds(path), Ok(vec![Kind::TABLE]), "{path}");
         }
-        for path in ["a.arc/objinfo", "jmp", "a/jmp/x.unk", "a/bcsv"] {
+        for path in [
+            "a.arc/objinfo",
+            "jmp",
+            "a/jmp/x.unk",
+            "a/jmp/x.7",
+            "a/jmp/commonpathpointinfo.",
+            "a/commonpathpointinfo.7",
+            "a/bcsv",
+        ] {
             assert!(matches!(kinds(path), Err(ConvertError::UnknownType { .. })));
         }
     }

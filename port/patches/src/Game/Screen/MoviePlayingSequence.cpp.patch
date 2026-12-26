@@ -1,0 +1,65 @@
+diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePlayingSequence.cpp
+--- a/src/Game/Screen/MoviePlayingSequence.cpp
++++ b/src/Game/Screen/MoviePlayingSequence.cpp
+@@ -290,6 +290,11 @@ void MoviePlayingSequence::exePlayWait() {
+     }
+ }
+ 
++#ifdef GXB_PORT
++// The last number of a picture that subtitles and rumble have seen. A late picture is left out, so numbers are missing.
++static s32 sSeenFrame;
++#endif
++
+ void MoviePlayingSequence::exePlayStart() {
+     if (MR::isFirstStep(this)) {
+         MR::startMoviePlayer(::getMovieName(mInfo));
+@@ -297,20 +302,37 @@ void MoviePlayingSequence::exePlayStart() {
+     } else if (MR::isMoviePlayerPlaying()) {
+         MR::setMovieVolume(0.0f, 0);
+         setNerve(GET_NERVE(MoviePlayingSequence, HostTypePlay));
++#ifdef GXB_PORT
++    } else if (!MR::isActiveMoviePlayer()) {  // it couldn't be played: as if it had been, or the story would wait for it
++        ::openWipe(WipeType(mInfo->mOpenWipeType), mInfo->mOpenWipeTime);
++        ::closeWipe(WipeType(mInfo->mCloseWipeType), mInfo->mCloseWipeTime);
++        setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
++#endif
+     }
+ }
+ 
+ void MoviePlayingSequence::exePlay() {
+     if (MR::isFirstStep(this)) {
+         ::openWipe(WipeType(mInfo->mOpenWipeType), mInfo->mOpenWipeTime);
++#ifdef GXB_PORT
++        sSeenFrame = -1;
++#endif
+     }
+ 
+     if (MR::isStep(this, 3)) {
+         MR::setMovieVolume(mInfo->mVolume, 50);
+     }
+ 
++#ifdef GXB_PORT
++    for (s32 frame = MR::getMovieCurrentFrame(); sSeenFrame < frame;) {  // each number once
++        sSeenFrame++;
++        tryStartSubtitles();
++        mPadRumbler->update(sSeenFrame);
++    }
++#else
+     tryStartSubtitles();
+     mPadRumbler->update(MR::getMovieCurrentFrame());
++#endif
+ 
+     if (trySkip()) {
+         return;
+@@ -325,7 +347,11 @@ bool MoviePlayingSequence::tryStartSubtitles() {
+     for (MovieSubtitles** pSubtitles = mSubtitles.begin(); pSubtitles != mSubtitles.end(); pSubtitles++) {
+         s32 index = pSubtitles - mSubtitles.begin();
+ 
++#ifdef GXB_PORT
++        if (sSeenFrame != MovieSubtitlesUtil::getSubtitlesStartStep(mInfo->mMovieName, index)) {
++#else
+         if (MR::getMovieCurrentFrame() != MovieSubtitlesUtil::getSubtitlesStartStep(mInfo->mMovieName, index)) {
++#endif
+             continue;
+         }
+ 

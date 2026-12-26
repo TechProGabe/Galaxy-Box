@@ -11,7 +11,7 @@ mod tables;
 pub(crate) mod tests;
 mod waves;
 
-use super::{yaz0, ConvertError, Converter, CopyAsIs, Emit, Input, Needed, Output};
+use super::{yaz0, ConvertError, Converter, Emit, Input, Needed, Output};
 use crate::pack::format::Kind;
 use swap::Swap;
 
@@ -102,13 +102,37 @@ impl Converter for Stream {
     }
 }
 
-/// Sequences: the game reads them byte by byte and puts bigger numbers together itself.
-pub static SEQUENCE: CopyAsIs = CopyAsIs {
-    name: "bms",
-    extensions: &["bms"],
-    kind: Kind::SEQUENCE,
-    flags: 0,
-};
+/// Sequences, unchanged: the game reads them byte by byte and puts bigger numbers together itself (`JASSeqReader`).
+///
+/// Those of the disc are in `AudioRes/Seqs/JaiSeq.arc`, which `JAUDynamicSeqDataBlocks` reads by file ID, and there all
+/// are called `.szs`, also once they are unpacked. The sound archive has that extension too, so the folder decides.
+pub struct Sequence;
+
+impl Converter for Sequence {
+    fn name(&self) -> &'static str {
+        "bms"
+    }
+
+    fn matches(&self, input: &Input) -> bool {
+        input.has_extension(&["bms"])
+            || (input.has_extension(&["szs"]) && starts_with(input.path, "AudioRes/Seqs/"))
+    }
+
+    fn convert(&self, input: &Input, emit: &mut Emit) -> Result<(), ConvertError> {
+        emit(Output {
+            path: input.path.into(),
+            kind: Kind::SEQUENCE,
+            flags: 0,
+            data: input.data.to_vec(),
+        })
+    }
+}
+
+/// Capitals don't count.
+fn starts_with(path: &str, folder: &str) -> bool {
+    let start = path.as_bytes().get(..folder.len());
+    start.is_some_and(|s| s.eq_ignore_ascii_case(folder.as_bytes()))
+}
 
 /// A small file whose numbers are swapped in place.
 pub struct Small {

@@ -500,3 +500,9 @@ void game_envelope(const void* points, int in_sequence, float* values, int count
     }
 }
 }
+
+// No movie plays in these tests: tests/thp has them. This one would read the next frames.
+namespace gxb::thp {
+void poll();
+void poll() {}
+}  // namespace gxb::thp

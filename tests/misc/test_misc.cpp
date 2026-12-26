@@ -2,6 +2,7 @@
  *
  * G13: what bends, shines, mirrors or has fur, against wii.h. run.py builds and runs this; tests can be named on the command line. */
 #include "../model/machine.h"
+#include <algorithm>
 #include <stdarg.h>
 
 #include <set>
@@ -214,6 +215,7 @@ Shape ground(float w, float d, int n) {
 /* A board or a ball that shows the screen's copy where it stands, bent by a map that moves: HeatHazeEffect's ShimmerBoard, and what
  * most things with "IndDummy" are */
 void haze() {
+    for (int soft = 0; soft < 2; soft++)
     for (int kind = 0; kind < 6; kind++) {                /* a board, one that leans, a ball, the board at 16:9, a floor that goes on behind the camera */
         Machine m;
         Model behind = scenery(m), front;
@@ -230,10 +232,12 @@ void haze() {
         m.camera({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, -400}}}), projection(kind == 3);
         Drawing d(m);
         b.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), b.step(), b.look(), b.draw();
+        m.done(), real.take(m.screen, m.c.back, soft);
         g_capture();
         f.place({{{1, 1, 1}}, {{0, kind == 1 ? 9000 : 0, 0}}, {{0, 0, 150}}}), f.step(), g_update(setter), f.look(), f.draw();
         const char* const names[] = {"haze_board", "haze_leaning", "haze_ball", "haze_wide", "haze_floor", "haze_floor_cut"};
-        d.compare(names[kind], 8, kind == 4 ? 1000000 : 400);
+        /* our copy has 512 columns for GX's 640: the edges in it are softer, and nothing else is different */
+        d.compare(std::string(names[kind]) + (soft ? ", both soft" : ""), 8, kind == 4 ? 1000000 : soft ? 400 : (int)real.drawn / 150);
         CHECK(real.most_bend > 5);
     }
 }
@@ -264,6 +268,7 @@ void mirror() {
         Drawing d(m);
         real.on = false;
         b_view(view), projection(wide), t.look(), t.draw();
+        m.done(), real.take(m.screen, m.c.back);
         g_capture();
         g_mirror_end();
         m.done();

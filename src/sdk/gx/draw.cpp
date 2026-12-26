@@ -118,6 +118,7 @@ struct Ring {
     uint32_t fence[SEGMENTS];
     uint8_t open, waiting;        /* segments written since their fence; segments whose fence may not have passed */
     bool moved;                   /* the GPU may have cached what was there before */
+    bool apart;                   /* the next vertices begin on lines of memory that the GPU can't have fetched */
 } ring;
 
 /* ---- which memory the GPU may still read ---- */
@@ -380,6 +381,10 @@ void resolve_texture(unsigned m) {
         note(N_tex_no_pixels, r->width, r->height);
         r = nullptr;
     }
+    if (r && (r->rt_gpu_address & 127 || r->nv_control1 >> 16 & 63)) {      /* the GPU would stop, and the console with it */
+        note(N_tex_place, r->rt_gpu_address, r->nv_control1 >> 16, r->nv_format);
+        r = nullptr;
+    }
     if (r) {
         const uint32_t ws = mode0 & 3, wt = bits(mode0, 2, 2);
         const bool odd = r->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
@@ -492,6 +497,21 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     t.offsets = c->offsets;
     t.format = (t.format & ~0xFF00u) | to << 8;
     if (t.offsets == OFFSETS_SIGNED) t.filter |= 3u << 30;       /* green and blue have a sign, also between two texels */
+}
+
+/* The bump matrix takes -8 to 8, 8 itself not: D3D says so of BUMPENVMAT, and the console stopped at 12.65 (G17). That is eight times
+ * a whole picture, but in the copy of the screen, whose coordinates are pixels, only 8 of them, and the game's water moves it by 13
+ * and 25. So the driver is told, and makes the next copies with coordinates of 0 to 1. What is over the range even so is cut. */
+void keep_bend_in_range(uint32_t picture, float to[2][2]) {
+    const float most = 8 * (1 - 1.0f / 1024);
+    float far = 0;
+    for (unsigned i = 0; i < 4; i++) {
+        float& v = to[i >> 1][i & 1];
+        const float a = __builtin_fabsf(v);
+        if (a > far) far = a;
+        if (a > most) v = v < 0 ? -most : most;
+    }
+    if (far > most && !(hw.drv->bent_far && hw.drv->bent_far(picture))) note(N_ind_far, picture, as_word(far));
 }
 
 /* ---- TEV ---- */
@@ -1192,6 +1212,7 @@ void send_words(unsigned index) {
             const uint8_t* const from = made.tex[p.unit[p.from[u]] & 7].from;
             for (unsigned c = 0; c < 3; c++)
                 if (from[c] <= FROM_GREEN) to[0][from[c]] += m[0][c] * 127, to[1][from[c]] += m[1][c] * 127;
+            keep_bend_in_range(made.tex[p.unit[u] & 7].offset, to);
             for (unsigned i = 0; i < 4; i++) set_n<0x1B28>(u * 16 + i, as_word(to[i & 1][i >> 1]));
         }
         if (p.unit[u] == kNoTex) {
@@ -1264,23 +1285,59 @@ void push_one(const Prim& p, uint32_t first, uint32_t i) {
     raw(1u << 18 | 0x17FC), raw(0);
 }
 
-/* Ready-made words, one run of data at a time: the driver may put a jump between two chunks, and the GPU doesn't
- * take one inside a run. */
+/* A triangle list or strip that is longer than a chunk, in several. Each begins at a triangle that turns the usual way */
+void push_long(const uint32_t* w, const uint32_t* end) {
+    enum { PIECE = 504 };         /* pairs of indices: whole triangles, and room for the 7 words around them */
+    static_assert(PIECE % 3 == 0 && PIECE + 7 <= kMaxRoom);
+    const uint32_t prim = w[1];
+    uint32_t left = 0, before = 0, *head = nullptr;
+    const auto close = [&] {
+        if (head) *head |= (uint32_t)(out.p - head - 1) << 18;
+        head = nullptr;
+    };
+    for (w += 2; w < end;) {
+        const uint32_t at = *w & 0x1FFC, *const last = w + 1 + (*w >> 18 & 0x7FF);
+        if (at != 0x1800) {       /* the odd index and the end */
+            close();
+            while (w < last) raw(*w++);
+            continue;
+        }
+        for (w++; w < last; w++) {
+            if (!left) {
+                const bool more = head != nullptr;
+                close();
+                if (more) raw(1u << 18 | 0x17FC), raw(0);
+                chunk(kMaxRoom);
+                raw(1u << 18 | 0x17FC), raw(prim);
+                head = out.p;
+                raw(0x40000000u | 0x1800);
+                left = PIECE;
+                if (more && prim == NV_STRIP) raw(before), left--;
+            }
+            raw(before = *w), left--;
+        }
+    }
+}
+
+/* Ready-made words. All of a primitive goes into one chunk: for a new one Direct3D may first write a fence, and the GPU
+ * takes no state between a primitive's begin and end. It stops with an error, and the whole console with it. */
 void push_words(const uint32_t* w, uint32_t n) {
     close_run();
-    while (n > 1) {
-        uint32_t head = *w++, left = head >> 18 & 0x7FF;
-        if (left > --n) left = n;
-        n -= left;
-        while (left) {
-            const uint32_t k = left < kMaxRoom ? left : kMaxRoom - 1u;
-            chunk(k + 1);
-            raw((head & ~(0x7FFu << 18)) | k << 18);
-            memcpy(out.p, w, k * 4);
-            out.p += k, w += k, left -= k;
-            gx_stats.words += k;
-            if (!(head >> 30)) head += k * 4;              /* else every word goes to the same method */
+    for (const uint32_t* const end = w + n; w < end;) {
+        const uint32_t* to = w;
+        bool inside = false;
+        do {
+            if ((*to & 0x1FFC) == 0x17FC) inside = to[1] != 0;
+            to += 1 + (*to >> 18 & 0x7FF);
+        } while (inside && to < end);
+        if (to - w > kMaxRoom) {
+            push_long(w, to);
+        } else {
+            chunk((uint32_t)(to - w));
+            memcpy(out.p, w, (size_t)(to - w) * 4);
+            out.p += to - w, gx_stats.words += (uint32_t)(to - w);
         }
+        w = to;
     }
 }
 
@@ -1639,6 +1696,18 @@ void draw_flush() {
     done();
 }
 
+/* The GPU fetches vertices by lines of memory and keeps them. When it runs into the last words in the middle of a picture, it has
+ * fetched the end of the last vertices, and with it memory where the next ones aren't written yet. It would draw those from what it
+ * kept: on the console single corners were somewhere else, wherever a count had made Direct3D start the GPU, and with either of these
+ * two they weren't (G17). The break is enough, for any memory: what the GPU fetched before a start is forgotten before the first shape
+ * that is set up after it, and what it fetches later was written before the next start. The end of a picture is a start too. The gap
+ * is for the ring only, in case the chip should fetch farther ahead than the break reaches. */
+uint8_t gx_ring_guard = RING_BREAK | RING_GAP;
+void gx_kicked() {
+    if (gx_ring_guard & RING_BREAK) ring.moved = true;
+    if (gx_ring_guard & RING_GAP) ring.apart = true;
+}
+
 uint32_t draw_fence() {
     const uint32_t f = hw.drv->fence();
     reads.fence[reads.now++ % KEPT] = f;
@@ -1856,6 +1925,7 @@ bool ring_get(uint32_t bytes, uint32_t stride, RingSpan* span) {
     }
     (void)stride;
     uint32_t at = ring.at;
+    if (ring.apart) at = (at + RING_LINE - 1 & ~(uint32_t)(RING_LINE - 1)) + RING_LINE, ring.apart = false;
     const bool wrapped = at + bytes > d.ring_size;
     if (wrapped) at = 0;
     const unsigned from = at / segment, to = (at + bytes - 1) / segment;
