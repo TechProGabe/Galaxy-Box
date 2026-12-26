@@ -8,6 +8,7 @@
 voices   units, loops and the choice of voices in gxb/audio_core.h
 game     the game's sequencer, banks and channels, and src/sdk/ax/ below them, with made-up music
 streams  the game's streamed music, with a model of the hard disk
+samples  which waves are in memory, with the game's own scheme for each scene and more than fits
 """
 import argparse
 import json
@@ -54,7 +55,8 @@ GAME = ["JASAiCtrl", "JASBNKParser", "JASBank", "JASBasicBank", "JASBasicInst", 
         "JASInstSense", "JASLfo", "JASOscillator", "JASProbe", "JASRegisterParam", "JASReport", "JASSeqCtrl", "JASSeqParser", "JASSeqReader",
         "JASSimpleWaveBank", "JASSoundParams", "JASTrack", "JASTrackPort", "JASWSParser", "JASWaveArcLoader"]
 GAME = [*(f"src/JSystem/JAudio2/{name}.cpp" for name in GAME), "src/JSystem/JSupport/JSUList.cpp", "src/JSystem/JGadget/linklist.cpp",
-        "src/JSystem/JMath/JMATrigonometric.cpp", "src/JSystem/JMath/random.cpp", "src/Game/AudioLib/OverwriteJAudio.cpp"]
+        "src/JSystem/JMath/JMATrigonometric.cpp", "src/JSystem/JMath/random.cpp", "src/Game/AudioLib/OverwriteJAudio.cpp",
+        "src/Game/AudioLib/AudSceneMgr.cpp"]
 # What only works with 4-byte pointers, and isn't what is tested here: the compiler gets a changed copy.
 WIDER = {
     "libs/MSL_C/include/size_t.h": None,
@@ -63,7 +65,6 @@ WIDER = {
     "libs/JSystem/include/JSystem/JKernel/JKRDvdRipper.hpp": [("unsigned long", "unsigned int"), ("(long, ", "(int, ")],
     "libs/JSystem/include/JSystem/JAudio2/JASTrack.hpp": [("-0x248", "-TEST_NODE")],
     "src/JSystem/JAudio2/JASTrack.cpp": [(", 0x18)", ", sizeof(JASOscillator::Data))")],
-    "src/JSystem/JAudio2/JASWaveArcLoader.cpp": [("&commandInfo, 0x10)", "&commandInfo, sizeof(commandInfo))")],
 }
 
 
@@ -117,7 +118,7 @@ def build_game(cxx, out, checked):
     # Not float-cast-overflow: a pitch too high for 16 bits is cut off, on x86 as on the PowerPC.
     extra = [*CHECKED, "-fno-sanitize=vptr,function,alignment,enum,null,float-cast-overflow"] if checked else []
     sources = [*(PETARI / name for name in GAME), HERE / "game_side.cpp", *(path for path in sorted((ROOT / "src/sdk/ax").glob("*.cpp")) if path.name != "host_audio.cpp")]
-    tests = [HERE / f"test_{name}.cpp" for name in ("game", "stream")]
+    tests = [HERE / f"test_{name}.cpp" for name in ("game", "stream", "waves")]
     ours = [*tests, HERE / "chip.cpp", HERE / "drive.cpp"]
     flags, jobs, objects = game_flags(out), [], []
     for source in (*sources, *ours):
@@ -148,7 +149,11 @@ def streams(cxx, out):
     game(cxx, out, "test_stream")
 
 
-PARTS = {"voices": voices, "game": game, "streams": streams}
+def samples(cxx, out):
+    game(cxx, out, "test_waves")
+
+
+PARTS = {"voices": voices, "game": game, "streams": streams, "samples": samples}
 
 
 def main():

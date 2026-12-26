@@ -43,6 +43,24 @@ basis = "fixed"
 what = "The game's sine and cosine table: 16,384 pairs of floats, filled at start"
 
 [[line]]
+id = "xbe.wave_slots"
+owner = "A04"
+kind = "static"
+symbol = "(anonymous namespace)::wave_slots"
+budget_kib = 48
+basis = "fixed"
+what = "Which wave is where in the sample memory: 1,536 of 32 bytes"
+
+[[line]]
+id = "xbe.wave_buffers"
+owner = "A04"
+kind = "static"
+symbol = "(anonymous namespace)::wave_buffers"
+budget_kib = 102
+basis = "fixed"
+what = "Three reads of samples, 32 KB and a sector each, on their way from the disk to the sample memory"
+
+[[line]]
 id = "xbe.mario_anims"
 owner = "D05"
 kind = "static"

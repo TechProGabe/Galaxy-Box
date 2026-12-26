@@ -1,0 +1,16 @@
+diff --git a/src/JSystem/JAudio2/JASBasicWaveBank.cpp b/src/JSystem/JAudio2/JASBasicWaveBank.cpp
+--- a/src/JSystem/JAudio2/JASBasicWaveBank.cpp
++++ b/src/JSystem/JAudio2/JASBasicWaveBank.cpp
+@@ -133,6 +133,12 @@ void JASBasicWaveBank::TWaveGroup::setWaveInfo(int index, u32 waveId, const JASW
+     mCtrlWaveArray[index].mWaveHandle.mWaveInfo._24 = &_48;
+ }
+ 
++#ifdef GXB_PORT
++const JASWaveInfo* JASBasicWaveBank::TWaveGroup::gxbWave(u32 index) const {
++    return &mCtrlWaveArray[index].mWaveHandle.mWaveInfo;
++}
++#endif
++
+ void JASBasicWaveBank::TWaveGroup::onLoadDone() {
+     mBank->incWaveTable(this);
+ }

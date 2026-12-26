@@ -15,7 +15,7 @@
 
 struct DriveModel {
     static constexpr double kBytesPerMs = 20.0 * 1000.0, kTurnMs = 60000.0 / 5400.0, kNextMs = 2.0, kFullMs = 25.0, kCommandMs = 0.3;
-    static constexpr uint32_t kStep = 128 * 1024;
+    static constexpr uint32_t kStep = 128 * 1024, kEdge = 8 * 1024;
 
     bool worst = false;            // every read has to cross the whole disk and wait for a whole turn
     double stopped_until = 0.0;    // ms: the drive doesn't answer

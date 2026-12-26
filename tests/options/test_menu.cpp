@@ -25,7 +25,8 @@
 extern "C" void gxb_log(const char*, ...) {}
 
 // The pads, the settings' drive and what apply.cpp calls.
-static int rumble_set = -1, dead_set = -1;
+static int rumble_set = -1, dead_set = -1, music_set = -1, effects_set = -1;
+void gxb_volume_set(int music, int effects) { music_set = music, effects_set = effects; }
 static GxbPad pads[GXB_PADS];
 extern "C" {
 void gxb_pad_set_rumble_strength(int percent) { rumble_set = percent; }
@@ -130,8 +131,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_POINTER_SPEED, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_MUSIC, GXB_SET_EFFECTS, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -269,6 +270,13 @@ static void loop() {
     CHECK(gxb_setting(GXB_SET_POINTER_SPEED) == 90 && gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f);
     gxb_settings_apply();
     CHECK(gxb::pointer_feel.cross_seconds > 0.88f && gxb::pointer_feel.cross_seconds < 0.9f && dead_set == 24);
+
+    // Music and effects: applied while the screen is open, and only their own.
+    CHECK(music_set == 100 && effects_set == 100);
+    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(gxb_setting(GXB_SET_MUSIC) == 80 && music_set == 80 && effects_set == 100);
+    run({0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(gxb_setting(GXB_SET_EFFECTS) == 90 && music_set == 80 && effects_set == 90);
 
     // Check files, then quit: up twice from the top is the check.
     run({0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_UP, 0, GXB_PAD_A, 0, GXB_PAD_DOWN, 0, GXB_PAD_DOWN, 0, GXB_PAD_A, 0, GXB_PAD_A, 0});

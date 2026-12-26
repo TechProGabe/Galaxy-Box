@@ -151,6 +151,8 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Rumble | 0% to 100% in tens | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
+| Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |
+| Effects | the same, for everything that isn't music | 100% | with the next picture |
 | Check game files | only where the game is started | | at the next start |
 | Defaults | all settings | | at once |
 | Quit to dashboard | | | at once |

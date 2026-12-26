@@ -15,6 +15,7 @@
 #include "sdk/ax/aram.h"
 #include "sdk/ax/filter.h"
 #include "sdk/ax/steps.h"
+#include "sdk/ax/waves.h"
 
 #include "JSystem/JAudio2/JASDSPInterface.hpp"
 #include "JSystem/JAudio2/JASWaveInfo.hpp"
@@ -36,6 +37,10 @@ static_assert(sizeof(BusVolume) == 8);
 
 struct Channel {
     int voice = -1;
+    WaveKey key;
+    int wave = kWaveUnknown;  // its slot in waves.cpp, held as long as the channel plays. Streams and oscillators have none
+    u32 address = 0;          // where the wave is in the sample memory. 0: it isn't there yet
+    u32 waited = 0;           // steps, for the wave
     bool playing = false;  // between its start and its end, whether a voice was free or not
     u32 place = 0;         // sample in the wave
     u32 part = 0;          // and 1/4096 of one
@@ -50,6 +55,9 @@ struct Channel {
     u16 fir_hz = 0, iir_hz = 0;
 };
 Channel channels[kChannels];
+
+// What the chip plays must stay where it is until the voice is off, which is some milliseconds after it was told to stop.
+struct Held { int wave = kWaveUnknown; bool stopped = false; } held[GXB_AUDIO_VOICES];
 
 // Turned down in this step and stopped in the next: a voice that stops at full volume clicks.
 int leaving[GXB_AUDIO_VOICES];
@@ -97,7 +105,7 @@ void make_oscillators() {
 bool set_oscillator(JASDsp::TChannel& ch) {
     for (u32 i = 0; i < sizeof kOscillators / 2; ++i) {
         if (kOscillators[i] != ch._100) continue;
-        ch._118 = kOscillatorStart + i * kOscillatorBytes;
+        ch._118 = kWavePhysical + kOscillatorStart + i * kOscillatorBytes;
         ch._100 = kWaveSource;  // a wave like any other from here on
         ch._102 = 1;
         ch._110 = 0, ch._114 = kOscillatorBlocks * kBlock;
@@ -112,8 +120,7 @@ bool set_oscillator(JASDsp::TChannel& ch) {
 // Everything that comes from a file. The chip only checks the end of its memory, so a bad wave would play someone else's.
 bool wave_is_good(const JASDsp::TChannel& ch) {
     const u32 end = ch._114, start = ch._110;
-    if (ch._100 != kWaveSource || ch._118 < kOscillatorStart || ch._118 % 4 || ch._118 >= GXB_MEM_ARAM_BYTES) return false;
-    if (!end || end % kBlock || end / kBlock > (GXB_MEM_ARAM_BYTES - ch._118) / GXB_ADPCM_BLOCK_BYTES) return false;
+    if (ch._100 != kWaveSource || ch._118 % 4 || !end || end % kBlock || end / kBlock > GXB_MEM_ARAM_BYTES / GXB_ADPCM_BLOCK_BYTES) return false;
     return !ch._102 || (start % kBlock == 0 && start < end && end - start >= 256);
 }
 
@@ -145,11 +152,23 @@ void go_on(Channel& state) {
     state.fresh = true;
 }
 
+void leave_wave(Channel& state) {
+    if (state.wave >= 0) gxbWaveLeave(state.wave);
+    state.wave = kWaveUnknown;
+    state.address = 0;
+    state.waited = 0;
+}
+
+void stop_voice(int voice) {
+    gxb_audio_stop(voice);
+    held[voice].stopped = true;
+}
+
 // False only when no voice is free, which passes within 2 ms.
 bool take_voice(const JASDsp::TChannel& ch, Channel& state) {
     if (!chip) return true;
     GxbWave wave = {};
-    wave.start = ch._118;
+    wave.start = state.address;
     wave.length = gxbAdpcmBytes(ch._114);
     wave.skip = gxbAdpcmBytes(state.place);
     if (ch._102) {
@@ -158,6 +177,12 @@ bool take_voice(const JASDsp::TChannel& ch, Channel& state) {
     }
     state.voice = state.stream ? gxb_audio_start_together(&wave, &state.sound) : gxb_audio_start(&wave, &state.sound);
     state.fresh = true;
+    if (state.voice >= 0) {
+        Held& its = held[state.voice];
+        if (its.wave >= 0) gxbWaveLeave(its.wave);
+        its = {state.wave, false};
+        if (state.wave >= 0) gxbWaveShare(state.wave);
+    }
     return state.voice >= 0;
 }
 
@@ -235,6 +260,26 @@ bool fade_out(JASDsp::TChannel& ch) {
 void finish(JASDsp::TChannel& ch, Channel& state) {
     state.playing = false;
     ch.mIsFinished = 1;
+    leave_wave(state);
+}
+
+// Whether the note's wave is there. If not the note waits, before its first sample. A sound that would come half a second late is
+// left out, but a long tone is still worth it.
+bool has_wave(JASDsp::TChannel& ch, Channel& state) {
+    if (state.address) return true;
+    if (state.wave < 0) state.wave = gxbWaveTake(state.key);
+    const WaveState found = state.wave >= 0 ? gxbWaveState(state.wave) : state.wave == kWaveNoRoom ? kWaveComing : kWaveBroken;
+    if (found == kWaveThere) {
+        if (state.waited) gxbWaveWasLate(state.waited);
+        state.address = gxbWavePlace(state.wave);
+        return true;
+    }
+    constexpr u32 kTooLate = 200;
+    if (found == kWaveBroken || (++state.waited > kTooLate && !ch._102)) {
+        gxbWaveMissed();
+        finish(ch, state);
+    }
+    return false;
 }
 
 void show_place(JASDsp::TChannel& ch, Channel& state) {
@@ -246,6 +291,7 @@ void show_place(JASDsp::TChannel& ch, Channel& state) {
 void begin(JASDsp::TChannel& ch, Channel& state) {
     ch._8 = 0;
     leave(state);
+    leave_wave(state);
     if (ch._100 != kWaveSource && !set_oscillator(ch)) {
         GXB_LOG_ONCE("audio: a note with an oscillator that doesn't exist. Not played");
         return finish(ch, state);
@@ -258,6 +304,8 @@ void begin(JASDsp::TChannel& ch, Channel& state) {
         }
         return finish(ch, state);
     }
+    if (ch._118 >= kWavePhysical) state.address = ch._118 - kWavePhysical;
+    else state.key = gxbWaveFind(ch._118, gxbAdpcmBytes(ch._114));
     state.playing = true;
     state.place = static_cast<u32>(ch._68);
     state.part = 0;
@@ -278,7 +326,7 @@ void move(JASDsp::TChannel& ch, Channel& state) {
         if (state.place >= ch._114) state.place = ch._110 + (state.place - ch._114) % round;
     } else if (state.left <= 0) {
         // The voice is at its end too, give or take a millisecond, and stops there by itself.
-        if (state.voice >= 0) gxb_audio_finish(state.voice), state.voice = -1;
+        if (state.voice >= 0) gxb_audio_finish(state.voice), held[state.voice].stopped = true, state.voice = -1;
         return finish(ch, state);
     }
     show_place(ch, state);
@@ -289,6 +337,7 @@ void render(JASDsp::TChannel& ch, Channel& state) {
     state.marked = false;
     if (!ch.mIsActive || ch.mIsFinished) {
         leave(state);
+        leave_wave(state);
         state.playing = false;
         return;
     }
@@ -304,6 +353,7 @@ void render(JASDsp::TChannel& ch, Channel& state) {
     if (ch.mPauseFlag || !ch.mPitch) return state.stream ? stand(state) : leave(state);
     go_on(state);
 
+    if (!has_wave(ch, state)) return;
     set_filters(ch, state);
     state.sound.pitch = ch.mPitch;
     if (state.voice >= 0) gxb_audio_set(state.voice, &state.sound);
@@ -320,10 +370,18 @@ void gxbAudioOpen() {
 
 void gxbDspRender(unsigned group) {
     if (group == 0) {
-        for (int i = 0; i < leaving_count; ++i) gxb_audio_stop(leaving[i]);
+        for (int i = 0; i < leaving_count; ++i) stop_voice(leaving[i]);
         leaving_count = 0;
     }
     for (unsigned i = group * 16; i < group * 16 + 16 && i < kChannels; ++i) render(JASDsp::CH_BUF[i], channels[i]);
+}
+
+void gxbDspRest() {
+    for (int i = 0; i < GXB_AUDIO_VOICES; ++i) {
+        if (held[i].wave < 0 || !held[i].stopped || gxb_audio_resting(i)) continue;
+        gxbWaveLeave(held[i].wave);
+        held[i] = {};
+    }
 }
 
 void gxbDspMixerLevel(float level) { gxb_audio_master(static_cast<unsigned short>(level * 4096.0f)); }

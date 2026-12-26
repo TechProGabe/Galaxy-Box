@@ -490,13 +490,26 @@ void missing() {
     CHECK(game_port(track, 0) == 5 && at_end(chip.left) > 0.1, "the track goes on, and its other notes sound");
     CHECK(logged("bank 9 isn't there") == 1, "one line for a bank that isn't there");
     game_stop(track);
-    // A file of waves that can't be read, or isn't there.
-    test_read_fails = true;
-    CHECK(game_bank(3, bank_bytes.data(), waves.table.data()) == 3, "the tables are good");
+    // Files of waves that can't be read.
+    const std::vector<TestFile> before = files;
+    files[0].name = "other.aw", files[1].name = "another.aw";  // the old ones are in memory
+    const Bytes nothing(65536);
+    files.insert(files.begin(), 2, {"nothing", nothing.data(), 65536});
+    test_files = files.data(), test_file_count = 4;
+    std::vector<WaveGroup> groups = made_up_waves();
+    groups[0].file = "other.aw", groups[1].file = "another.aw";
+    const WaveSet lost = make_waves(groups, 0);
+    drive.all_bad = true;
+    CHECK(game_bank(3, bank_bytes.data(), lost.table.data()) == 3, "the tables are good");
+    seconds(3.0);
+    CHECK(logged("can't be read") == 2 && !game_waves_busy(3), "%d lines for two files", logged("can't be read"));
+    void* silent = game_note(3, kTone, 60, 127, 64, 0);
+    CHECK(silent, "a note without its wave");
+    listen();
     advance(20);
-    CHECK(logged("can't be read") == 2, "%d lines for two files", logged("can't be read"));
-    CHECK(!game_note(3, kTone, 60, 127, 64, 0), "a note without its wave");
-    test_read_fails = false;
+    CHECK(loudest(chip.left) == 0.0, "it's silent");
+    drive.all_bad = false;
+    files = before, test_files = files.data(), test_file_count = 2;
     game_no_bank(3);
     printf("missing banks, waves and instruments: silent, one line each, and the music goes on\n");
 }

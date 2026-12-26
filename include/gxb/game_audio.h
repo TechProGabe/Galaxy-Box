@@ -7,14 +7,21 @@
 #pragma once
 
 #include "gxb/audio.h"
+#include "gxb/mem.h"
 
+struct JASWaveArc;
 struct JASWaveInfo;
 namespace JASDsp { struct TChannel; }
 
 // --- sample memory: the Wii's ARAM -------------------------------------------------------------------------------------------
 // The first GXB_MEM_ARAM_BYTES of MEM2. An address in it is an offset, as on the Wii: below 0x04000000, or the game takes it for
 // a pointer. The first bytes are ours, so 0 is never the address of a sample: 4,096 of silence, then the oscillators' waves.
+// At the end are the rings of two streams, 20 blocks each. All between is for samples: 2,857,216 bytes.
 #define GXB_ARAM_RESERVED 0x4000u
+#define GXB_STREAM_RING (20u * 0x2760u)
+#define GXB_ARAM_STREAMS (GXB_MEM_ARAM_BYTES - 2u * GXB_STREAM_RING)
+// The memory that the game believes to have: room for all samples of the disc. src/sdk/ax/waves.cpp
+#define GXB_ARAM_VIRTUAL 0x03000000u
 
 // --- the pack's sound format ----------------------------------------------------------------------------------------------------
 #define GXB_ADPCM_FORMAT 0u        // JASWaveInfo::mFormat of every wave, and the format of every stream
@@ -43,6 +50,7 @@ void gxbAudioOpen();               // JASDsp::boot: the chip, the sample memory
 void gxbAudioRound();              // once for each AUDIOMSG_DMA: all steps that are due by now
 void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 to + 15 are up to date for this step
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
+void gxbDspRest();                 // after gxb_audio_work(): voices that are off let go of their waves
 void gxbDspMixerLevel(float level);
 void gxbDspStream(JASDsp::TChannel* channel);  // it belongs to a stream. Said anew before each step
 // Corrects the place of a stream's channels, all by the same number of samples, to where the chip really is. False: it didn't tell.
@@ -65,6 +73,25 @@ void gxbAudioMissingBank(unsigned bank);  // one line in the log for each bank, 
 // False, and logged, if the game would follow an offset or count out of the file. src/sdk/ax/check.cpp
 bool gxbBankGood(const void* bank);
 bool gxbWavesGood(const void* waveTable);
+
+// --- volume -------------------------------------------------------------------------------------------------------------------------
+// The player's, on top of the game's own: music is sequences and streams, effects are all other sounds, also those that follow the
+// rhythm. Factors, read each time that the game mixes.
+struct GxbVolumes { float music, effects; };
+extern GxbVolumes gxbVolumes;
+void gxb_volume_set(int music, int effects);  // in percent, from any thread. Heard at the next picture
+
+// --- samples ------------------------------------------------------------------------------------------------------------------------
+// The game's own calls for a file of waves: it has an address, and is to be read; it is dropped; is it still being read?
+void gxbWavesAdd(JASWaveArc* file);
+void gxbWavesRemove(JASWaveArc* file);
+bool gxbWavesBusy(const JASWaveArc* file);
+
+struct GxbWaveStats {
+    unsigned notes, late, missed, read_kb, broken, worst_ms;  // since the last line in the log
+    unsigned there, waves, used;                              // bytes and waves in memory, and by how many voices they are used
+};
+const GxbWaveStats& gxbWaveStats();
 
 // --- sequences ---------------------------------------------------------------------------------------------------------------------
 // They are programs, as they are on the disc, and nothing checks them before they run. So the player does: it reads only where

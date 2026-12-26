@@ -5,7 +5,7 @@
 // Wii's: there a second thread read blocks through a queue shared with all other sound files, moved the end of the ring around, and
 // one read error stopped all music until the console was switched off.
 //
-// A stream has a ring in the sample memory, which its voices play round and round. The ring is cut into rows: one block of each
+// A stream has a ring at the end of the sample memory, which its voices play round and round. The ring is cut into rows: one block of each
 // channel, 17,920 samples. Row n of the music goes to place n % rows. Everything is done here in the audio thread, a little in each
 // step: find out where the chip is, silence the row that it has left, ask for the next one, copy it when it has come. The disk
 // reads into one buffer of ours, so whoever gets a ring next never finds somebody else's data coming in.
@@ -20,6 +20,7 @@
 #include "gxb/pack.h"
 #include "sdk/ax/aram.h"
 #include "sdk/ax/steps.h"
+#include "sdk/ax/waves.h"
 
 #include "JSystem/JAudio2/JASAiCtrl.hpp"
 #include "JSystem/JAudio2/JASAramStream.hpp"
@@ -76,6 +77,7 @@ struct Player {
     u32 wait;               // steps until the next try
     u32 asked;              // the step in which the read began
     JASDsp::TChannel* dsp[kSides];
+    int where;              // which of the two rings
 };
 Player players[kPlayers];
 
@@ -97,7 +99,7 @@ Player* player_of(const JASAramStream* stream) {
 }
 
 u32 slot(const Player& p, int side, s32 row) {
-    return p.stream->_148 + JASAramStream::sBlockSize * (p.ring * side + row % p.ring);
+    return GXB_ARAM_STREAMS + static_cast<u32>(p.where) * GXB_STREAM_RING + JASAramStream::sBlockSize * (p.ring * side + row % p.ring);
 }
 
 // Which row of the file comes as the nth.
@@ -164,7 +166,7 @@ bool take_header(Player& p) {
     p.first = static_cast<s32>(header.loop_start / samples);
     p.last = static_cast<s32>((header.loop_end - 1) / samples);
     p.loop = loop;
-    p.ring = static_cast<s32>(s._14C / JASAramStream::sBlockSize / channels);
+    p.ring = static_cast<s32>(GXB_STREAM_RING / JASAramStream::sBlockSize / channels);
     if (p.ring < 3 || p.bytes < GXB_STREAM_SECTOR || static_cast<u32>(p.last) >= (p.bytes - GXB_STREAM_SECTOR) / p.stride) return false;
     s._158 = static_cast<u16>(format);
     s.mChannelNum = static_cast<u16>(channels);
@@ -272,7 +274,7 @@ void begin(Player& p) {
         channel->setInitPitch(s._164 / JASDriver::getDacRate());
         channel->setOscInit(0, &kEnvelope);
         channel->mWaveInfo = wave;
-        channel->mWavePtr = slot(p, side, 0);
+        channel->mWavePtr = kWavePhysical + slot(p, side, 0);
         channel->mChannelType = JASChannel::CH_WAVE;
         s.mChannels[side] = channel;  // first: if there is no room for it, playForce() deletes it, and we are told
         channel->playForce();
@@ -353,7 +355,9 @@ void set_params(const JASAramStream& s) {
     for (int i = 0; i < s.mChannelNum; ++i) {
         if (!s.mChannels[i]) continue;
         JASChannelParams params;
-        params.mVolume = s.mVolume * s.mChannelVolume[i];
+        // The player's volume comes after the limit, which the game's own (up to 2.6) can go beyond.
+        const f32 volume = s.mVolume * s.mChannelVolume[i];
+        params.mVolume = (volume < 1.0f ? volume : 1.0f) * gxbVolumes.music;
         params.mPitch = s.mPitch;
         params.mPan = s.mChannelPan[i];
         params.mFxMix = s.mChannelFxMix[i];
@@ -485,6 +489,7 @@ bool JASAramStream::prepare(s32 file, int) {
     if (!p) return false;
     *p = {};
     p->stream = this;
+    p->where = static_cast<int>(p - players);
     p->sector = mDvdFileInfo.startAddr;
     p->bytes = mDvdFileInfo.length;
     if (JASDriver::registerSubFrameCallback(channelProcCallback, this)) return true;

@@ -1,0 +1,23 @@
+diff --git a/src/Game/RhythmLib/AudMePlayer.cpp b/src/Game/RhythmLib/AudMePlayer.cpp
+--- a/src/Game/RhythmLib/AudMePlayer.cpp
++++ b/src/Game/RhythmLib/AudMePlayer.cpp
+@@ -7,6 +7,9 @@
+ #include "Game/RhythmLib/AudMePlayer.hpp"
+ #include "Game/Util/MathUtil.hpp"
+ #include <JSystem/JAudio2/JASCriticalSection.hpp>
++#ifdef GXB_PORT
++#include <gxb/game_audio.h>
++#endif
+ 
+ void AudMeHandle::releaseMe() {
+     if (isMeAttached()) {
+@@ -185,6 +188,9 @@ void AudMe::updateTimedParams(bool immediate) {
+     }
+ 
+     f32 volume = _80 * (mVolume * (mVolumeParam.mValue * mDistFilterParam.mValue));
++#ifdef GXB_PORT  // the volume from the settings
++    volume *= gxbVolumes.effects;
++#endif
+     u32 numChannelMgrs = mTrack->mNumChannelMgrs;
+     f32 pan = (mPanParam.mValue - 0.5f) + (_88 - 0.5f);
+     pan += 0.5f;

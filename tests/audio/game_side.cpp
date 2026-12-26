@@ -2,6 +2,11 @@
 //
 // Drives the game's sequencer, banks, channels and streams as its audio thread does, and stands in for the few things below them
 // that aren't sound: heaps, threads, the disc. Compiled with the game's flags.
+#include "Game/AudioLib/AudEffector.hpp"
+#include "Game/AudioLib/AudSceneMgr.hpp"
+#include "Game/AudioLib/AudSystem.hpp"
+#include "Game/AudioLib/AudWrap.hpp"
+#include "Game/Speaker/SpkSystem.hpp"
 #include "JSystem/JAudio2/JASAiCtrl.hpp"
 #include "JSystem/JAudio2/JASAramStream.hpp"
 #include "JSystem/JAudio2/JASAudioThread.hpp"
@@ -22,6 +27,7 @@
 #include "JSystem/JAudio2/JASTrack.hpp"
 #include "JSystem/JAudio2/JASWSParser.hpp"
 #include "JSystem/JAudio2/JASWaveArcLoader.hpp"
+#include "JSystem/JAudio2/JAUSectionHeap.hpp"
 #include "JSystem/JKernel/JKRAram.hpp"
 #include "JSystem/JKernel/JKRDvdAramRipper.hpp"
 #include "JSystem/JKernel/JKRExpHeap.hpp"
@@ -138,56 +144,16 @@ BOOL DVDFastOpen(s32 entry, DVDFileInfo* file) {
 }
 BOOL DVDClose(DVDFileInfo*) { return TRUE; }
 s32 DVDGetDriveStatus() { return DVD_STATE_END; }
-s32 DVDReadPrio(DVDFileInfo* file, void* to, s32 bytes, s32 offset, s32) {
-    if (test_read_fails || offset < 0 || bytes < 0 || static_cast<u32>(offset + bytes) > file->length) return -1;
-    memcpy(to, test_files[file->startAddr / TEST_FILE_SECTORS].data + offset, bytes);
-    return bytes;
-}
 }
 
-JKRAramBlock* JKRDvdAramRipper::loadToAram(s32 entry, u32 address, JKRExpandSwitch, u32, u32, u32*) {
-    if (test_read_fails) return nullptr;
-    const TestFile& file = test_files[entry];
-    if (address < GXB_ARAM_RESERVED || address + file.bytes > GXB_MEM_ARAM_BYTES) abort();
-    gxbAramWrite(address, file.data, file.bytes);
-    return reinterpret_cast<JKRAramBlock*>(fake_heap);
-}
-JKRAramBlock* JKRAram::mainRamToAram(u8* from, u32 address, u32 bytes, JKRExpandSwitch, u32, JKRHeap*, int, u32*) {
-    if (address < GXB_ARAM_RESERVED || address + bytes > GXB_MEM_ARAM_BYTES) abort();
-    gxbAramWrite(address, from, bytes);
-    return reinterpret_cast<JKRAramBlock*>(fake_heap);
-}
-
-// --- the loading thread: does each thing `test_disc_steps` after it was told ----------------------------------------------------------------
 namespace {
-struct Task {
-    void (*what)(void*);
-    void* pointer;
-    unsigned when;
-    bool copied;
-    alignas(8) u8 copy[32];
-} tasks[256];
-unsigned first_task, task_count, steps, extra_steps;
-
-bool add_task(void (*what)(void*), void* pointer, const void* data, u32 bytes) {
-    if (task_count == 128) return false;  // as the game's queue
-    Task& task = tasks[(first_task + task_count++) % 256];
-    task.what = what, task.pointer = pointer, task.when = steps + test_disc_steps, task.copied = data != nullptr;
-    if (bytes > sizeof task.copy) abort();
-    if (data) memcpy(task.copy, data, bytes);
-    return true;
+unsigned steps;
 }
-void do_tasks() {
-    while (task_count && static_cast<int>(steps - tasks[first_task].when) >= 0) {
-        Task task = tasks[first_task];
-        first_task = (first_task + 1) % 256, --task_count;
-        task.what(task.copied ? task.copy : task.pointer);
-    }
-}
-}  // namespace
-int JASTaskThread::sendCmdMsg(JASThreadCallback callback, void* message) { return add_task(callback, message, nullptr, 0); }
-int JASTaskThread::sendCmdMsg(JASThreadCallback callback, const void* message, u32 bytes) { return add_task(callback, nullptr, message, bytes); }
+// Nothing of the game's sound uses its loading thread any more.
+int JASTaskThread::sendCmdMsg(JASThreadCallback, void*) { abort(); }
+int JASTaskThread::sendCmdMsg(JASThreadCallback, const void*, u32) { abort(); }
 JASTaskThread* JASDvd::getThreadPointer() { return reinterpret_cast<JASTaskThread*>(fake_thread); }
+JKRAramBlock* JKRDvdAramRipper::loadToAram(s32, u32, JKRExpandSwitch, u32, u32, u32*) { abort(); }
 
 volatile int JASAudioThread::snIntCount;
 
@@ -204,6 +170,10 @@ u32 wave_groups[256];
 
 JASBankTable<256>& banks() { return *JASDefaultBankTable::getInstance(); }
 
+alignas(16) u8 fake_section[sizeof(JAUSectionHeap)];
+AudSceneMgr* scenes;
+bool scene_set;
+
 struct Stream {
     JASAramStream stream;
     bool ready, over;
@@ -216,6 +186,29 @@ void stream_tells(u32 what, JASAramStream*, void* data) {
 
 }  // namespace
 
+// What AudSceneMgr asks for, as JAUSectionHeap does it. Bit i of `arcs` is file i of the bank.
+bool JAUSection::loadWaveArc(u32 bank, u32 arcs) {
+    for (u32 i = 0; wave_banks[bank] && i < wave_groups[bank]; ++i) {
+        if (arcs & 1u << i) wave_banks[bank]->getWaveArc(i)->load(nullptr);
+    }
+    return true;
+}
+bool JAUSection::loadWaveArc(u32 bank) { return loadWaveArc(bank, 0xFFFFFFFF); }
+bool JAUSection::eraseWaveArc(u32 bank, u32 arcs) {
+    for (u32 i = 0; wave_banks[bank] && i < wave_groups[bank]; ++i) {
+        if (arcs & 1u << i) wave_banks[bank]->getWaveArc(i)->erase();
+    }
+    return true;
+}
+bool JAUSection::eraseWaveArc(u32 bank) { return eraseWaveArc(bank, 0xFFFFFFFF); }
+bool JAUSectionHeap::isWaveLoaded(u32 bank, u32 arc) {
+    return !wave_banks[bank] || arc >= wave_groups[bank] || !gxbWavesBusy(wave_banks[bank]->getWaveArc(arc));
+}
+AudSystem* AudWrap::getSystem() { abort(); }
+void AudSystem::initSceneVolume() { abort(); }
+void AudEffector::initParams() { abort(); }
+void SpkSystem::reconnect(s32) { abort(); }
+
 extern "C" {
 
 void game_open(void) {
@@ -225,7 +218,7 @@ void game_open(void) {
     }
     JKRHeap::sSystemHeap = heap();
     JASKernel::setupRootHeap(reinterpret_cast<JKRSolidHeap*>(heap()), 0x1000);
-    JASKernel::setupAramHeap(0, GXB_MEM_ARAM_BYTES - GXB_ARAM_RESERVED);
+    JASKernel::setupAramHeap(0, GXB_ARAM_VIRTUAL);
     JASTrack::newMemPool(0x80);
     JASTrack::TChannelMgr::newMemPool(64);
     // JASAudioThread::run
@@ -243,7 +236,6 @@ void game_round(void) {
     const u32 before = JASDriver::getSubFrameCounter();
     if (alarm_rings) alarm_rings(nullptr, nullptr);
     steps += JASDriver::getSubFrameCounter() - before;
-    do_tasks();
 }
 unsigned game_steps(void) { return steps; }
 
@@ -256,25 +248,67 @@ void game_reset(void) {
     JASDriver::setOutputMode(1);
 }
 
-void game_no_bank(int number) {
+void game_waves(int number, int load) {
     for (u32 i = 0; wave_banks[number] && i < wave_groups[number]; ++i) {
-        if (JASWaveArc* arc = wave_banks[number]->getWaveArc(i)) arc->erase();
+        JASWaveArc* arc = wave_banks[number]->getWaveArc(i);
+        if (!arc) continue;
+        if (load) arc->load(nullptr);
+        else arc->erase();
     }
+}
+int game_bank_loaded(int number) {
+    for (u32 i = 0; wave_banks[number] && i < wave_groups[number]; ++i) {
+        if (wave_banks[number]->getWaveArc(i)->mStatus == 2) return 1;
+    }
+    return 0;
+}
+int game_waves_busy(int number) {
+    for (u32 i = 0; wave_banks[number] && i < wave_groups[number]; ++i) {
+        const JASWaveArc* arc = wave_banks[number]->getWaveArc(i);
+        if (arc && gxbWavesBusy(arc)) return 1;
+    }
+    return 0;
+}
+void game_start_scenes(void) {
+    scenes = new (heap(), 0) AudSceneMgr(reinterpret_cast<JAUSectionHeap*>(fake_section));
+    game_waves(7, 1);
+    scenes->loadStaticResource();
+}
+void game_scene(const char* stage, int scenario, int luigi) {
+    if (luigi) scenes->setPlayerModeLuigi();
+    else scenes->setPlayerModeMario();
+    scenes->loadStageResource("Game", stage);
+    scenes->loadScenarioResource("Game", stage, scenario);
+    scene_set = true;
+}
+int game_scene_loading(void) {
+    return !scenes->isLoadDoneSystemInit() || !scenes->isLoadDoneStaticResource() || (scene_set && (!scenes->isLoadDoneStageResource() || !scenes->isLoadDoneScenarioResource()));
+}
+void game_waves_stats(GameWaves* out) {
+    static_assert(sizeof(GameWaves) == sizeof(GxbWaveStats));
+    memcpy(out, &gxbWaveStats(), sizeof *out);
+}
+
+void game_no_bank(int number) {
+    game_waves(number, 0);
     wave_banks[number] = nullptr;
     banks().registBank(number, nullptr);
 }
 
-int game_bank(int number, const void* bank, const void* waves) {
+int game_tables(int number, const void* bank, const void* waves) {
     JASBank* made = JASBNKParser::createBank(bank, heap());
     JASWaveBank* wave_bank = waves ? JASWSParser::createWaveBank(waves, heap()) : nullptr;
     if (wave_bank) {
         wave_banks[number] = wave_bank, wave_groups[number] = JASWSParser::getGroupCount(waves);
-        for (u32 i = 0; i < wave_groups[number]; ++i) {
-            if (JASWaveArc* arc = wave_bank->getWaveArc(i)) arc->load(nullptr);
-        }
     }
     if (made) made->assignWaveBank(wave_bank), banks().registBank(number, made);
     return (made != nullptr) | (wave_bank != nullptr) << 1;
+}
+
+int game_bank(int number, const void* bank, const void* waves) {
+    const int made = game_tables(number, bank, waves);
+    game_waves(number, 1);
+    return made;
 }
 
 void* game_start(const void* sequence, unsigned offset) {
@@ -320,8 +354,7 @@ void game_output_mode(int mode) { JASDriver::setOutputMode(mode); }
 
 void* game_stream(int file, int ring) {
     Stream* stream = new (heap(), 0) Stream;
-    const u32 bytes = TEST_RING_BLOCKS * JASAramStream::getBlockSize();
-    const u32 address = ((GXB_MEM_ARAM_BYTES - (ring + 1) * bytes) & ~31u);  // the test's waves are at the low end
+    const u32 bytes = GXB_STREAM_RING, address = GXB_ARAM_VIRTUAL - (ring + 1) * bytes;  // the test's waves are at the low end
     stream->stream.init(address, bytes, stream_tells, stream);
     return stream->stream.prepare(file, -1) ? stream : nullptr;
 }

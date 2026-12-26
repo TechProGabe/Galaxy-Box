@@ -6,23 +6,32 @@ diff --git a/src/JSystem/JAudio2/JASWaveArcLoader.cpp b/src/JSystem/JAudio2/JASW
  #include <cstring>
  #include <stdint.h>
 +#ifdef GXB_PORT
-+#include <gxb/log.h>
++#include <gxb/game_audio.h>
 +#endif
  
  JASHeap* JASWaveArcLoader::sAramHeap;
  
-@@ -74,6 +77,14 @@ void JASWaveArc::loadToAramCallback(void* this_) {
-     loadToAramCallbackParams* tmp = (loadToAramCallbackParams*)this_;
-     JASWaveArc* wavArc = tmp->mWavArc;
-     if (JKRDvdAramRipper::loadToAram(tmp->mEntryNum, tmp->mBase, EXPAND_SWITCH_UNKNOWN0, 0, 0, nullptr) == nullptr) {
-+#ifdef GXB_PORT  // or the game would wait for it forever
-+        JASMutexLock mutexLock(&wavArc->mMutex);
-+        wavArc->_5A--;
-+        if (wavArc->mStatus == 1 && wavArc->_58 == tmp->_C) {
-+            wavArc->mStatus = 0;
-+        }
-+        gxb_log("audio: wave file %d can't be read. Its sounds are silent", (int)tmp->mEntryNum);
+@@ -84,6 +87,13 @@ void JASWaveArc::loadToAramCallback(void* this_) {
+ 
+ bool JASWaveArc::sendLoadCmd() {
+     JASMutexLock mutexLock(&mMutex);
++#ifdef GXB_PORT  // its waves can be played at once, and gxbWavesBusy() says whether they are all there
++    _48 = 1;
++    mStatus = 2;
++    gxbWavesAdd(this);
++    onLoadDone();
++    return true;
 +#endif
-         return;
+     _48 = 0;
+     mStatus = 1;
+     loadToAramCallbackParams commandInfo;
+@@ -142,6 +152,9 @@ bool JASWaveArc::erase() {
+ void JASWaveArc::onDispose() {
+     if (eraseSetup()) {
+         onEraseDone();
++#ifdef GXB_PORT
++        gxbWavesRemove(this);
++#endif
      }
-     wavArc->_5A--;
+ }
+ 

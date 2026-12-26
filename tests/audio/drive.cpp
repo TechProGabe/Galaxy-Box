@@ -45,7 +45,9 @@ void DriveModel::begin(double at) {
     const auto next = std::min_element(waiting_.begin(), waiting_.end(), [](const GxbPackRead* a, const GxbPackRead* b) { return a->priority < b->priority; });
     current_ = *next;
     const uint64_t from = static_cast<uint64_t>(current_->sector) * 2048 + current_->offset + current_->finished;
-    bytes_ = std::min(current_->size - current_->finished, kStep);
+    // A stream's or a note's read that doesn't begin on a sector goes through a small buffer.
+    const bool small = current_->priority == GXB_PACK_STREAM && current_->offset % 2048;
+    bytes_ = std::min(current_->size - current_->finished, small ? kEdge : kStep);
     double ms = kCommandMs + bytes_ / kBytesPerMs;
     if (worst) {
         ms += kFullMs + kTurnMs;

@@ -6,6 +6,7 @@
 #include "gxb/game_audio.h"
 #include "gxb/log.h"
 #include "sdk/ax/steps.h"
+#include "sdk/ax/waves.h"
 
 #include "JSystem/JAudio2/JASAiCtrl.hpp"
 #include "JSystem/JAudio2/JASDriverIF.hpp"
@@ -43,10 +44,23 @@ void report() {
                 streams.worst_ms);
     }
     gxbStreamStatsSeen();
+    gxbWavesReport();
     minute = {};
 }
 
 }  // namespace
+
+GxbVolumes gxbVolumes = {1.0f, 1.0f};
+
+// Ears hear a tenth of the power as half as loud, and the square comes close to that: 50 % is 12 dB less, 10 % is 40 dB less.
+void gxb_volume_set(int music, int effects) {
+    const auto factor = [](int percent) {
+        const float x = static_cast<float>(percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f;
+        return x * x;
+    };
+    gxbVolumes.music = factor(music);
+    gxbVolumes.effects = factor(effects);
+}
 
 void gxbAudioRound() {
     const unsigned long long now = gxb_time_ns();
@@ -62,6 +76,8 @@ void gxbAudioRound() {
         JASDriver::updateDSP();
     }
     gxb_audio_work();
+    gxbDspRest();
+    gxbWavesWork();
     gxbStreamsFollow(steps_clock.next(), lost != 0);
 
     const unsigned long long took = gxb_time_ns() - now;

@@ -6,7 +6,7 @@ effects that follow the background music. The sequencer and sound logic stay as 
 | Wii | Xbox |
 |---|---|
 | `JASDSPChannel` voices mixed on the DSP | one DirectSound hardware voice each, playing Xbox ADPCM |
-| Samples in ARAM | one contiguous block, 3,200 KB, filled per scene |
+| Samples in ARAM | one contiguous block, 3,200 KB: 2,790 KB are a cache of single waves, 394 KB the rings of two streams, 16 KB reserved |
 | `JASAramStream` (AST, 32 kHz) | a ring in the sample memory for each stream, played by ordinary voices |
 | AUX reverb and delay | leave out first; then try the audio DSP's effects image |
 | Remote speaker | mixed into the main output (A05) |
@@ -112,7 +112,7 @@ the DSP's mixer did, sets voices, and writes back what the game reads: where a c
 ### What the game does without its sounds
 
 If one of the six sound files is missing from the pack, the log names it, no `AudSystem` is made, and the game runs silently: the title and the staff roll don't wait for their music. A single
-sound, bank or wave file that's missing or too big for the memory is silent, with one line. Loading waves for each scene is A04's: all of them need about 14 MB, and there is room for 2.5 MB.
+sound, bank or wave file that's missing or too big for the memory is silent, with one line. 
 
 ## Streams (A03)
 
@@ -158,10 +158,90 @@ the disk, 0.3 ms for a command, and a random part of a turn. Results with made-u
 A chip crystal that is 200 parts in a million fast or slow (an assumption: two ordinary crystals, each 100 off) would be 1.4 s away after two hours. With the correction the place stays within 1.5 ms
 of the chip's.
 
+## Samples of a scene (A04)
+
+The game loads files of samples whole: 10 banks at the start, the player's when a stage begins, and up to five for the stage and the scenario (`AudSceneMgr`). A bank is a file of the
+disc; bank 34 has one for Mario and one for Luigi. On the Wii all that a scene has fits in 14 MB. Here there are 2,857,216 bytes. So the game keeps its scheme, but loading a file only says that
+its samples can be asked for: it gets addresses in a memory of 48 MB that doesn't exist, and `src/sdk/ax/waves.cpp` keeps single waves in the real one. **It has run on a Mac with models of the
+chip and the drive, not on a console, and with made-up samples.**
+
+| | |
+|---|---|
+| Before a scene begins | Its waves are read ahead: all, if all files of the scene together fit. Else those up to a length for which they fill three quarters of the room, as short ones are most of the sounds and a late one is heard most. The game waits for that, as it did for the files |
+| Any other wave | Is read when a note asks for it, in pieces of 32 KB. The note waits at its first sample, and begins when the first piece is there |
+| Later than half a second | A sound that ends by itself is left out, and counted as `missed`. A long tone still comes |
+| Making room | The cheapest stretch goes: waves that no file of the scene has first, then long ones that weren't used for 10 s |
+| A wave that a voice plays | Never goes, whatever the game does with its file, until the chip has really turned the voice off. A voice that is stuck keeps its wave for good |
+| The next scene | Often has the same banks. Waves stay until their room is needed |
+| Order on the disk | Before the game's loads, at the streams' priority. At most three pieces are in front of a stream |
+| The stage changes while a note waits | It still gets its own wave, though its address belongs to another file by then |
+| A wave that can't be read | Is silent, and tried again after 10 s. The scene begins all the same |
+
+Always there: banks 0 to 8 and 11, and 34 for the player. The stages, from the game's tables (stages that aren't named have none):
+
+| scenes | banks of effects | bank of music | by scenario |
+|---|---|---|---|
+| HellProminence | 13 16 20 33 | - | - |
+| OceanRing | 14 9 | 10 | 35 36 in 1, 2, 3, 5, 6; 40 in 4 |
+| OceanFloaterLand | 14 41 9 35 | - | - |
+| OceanPhantomCave | 14 9 | - | 18 in 1, 4; 41 in 2; 35 in 3 |
+| EggStar | 14 46 | - | 20 in 1, 4; 17 in 3 |
+| StarDust | 13 | - | 18 in 2; 15 in 3 |
+| BattleShip | 12 21 16 46 | - | - |
+| CannonFleet | 21 16 9 | - | - |
+| Phantom | 39 46 | - | - |
+| CosmosGarden | 22 29 14 13 | - | - |
+| AstroDome, LibraryRoom | 26 37 38 | 23 | - |
+| IceVolcano | 13 14 35 40 | - | - |
+| HeavenlyBeach, E3HeavenlyBeach | 14 9 35 | 10 | - |
+| KoopaBattleVs1, KoopaBattleVs2 | 27 | - | - |
+| Astro | 38 37 46 | - | - |
+| HoneyBeeKingdom | 24 36 46 | - | 25 in 3; 40 in 4 |
+| ReverseKingdom | 24 36 | - | 40 in 4 |
+| FileSelect | 26 47 | 23 | - |
+| SurfingLv1, SurfingLv2 | 9 32 35 | 10 | - |
+| SandClock | 30 14 | - | - |
+| TriLegLv1 | 12 21 | - | - |
+| TriLegLv2 | 12 | - | - |
+| KoopaJrShipLv1, KoopaJrDriver | 21 | - | - |
+| Factory | 31 13 | - | - |
+| HoneyBeeEx | 24 36 | - | - |
+| TamakoroExLv1, TamakoroExLv2, BeltConveyerEx | 33 | - | - |
+| HeavensDoor | 44 38 37 42 | - | - |
+| FloaterOtaKing | 17 21 | - | - |
+| TransformationEx | 30 | - | - |
+| PeachCastleGarden | 37 43 | - | - |
+| FishTunnel | 14 9 19 35 | - | - |
+| TearDrop | 14 9 35 | - | - |
+| EpilogueDemoStage | 45 37 | - | - |
+| KoopaBattleVs3 | 27 21 | - | - |
+| DarkRoom | 22 | - | - |
+| PeachCastleFinal | 37 43 36 35 | - | - |
+| SkullShark | 14 19 9 | - | - |
+| CocoonEx, TeresaMario2D, BreakDownPlanet, CubeBubbleExLv1, CubeBubbleExLv2, FlipPanelEx, SnowCapsule | - | - | - |
+
+**Only the real files can say how much of this fits.** No size of a bank is known here. The numbers below come from made-up banks with many short waves and a few long ones, all 41 different stages in turn with
+notes all the time, and the drive of the streams' simulation:
+
+| a stage has | notes that waited | at most | missed | the game waits for up to |
+|---|---|---|---|---|
+| 1.4 to 2.7 MB: all fits | 0 % | - | 0 | 1.4 s |
+| 3.5 to 6.9 MB | 16 % | 85 ms | 0 | 1.7 s |
+| 5.3 to 13.1 MB, all that a Wii could hold | 31 % | 100 ms | 0 | 2.8 s |
+| the same, while the game loads without a pause and every read is the worst that a disk can do | 33 % | 220 ms | 0 | 11.3 s |
+
+So what is missing in memory costs time and not sounds: a sound comes later by a seek the first time it is heard in a while. If that turns out to be audible, the cure is room.
+
+## Volume
+
+Music and Effects in the settings (`gxb_volume_set()`). Music is every sequence and stream, effects are everything else, with the sounds that follow the rhythm. The factor is the square of the
+percentage: 50% is 12 dB less, 0% is silence. It comes on top of the game's own volumes. A sequence or effect that the game itself makes louder than a voice can be (its master is 1.2) is turned down
+by up to 1.6 dB less. Remote sounds are A05's.
+
 ## Tests
 
-`python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music; and
-streams with a model of the drive. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
+`python3 tests/audio/run.py`: the voices on a model of the chip; the game's own sequencer and banks on made-up data against the mixer's arithmetic, with damaged files and ten minutes of music;
+streams with a model of the drive; and the samples of all stages, with a look at every block that a voice plays. `python3 tests/dvd/test_dvd.py` starts `default.xbe` with a pack that has sound, and listens to the title's music.
 
 With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 
@@ -170,3 +250,6 @@ With the real files, on a console, for Gabe: build with `GXB_START_GAME=1`, and
 3. send `boot.log`. `[audio]` comes once a minute: `steps` must be 24,021, `lost_ms`, `refused` and `stuck` 0. `step_us` is what the sequencer costs in each step of 2,498 us.
    The line `audio: free memory ...` must not say `TOO SMALL`.
 4. For streams: `[audio] streams:` must say `dry=0 silent=0 failed=0`, also while scenes load. `row_most_ms` is the longest that a row took; the simulation's worst is 82.
+5. For samples: `[audio] waves: ... files with ... KB, ... KB of them are there, room for 2790 KB` comes when a scene has loaded. `All fit`, or how much is missing: **write that down for each galaxy, it is the
+   number that decides whether 2.7 MB are enough.** Once a minute `[audio] waves: notes= late= late_most_ms= missed= read_kb= broken=`: `missed` and `broken` must be 0.
+6. Play a stage twice and listen for effects that come late the first time. Then turn Music to 0% in the settings, and Effects.

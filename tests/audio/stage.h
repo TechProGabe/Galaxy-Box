@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -23,8 +24,6 @@ extern "C" {
 unsigned long long test_now = 5000000000ull;
 const TestFile* test_files;
 int test_file_count;
-bool test_read_fails;
-unsigned test_disc_steps = 8;  // 20 ms
 unsigned char test_memory[4 << 20];
 }
 static int failures;
@@ -73,7 +72,7 @@ void advance(int steps) {
         pass(kStep);
     }
 }
-void seconds(double s) { advance(static_cast<int>(s / kStep)); }
+[[maybe_unused]] void seconds(double s) { advance(static_cast<int>(s / kStep)); }
 // The program stands still, and only the chip and the drive go on.
 [[maybe_unused]] void hold(double s) {
     held_seconds += s;
@@ -92,11 +91,50 @@ double sharpest(const std::vector<float>& x, size_t from) {
     for (size_t i = from + 2; i < x.size(); ++i) most = fmax(most, fabs(x[i] - 2.0 * x[i - 1] + x[i - 2]));
     return most;
 }
-bool smooth(const std::vector<float>& x, size_t from, double top, double hz) {
+[[maybe_unused]] bool smooth(const std::vector<float>& x, size_t from, double top, double hz) {
     const double turn = 2.0 * kPi * hz / 48000.0;
     return sharpest(x, from) < top * turn * turn * 1.1 + top * 0.03;
 }
 
+// Scene loads: `count` reads at a time, one after another without a pause, all over the disk.
+struct Loads {
+    struct One {
+        GxbPackRead read = {};
+        std::vector<uint8_t> to;
+        Loads* all = nullptr;
+    };
+    std::vector<std::unique_ptr<One>> ones;
+    std::mt19937 random{5};
+    uint32_t size;
+    bool on = true;
+    double bytes = 0.0;
+
+    Loads(int count, uint32_t each) : size(each) {
+        for (int i = 0; i < count; ++i) {
+            ones.push_back(std::make_unique<One>());
+            One& one = *ones.back();
+            one.to.resize(size), one.all = this;
+            one.read.user = &one;
+            one.read.done = [](GxbPackRead* read) { static_cast<One*>(read->user)->all->again(*static_cast<One*>(read->user)); };
+            next(one);
+        }
+    }
+    void next(One& one) {
+        one.read.sector = random() % static_cast<uint32_t>(test_file_count) * TEST_FILE_SECTORS + random() % 0x8000;
+        one.read.to = one.to.data(), one.read.size = size, one.read.priority = GXB_PACK_LOAD;
+        drive.submit(&one.read);
+    }
+    void again(One& one) {
+        bytes += size;
+        if (on) next(one);
+    }
+    ~Loads() {
+        on = false;
+        for (auto& one : ones) {
+            while (one->read.state == GXB_PACK_WAITING) advance(1);
+        }
+    }
+};
 
 int result() {
     if (failures) {

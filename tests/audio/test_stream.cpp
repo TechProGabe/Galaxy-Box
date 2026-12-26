@@ -9,9 +9,12 @@
 
 #include "stage.h"
 
+void gxb_volume_set(int music, int effects);  // gxb/game_audio.h
+
 namespace {
 
 constexpr double kStreamRate = 32000.0;
+constexpr uint32_t kRingBlocks = 20;  // of a stream, all channels together
 constexpr uint32_t kRowBlocks = kStreamSamples / 64;
 
 std::vector<Bytes> data;
@@ -57,7 +60,7 @@ struct Watch {
     double off_low = 0.0, off_high = 0.0;  // our place less the chip's, samples
 
     Watch(const Music& m, int where) : music(m), ring(where), stream(game_stream(m.file, where)) {}
-    uint32_t ring_start() const { return (3200u * 1024 - static_cast<uint32_t>(ring + 1) * TEST_RING_BLOCKS * kStreamBlock) & ~31u; }
+    uint32_t ring_start() const { return 3200u * 1024 - static_cast<uint32_t>(2 - ring) * kRingBlocks * kStreamBlock; }
     int in_file(int row) const { return row < music.rows ? row : music.loop_row < 0 ? -1 : music.loop_row + (row - music.rows) % (music.rows - music.loop_row); }
     double told() const {
         unsigned loops;
@@ -66,12 +69,12 @@ struct Watch {
     }
 
     void look() {
-        const uint32_t side_bytes = static_cast<uint32_t>(TEST_RING_BLOCKS / music.channels) * kStreamBlock;
+        const uint32_t side_bytes = static_cast<uint32_t>(kRingBlocks / music.channels) * kStreamBlock;
         const double round = side_bytes / 36 * 64;
         bool on[4] = {};
         for (int i = 0; i < GXB_AUDIO_VOICES; ++i) {
             const ChipModel::Voice& v = chip.voices[i];
-            if (!v.on || v.wave.start < ring_start() || v.wave.start >= ring_start() + TEST_RING_BLOCKS * kStreamBlock) continue;
+            if (!v.on || v.wave.start < ring_start() || v.wave.start >= ring_start() + kRingBlocks * kStreamBlock) continue;
             const uint32_t side = (v.wave.start - ring_start()) / side_bytes;
             if (voice[side] != i) voice[side] = i, run[side] = last[side] = 0.0;
             run[side] += fmod(v.place - last[side] + round, round);
@@ -136,46 +139,6 @@ void quiet() {
     game_streams_seen();
 }
 
-// Scene loads: `count` reads at a time, one after another without a pause, all over the disk.
-struct Loads {
-    struct One {
-        GxbPackRead read = {};
-        std::vector<uint8_t> to;
-        Loads* all = nullptr;
-    };
-    std::vector<std::unique_ptr<One>> ones;
-    std::mt19937 random{5};
-    uint32_t size;
-    bool on = true;
-    double bytes = 0.0;
-
-    Loads(int count, uint32_t each) : size(each) {
-        for (int i = 0; i < count; ++i) {
-            ones.push_back(std::make_unique<One>());
-            One& one = *ones.back();
-            one.to.resize(size), one.all = this;
-            one.read.user = &one;
-            one.read.done = [](GxbPackRead* read) { static_cast<One*>(read->user)->all->again(*static_cast<One*>(read->user)); };
-            next(one);
-        }
-    }
-    void next(One& one) {
-        one.read.sector = random() % static_cast<uint32_t>(test_file_count) * TEST_FILE_SECTORS + random() % 0x8000;
-        one.read.to = one.to.data(), one.read.size = size, one.read.priority = GXB_PACK_LOAD;
-        drive.submit(&one.read);
-    }
-    void again(One& one) {
-        bytes += size;
-        if (on) next(one);
-    }
-    ~Loads() {
-        on = false;
-        for (auto& one : ones) {
-            while (one->read.state == GXB_PACK_WAITING) advance(1);
-        }
-    }
-};
-
 double loud(double s) {
     listen();
     seconds(s);
@@ -221,6 +184,15 @@ void sounds() {
     for (int i = 0; i < 200; ++i) game_stream_sound(loop, 1.0f - static_cast<float>(i) / 400.0f, 1.0f), advance(1);
     clean("a fade");
     CHECK(fabs(loud(0.1) / before - 0.5) < 0.01, "half as loud: %f of %f", loudest(chip.left), before);
+    // The volume in the settings: a square, and after the game's own, whose 2.6 for streams is more than a voice has.
+    game_stream_sound(loop, 2.6f, 1.0f);
+    gxb_volume_set(50, 100);
+    advance(10);
+    CHECK(fabs(loud(0.1) / before - 0.25) < 0.005, "music at 50 %%: %f of %f", loudest(chip.left), before);
+    gxb_volume_set(100, 0);
+    advance(10);
+    CHECK(fabs(loud(0.1) / before - 1.0) < 0.01, "the effects' volume is nothing to the music: %f of %f", loudest(chip.left), before);
+    gxb_volume_set(100, 100);
     game_stream_sound(loop, 1.0f, 1.25f);
     advance(10);
     loud(1.0);
