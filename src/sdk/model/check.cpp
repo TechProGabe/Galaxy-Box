@@ -105,33 +105,33 @@ struct Link {
     uint16_t index[2];   // of the first number; 0: that version has none
     uint8_t wide, count; // bytes of a number, numbers a material
     uint16_t record;     // bytes
-    uint8_t most;        // 0, or what the first byte of a record can be
+    uint8_t most[4];     // what the first bytes of a record can be, where J3D looks something up by them; 0: anything
 };
 enum { kTexGens = 5, kTexNumbers = 6, kTevOrders = 7, kCoords = 8 };
 constexpr Link kLinks[] = {
-    {{0x1C, 0x18}, {0x01, 0x01}, 1, 1, 4, 3},          // cull mode
-    {{0x20, 0x1C}, {0x08, 0x08}, 2, 2, 4, 0},          // material color
-    {{0x24, 0x20}, {0x02, 0x02}, 1, 1, 1, 2},          // how many color channels
-    {{0x28, 0x24}, {0x0C, 0x0C}, 2, 4, 8, 0},          // color channels
-    {{0x2C, 0}, {0x14, 0}, 2, 2, 4, 0},                // ambient color
-    {{0x34, 0x28}, {0x03, 0x03}, 1, 1, 1, 8},          // how many texture coordinates
-    {{0x48, 0x3C}, {0x84, 0x70}, 2, 8, 2, 0},          // texture numbers
-    {{0x4C, 0x40}, {0xBC, 0xA8}, 2, 16, 4, 0},         // a stage's inputs
-    {{0x38, 0x2C}, {0x28, 0x14}, 2, 8, 4, 0},          // texture coordinates
-    {{0x40, 0x34}, {0x48, 0x34}, 2, 8, 0x64, 0},       // texture matrices
-    {{0x50, 0x44}, {0xDC, 0xC8}, 2, 4, 8, 0},          // registers
-    {{0x54, 0x48}, {0x94, 0x80}, 2, 4, 4, 0},          // constants
-    {{0x58, 0x4C}, {0x04, 0x04}, 1, 1, 1, 16},         // how many stages
-    {{0x5C, 0x50}, {0xE4, 0xD0}, 2, 16, 20, 0},        // stages
-    {{0x60, 0x54}, {0x104, 0xF0}, 2, 16, 4, 0},        // swap mode of a stage
-    {{0x64, 0x58}, {0x124, 0x110}, 2, 4, 4, 0},        // swap tables
-    {{0x68, 0x5C}, {0x144, 0x130}, 2, 1, 0x2C, 0},     // fog
-    {{0x6C, 0x60}, {0x146, 0x132}, 2, 1, 8, 7},        // alpha compare
-    {{0x70, 0x64}, {0x148, 0x134}, 2, 1, 4, 3},        // blending
-    {{0x74, 0x68}, {0x06, 0x06}, 1, 1, 4, 1},          // depth
-    {{0x78, 0x6C}, {0x05, 0x05}, 1, 1, 1, 0},          // depth before texture
-    {{0x7C, 0x70}, {0x07, 0x07}, 1, 1, 1, 0},          // dither
-    {{0x80, 0x74}, {0x14A, 0x136}, 2, 1, 16, 0},       // bump scale
+    {{0x1C, 0x18}, {0x01, 0x01}, 1, 1, 4, {3}},           // cull mode
+    {{0x20, 0x1C}, {0x08, 0x08}, 2, 2, 4, {}},            // material color
+    {{0x24, 0x20}, {0x02, 0x02}, 1, 1, 1, {2}},           // how many color channels
+    {{0x28, 0x24}, {0x0C, 0x0C}, 2, 4, 8, {}},            // color channels
+    {{0x2C, 0}, {0x14, 0}, 2, 2, 4, {}},                  // ambient color
+    {{0x34, 0x28}, {0x03, 0x03}, 1, 1, 1, {8}},           // how many texture coordinates
+    {{0x48, 0x3C}, {0x84, 0x70}, 2, 8, 2, {}},            // texture numbers
+    {{0x4C, 0x40}, {0xBC, 0xA8}, 2, 16, 4, {}},           // a stage's inputs
+    {{0x38, 0x2C}, {0x28, 0x14}, 2, 8, 4, {}},            // texture coordinates
+    {{0x40, 0x34}, {0x48, 0x34}, 2, 8, 0x64, {}},         // texture matrices
+    {{0x50, 0x44}, {0xDC, 0xC8}, 2, 4, 8, {}},            // registers
+    {{0x54, 0x48}, {0x94, 0x80}, 2, 4, 4, {}},            // constants
+    {{0x58, 0x4C}, {0x04, 0x04}, 1, 1, 1, {16}},          // how many stages
+    {{0x5C, 0x50}, {0xE4, 0xD0}, 2, 16, 20, {}},          // stages
+    {{0x60, 0x54}, {0x104, 0xF0}, 2, 16, 4, {}},          // swap mode of a stage
+    {{0x64, 0x58}, {0x124, 0x110}, 2, 4, 4, {3, 3, 3, 3}},// swap tables
+    {{0x68, 0x5C}, {0x144, 0x130}, 2, 1, 0x2C, {}},       // fog
+    {{0x6C, 0x60}, {0x146, 0x132}, 2, 1, 8, {7, 0, 3, 7}},// alpha compare
+    {{0x70, 0x64}, {0x148, 0x134}, 2, 1, 4, {3}},         // blending
+    {{0x74, 0x68}, {0x06, 0x06}, 1, 1, 4, {1, 7, 1}},     // depth
+    {{0x78, 0x6C}, {0x05, 0x05}, 1, 1, 1, {1}},           // depth before texture
+    {{0x7C, 0x70}, {0x07, 0x07}, 1, 1, 1, {1}},           // dither
+    {{0x80, 0x74}, {0x14A, 0x136}, 2, 1, 16, {1}},        // bump scale
 };
 
 uint32_t materials(const Block& b, uint32_t textures) {
@@ -146,6 +146,9 @@ uint32_t materials(const Block& b, uint32_t textures) {
         records = r + 1 > records ? r + 1 : records;
     }
     const uint32_t first = b.table(0x0C, records, record, 2, "materials");
+    // J3D takes "none" for 255 stages.
+    for (uint32_t m = 0; m < records; ++m)
+        if (b.u8(first + m * record + 4) == 0xFF) b.bad("a material without stages", m);
     for (uint32_t n = 0; n < sizeof kLinks / sizeof kLinks[0]; ++n) {
         const Link& l = kLinks[n];
         if (!l.index[old]) continue;
@@ -162,7 +165,8 @@ uint32_t materials(const Block& b, uint32_t textures) {
                 if (!table || table % align) b.bad("a table", l.field[old]);
                 const uint32_t at = table + k * l.record;
                 b.need(at, 1, l.record, "a material's number");
-                if (l.most && b.u8(at) > l.most) b.bad("a material's value", at);
+                for (uint32_t v = 0; v < 4; ++v)
+                    if (l.most[v] && b.u8(at + v) > l.most[v]) b.bad("a material's value", at + v);
                 if (n == kTexNumbers && b.u16(at) != kNone && b.u16(at) >= textures) b.bad("a material's texture", b.u16(at));
                 if (n == kTevOrders && ((b.u8(at) > 7 && b.u8(at) != 0xFF) || (b.u8(at + 1) > 7 && b.u8(at + 1) != 0xFF) || (b.u8(at + 2) > 8 && b.u8(at + 2) != 0xFF)))
                     b.bad("a stage's input", at);
@@ -174,7 +178,7 @@ uint32_t materials(const Block& b, uint32_t textures) {
     if (indirect && indirect - b.u32(0x14) > 4) {
         b.table(0x18, count, 0x138, 4, "indirect data");
         for (uint32_t i = 0; i < count; ++i)
-            if (b.u8(indirect + i * 0x138) == 1 && b.u8(indirect + i * 0x138 + 1) > 4) b.bad("indirect stages", i);
+            if (b.u8(indirect + i * 0x138) > 1 || b.u8(indirect + i * 0x138 + 1) > 4) b.bad("indirect stages", i);
     }
     return count;
 }
@@ -187,6 +191,7 @@ uint32_t textures(const Block& b) {
         if (image > b.size || (uintptr_t(b.at) + p + image) % 32) b.bad("a texture's place", i);
         b.need(p + image, 1, sizeof(GxbTexture), "a texture's record");
         if (b.u32(p + image) != GXB_TEX_MAGIC) b.bad("a texture's record", i);
+        if (b.u8(p + 0x14) > 5 || b.u8(p + 0x15) > 1 || b.u8(p + 0x11) > 1 || b.u8(p + 0x12) > 1) b.bad("a texture's filter", i);
         if (b.u8(p + 8) && b.u32(p + 0x0C) > b.size - p) b.bad("a texture's palette", i);
     }
     return count;
@@ -206,7 +211,8 @@ uint32_t joints(const Block& b) {
 uint32_t envelopes(const Block& b, uint32_t joints) {
     const uint32_t count = b.u16(8), sizes = b.table(0x0C, count, 1, 1, "envelope sizes");
     uint32_t total = 0, used = 0;
-    for (uint32_t i = 0; i < count; ++i) total += b.u8(sizes + i);
+    // J3D reads one joint for an envelope before it looks at how many there are.
+    for (uint32_t i = 0; i < count; ++i) total += b.u8(sizes + i) ? b.u8(sizes + i) : 1;
     const uint32_t which = b.table(0x10, total, 2, 2, "envelope joints");
     b.table(0x14, total, 4, 4, "envelope weights");
     for (uint32_t i = 0; i < total; ++i) {
@@ -225,8 +231,9 @@ uint32_t draw_matrices(const Block& b, uint32_t joints, uint32_t envelopes) {
     // The envelopes are there twice, and J3D drops the second time. From the first envelope on it takes all for envelopes.
     bool blended = false;
     for (uint32_t i = 0; i < stored - envelopes; ++i) {
-        blended |= b.u8(flags + i) == 1;
-        if (b.u16(which + i * 2) >= (blended ? envelopes : joints)) b.bad("a matrix", i);
+        const uint32_t kind = b.u8(flags + i), n = b.u16(which + i * 2);
+        blended |= kind == 1;
+        if (kind > 1 || (kind && n >= envelopes) || (!kind && n >= joints) || (blended && n >= envelopes)) b.bad("a matrix", i);
     }
     return stored - envelopes;
 }
@@ -237,7 +244,7 @@ void hierarchy(const Block& b, const uint32_t counts[3]) {
     constexpr uint32_t kDepth = 64, kMost = 4096;
     uint8_t seen[3][kMost / 8];
     memset(seen, 0, sizeof seen);
-    uint32_t p = b.table(0x14, 1, 4, 2, "hierarchy"), level = 0, placed = 0;
+    uint32_t p = b.table(0x14, 1, 4, 2, "hierarchy"), level = 0, placed[3] = {};
     bool owner[kDepth + 1] = {}, joint[kDepth + 1] = {}, material[kDepth + 1] = {};
     for (;; p += 4) {
         const uint32_t kind = b.u16(p), n = b.u16(p + 2);
@@ -258,10 +265,10 @@ void hierarchy(const Block& b, const uint32_t counts[3]) {
         const uint32_t which = kind - 0x10;
         if (n >= counts[which] || n >= kMost) b.bad("a node's number", n);
         if (seen[which][n / 8] >> (n % 8) & 1) b.bad("a node twice", n);
-        seen[which][n / 8] |= uint8_t(1u << (n % 8));
+        seen[which][n / 8] |= uint8_t(1u << (n % 8)), ++placed[which];
         if (!which) joint[level] = true;
         else if (!owner[level]) b.bad("a node without a joint", n);
-        else if (which == 1) material[level] = true, ++placed;
+        else if (which == 1) material[level] = true;
         else if (!material[level]) {
             // A shape may be a level below its material.
             uint32_t l = level;
@@ -269,8 +276,9 @@ void hierarchy(const Block& b, const uint32_t counts[3]) {
             if (!l) b.bad("a shape without a material", n);
         }
     }
-    if (!(seen[0][0] | joint[0])) b.bad("no joint");
-    if (placed != counts[1]) b.bad("materials that nothing has", placed);
+    if (!joint[0]) b.bad("no joint");
+    // J3D makes a shape when it comes to its node, and looks for a joint and a shape in every material.
+    if (placed[1] != counts[1] || placed[2] != counts[2]) b.bad("materials or shapes that nothing has", placed[1]);
 }
 
 // --- animations ---
@@ -289,7 +297,7 @@ void track(const Block& b, uint32_t p, bool keys, const Pool& pool) {
 }
 void targets(const Block& b, uint32_t ids, uint32_t names, uint32_t count) {
     b.table(ids, count, 2, 2, "materials");
-    if (count) b.names(names, count);
+    if (count || b.u32(names)) b.names(names, count);
 }
 void moves(const Block& b, uint32_t table, uint32_t tracks, bool keys, uint32_t pools, bool flat) {
     const uint32_t each = keys ? 6 : 4, at = b.table(table, tracks * 3, each, 2, "tracks");
@@ -316,6 +324,8 @@ constexpr Kind kKinds[] = {{tag("bck1"), tag("ANK1")}, {tag("bca1"), tag("ANF1")
                            {tag("blk1"), tag("CLK1")}, {tag("bla1"), tag("CLF1")}, {tag("bxk1"), tag("VCK1")}, {tag("bxa1"), tag("VCF1")}};
 
 void animation(const Block& b) {
+    // Turns are stored shifted down by this much.
+    if ((b.kind == tag("ANK1") || b.kind == tag("TTK1")) && b.u8(9) > 15) b.bad("how its turns are stored", b.u8(9));
     switch (b.kind) {
     case tag("ANK1"):
     case tag("ANF1"):
@@ -386,6 +396,9 @@ void check_model(const void* data) {
     counts[2] = mesh->shape_count;
     const Block info = file.must(tag("INF1"));
     info.need(0, 1, 0x18, "its header");
+    // Which rules its joints scale by, then J3D's switches: models without matrices of their own (0x10, 0x100) need a loader that asks
+    // for them, and the game's doesn't.
+    if ((info.u16(8) & 15) > 2 || info.u16(8) & 0x110) info.bad("its flags", info.u16(8));
     hierarchy(info, counts);
 }
 
