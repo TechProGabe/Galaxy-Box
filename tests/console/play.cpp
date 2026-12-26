@@ -10,7 +10,8 @@
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
 // less: one heap gets this size, for tests; of scene.napa or scene.gddr so much is free when it is made. Needs heaps.
-// making: `heap` lines also in the middle of making a heap, twice for each, as if another thread asked for memory then.
+// making: `heap` lines also in the middle of making a heap, twice for each, as if another thread asked for memory then; and now and then in the
+// middle of a change to a heap's list of free blocks, as if the run ended there.
 // wbinvd=0: the processor never writes its cache back, for the test of written.h.
 // freed: memory that the game gives back to its heaps is filled with this byte, and small blocks are held back for a while before the heap
 // may give them out again. Whoever still uses one then fails, and not only now and then. held: how many of each heap, 64 without it. With 0
@@ -203,16 +204,7 @@ int main(int argc, char** argv) {
 
     if (heaps > 1) Machine::ram = Census::kBigger;
     Console k(argv[1], true, plays);
-    std::unique_ptr<Census> census;
-    if (heaps) census = std::make_unique<Census>(k, heaps > 1, less);
-    std::set<u32> makers;
-    if (census && making) {
-        k.observe_too("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [&](Thread& t) {
-            census->print("making");
-            const u32 back = k.load<u32>(t.cpu.r[ESP]);
-            if (makers.insert(back).second) k.observe_at(back, [&](Thread&) { census->print("making"); });
-        });
-    }
+    std::unique_ptr<Census> census;  // made below
     if (plays) k.files["script.txt"].assign(words.begin(), words.end());
     if (!prof.empty() && !plays) return printf("failed only a developer build has the profiler\n"), 2;
     if (!prof.empty()) k.files["prof.txt"].assign(prof.begin(), prof.end()), k.ticks = true;
@@ -332,11 +324,32 @@ int main(int argc, char** argv) {
             });
         }
     }
+    // After `freed` and `fresh`: what the heap frees may be another block than the one it was asked to, and all three look at the same functions
+    if (heaps) census = std::make_unique<Census>(k, heaps > 1, less);
+    std::set<u32> makers;
+    if (census && making) {
+        k.observe_too("JKRHeap::JKRHeap(void*, unsigned long, JKRHeap*, bool)", [&](Thread& t) {
+            census->print("making");
+            const u32 back = k.load<u32>(t.cpu.r[ESP]);
+            if (makers.insert(back).second) k.observe_at_too(back, [&](Thread&) { census->print("making"); });
+        });
+        // Deep in JKRExpHeap::do_alloc and do_free. Not each time: that would be thousands
+        for (const char* name : {"JKRExpHeap::removeFreeBlock(JKRExpHeap::CMemBlock*)", "JKRExpHeap::joinTwoBlocks(JKRExpHeap::CMemBlock*)",
+                                 "JKRExpHeap::CMemBlock::initiate(JKRExpHeap::CMemBlock*, JKRExpHeap::CMemBlock*, unsigned long, unsigned char, unsigned char)"}) {
+            if (!k.has(name)) continue;
+            k.observe_too(name, [&, calls = 0u](Thread& t) mutable {
+                if (calls++ % 23) return;
+                census->print("changing", false);
+                const u32 back = k.load<u32>(t.cpu.r[ESP]);
+                if (makers.insert(back).second) k.observe_at_too(back, [&, returns = 0u](Thread&) mutable { if (returns++ % 23 == 0) census->print("changing", false); });
+            });
+        }
+    }
     if (!poke.empty()) {
         const size_t at = poke.rfind(',', poke.rfind(',', poke.rfind(',') - 1) - 1);  // a method's name has commas too
         unsigned call = 0, where = 0, bits = 0;
         if (at == std::string::npos || sscanf(poke.c_str() + at, ",%u,%u,%u", &call, &where, &bits) != 3) return 2;
-        k.observe(poke.substr(0, at), [&k, call, where, bits](Thread& t) mutable {
+        k.observe_too(poke.substr(0, at), [&k, call, where, bits](Thread& t) mutable {
             if (--call == 0) k.store<u32>(t.cpu.r[ECX] + where, k.load<u32>(t.cpu.r[ECX] + where) ^ bits);
         });
     }
@@ -465,7 +478,7 @@ int main(int argc, char** argv) {
         }
     }
     log();
-    if (census) census->print("now"), census->print_stages();
+    if (census) census->print("now", false), census->print_stages();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
     if (gxb_audio_is_open()) {
