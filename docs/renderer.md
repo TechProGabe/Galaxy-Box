@@ -608,12 +608,38 @@ What the source's `MDL3` has there can't be known without real files. Compare a 
 ### What it costs
 
 `python3 tests/model/run.py --only cost`: a made-up scene of a sky, 3 planets, 40 things, 60 coins, 12 skinned enemies of 12 joints and a player of 40 joints and 6 materials.
-117 models, 288 joints, 87,072 triangles, no culling. From the chip model: 306 draws and 664,492 bytes of push buffer, no program made after the first picture.
+117 models, 288 joints, 87,072 triangles, all in the picture. 306 draws, no program made after the first picture.
+The chip model counts what is pushed. A Mac measures the time, so only the ratio says something:
 
-- **About 522 KB of those are indices**, which the CPU copies into the push buffer for each draw. That is likely the worst of 3D for the Xbox's CPU, and it grows with triangles, not with draws.
-  The files are ready for better: every batch's commands end with a return word, so the GPU could call them where they are. That needs a change in `src/nv2a/`.
-- On a Mac, not a console: joints 7 us, matrices for the camera 4 us, drawing 311 us, 1.0 us a draw.
-- Next: leave out what the camera doesn't see (`cull_center`, `cull_radius` in the mesh) and what is far, before draws are made.
+| | push buffer | drawing, on a Mac |
+|---|---|---|
+| before | 676,796 bytes | 311 us |
+| now | 147,020 bytes, and 529,776 that nobody copies | 52 us |
+
+### Cheap draws
+
+Card O09. A real program on the made-up console, x86 instructions counted: a made-up stage with 120 of the game's own simple objects of 12 kinds, one picture.
+
+| instructions a picture | before | after |
+|---|---|---|
+| All of `GameScene::draw`: 3D, shadow, 2D, the player | 2,285,186 | 964,251 |
+| draws | 248 | 143 |
+| `J3DShapePacket::drawFast`, 100 shapes | 1,262,170 | 271,043 |
+| material and state lists, 81 | 359,448 | 193,543 |
+| matrices, 180 | 303,504 | 32,330 |
+
+The budget for this part is 7 ms, 5.1 million cycles. **Instructions aren't cycles**: how long the CPU waits for memory only a console can tell.
+
+- **The GPU calls a batch's commands where they lie**, if they are over 32 words. The push buffer gets two words: a `NOP`, and the address with bit 1 set. The commands end with a return.
+  Their memory counts as read by the GPU, as the vertices' does ("Freeing what the GPU reads"). 32 is a guess at what a jump costs the GPU (`COPIED` in `draw.cpp`).
+- **A register write that changes nothing ends at once.** Most of a material's list repeats what the material before set, so lists that are alike cost little without merging anything.
+- **A picture that changes alone changes only its stage**: no TEV state, no key, no program is looked for. Programs are found by the registers they came from before anything is worked out.
+- **Constants go out by row**: only those that changed and that the program reads.
+- **Outside the picture, nothing is sent.** A mesh whose vertices all follow one matrix has a sphere (`cull_center`, `cull_radius`). `draw_outside` brings the picture's four sides and the camera's
+  plane into the mesh's own space, so stretching and mirroring don't matter. Not with fur, which moves vertices, and not with `GX_CLIP_DISABLE`. The game leaves out whole objects before that.
+- **The picture's clear is a clear** (`gxb_clear_picture`), no longer a quad. That also tells the layer that alpha is 0 everywhere. Without it, 97 of 151 draws of the stage went out twice for `GXSetDstAlpha`.
+
+Merging shapes in the converter or recording whole models wasn't needed for this, and neither is done.
 
 ## Particles: JParticle
 

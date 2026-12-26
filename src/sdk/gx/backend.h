@@ -117,6 +117,9 @@ struct Mesh {
     uint16_t slots;          /* bit n: palette slot n is used. 1 without PNMTXIDX, then GXSetCurrentMtx's matrix */
     const uint32_t* words;   /* push-buffer words that begin, index and end; copied once per pass */
     uint32_t nwords;
+    uint32_t words_gpu = 0;  /* their address, if a return follows them. 0: copy them always */
+    const float* center = nullptr;   /* of a sphere around everything slot 0's matrix (or the current one) places. Null: always draw */
+    float radius = 0;
 };
 /* Palette slots hold 3x4 matrices. Slots 0 to 9 are GX_PNMTX0 to 9; 10 to 15 exist only here. */
 void gx_load_slot(unsigned slot, const float pos[3][4], const float nrm[3][3]);
@@ -142,6 +145,8 @@ struct Stats {
     uint32_t tev_hits, tev_misses, tev_evicted;
     uint32_t vp_hits, vp_misses, vp_evicted, vp_uploads;
     uint32_t ring_waits, ring_bytes;
+    uint32_t calls;                                 /* of commands where they lie, in place of copying them */
+    uint32_t culled;                                /* meshes outside the picture */
     uint32_t alpha_draws;                           /* made on top, for GXSetDstAlpha */
 };
 extern Stats gx_stats;

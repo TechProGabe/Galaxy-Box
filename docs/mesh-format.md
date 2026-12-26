@@ -186,8 +186,8 @@ with the model's name if it has more: the matrices are loaded once, by the game,
 
 **Running a segment**: either call it (`rt_cmd_base + cmd_off`, bit 1 set; it returns by itself), or copy its words, without the
 return, into the push buffer. RXDK's own header says to copy small ones, because a GPU jump is slow to start, and to keep those in cached
-memory. That is why CMD is its own section. Start with: copy up to 128 words, call above. G03 measures the real crossover. Calls don't nest, so a recorded push buffer (O09)
-that is itself called must hold copies.
+memory. That is why CMD is its own section. The layer copies up to 32 words and calls above (O09, `COPIED` in `src/sdk/gx/draw.cpp`): reading and copying more likely costs the CPU more than the jump
+costs the GPU. Only a console can tell. Calls don't nest, so a recorded push buffer that is itself called must hold copies.
 
 ### Contract with the vertex programs (G04)
 

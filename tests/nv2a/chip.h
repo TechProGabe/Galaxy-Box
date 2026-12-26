@@ -92,6 +92,8 @@ struct Chip {
     uint32_t back = COLOR_A;
     uint32_t swaps = 0, flips = 0, wraps = 0, fences = 0, syncs = 0;
     uint64_t words_run = 0;
+    uint32_t called = 0;                     /* where the next word is while a call runs; 0: in the push buffer */
+    uint64_t words_called = 0;               /* of words_run */
 
     uint32_t own[0x2000 / 4] = {};           /* methods that aren't the layer's: surfaces, CONTROL0, depth range */
     std::map<uint32_t, uint32_t> again;      /* state words sent though the GPU had them */
@@ -176,9 +178,31 @@ struct Chip {
     }
     /* one header and its words. False: nothing to do */
     bool step() {
-        if (stopped || get >= limit() || ns < stall_until) return false;
+        if (stopped || (get >= limit() && !called) || ns < stall_until) return false;
+        if (called) {
+            const uint32_t head = *(const uint32_t*)m.fetch(called, 4);
+            uint32_t n = 0;
+            if (head == 0x00020000u) {       /* RETURN */
+                called = 0;
+            } else {
+                n = head >> 18 & 0x7FF;
+                if ((head & ~(0x40000000u | 0x7FFu << 18 | 0x1FFCu)) || !n) fail("not a method header, in words that were called", head, (long)called);
+                const uint32_t* const w = (const uint32_t*)m.fetch(called + 4, n * 4);
+                for (uint32_t i = 0, to = head & 0x1FFC; i < n; i++, to += head >> 30 ? 0 : 4) method(to, w[i]);
+                called += (n + 1) * 4;
+            }
+            words_run += n + 1, words_called += n + 1;
+            credit -= n + 1;
+            return true;
+        }
         const size_t at = get % push.size();
         const uint32_t head = push[at];
+        if ((head & 3) == 2) {               /* CALL */
+            called = head & ~3u;
+            get++, words_run++;
+            credit -= 1;
+            return true;
+        }
         if (head == 0x20000000u) {           /* JUMP to the start */
             get += push.size() - at, wraps++;
             return true;
@@ -202,7 +226,7 @@ struct Chip {
     }
     void finish() {
         kicked = put;
-        while (get < kicked) {
+        while (get < kicked || called) {
             if (stopped) fail("the GPU hangs");
             if (ns < stall_until) ns = stall_until;
             credit = 0;
@@ -257,7 +281,8 @@ struct Chip {
     }
     uint32_t mmio(uint32_t offset) {
         if (offset == 0x3240) return PUSH_GPU + (uint32_t)(put % push.size()) * 4;
-        if (offset == 0x3244) return PUSH_GPU + (uint32_t)(get % push.size()) * 4;
+        if (offset == 0x3244 && called) return called;
+        if (offset == 0x3244 || (offset == 0x324C && called)) return PUSH_GPU + (uint32_t)(get % push.size()) * 4 + (called ? 1 : 0);
         const auto it = registers.find(offset);
         return it == registers.end() ? 0 : it->second;
     }

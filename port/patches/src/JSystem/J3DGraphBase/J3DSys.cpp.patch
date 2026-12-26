@@ -1,0 +1,13 @@
+diff --git a/src/JSystem/J3DGraphBase/J3DSys.cpp b/src/JSystem/J3DGraphBase/J3DSys.cpp
+--- a/src/JSystem/J3DGraphBase/J3DSys.cpp
++++ b/src/JSystem/J3DGraphBase/J3DSys.cpp
+@@ -80,6 +80,9 @@ void J3DSys::setTexCacheRegion(GXTexCacheSize size) {
+     const u32 kRegionNum[] = {8, 4, 1, 0};
+ 
+     mTexCacheRegionNum = kRegionNum[size];
++#ifdef GXB_PORT
++    return;  // the chip's texture cache can't be divided
++#endif
+ 
+     if (checkFlag(0x80000000)) {
+         u32 regionNum = kRegionNum[size];

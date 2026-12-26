@@ -347,7 +347,7 @@ void command(const uint8_t* p) {
 void vtx_forget() {
     plan.valid = w.open = false;
     w.sig = S_NONE;
-    gather.have = 0;
+    gather.have = gather.need = 0;
 }
 bool vtx_open() { return w.open; }
 
@@ -389,8 +389,16 @@ void run_list(const void* list, uint32_t bytes) {
     if (!p) return;
     depth++;
     while (left) {
-        if (!*p) {                /* padding */
-            p++, left--;
+        while (left >= 5 && *p == 0x61) {      /* nearly all of a material's list */
+            const uint32_t v = be32(p + 1);
+            if (!hw_bp_same(v)) hw_bp(v);
+            p += 5, left -= 5;
+        }
+        if (!left) break;
+        if (!*p) {                /* padding, sometimes a whole list */
+            uint32_t four;
+            while (left >= 4 && (memcpy(&four, p, 4), !four)) p += 4, left -= 4;
+            if (left && !*p) p++, left--;
             continue;
         }
         const uint32_t n = command_size(p, left);
@@ -456,14 +464,19 @@ void fifo(uint32_t v, unsigned bytes) {
         Gather& g = gather;
         if (!g.have && !b) continue;
         g.b[g.have++] = b;
-        const uint32_t n = command_size(g.b, g.have);
+        if (g.need) {             /* its size is known */
+            while (bytes && g.have < g.need) g.b[g.have++] = (uint8_t)(v >> 8 * --bytes);
+            if (g.have < g.need) continue;
+        }
+        const uint32_t n = g.need ? g.need : command_size(g.b, g.have);
         if (n == ~0u || n > sizeof g.b) {
             note(n == ~0u ? N_vertex_outside : N_bad_opcode, g.b[0], n);
             g.have = 0;
             continue;
         }
+        g.need = (uint8_t)n;
         if (g.have != n) continue;
-        g.have = 0;
+        g.have = g.need = 0;
         if (g.b[0] >= 0x80) vtx_begin(g.b[0] & 0xF8, g.b[0] & 7, be16(g.b + 1));
         else command(g.b);
     }
