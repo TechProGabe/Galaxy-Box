@@ -193,7 +193,8 @@ Reports go in `reports/` as text. Screenshots and packs never do.
 
 `python3 tools/owner/measure.py --pack <folder> --out <folder outside the repository> title fileselect EggStarGalaxy:2` runs each target by itself on
 the [made-up console](#pictures-without-a-console), so a crash costs only its own run. `stages` is scenario 1 of every stage in the disc's tables, `all` every scenario,
-`EggStarGalaxy:all` those of one stage. `--jobs 4` plays four at a time. `--build` takes another branch's developer build. It needs one; nothing in the program is changed or
+`EggStarGalaxy:all` those of one stage. `--jobs 4` plays four at a time. After a stop the same command goes on where it was: results
+of the same program, pack and limits are kept (`--again` ignores them). `--build` takes another branch's developer build. It needs one; nothing in the program is changed or
 added for this, `tests/console/census.cpp` watches its heaps from outside.
 
 - **`<target>/report.txt`**: for each scene and heap what it has, its peak, files and objects apart, the largest free piece; how full the arrays for actors, particles, hit
@@ -201,7 +202,7 @@ added for this, `tests/console/census.cpp` watches its heaps from outside.
   an address of, the last ones that were loaded and the program's own last `[mem]` lines.
 - **`overview.txt`**: a line for each target, equal endings together, and the five fullest for each heap. `numbers.csv` has all numbers.
 - **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
-  negative rest is what is missing.
+  negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
 - A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
 
 What it can't say: a stage is played for ten seconds without a player, so what comes later isn't in the peaks. Pictures and `boot.log` are of the owner's game: only numbers go into this repository.

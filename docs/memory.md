@@ -162,7 +162,7 @@ once, which is what we want. No heap grows, and there is no page file; Prime-X's
 |---|---|---|---|
 | `stationed.napa`: the 10 files of `StationedFileInfo.cpp` for this heap, with Mario | 3,464,032 | 3,490,240 | 4,587,520: fits |
 | `stationed.gddr`: 168 files with Mario, `Message.arc` for the USA included | 14,884,864 | 17,374,016 (5,085,376 for the CPU, 12,288,640 for the GPU) | 9,699,328: **7.7 MB short** |
-| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 913,120 when this was counted. Since then its files stay packed, so about what the Wii has; the next census says | shares 1,966,080, as on the Wii |
+| `AudioRes/Seqs/JaiSeq.arc` in `audio.heap` | 142,400 | 142,290, since its files stay packed (913,120 before) | shares 1,966,080, as on the Wii |
 | the largest archive of a scene, `PeachCastleGardenPlanet.arc` | 2,603,520 | 3,344,672 | 24,264,704 for the scene's three lines |
 
 - `Font.arc` alone went from 2,186,656 to 4,100,224 bytes; layouts together grew by 2.3 MB, models by 0.4. Everything else in `stationed.gddr` is as big as on the Wii, so better formats for the letters don't close the gap.
@@ -194,6 +194,11 @@ comes, so with a full stage a file could be sent to a heap without room for it. 
 
 **Nothing may be loaded while a scene runs:** the picture would wait for the disk. A developer build logs `[late] <stage> <file>` when it happens. `tests/console/run.py` fails on such a line, unless the file is in its list `LATE`, with a reason.
 `[files] <n> asked for, room for 320` in every build says how many files the last scene asked for. Above 320 the game stops.
+
+**What the game needs with the real files** is measured by `tools/owner/measure.py` ([testing.md](testing.md#the-games-memory-with-the-real-files)): each heap's peak in each
+stage, files and objects apart, on the made-up console, so **not measured on a console**. The heaps are filled by the game's own code in the real program, so sizes hold there
+too; what depends on speed, such as how many particles live at once, may not. Seen so far, December 2026: the title and the file select play with a console's memory, and
+`audio.heap` reaches 1,585,420 of 1,966,080 bytes. The stages' totals come here when all of them have been run.
 
 **DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
 264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.

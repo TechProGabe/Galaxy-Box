@@ -87,6 +87,7 @@ class Played:
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
+        self.broken = 0  # the player itself ended, or somebody ended it: its exit code
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
@@ -163,6 +164,7 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 else:
                     result.lines.append(line.decode("utf-8", "replace").rstrip())
     if process.returncode and not result.failed:
+        result.broken = process.returncode
         result.failed = "\n".join(result.lines[-5:]) or f"the player ended with {process.returncode}"
     return result
 

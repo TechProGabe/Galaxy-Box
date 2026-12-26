@@ -18,9 +18,13 @@ import play  # noqa: E402
 # Its arguments: build, pack, until, every, pad, options. The pack's text says how the run ends.
 PLAYER = '''
 import sys
-pack, until, pad, more = open(sys.argv[2]).read(), sys.argv[3], open(sys.argv[5]).read(), "heaps=2" in sys.argv
+pack, until, pad, more = open(sys.argv[2]).read().split()[0], sys.argv[3], open(sys.argv[5]).read(), "heaps=2" in sys.argv
 def heap(scene, name, has, peak):
     print(f"heap {scene} {name} has={has} size={has} peak={peak} peak_files=100 used={peak} files=100 free=5 piece=5 blocks=3")
+if pack == "killed": sys.exit(3)
+if pack == "narrow" and not more:
+    print("failed 1.0 s: OUT OF MEMORY, heap stationed.gddr, FOR alignment 32, ASKED 64 BYTES, 10 free, 10 in one piece, SCENE boot")
+    sys.exit(1)
 print("log [load] /A.arc: 10 bytes in 1 files, 0 disk reads, 0 ms")
 print("log [script] place logo")
 print("point 0.500 logo")
@@ -65,19 +69,23 @@ class Case(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(temporary.name)
         self.out = self.folder / "the reports"
+        (self.folder / "default.xbe").write_bytes(b"XBEH")
         self.player = self.folder / "player.py"
         self.player.write_text(textwrap.dedent(PLAYER), encoding="utf-8")
 
     def measure(self, pack, *arguments):
         """The exit code and what was printed."""
-        (self.folder / "GALAXY.GXP").write_text(pack)
+        # The root hash of a pack is at 0x24
+        (self.folder / "GALAXY.GXP").write_text(pack.ljust(0x24) + pack.ljust(20, "."))
         start = play.subprocess.Popen
+        self.runs = 0
 
         def popen(command, **options):
+            self.runs += 1
             return start([sys.executable, str(self.player), *map(str, command[1:])], **options)
 
         printed = io.StringIO()
-        with (mock.patch.object(sys, "argv", ["measure.py", "--pack", str(self.folder), "--out", str(self.out), *arguments]),
+        with (mock.patch.object(sys, "argv", ["measure.py", "--pack", str(self.folder), "--out", str(self.out), "--build", str(self.folder), *arguments]),
               mock.patch.object(play, "program", lambda folder: "player"), mock.patch.object(play, "check_build", lambda build: True),
               mock.patch.object(play.subprocess, "Popen", popen), contextlib.redirect_stdout(printed)):
             code = measure.main()
@@ -95,7 +103,7 @@ class Case(unittest.TestCase):
         self.assertRegex(report, r"hit sensors +20 +7  6 of 10, one of 2\n")
         self.assertIn("3 times: a method nobody knows", report)
         self.assertNotIn("failed:", report)
-        self.assertEqual(sorted(p.name for p in (self.out / "AGalaxy-2").iterdir()), ["boot.log", "last-not-plain.png", "last.png", "report.txt"])
+        self.assertEqual(sorted(p.name for p in (self.out / "AGalaxy-2").iterdir()), ["boot.log", "last-not-plain.png", "last.png", "report.txt", "result.json"])
 
     def test_too_little_memory(self):
         code, printed = self.measure("memory", "AGalaxy")
@@ -138,8 +146,59 @@ class Case(unittest.TestCase):
                       [(r["target"], r["more_room"], r["scene"], r["name"], r["has"], r["peak"]) for r in rows])
         self.measure("good", "stages")
         self.assertIn("2 of 2 play", (self.out / "overview.txt").read_text(encoding="utf-8"))
+        # Not even the title fits: the list is there all the same
+        self.assertIn("3 targets", self.measure("narrow", "all", "--no-more-room")[1])
         with self.assertRaisesRegex(SystemExit, "no such stage. They have AGalaxy BGalaxy"):
             self.measure("good", "CGalaxy:all")
+
+    def test_going_on_after_a_stop(self):
+        def stopped(jobs):
+            for i, job in enumerate(completed(jobs)):
+                if i == 2:
+                    raise KeyboardInterrupt
+                yield job
+
+        completed = measure.as_completed
+        with mock.patch.object(measure, "as_completed", stopped), self.assertRaisesRegex(SystemExit, "stopped after 2 of 3"):
+            self.measure("memory", "all")
+        self.assertIn("0 of 2 play", (self.out / "overview.txt").read_text(encoding="utf-8"))
+        # The list of stages, and what was done; one that nobody waited for may have been done too
+        code, printed = self.measure("memory", "all")
+        self.assertLessEqual(self.runs, 2)
+        self.assertGreaterEqual(printed.count("[from before]"), 2)
+        self.assertIn("0 of 3 play", (self.out / "overview.txt").read_text(encoding="utf-8"))
+        first = (self.out / "overview.txt").read_text(encoding="utf-8"), (self.out / "numbers.csv").read_text(encoding="utf-8")
+        self.assertEqual(self.measure("memory", "all")[0], 1)
+        self.assertEqual(self.runs, 0)
+        self.assertEqual(first, ((self.out / "overview.txt").read_text(encoding="utf-8"), (self.out / "numbers.csv").read_text(encoding="utf-8")))
+        # Not with other limits, another pack or another program, and not if somebody says so
+        for arguments in (("--again",), ("--patience", "50"), ()):
+            with self.subTest(arguments):
+                self.measure("memory", "AGalaxy:1", *arguments)
+                self.assertEqual(self.runs, 2)
+        self.measure("good", "AGalaxy:1")
+        self.assertEqual(self.runs, 1)
+        (self.folder / "default.xbe").write_bytes(b"XBEH2")
+        self.measure("good", "AGalaxy:1")
+        self.assertEqual(self.runs, 1)
+
+    def test_a_run_that_was_ended_from_outside(self):
+        for _ in range(2):
+            self.assertIn("the player ended with 3", self.measure("killed", "title")[1])
+            self.assertEqual(self.runs, 1)
+
+    def test_without_more_room(self):
+        self.assertNotIn("with more room", self.measure("memory", "AGalaxy", "--no-more-room")[1])
+        self.assertEqual(self.runs, 1)
+        self.measure("memory", "AGalaxy", "--no-more-room")
+        self.assertEqual(self.runs, 0)
+        # Then with it: the second run is still missing
+        self.assertIn("with more room", self.measure("memory", "AGalaxy")[1])
+        self.assertEqual(self.runs, 2)
+        self.measure("memory", "AGalaxy", "--no-more-room")
+        self.assertEqual(self.runs, 0)
+        self.assertIn("AGalaxy: with more room: got to", self.measure("memory", "AGalaxy", "--more-room")[1])
+        self.assertEqual(self.runs, 1)
 
     def test_what_it_refuses(self):
         for arguments in (("no name",), ("AGalaxy:12",), ("title", "--out", str(ROOT / "build-measure"))):

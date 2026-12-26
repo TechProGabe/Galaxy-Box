@@ -7,12 +7,16 @@
   measure.py ... title fileselect AstroGalaxy         several, each in a run of its own. --jobs N at the same time
   measure.py ... stages                               scenario 1 of every stage that the disc's tables have
   measure.py ... EggStarGalaxy:all                    every scenario of a stage. all: every one of every stage
+  measure.py ... --no-more-room                       never the second run with more room, see below
   measure.py ... --build DIR                          the program of another branch: the folder with its default.xbe and default.map
 
 DIR/overview.txt has a line for each, the runs that ended in the same way put together, and the fullest heaps and pools of all; numbers.csv
 has every number. DIR/<target>/ has report.txt, boot.log (what the console's log would have) and last.png, the last
 picture that the game drew. If the game's memory was too small, there is a second run with much more room than a console has, so that one
 sees what it would need: its files are in DIR/<target>/more-room/, and the report says which numbers are from there.
+
+After a stop (Ctrl-C), the same command goes on where it was: a target that DIR has a result of, by the same program, pack and limits, isn't
+run again. --again runs it all the same.
 
 report.txt has names, sizes, counts and the program's own messages. The pictures and boot.log are of your game: DIR can't be inside this
 repository. The pack is only read.
@@ -22,7 +26,12 @@ says what the numbers mean, and what they can't show. SPDX-License-Identifier: G
 """
 import argparse
 import csv
+import functools
+import hashlib
+import json
+import os
 import re
+import signal
 import sys
 import tempfile
 import time
@@ -38,6 +47,7 @@ PLACES = {"logo": "the logo", "file-select-loads": "the loading of the file sele
 OUT_OF_MEMORY = re.compile(r"OUT OF MEMORY, (?P<what>.+?), FOR (?P<whom>.*?), ASKED (?P<asked>\d+) BYTES, (?P<room>.*), SCENE (?P<scene>\S+)")
 # What stands in the stack between somebody who wants memory and the message. The first other name is who asked
 PLUMBING = re.compile(r"gxb_fatal|gxb_mem_|out_of_memory|gxbHeap|snprintf|JUTWarning|HeapMemoryWatcher::memoryError|^JKR\w*Heap::|operator new|OSPanic")
+FORMAT = 1  # of result.json. Higher when a result means something else than before, so that old ones aren't used
 HANGS = ("nothing new for too long", "every thread waits", "this computer's time is up", "it takes too long")
 
 
@@ -183,7 +193,37 @@ def details(result, ending, more):
 
 class Runner:
     def __init__(self, options, exe):
-        self.options, self.exe = options, exe
+        self.options, self.exe, self.stopped = options, exe, False
+        with options.pack.open("rb") as file:
+            root = file.read(0x38)[0x24:]  # a hash of all that is in the pack: docs/prep-tool.md
+        self.key = {"format": FORMAT, "program": hashlib.sha256((options.build / "default.xbe").read_bytes()).hexdigest(), "pack": root.hex(),
+                    "limits": [options.patience, options.minutes, *options.player]}
+
+    def before(self, path):
+        """What an earlier command left in a file of the same program, pack and limits, or None."""
+        try:
+            found = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return found["result"] if not self.options.again and isinstance(found, dict) and found.get("key") == self.key else None
+
+    def keep(self, path, result):
+        # Whole or not at all, wherever somebody stops this
+        new = path.with_suffix(".new")
+        new.write_text(json.dumps({"key": self.key, "result": result}), encoding="utf-8", newline="\n")
+        os.replace(new, path)
+
+    def stages(self):
+        """The stages in the pack's tables. The game reads them right after the logo; with more room, so that a full heap can't get in the way."""
+        path = self.options.out / "stages.json"
+        there = self.before(path)
+        if not there:
+            result = self.once(Target("title"), self.options.out / "stages", True)[0]
+            there = result.stages
+            if not there:
+                sys.exit(f"the list of stages can't be had: got to {got_to(result)}, {result.failed or 'and it has none'}")
+            self.keep(path, there)
+        return there
 
     def once(self, target, out, more):
         out.mkdir(parents=True, exist_ok=True)
@@ -198,11 +238,17 @@ class Runner:
             if data != data[:3] * (width * height):
                 not_plain = last
 
+        # Ctrl-C ends the runs, often before the main thread knows. Then this thread must not begin the next one
+        if self.stopped:
+            raise KeyboardInterrupt
         started = time.monotonic()
         result = play.play(self.exe, self.options.build, self.options.pack, target.until, 1, target.script, image,
                            [f"heaps={2 if more else 1}", f"patience={self.options.patience}", f"wall={self.options.minutes * 60}",
                             f"threads={max(1, 8 // self.options.jobs)}", *self.options.player])
         took = time.monotonic() - started
+        if result.broken == -signal.SIGINT:
+            self.stopped = True
+            raise KeyboardInterrupt
         if last:
             (out / "last.png").write_bytes(play.png(*last[1:]))
         if not_plain and not_plain is not last:
@@ -212,8 +258,16 @@ class Runner:
 
     def target(self, target):
         out = self.options.out / target.folder
+        kept = self.before(out / "result.json")
+        if kept:
+            row = Row(**kept)
+            # What ran out of memory before may still need its second run, and what had only that one its first
+            if row.first == "more-room" if self.options.more_room else row.first != "more-room" and (row.first != "memory" or row.second or not self.options.second):
+                row.kept = True
+                return row
+        (out / "result.json").unlink(missing_ok=True)
         lines, short, runs_done = [f"# {target.text}", ""], [], []
-        runs = [True] if self.options.more_room else [False, True]
+        runs = [True] if self.options.more_room else [False, True] if self.options.second else [False]
         for more in runs:
             result, ending, took, plain = self.once(target, out / "more-room" if more else out, more)
             title = "WITH MORE ROOM THAN A CONSOLE HAS. Only this computer can do that; it shows what would be needed" if more else "with the memory of a console"
@@ -225,18 +279,30 @@ class Runner:
             if ending.kind != "memory":
                 break
         (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        return Row(target.text, f"{target.text}: " + ". ".join(short), runs_done)
+        row = Row.of(target.text, f"{target.text}: " + ". ".join(short), runs_done)
+        if not any(result.broken for _, result, _ in runs_done):
+            self.keep(out / "result.json", row.numbers())
+        return row
 
 
 class Row:
-    def __init__(self, target, line, runs):
-        self.target, self.line = target, line
-        first = runs[0][2]
-        self.plays = first.kind == "plays" and not runs[0][0]
+    """What the overview needs of a target. first: how the run with a console's memory ended, or "more-room" if there was none."""
+    def __init__(self, target, line, first, second, same, heaps, pools):
+        self.target, self.line, self.first, self.second, self.same, self.heaps, self.pools = target, line, first, second, same, heaps, pools
+        self.plays = first == "plays"
+        self.kept = False  # from an earlier command
+
+    @classmethod
+    def of(cls, target, line, runs):
+        more, _, ending = runs[0]
         # Without the numbers: the same place asks for other sizes in another stage
-        self.same = "it plays" if first.kind == "plays" else re.sub(r"\b[\d,]+ bytes|\b[\d,]+ (free|in one piece)|\b[0-9a-f]{8}\b", "N", first.words)
-        self.heaps = [(more, scene, heap, n) for more, result, _ in runs for scene, heaps in scenes(result) for heap, n in heaps.items()]
-        self.pools = [(more, *pool) for more, result, _ in runs for pool in result.pools]
+        same = "it plays" if ending.kind == "plays" else re.sub(r"\b[\d,]+ bytes|\b[\d,]+ (free|in one piece)|\b[0-9a-f]{8}\b", "N", ending.words)
+        heaps = [(more, scene, heap, n) for more, result, _ in runs for scene, heaps in scenes(result) for heap, n in heaps.items()]
+        pools = [(more, *pool) for more, result, _ in runs for pool in result.pools]
+        return cls(target, line, "more-room" if more else ending.kind, len(runs) > 1, same, heaps, pools)
+
+    def numbers(self):
+        return {name: getattr(self, name) for name in ("target", "line", "first", "second", "same", "heaps", "pools")}
 
 
 def overview(rows):
@@ -299,7 +365,10 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="a folder outside of the repository; made if it isn't there")
     parser.add_argument("--build", type=Path, default=play.ROOT / "build-xbox", help="where default.xbe and default.map are")
     parser.add_argument("--jobs", type=int, default=1, metavar="N", help="runs at the same time")
-    parser.add_argument("--more-room", action="store_true", help="only the run with more room")
+    rooms = parser.add_mutually_exclusive_group()
+    rooms.add_argument("--more-room", action="store_true", help="only the run with more room")
+    rooms.add_argument("--no-more-room", dest="second", action="store_false", help="only the run with a console's memory. Otherwise what runs out of memory runs again with more")
+    parser.add_argument("--again", action="store_true", help="run what there is a result of, too")
     parser.add_argument("--patience", type=int, default=90, metavar="SECONDS", help="of the console's time without a new place, and then it counts as standing still")
     parser.add_argument("--minutes", type=int, default=30, help="of this computer's time, the most for one run")
     parser.add_argument("--player", action="append", default=[], help=argparse.SUPPRESS)  # an option of tests/console/play.cpp, for tests
@@ -319,27 +388,26 @@ def main():
     rows = {}
     with tempfile.TemporaryDirectory(prefix="gxb-measure-") as folder, ThreadPoolExecutor(options.jobs) as pool:
         runner = Runner(options, play.program(folder))
-
-        def stages():
-            if not found:
-                result = runner.once(Target("title"), options.out / "title", False)[0]
-                if not result.stages:
-                    sys.exit(f"the list of stages can't be had: got to {got_to(result)}, {result.failed or 'and it has none'}")
-                found.update(result.stages)
-            return found
-
-        found = {}
-        targets = [Target(text) for text in spread(options.targets, stages)]
+        targets = [Target(text) for text in spread(options.targets, functools.cache(runner.stages))]
         if len(targets) > 1:
             print(f"{len(targets)} targets", flush=True)
-        jobs = {pool.submit(runner.target, target): target.text for target in targets}
-        for job in as_completed(jobs):
-            rows[jobs[job]] = job.result()
-            print(rows[jobs[job]].line, flush=True)
+
+        def add(name, row):
+            rows[name] = row
+            print(row.line + (" [from before]" if row.kept else ""), flush=True)
             # Again after each, so that a stop in the middle leaves what is known
             done = [rows[t.text] for t in targets if t.text in rows]
             (options.out / "overview.txt").write_text("\n".join(overview(done)) + "\n", encoding="utf-8", newline="\n")
             numbers(done, options.out / "numbers.csv")
+
+        jobs = {pool.submit(runner.target, target): target.text for target in targets}
+        try:
+            for job in as_completed(jobs):
+                add(jobs[job], job.result())
+        except KeyboardInterrupt:
+            runner.stopped = True
+            pool.shutdown(wait=False, cancel_futures=True)
+            sys.exit(f"stopped after {len(rows)} of {len(targets)}. The same command goes on from there")
     print(f"the reports are in {options.out}")
     return 0 if all(row.plays for row in rows.values()) else 1
 
