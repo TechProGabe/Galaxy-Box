@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The game's own loader on a made-up pack (card S06): default.xbe runs on the made-up console until its loader and heaps exist, and there this
+// takes over the main thread and calls the game's functions.
+//
+//   test_load <folder with default.xbe> <GALAXY.GXP> <expected> <what>
+//
+// all      every file of every archive, by path, ID, type and index, with several loads under way
+// cancel   scene changes in the middle of loads, reads from three threads, cancelled reads
+// full     a heap that is too small: ends with a message
+// damage   a list that has changed on the disk: ends with a message
+// unread   the disk stops working: ends with a message
+#include <stdio.h>
+#include <unistd.h>
+
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <sstream>
+
+#include "console.h"
+
+namespace {
+
+struct Part {
+    std::string name;
+    u32 at, size;
+};
+struct Item {
+    std::string path;
+    u32 at, size, id, attr;
+    bool list, gpu;
+    std::vector<Part> parts;
+    std::vector<Item> inside;  // of an archive in an archive, in the order of its list
+};
+struct Archive {
+    std::string path;
+    u32 at, size;
+    std::vector<Item> items;
+};
+std::vector<Archive> archives;
+std::vector<Item> loose;
+std::vector<std::string> folders;
+std::vector<u8> pack;
+u32 files_checked;
+
+void need(bool good, const std::string& what) {
+    if (!good) throw std::runtime_error(what);
+}
+
+void read_expected(const char* path) {
+    std::ifstream file(path);
+    std::string line;
+    std::vector<std::vector<Item>*> open;
+    while (std::getline(file, line)) {
+        std::istringstream words(line);
+        std::string kind;
+        words >> kind;
+        if (kind == "A") {
+            Archive a;
+            words >> a.path >> a.at >> a.size;
+            archives.push_back(a);
+            open = {&archives.back().items};
+        } else if (kind == "F") {
+            Item i;
+            words >> i.path >> i.at >> i.size >> i.id >> i.attr >> i.list >> i.gpu;
+            open.back()->push_back(i);
+        } else if (kind == "P") {
+            Part p;
+            words >> p.name >> p.at >> p.size;
+            open.back()->back().parts.push_back(p);
+        } else if (kind == "N") {  // what follows is inside the last file
+            open.push_back(&open.back()->back().inside);
+        } else if (kind == "E") {
+            open.pop_back();
+        } else if (kind == "L") {
+            Item i = {};
+            words >> i.path >> i.at >> i.size;
+            loose.push_back(i);
+        } else if (kind == "D") {
+            std::string name;
+            words >> name;
+            folders.push_back(name);
+        }
+    }
+}
+
+// What is in memory against the pack. The loader writes four words into it: the GPU's addresses.
+void same(Machine& m, u32 at, const Item& item, const std::string& name) {
+    need(at != 0, name + " wasn't found");
+    std::vector<u8> is(m.memory + at, m.memory + at + item.size), should(pack.begin() + item.at, pack.begin() + item.at + item.size);
+    if (item.list) {
+        need(memcmp(is.data(), "GXAR", 4) == 0, name + " isn't a list");
+        const u32 folders = m.load<u16>(at + 6), entries = m.load<u16>(at + 8);
+        u32 next = 0;
+        for (u32 i = 0; i < entries; ++i) {
+            const u32 entry = at + 32 + 12 * folders + 20 * i;
+            if (m.memory[entry + 19] & 2) continue;
+            need(next < item.inside.size() && m.load<u32>(entry + 8) == item.inside[next].size, name + " has other files");
+            same(m, m.load<u32>(entry + 12), item.inside[next], name + "/" + item.inside[next].path);
+            ++next;
+        }
+        need(next == item.inside.size(), name + " has fewer files");
+        ++files_checked;
+        return;
+    }
+    if (!item.parts.empty()) {
+        u32 records = 0;
+        for (u32 i = 0; i + 4 <= item.size; i += 4) {
+            const auto word = [&](const std::vector<u8>& v, u32 offset) {
+                u32 w;
+                memcpy(&w, v.data() + offset, 4);
+                return w;
+            };
+            const auto check = [&](u32 field, u32 offset, u32 bytes, const char* part) {
+                const u32 where = word(is, i + field);
+                need(word(should, i + field) == 0, name + " has an address on the disk");
+                need(where % 128 == 0 && where < 64 * 1024 * 1024, name + text(" has the GPU address %08x", where));
+                for (const Part& p : item.parts) {
+                    if (p.name != part) continue;
+                    need(memcmp(m.memory + 0x80000000 + where, pack.data() + p.at + offset, bytes) == 0, name + ": wrong " + part);
+                    ++records;
+                }
+                memset(&is[i + field], 0, 4);
+            };
+            if (word(should, i) == 0x54425847 && i + 64 <= item.size) check(0x2C, word(should, i + 0x24), word(should, i + 0x28), "pixels");
+            if (word(should, i) == 0x4D425847 && i + 96 <= item.size) {
+                for (const Part& p : item.parts) {
+                    if (p.name == "vertices") check(88, 0, p.size, "vertices");
+                    if (p.name == "commands") check(92, 0, p.size, "commands");
+                }
+            }
+        }
+        need(records >= 1, name + ": its parts were never used");
+    }
+    need(is == should, name + " isn't what the pack has");
+    ++files_checked;
+}
+
+struct Game {
+    Script& s;
+    Machine& m;
+    u32 root, heap = 0;
+
+    explicit Game(Script& script) : s(script), m(script.m), root(m.load<u32>(m.load<u32>(m.symbol("SingletonHolder<HeapMemoryWatcher>::sInstance")) + 0x0C)) {}  // mGameHeapGDDR
+
+    void open_heap(u32 bytes) {
+        heap = s.call("JKRExpHeap::create(unsigned long, JKRHeap*, bool)", {bytes, root, 0});
+        need(heap, "no heap");
+    }
+    u32 free_bytes() { return s.call("JKRExpHeap::do_getTotalFreeSize()", {}, heap); }
+    void request(const Archive& a) { s.call("MR::mountAsyncArchive(char const*, JKRHeap*)", {s.string("/" + a.path), heap}); }
+    u32 receive(const Archive& a) { return s.call("MR::receiveArchive(char const*)", {s.string("/" + a.path)}); }
+    void end_scene() { s.call("FileLoader::removeHolderIfIsEqualHeap(JKRHeap*)", {heap}, m.load<u32>(m.symbol("SingletonHolder<FileLoader>::sInstance"))); }
+
+    void check(const Archive& a, u32 archive) {
+        need(archive, a.path + " wasn't mounted");
+        const u32 out = s.room(8);
+        u32 count = 0;
+        for (const Item& item : a.items) {
+            const u32 name = s.string("/" + item.path);
+            const std::string full = a.path + "/" + item.path;
+            const u32 at = s.call("JKRArchive::getResource(char const*)", {name}, archive);
+            same(m, at, item, full);
+            ++count;
+            need(s.call("JKRArchive::getResSize(void const*) const", {at}, archive) == item.size, full + ": wrong size");
+            need(s.call("JKRMemArchive::getExpandedResSize(void const*) const", {at}, archive) == item.size, full + ": wrong expanded size");
+            if (item.id != 0xFFFF) need(s.call("JKRArchive::getResource(unsigned short)", {item.id}, archive) == at, full + ": wrong by ID");
+            if (count > 3) continue;
+            need(s.call("JKRMemArchive::removeResource(void*)", {at}, archive) & 0xFF, full + " can't be removed");
+            need(s.call("JKRArchive::getResource(char const*)", {name}, archive) == at, full + " is gone after removeResource");
+            const std::string base = item.path.substr(item.path.rfind('/') + 1);
+            const u32 any = s.call("JKRArchive::getResource(unsigned long, char const*)", {0x3F3F3F3F, s.string(base)}, archive);
+            need(any, full + " isn't found by its name alone");
+            if (item.list || !item.parts.empty() || item.size > 8192) continue;
+            const u32 copy = s.room(item.size + 32);
+            memset(m.memory + copy, 0xEE, item.size + 32);
+            const u32 read = s.call("JKRArchive::readResource(void*, unsigned long, char const*)", {copy, item.size + 32, name}, archive);
+            need(read == item.size && !memcmp(m.memory + copy, pack.data() + item.at, item.size) && m.memory[copy + item.size] == 0xEE,
+                 full + ": wrong copy");
+        }
+        need(s.call("JKRArchive::getResource(char const*)", {s.string("/there/is/no.such")}, archive) == 0, a.path + " has a file that isn't there");
+        (void)out;
+    }
+};
+
+u32 test_all(Script& s) {
+    // A body for each group of archives, so what it puts on the stack goes away with it.
+    Game game(s);
+    game.open_heap(8 * 1024 * 1024);
+    const u32 empty = game.free_bytes();
+    std::map<std::string, u32> numbers;
+    for (const Archive& a : archives) numbers[a.path] = s.call("DVDConvertPathToEntrynum", {s.string("/" + a.path)});
+    need(s.call("DVDConvertPathToEntrynum", {s.string("/no/such.arc")}) == ~0u, "a file that isn't there has a number");
+    std::set<u32> different;
+    for (const auto& [path, number] : numbers) different.insert(number);
+    need(different.size() == numbers.size() && !different.count(~0u), "two files have the same number");
+    for (size_t from = 0; from < archives.size(); from += 12) {
+        const u32 body = s.m.function([&, from](Script& t) {
+            Game g(t);
+            g.heap = game.heap;
+            const size_t to = std::min(from + 12, archives.size());
+            for (size_t i = from; i < to; ++i) g.request(archives[i]);
+            for (size_t i = from; i < to; ++i) g.check(archives[i], g.receive(archives[i]));
+            for (size_t i = from; i < to; ++i) {
+                std::string upper = "/" + archives[i].path;
+                for (char& c : upper) c = static_cast<char>(toupper(c));
+                need(t.call("DVDConvertPathToEntrynum", {t.string(upper)}) == numbers.at(archives[i].path), upper + " has another number");
+            }
+            g.end_scene();
+            return 0;
+        });
+        s.call(body);
+        need(game.free_bytes() == empty, text("%u bytes were left behind by the loads from %s", empty - game.free_bytes(), archives[from].path.c_str()));
+    }
+    // Mounted by JKRArchive itself, and twice.
+    const u32 path = s.string("/" + archives.back().path);
+    const u32 first = s.call("JKRArchive::mount(char const*, JKRArchive::EMountMode, JKRHeap*, JKRArchive::EMountDirection)", {path, 3, game.heap, 1});
+    const u32 second = s.call("JKRArchive::mount(char const*, JKRArchive::EMountMode, JKRHeap*, JKRArchive::EMountDirection)", {path, 1, game.heap, 1});
+    need(first == second, "an archive was loaded twice");
+    game.check(archives.back(), first);
+    // Loose files, read as the Wii's library does it.
+    const u32 info = s.room(0x60);
+    for (const Item& item : loose) {
+        need(s.call("DVDOpen", {s.string("/" + item.path), info}), item.path + " can't be opened");
+        const u32 to = s.call("JKRHeap::alloc(unsigned long, int, JKRHeap*)", {(item.size + 63) & ~31u, 32, game.heap});
+        const u32 length = (item.size + 31) & ~31u;
+        need(s.call("DVDReadPrio", {info, to, length, 0, 2}) == length, item.path + ": wrong length");
+        same(s.m, to, item, item.path);
+    }
+    // The folders of /StageData, twice as at the start.
+    for (int round = 0; round < 2 && !folders.empty(); ++round) {
+        const u32 dir = s.room(16), entry = s.room(16);
+        need(s.call("DVDOpenDir", {s.string("/StageData"), dir}), "no /StageData");
+        std::vector<std::string> found;
+        while (s.call("DVDReadDir", {dir, entry})) {
+            need(s.m.load<u32>(entry + 4), "not a folder");
+            found.push_back(s.m.string(s.m.load<u32>(entry + 8)));
+        }
+        need(found == folders, text("%zu folders in /StageData, not %zu", found.size(), folders.size()));
+    }
+    return 0;
+}
+
+u32 test_cancel(Script& s) {
+    Game game(s);
+    game.open_heap(8 * 1024 * 1024);
+    const u32 empty = game.free_bytes();
+    std::mt19937 dice(1);
+    // Two more threads of the game that read all the time, one above the loader and one below the main thread.
+    static bool stop;
+    static u32 reads, cancelled, ended;
+    stop = false;
+    const std::vector<Archive>& all = archives;
+    const auto reader = [&](int seed) {
+        return s.m.function([&all, seed](Script& t) {
+            std::mt19937 dice(seed);
+            const u32 info = t.room(0x60), to = (t.room(8192 + 32) + 31) & ~31u;
+            while (!stop) {
+                const Archive& a = all[dice() % all.size()];
+                t.m.memory[to] = '/';
+                memcpy(t.m.memory + to + 1, a.path.c_str(), a.path.size() + 1);
+                need(t.call("DVDOpen", {to, info}), a.path + " can't be opened");
+                const u32 length = std::min((a.size + 31) & ~31u, 4096u);
+                const u32 got = t.call("DVDReadPrio", {info, to, length, 0, static_cast<u32>(dice() % 4)});
+                need(got == length || got == ~0u - 2, "a strange answer from DVDReadPrio");
+                if (got == length) need(memcmp(t.m.memory + to, pack.data() + a.at, std::min(length, a.size)) == 0, a.path + ": wrong bytes");
+                got == length ? ++reads : ++cancelled;
+                t.call("OSSleepTicks", {60750 * (dice() % 20), 0});
+            }
+            ++ended;
+            return 0;
+        });
+    };
+    std::vector<u32> threads;
+    for (u32 priority : {2u, 15u}) {  // those of the sound and draw sync threads, which have a stack and don't run yet
+        const u32 thread = s.room(0x320);
+        memset(s.m.memory + thread, 0, 0x320);
+        need(s.call("OSCreateThread", {thread, reader(static_cast<int>(priority)), 0, 0, 0x8000, priority, 0}), "no thread");
+        s.call("OSResumeThread", {thread});
+        threads.push_back(thread);
+    }
+    u32 given_up = 0, before = 0;
+    const auto count = [&] {
+        u32 n = 0;
+        for (const std::string& line : s.m.log) n += line.find(": given up") != std::string::npos;
+        return n;
+    };
+    for (int round = 0; round < 60; ++round) {
+        const u32 body = s.m.function([&, round](Script& t) {
+            Game g(t);
+            g.heap = game.heap;
+            std::vector<const Archive*> asked;
+            const u32 first = dice() % archives.size(), n = 1 + dice() % 25;
+            for (u32 i = 0; i < n; ++i) {
+                asked.push_back(&archives[(first + i) % archives.size()]);
+                g.request(*asked.back());
+            }
+            t.call("OSSleepTicks", {60750 * (dice() % 60), 0});
+            // An async read into memory of our own, cancelled at some point.
+            const u32 info = t.room(0x60), to = (t.room(4096 + 32) + 31) & ~31u;
+            const Archive& a = archives[dice() % archives.size()];
+            need(t.call("DVDOpen", {t.string("/" + a.path), info}), "open");
+            t.call("DVDReadAsyncPrio", {info, to, std::min((a.size + 31) & ~31u, 2048u), 0, 0, 2});
+            if (dice() % 2) t.call("OSSleepTicks", {60750 * (dice() % 30), 0});
+            t.call("DVDCancel", {info});
+            if (round % 3 == 0) {
+                for (const Archive* one : asked) g.check(*one, g.receive(*one));
+            }
+            g.end_scene();
+            t.call("FileLoader::clearRequestFileInfo(bool)", {1}, s.m.load<u32>(s.m.symbol("SingletonHolder<FileLoader>::sInstance")));
+            return 0;
+        });
+        s.call(body);
+        need(game.free_bytes() == empty, text("round %d left %u bytes behind", round, empty - game.free_bytes()));
+        if (s.m.log.size() > 4000) before += count(), s.m.log.clear();
+    }
+    given_up = before + count();
+    stop = true;
+    while (ended < 2) s.call("OSSleepTicks", {60750, 0});
+    need(given_up >= 10, text("only %u loads were given up in the middle", given_up));
+    need(reads > 100, text("only %u reads beside them", reads));
+    s.m.say(text("%u loads given up in the middle, %u reads beside them", given_up, reads));
+    return 0;
+}
+
+u32 test_full(Script& s) {
+    Game game(s);
+    game.open_heap(24 * 1024);
+    for (const Archive& a : archives) game.request(a);
+    for (const Archive& a : archives) game.receive(a);
+    return 0;
+}
+
+// Far from the front of the pack: what comes right after the start's own files is already in the reader's buffer.
+const Archive& last() {
+    return *std::max_element(archives.begin(), archives.end(), [](const Archive& a, const Archive& b) { return a.at < b.at; });
+}
+
+u32 test_damage(Script& s) {
+    Game game(s);
+    game.open_heap(1024 * 1024);
+    const Archive& a = last();
+    std::vector<u8>& disk = s.m.files["GALAXY.GXP"];
+    u32 entry = a.at + 32 + 12 * disk[a.at + 6];
+    while (disk[entry + 19] & 2) entry += 20;  // folders
+    disk[entry + 14] ^= 0x40;                  // where its first file is
+    game.request(a);
+    game.receive(a);
+    return 0;
+}
+
+u32 test_unread(Script& s) {
+    Game game(s);
+    game.open_heap(1024 * 1024);
+    s.m.disk_good = [](u32, u32) { return false; };
+    game.request(last());
+    game.receive(last());
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc != 5) return 2;
+    const std::string what = argv[4];
+    int code = 1;
+    Console console(argv[1]);
+    std::ifstream file(argv[2], std::ios::binary);
+    pack = {std::istreambuf_iterator<char>(file), {}};
+    console.files["GALAXY.GXP"] = pack;
+    read_expected(argv[3]);
+    bool done = false;
+    console.replace("GameSystemFontHolder::createFontFromEmbeddedData()", [&](Script& s) {
+        const u32 result = what == "all" ? test_all(s) : what == "cancel" ? test_cancel(s) : what == "full" ? test_full(s) :
+                           what == "damage" ? test_damage(s) : test_unread(s);
+        done = true;
+        return result;
+    });
+    try {
+        console.power_on();
+        console.run([&] { return done; });
+        printf("%s: %u files checked in %zu archives, %u disk reads\n", what.c_str(), files_checked, archives.size(), console.disk_reads);
+        code = getenv("GXB_LOG") ? 4 : 0;
+    } catch (const Stopped& e) {
+        printf("stopped: %s\n", console.stopped.empty() ? e.what() : console.stopped.c_str());
+        code = 3;
+    } catch (const std::exception& e) {
+        printf("wrong: %s\n", e.what());
+    }
+    for (size_t i = getenv("GXB_LOG") || console.log.size() < 5 ? 0 : console.log.size() - 5; code != 0 && i < console.log.size(); ++i) {
+        printf("  %s\n", console.log[i].c_str());
+    }
+    fflush(stdout);
+    _exit(code);  // threads of scripts may still wait
+}
