@@ -3,6 +3,26 @@
 About 10 minutes. You need an Xbox that runs homebrew from its hard drive, on the same network as your computer, and one controller.
 No game files are needed. The program writes only to its own folders and doesn't touch other games or settings.
 
+## The short way
+
+One command does everything but the steps on the console. In a terminal, in the repo folder:
+
+| Mac | Windows | |
+|---|---|---|
+| `python3 tools/owner/test.py` | `py tools\owner\test.py` | lists all tests in their order, and which are done |
+| `python3 tools/owner/test.py first-boot` | `py tools\owner\test.py first-boot` | the first test |
+
+1. The first time, it makes the right program, copies it to the Xbox if you like, and says what to do there. It asks once for the address, the
+   name and the password that your dashboard shows for FTP. The Xbox has to be on, with its dashboard on the screen.
+2. After the test, with the dashboard on the screen again, run the same command. It fetches the logs, says what they show, asks some questions, and
+   makes one zip to send back. It lists what goes in first. Your user name is taken out, and so is the place where a photo was taken.
+
+Everything stays in the folder `build-owner`. Nothing on the Xbox is ever deleted, and a `GALAXY.GXP` of another size is only replaced if you type
+its name. If you fetched the logs yourself, add `--collect` and the folder. The command makes the newest version. For the very first
+boot the small one from step 1 below is better: add `--program` and the folder with its `default.xbe` and `default.map`.
+
+The rest of this page is the same by hand.
+
 ## 1. Get the program
 
 **Download it** from [this run](https://github.com/TechProGabe/galaxy-box/actions/runs/51887044666), signed in to GitHub: under **Artifacts** click
@@ -63,6 +83,15 @@ Send the log with these answers:
 
 ## Later: the clock (S02)
 
+**One command** for each:
+
+| Mac | Windows |
+|---|---|
+| `python3 tools/owner/test.py clock` | `py tools\owner\test.py clock` |
+| `python3 tools/owner/test.py clock-check` | `py tools\owner\test.py clock-check` |
+
+By hand:
+
 Only after the first boot worked. Use the newest green run on `dev` for tests 1 and 3. For each: start it, wait 15 seconds at the last screen, quit
 with **L + R + Back + Black**, and send back `boot.log`.
 
@@ -74,6 +103,8 @@ with **L + R + Back + Black**, and send back `boot.log`.
    `AdvCPUSupport`), run once with that on and once with it off.
 
 ## Later: crashes and hangs (S01)
+
+**One command:** `python3 tools/owner/test.py crashes` (Windows: `py tools\owner\test.py crashes`). By hand:
 
 Only after the clock tests worked. This build crashes on purpose, to see that the console then writes down why. It doesn't touch anything outside
 its folders, but don't give it to anyone.
@@ -114,6 +145,15 @@ Send back one folder of files per button, `default.map`, and what the light did.
 
 ## Later: memory (S03)
 
+**One command** for each:
+
+| Mac | Windows |
+|---|---|
+| `python3 tools/owner/test.py memory` | `py tools\owner\test.py memory` |
+| `python3 tools/owner/test.py memory-cache` | `py tools\owner\test.py memory-cache` |
+
+By hand:
+
 Only after the first boot worked. Neither test needs game files.
 
 **Test 1: 64 MB.** Use the newest normal build. If you have consoles with 128 MB and with 64 MB, do it on both.
@@ -139,6 +179,8 @@ The log should have seven `[cache]` lines between `start` and `done`. `docs/memo
 
 ## Later: the game files, with a made-up pack (S05)
 
+**One command:** `python3 tools/owner/test.py made-up-pack` (Windows: `py tools\owner\test.py made-up-pack`). By hand:
+
 Only after the first boot worked. The pack is made by a script and has no game data. It needs [Rust](https://rustup.rs).
 
 1. In the folder `prep`: `cargo run -p gxfixture -- --size stage ../made-up`. It writes `GALAXY.GXP` in the folder `made-up`.
@@ -147,6 +189,8 @@ Only after the first boot worked. The pack is made by a script and has no game d
 4. Send back `boot.log`, and say which hard drive is in the console. Then delete `GALAXY.GXP` from the Xbox: it isn't the game.
 
 ## Later: the graphics test (G03)
+
+**One command:** `python3 tools/owner/test.py graphics` (Windows: `py tools\owner\test.py graphics`). By hand:
 
 Only after the first boot worked. It draws fourteen test pages made by code and needs no game files.
 
@@ -170,6 +214,8 @@ Only after the first boot worked. It draws fourteen test pages made by code and 
 
 ## Later: controllers (I01)
 
+**One command:** `python3 tools/owner/test.py controllers` (Windows: `py tools\owner\test.py controllers`). By hand:
+
 Only after the first boot worked. Use the newest normal build; it needs no game files. If you have them, try a Duke, an S and a third-party pad.
 
 1. With nothing touched, the screen should say **IT WORKS** and show no button names or stick numbers. Numbers at rest mean the dead zone is
@@ -182,6 +228,8 @@ Only after the first boot worked. Use the newest normal build; it needs no game 
 
 ## Later: video modes (S08)
 
+**One command:** `python3 tools/owner/test.py video-modes` (Windows: `py tools\owner\test.py video-modes`). By hand:
+
 Only after the first boot worked. Use the newest normal build; it needs no game files.
 
 1. Start it with your usual dashboard settings. The loading screen should look as before, and `boot.log` should have a line
@@ -191,6 +239,8 @@ Only after the first boot worked. Use the newest normal build; it needs no game 
 4. Send back each `boot.log`, named after the setting, and say if the picture was missing, cut off or stretched.
 
 ## Later: the game's start (S06)
+
+**One command:** `python3 tools/owner/test.py game-start` (Windows: `py tools\owner\test.py game-start`). By hand:
 
 Only after the first boot and the made-up pack (S05) worked. The pack has made-up shapes instead of the game's, so the pictures will look
 odd: this shows how far the game's own code gets. In our simulation it gets to the file select.
@@ -206,6 +256,8 @@ odd: this shows how far the game's own code gets. In our simulation it gets to t
 
 ## Later: saves (S07)
 
+**One command:** `python3 tools/owner/test.py saves` (Windows: `py tools\owner\test.py saves`). By hand:
+
 This needs the game running far enough to save, so not yet. It is written down here so it isn't forgotten. Use a console whose E: drive
 has nothing on it that you'd miss.
 
@@ -219,6 +271,8 @@ has nothing on it that you'd miss.
 
 ## Later: options (U02, U03)
 
+**One command:** `python3 tools/owner/test.py options` (Windows: `py tools\owner\test.py options`). By hand:
+
 Only after the first boot and the controller test (I01) worked. Use the newest normal build; it needs no game files.
 
 1. At **IT WORKS**, press **Back** and let go. The options screen should come up, with all its text on the TV.
@@ -228,6 +282,8 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 4. Change a value, close the screen and pull the power at once. The next start should have the old or the new value, nothing else.
 
 ## Later: the profiler (O05)
+
+**One command:** `python3 tools/owner/test.py profiler` (Windows: `py tools\owner\test.py profiler`). By hand:
 
 Only when the game itself runs with the real files.
 
@@ -244,10 +300,14 @@ Only when the game itself runs with the real files.
 
 ## Later: a stage twice (G16)
 
+**One command:** `python3 tools/owner/test.py stage-twice` (Windows: `py tools\owner\test.py stage-twice`). By hand:
+
 Only when the game itself runs with the real files. Play a stage for more than a minute, start the console again and play the same stage.
 `boot.log` of the second time should say `[shaders] list N` with N above 0, and the first seconds should be as smooth as before or smoother. Send both logs.
 
 ## Later: sound (A01, A02)
+
+**One command:** `python3 tools/owner/test.py sound` (Windows: `py tools\owner\test.py sound`). By hand:
 
 Only after the first boot worked. Needs no game files. Turn the TV down first. Build with `GXB_SOUND_TEST=1` and go through the seven pages in
 [audio.md](audio.md#the-sound-test). Send back what you heard on each page, and `boot.log`.
