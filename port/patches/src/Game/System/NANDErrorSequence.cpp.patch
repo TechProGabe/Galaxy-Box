@@ -100,7 +100,7 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
      if (MR::isFirstStep(this)) {
          mSysInfoWindow->appear(mSystemMessageId, SysInfoWindow::Type_Key, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
          GameSystemFunction::setResetOperationReturnToMenu();
-@@ -170,6 +225,21 @@ void NANDErrorSequence::exeError() {
+@@ -170,6 +225,23 @@ void NANDErrorSequence::exeError() {
  }
  
  void NANDErrorSequence::exeErrorToFreeze() {
@@ -111,7 +111,9 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
 +        return;
 +    }
 +
-+    if (isTryAgain) {
++    if (isTryAgain && _14) {
++        setNerve(GET_NERVE_ANON(NANDErrorSequenceCheckEnableToCreateOnPreloading));
++    } else if (isTryAgain) {
 +        mResult = 1;
 +
 +        kill();
@@ -122,7 +124,7 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
      if (MR::isFirstStep(this)) {
          mSysInfoWindow->appear(mSystemMessageId, SysInfoWindow::Type_Blocking, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
      }
-@@ -180,6 +250,7 @@ void NANDErrorSequence::exeErrorToFreeze() {
+@@ -180,6 +252,7 @@ void NANDErrorSequence::exeErrorToFreeze() {
  
      for (;;) {
      }
@@ -130,7 +132,7 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
  }
  
  void NANDErrorSequence::exeRemoveConfirm() {
-@@ -247,6 +318,10 @@ void NANDErrorSequence::exeNoSaveConfirmLessBlockOrInode() {
+@@ -247,6 +320,10 @@ void NANDErrorSequence::exeNoSaveConfirmLessBlockOrInode() {
          mResult = 2;
  
          kill();
@@ -141,7 +143,7 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
      } else {
          setNerve(GET_NERVE_ANON(NANDErrorSequenceLessBlockOrInodeConfirm));
      }
-@@ -330,7 +405,11 @@ void NANDErrorSequence::resetParam() {
+@@ -330,7 +407,11 @@ void NANDErrorSequence::resetParam() {
  
  bool NANDErrorSequence::tryConfirm(const char* pSystemMessageId, bool* pIsSelectedYes) {
      if (MR::isFirstStep(this)) {
@@ -153,7 +155,7 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
          MR::startSystemSE("SE_SY_SAVE_CONFIRM_INFO");
      }
  
-@@ -345,7 +424,11 @@ bool NANDErrorSequence::tryConfirm(const char* pSystemMessageId, bool* pIsSelect
+@@ -345,7 +426,11 @@ bool NANDErrorSequence::tryConfirm(const char* pSystemMessageId, bool* pIsSelect
  
  bool NANDErrorSequence::tryProcessDoneKeyWait(const char* pSystemMessageId) {
      if (MR::isFirstStep(this)) {
@@ -165,3 +167,13 @@ diff --git a/src/Game/System/NANDErrorSequence.cpp b/src/Game/System/NANDErrorSe
      }
  
      if (MR::isDead(mSysInfoWindow)) {
+@@ -368,6 +453,9 @@ bool NANDErrorSequence::tryCheckEnableToCreate() {
+         }
+ 
+         tryNoRecoverErroSequence(resultCode.getCode());
++#ifdef GXB_PORT
++        _14 = true;  // "Try again" makes the check again
++#endif
+ 
+         return false;
+     }

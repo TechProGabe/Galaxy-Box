@@ -58,8 +58,10 @@ bool Drive::get(unsigned sector, Sector& out) {
 bool Drive::put(unsigned sector, const Sector& data) {
     if (delay_us) std::this_thread::sleep_for(std::chrono::microseconds(delay_us));
     if (dead || refuse_writes || bad_writes.count(sector)) return false;
+    if (before_step) before_step();
     cache_.push_back({sector, data});
-    view_[sector] = data;
+    if (wrong_writes.count(sector)) cache_.back().data[77] ^= 1;
+    view_[sector] = cache_.back().data;
     ++written[sector];
     if (steps++ == cut_at) throw PowerCut();  // this one was on its way
     return true;
@@ -67,6 +69,7 @@ bool Drive::put(unsigned sector, const Sector& data) {
 
 bool Drive::flush() {
     if (dead) return false;
+    if (before_step) before_step();
     if (steps++ == cut_at) throw PowerCut();
     if (flush_lies) return true;
     marked_ = cache_.size();

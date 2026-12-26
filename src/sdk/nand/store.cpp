@@ -109,8 +109,7 @@ void Store::look_at(int index) {
     } else {
         slot = {kGood, header.number, header.bytes, header.data_crc, header.lost};
         if (header.needs > kVersion) slot.state = kLater;
-        else if (header.state == kWriting) slot.state = kCut;
-        else if (header.state != kWhole || header.bytes > kMostBytes) slot.state = kBad;
+        else if (header.bytes > kMostBytes) slot.state = kBad;
         else if (!header.bytes) slot.state = kGone;
         if (header.number > highest_) highest_ = header.number;
     }
@@ -195,7 +194,7 @@ Status Store::find() {
     }
     choose();
     if (lost_now() & ~lost_) fell_back_ = true;
-    static const char* const names[] = {"-", "empty", "unfinished", "whole", "deleted", "damaged", "unreadable", "unwritable", "too new"};
+    static const char* const names[] = {"-", "empty", "whole", "deleted", "damaged", "unreadable", "unwritable", "too new"};
 #define GXB_SLOT(i) names[slots_[i].state], slots_[i].number
     gxb_log("[save] copies: %s %u, %s %u, %s %u, %s %u. Newest whole one: %d", GXB_SLOT(0), GXB_SLOT(1), GXB_SLOT(2), GXB_SLOT(3), newest_ + 1);
     if (newest_ < 0) fell_back_ = false;
@@ -293,24 +292,8 @@ bool Store::write_slot(int index, const void* from, const Slot& as, unsigned sec
     if (disk_open(kFiles[index], true, file, size) != Disk::kOk) return false;
     const unsigned char* data = static_cast<const unsigned char*>(from);
     Page page;
-    const auto put_header = [&](unsigned state) {
-        Header header = {};
-        header.magic = kMagic;
-        header.version = header.needs = kVersion;
-        header.state = state;
-        header.number = as.number;
-        header.bytes = bytes;
-        header.data_crc = as.crc;
-        header.lost = as.lost;
-        header.seconds = seconds;
-        header.crc = header_crc(header);
-        memcpy(page.bytes, &header, sizeof header);
-        return disk_write(file, 0, page.bytes, kSector) == Disk::kOk && disk_flush(file) == Disk::kOk &&
-               read_page(file, 0, page.bytes, kSector) && !memcmp(page.bytes, &header, sizeof header);
-    };
-    // 1. Says that this copy is unfinished, so that a power cut can be told from damage.
-    bool good = size == kSlotBytes && put_header(kWriting);
-    // 2. The data, and all of it back again.
+    bool good = size == kSlotBytes;
+    // 1. The data, and all of it back again. Until the end the header is the old one, whose number is too low to be chosen.
     for (unsigned at = 0; at < bytes && good; at += kPage) {
         const unsigned part = bytes - at < kPage ? bytes - at : kPage;
         for (unsigned i = part; i < kPage; ++i) page.bytes[i] = 0;
@@ -322,8 +305,21 @@ bool Store::write_slot(int index, const void* from, const Slot& as, unsigned sec
         const unsigned part = bytes - at < kPage ? bytes - at : kPage;
         good = read_page(file, kPage + at, page.bytes, sectors(part)) && !memcmp(page.bytes, data + at, part);
     }
-    // 3. One sector makes it the newest copy.
-    good = good && put_header(kWhole);
+    // 2. One sector makes it the newest copy.
+    if (good) {
+        Header header = {};
+        header.magic = kMagic;
+        header.version = header.needs = kVersion;
+        header.number = as.number;
+        header.bytes = bytes;
+        header.data_crc = as.crc;
+        header.seconds = seconds;
+        header.lost = as.lost;
+        header.crc = header_crc(header);
+        memcpy(page.bytes, &header, sizeof header);
+        good = disk_write(file, 0, page.bytes, kSector) == Disk::kOk && disk_flush(file) == Disk::kOk &&
+               read_page(file, 0, page.bytes, kSector) && !memcmp(page.bytes, &header, sizeof header);
+    }
     disk_close(file);
     return good;
 }

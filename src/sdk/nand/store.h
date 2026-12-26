@@ -35,26 +35,24 @@ constexpr unsigned kRoomBytes = 24 * 16 * 1024;  // four copies with a folder ea
 constexpr wchar_t kSaveName[] = L"Galaxy-Box";  // 16 bits a letter, as on the drive
 static_assert(sizeof(wchar_t) == 2, "-fshort-wchar");
 
-// The first sector of a slot, little-endian. All zeros: never used, or deleted. The first nine fields and `crc` stay where
+// The first sector of a slot, little-endian. All zeros: never used, or deleted. The first eight fields and `crc` stay where
 // they are for good, so any version can tell which copy is the newest. The rest of the first page is for later cards: zeros
 // from this version, which doesn't read them.
 struct Header {
     unsigned magic;     // kMagic
     unsigned version;   // of the program's save format, kVersion
     unsigned needs;     // the oldest version that can read it
-    unsigned state;     // kWriting or kWhole
     unsigned number;    // one more for every write; the highest is the newest
     unsigned bytes;     // the game's data, from kPage on. 0: the player deleted the save, and `lost` could not be cleared
     unsigned data_crc;  // CRC-32
     unsigned seconds;   // when, since 1 January 2000
     unsigned lost;      // the slots, by bit, that could not be read or were damaged when this was written. This copy is newer
-    unsigned zero[118];
+    unsigned zero[119];
     unsigned crc;       // of everything before it
 };
 static_assert(sizeof(Header) == kSector, "one sector");
 constexpr unsigned kMagic = 0x56535847;  // "GXSV"
 constexpr unsigned kVersion = 1;
-enum : unsigned { kWriting = 0x47495257, kWhole = 0x4C4F4857 };  // "WRIG", "WHOL"
 
 class Store {
 public:
@@ -81,7 +79,7 @@ public:
     Status erase();
 
 private:
-    enum State { kMissing, kEmpty, kCut, kGood, kGone, kBad, kSilent, kFailed, kLater };
+    enum State { kMissing, kEmpty, kGood, kGone, kBad, kSilent, kFailed, kLater };
     struct Slot {
         State state;
         unsigned number, bytes, crc, lost;

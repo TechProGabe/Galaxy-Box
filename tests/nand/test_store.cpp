@@ -117,11 +117,17 @@ void every_step() {
                 Boot boot;
                 Status why;
                 const long found = boot.load(&why);
-                if (done) CHECK(found == done || found == done + 1);
-                else if (found) CHECK(found == 1);
-                // Before the first save has ended, a cut can break the folder itself, if the drive brings its sectors in the
-                // wrong order. Then nothing can be saved until it is deleted, but nothing is lost either.
-                else CHECK(why == Status::kNone || (after >= 3 && (why == Status::kDamaged || why == Status::kDrive)));
+                if (done) {
+                    CHECK(found == done || found == done + 1);
+                    // A cut that destroys no sector isn't damage, and nobody is told that it is.
+                    CHECK(after >= 4 || !boot.store.fell_back());
+                } else if (found) {
+                    CHECK(found == 1);
+                } else {
+                    // Before the first save has ended, a cut can break the folder itself, if the drive brings its sectors in
+                    // the wrong order. Then nothing can be saved until it is deleted, but nothing is lost either.
+                    CHECK(why == Status::kNone || (after >= 3 && (why == Status::kDamaged || why == Status::kDrive)));
+                }
                 if (why == Status::kDamaged) CHECK(boot.store.erase() == Status::kOk);
                 if (why == Status::kDrive || (!found && after >= 3 && boot.write(90) != Status::kOk)) {
                     ++broken;
@@ -135,6 +141,42 @@ void every_step() {
         }
     }
     printf("every step: %ld steps, %ld power cuts, %ld in the very first save broke the folder\n", steps, cuts, broken);
+}
+
+// While a save is deleted: it is whole or gone, and no older one comes back.
+void cut_erase() {
+    size_now = 3000;
+    long cuts = 0;
+    for (unsigned saves = 1; saves <= 6; ++saves) {
+        auto disk = fresh();
+        for (unsigned v = 1; v <= saves; ++v) CHECK(Boot().write(v) == Status::kOk);
+        const Drive before = *disk;
+        for (long step = before.steps;; ++step) {
+            Drive cut = before;
+            drive = &cut;
+            cut.cut_at = step;
+            bool done = false;
+            try {
+                CHECK(Boot().store.erase() == Status::kOk);
+                done = true;
+            } catch (PowerCut) {
+            }
+            for (int after = 0; after < kAfters && !done; ++after) {
+                Drive copy = cut;
+                drive = &copy;
+                where = "deleting " + std::to_string(saves) + " saves, step " + std::to_string(step - before.steps) + ", arrived: " + kAfterNames[after];
+                copy.lose_power(static_cast<After>(after), static_cast<unsigned>(step));
+                const long found = Boot().load();
+                CHECK(found == 0 || found == saves);
+                ++cuts;
+            }
+            if (done) {
+                CHECK(Boot().load() == 0);
+                break;
+            }
+        }
+    }
+    printf("deleting: %ld power cuts\n", cuts);
 }
 
 // One drive for a long time: saves, and a power cut in one of three, again and again.
@@ -182,7 +224,7 @@ void long_life() {
     printf("long life: %d power cuts, %d of them lost a save because the drive lied, %d drives ran out of places\n", cuts, silent, worn);
 }
 
-// While the drive writes, a save touches its own copy and the date in that copy's folder. Nothing else, so nothing else can break.
+// A save touches its own copy and the date in that copy's folder. Nothing else, so nothing else can break.
 void touches_little() {
     size_now = kGame;
     auto disk = fresh();
@@ -325,6 +367,14 @@ void bad_drive() {
         CHECK(boot.write(4) == Status::kOk);
         CHECK(Boot().load() == 4);
     });
+    on("a copy that garbles what it stores", [&](Drive& d) {
+        d.wrong_writes[file(2, 10)] = d.wrong_writes[file(3, 0)] = true;
+        Boot boot;
+        for (unsigned v = 3; v <= 12; ++v) {
+            CHECK(boot.write(v) == Status::kOk);
+            CHECK(Boot().load() == v);
+        }
+    });
     on("a copy with a bad sector", [&](Drive& d) {
         d.bad_writes[file(2, 10)] = true;
         Boot boot;
@@ -361,7 +411,6 @@ void bad_drive() {
         Header later = {};
         later.magic = kMagic;
         later.version = later.needs = kVersion + 1;
-        later.state = kWhole;
         later.number = 9;
         later.bytes = 1000000;
         later.crc = crc32(0, &later, sizeof later - 4);
@@ -380,7 +429,7 @@ void bad_drive() {
         memcpy(sector, &later, sizeof later);
         CHECK(Boot().load() == 77);
     });
-    puts("bad drive: 11 ways");
+    puts("bad drive: 12 ways");
 }
 
 // What the dashboard and a computer see.
@@ -421,7 +470,7 @@ void layout() {
     CHECK(picture == want);
     // Little-endian, whatever computer reads it.
     const std::vector<unsigned char> save = bytes(kFiles[0]);
-    CHECK(save.size() == 65536 && !memcmp(save.data(), "GXSV\1\0\0\0\1\0\0\0WHOL\1\0\0\0\xBC\2\0\0", 24));
+    CHECK(save.size() == 65536 && !memcmp(save.data(), "GXSV\1\0\0\0\1\0\0\0\1\0\0\0\xBC\2\0\0", 20));
     CHECK(!memcmp(&save[4096], game(1).data(), size_now));
     const unsigned used = 100 - 1 - disk->free_clusters() - 2;  // without the root, UDATA and the title's folder
     CHECK(used * 16384 <= kRoomBytes);
@@ -434,7 +483,7 @@ int main(int count, char** words) {
     const std::string only = count > 1 ? words[1] : "";
     every = count > 2 ? atoi(words[2]) : 1;
     loud = count > 3;
-    const std::pair<const char*, void (*)()> tests[] = {{"steps", every_step}, {"life", long_life}, {"little", touches_little},
+    const std::pair<const char*, void (*)()> tests[] = {{"steps", every_step}, {"erase", cut_erase}, {"life", long_life}, {"little", touches_little},
                                                        {"damage", damage}, {"full", full_drive}, {"bad", bad_drive}, {"layout", layout}};
     for (const auto& test : tests) {
         if (only.empty() || only == "all" || only == test.first) test.second();

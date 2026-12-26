@@ -8,6 +8,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <random>
 #include <string>
@@ -39,9 +40,11 @@ public:
     bool refuse_writes = false;
     bool dead = false;        // nothing answers
     bool flush_lies = false;  // a flush does nothing; only mark() brings older writes to the platter
+    std::function<void()> before_step;
     int delay_us = 0;         // for each step and read
     std::map<unsigned, int> bad_reads;  // sector: how many reads fail
     std::map<unsigned, bool> bad_writes;
+    std::map<unsigned, bool> wrong_writes;  // says yes and stores something else
     std::map<unsigned, int> written;    // by sector, since clear()
 
     void lose_power(After after, unsigned seed);  // and switch on again

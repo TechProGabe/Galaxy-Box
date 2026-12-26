@@ -28,7 +28,7 @@ namespace kernel = os::kernel;
 
 constexpr unsigned kStack = GXB_POOL("system.stack_save", 16 * 1024);
 
-enum class Op { kFind, kPrepare, kRead, kWrite, kErase };
+enum class Op { kLook, kFind, kPrepare, kRead, kWrite, kErase };
 
 Store store;
 bool older;
@@ -70,7 +70,9 @@ GXB_STACK_WORK unsigned stack_untouched(const unsigned* low) {
 }
 
 void work(void*) {
+#if defined(__i386__) || defined(__x86_64__)
     gxb_float_mode_set();
+#endif
     char *low = nullptr, *high = nullptr;
     kernel::stack_limits(&low, &high);
     const unsigned* bottom = low ? stack_fill(reinterpret_cast<unsigned*>(low + kMarker)) : nullptr;
@@ -79,6 +81,10 @@ void work(void*) {
         kernel::gate_wait(gate);
         const unsigned long long start = gxb_time_ns();
         switch (job.op) {
+        case Op::kLook:
+            store.rescan();
+            job.result = store.find();
+            break;
         case Op::kFind: job.result = store.find(); break;
         case Op::kPrepare: job.result = store.prepare(); break;
         case Op::kRead:
@@ -88,7 +94,7 @@ void work(void*) {
         case Op::kWrite: job.result = store.write(job.from, job.bytes, static_cast<unsigned>(kernel::local_time_ns() / 1000000000u)); break;
         case Op::kErase: job.result = store.erase(); break;
         }
-        static const char* const names[] = {"looked for", "files ready", "read", "written", "deleted"};
+        static const char* const names[] = {"looked", "found", "files ready", "read", "written", "deleted"};
         static const char* const results[] = {"ok", "no save yet", "damaged", "drive full", "drive error", "from a later version"};
         gxb_log("[save] %s: %s, %u ms", names[static_cast<int>(job.op)], results[static_cast<int>(job.result)],
                 static_cast<unsigned>((gxb_time_ns() - start) / 1000000u));
@@ -181,7 +187,8 @@ s32 NANDMove(const char* path, const char*) {
 
 s32 NANDOpen(const char* path, NANDFileInfo* info, u8 access) {
     if (!is_save(path)) return NAND_RESULT_NOEXISTS;
-    const Status status = run(Op::kFind);
+    // The game loads at its start and when it is started again. Then the drive has the say, not what was found before.
+    const Status status = run(access == NAND_ACCESS_WRITE ? Op::kFind : Op::kLook);
     if (status != Status::kOk && !(status == Status::kNone && access == NAND_ACCESS_WRITE)) return code(status);
     info->fileDescriptor = 0;
     info->accType = access;
