@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The driver under the GX state layer (card G03): push buffer, fences, vertex ring, screen copies, presenting, and
+ * what is measured about them. docs/renderer.md, "The driver", says how it fits together.
+ *
+ * Everything but device.cpp and the test program's loop is plain C++ that sees the graphics chip only through Gpu,
+ * so tests/nv2a runs the same code against a model of the chip.
+ *
+ * Runs on the thread that draws. Exceptions: dump() may be called from anywhere, at any time. */
+#ifndef GXB_NV2A_H
+#define GXB_NV2A_H
+
+#include "sdk/gx/backend.h"
+
+namespace gxb {
+namespace nv2a {
+
+/* What is drawn into now. Addresses as the chip sees them. */
+struct Surfaces {
+    uint32_t color, depth;
+    uint32_t color_pitch, depth_pitch;
+    uint32_t format;              /* NV097_SET_SURFACE_FORMAT */
+    uint16_t width, height;
+};
+
+/* The only way to the hardware. On the console these are Direct3D's own push-buffer calls (device.cpp). */
+struct Gpu {
+    uint32_t* (*begin)(uint32_t words);   /* contiguous room; may wait, and then calls wait_began(WAIT_PUSH) */
+    void (*end)(uint32_t* p);
+    void (*kick)();
+    uint32_t (*fence)();                  /* also kicks. Never 0 */
+    bool (*pending)(uint32_t fence);      /* cheap: reads ordinary memory */
+    void (*swap)();                       /* queues the flip and turns to the other color buffer */
+    void (*surfaces)(Surfaces* s);
+    uint64_t (*now)();                    /* ns; about a microsecond a call, so never per draw */
+    void (*relax)();                      /* between two looks at a fence: lets other threads run */
+    uint32_t (*reg)(uint32_t offset);     /* a register of the chip, from its first */
+    const uint32_t* push;                 /* the push buffer, only read by dump() */
+    uint32_t push_gpu, push_bytes;
+};
+
+struct Config {
+    Gpu gpu;
+    uint8_t* ring;                        /* write-combined, contiguous */
+    uint32_t ring_gpu, ring_bytes;
+    uint8_t* copies;                      /* the same, 64-byte aligned. NULL: screen copies are dropped and logged */
+    uint32_t copies_gpu, copies_bytes;
+    void (*log)(const char* line);
+};
+
+/* Sets the state the GX layer leaves to the driver, and hands the layer its driver and target. After it the program
+ * may call GXInit, and may not call anything of Direct3D's that draws or sets state. */
+void start(const Config& c);
+
+/* Shows what was drawn. GXCopyDisp does this; other callers GXFlush() first. Then waits until the GPU is less than a
+ * frame behind, so input is never older than that. */
+void present();
+
+/* --- waits ------------------------------------------------------------------------------------- */
+enum Wait : uint8_t {
+    WAIT_NONE,
+    WAIT_PUSH,      /* the push buffer is full */
+    WAIT_FENCE,     /* the GX layer: a ring segment still being read, or GXDrawDone */
+    WAIT_FRAME,     /* the GPU is a whole frame behind */
+    WAIT_FLIP,      /* inside the swap */
+    WAIT_OTHER,     /* anything else of Direct3D's */
+    WAIT_KINDS
+};
+void wait_began(Wait why);                /* from Direct3D's wait callback */
+
+/* --- measurements ------------------------------------------------------------------------------ */
+struct Frame {
+    uint32_t number;
+    uint32_t frame_us;                    /* from one present to the next */
+    uint32_t cpu_us;                      /* of that, not spent waiting */
+    uint32_t wait_us[WAIT_KINDS];
+    uint32_t waits;
+    uint32_t push_bytes, ring_bytes;
+    uint32_t draws, joined, vertices;
+};
+extern Frame last;                        /* the frame before the current one */
+
+struct Marks {                            /* the most seen since start() */
+    uint32_t push_bytes, ring_bytes;      /* in one frame */
+    uint32_t push_behind;                 /* bytes the GPU had not read when a frame was presented */
+    uint32_t frame_us, cpu_us;
+    uint32_t wait_us;                     /* one wait */
+    uint32_t copies_bytes;
+};
+extern Marks most;
+
+/* Writes the marks and every wait since the last report, with its length and reason. present() does it every
+ * kReportFrames, because a line in the log can cost more than the wait it tells of. */
+enum { kReportFrames = 600 };
+void report();
+
+/* --- when the GPU hangs ------------------------------------------------------------------------- */
+/* For S01's watchdog and crash handler: the chip's status, what the driver was doing, and the push-buffer words around
+ * the place the GPU has reached. No heap, no waiting, no Direct3D, 200 bytes of stack; safe before start(). A wait of
+ * our own that lasts longer than kHangMs calls it once with the log. */
+enum { kHangMs = 3000 };
+void dump(void (*line)(const char* text));
+
+/* --- tiled memory ------------------------------------------------------------------------------ */
+/* What the chip's registers say about a surface. */
+struct Tile {
+    bool valid;                           /* a tile covers the surface's first byte */
+    bool whole;                           /* and all the others, and has the surface's pitch */
+    bool depth;                           /* the tile is laid out for depth */
+    bool compressed;                      /* depth compression is on for it */
+    bool drawing_agrees;                  /* the drawing engine's copy says the same as the memory controller's */
+    uint8_t index;
+};
+Tile read_tile(uint32_t (*reg)(uint32_t), uint32_t address, uint32_t bytes, uint32_t pitch);
+/* Reads back and logs both surfaces. False: one isn't tiled as it should be, or depth isn't compressed. Drawing is right
+ * either way, only slower. */
+bool check_tiles(uint32_t (*reg)(uint32_t), const Surfaces& s);
+
+/* --- the seam for G14 -------------------------------------------------------------------------- */
+/* Counts the pixels that pass the depth test between the two calls. The answer is there a frame later; asking doesn't
+ * wait. Only on the console. */
+enum { kQueries = 64 };
+void query_begin();
+void query_end(unsigned slot);
+bool query_result(unsigned slot, uint32_t* pixels);
+
+/* --- between the driver's own files ------------------------------------------------------------- */
+extern Config config;
+void log_line(const char* format, ...) __attribute__((format(printf, 1, 2)));
+void copy_reset();
+void copy_texture(const gx::Copy& c);
+const GxbTexture* copy_find(const gx::TexQuery& q);
+
+} /* namespace nv2a */
+} /* namespace gxb */
+#endif
