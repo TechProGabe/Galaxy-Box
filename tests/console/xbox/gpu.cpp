@@ -259,6 +259,7 @@ void Gpu::run() {
 bool Gpu::one() {
     if (get_ == mark_) library_done = true;
     const Header h = header(word(get_), get_);
+    if (reads) reads(get_, 4 + (h.kind == Header::kMethods ? h.words * 4 : 0), "words");
     if (h.kind != Header::kMethods) {
         get_ = h.to;
         return true;

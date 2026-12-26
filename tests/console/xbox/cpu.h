@@ -57,7 +57,40 @@ struct Io {
     virtual u64 cycles() = 0;  // rdtsc: only Direct3D's library reads it, to tell how long a swap took
 };
 
+// Which lines of contiguous memory the processor wrote and hasn't written back. On a console the graphics chip reads old memory there. Here
+// it doesn't, so somebody has to ask. Nothing is ever pushed out for lack of room: what this finds may go well on a console, by luck.
+struct Cache {
+    static constexpr u32 kLine = 32, kPage = 4096, kFrom = 0x80000000;
+    std::vector<u32> writer;    // of each line: the instruction, 0 when all of it is in memory
+    std::vector<bool> combined;  // of each page: it is write-combined or uncached
+    std::vector<u32> written;
+    bool forgets = false;       // wbinvd does nothing, to see that this finds something
+    explicit Cache(u32 bytes) : writer(bytes / kLine), combined(bytes / kPage) {}
+    void wrote(u32 at, u32 bytes, u32 who) {
+        const u32 first = at - kFrom;
+        if (first >= writer.size() * kLine || combined[first / kPage]) return;
+        for (u32 line = first / kLine; line <= (first + bytes - 1) / kLine && line < writer.size(); ++line) {
+            if (!writer[line]) written.push_back(line);
+            writer[line] = who | !who;
+        }
+    }
+    void write_back() {
+        if (forgets) return;
+        for (const u32 line : written) writer[line] = 0;
+        written.clear();
+    }
+    void replaced(u32 at, u32 bytes) {  // by the disk or past the cache: such lines leave it
+        if (at < kFrom) return;
+        for (u32 line = (at - kFrom) / kLine; bytes && line <= (at - kFrom + bytes - 1) / kLine && line < writer.size(); ++line) writer[line] = 0;
+    }
+    u32 find(u32 physical, u32 bytes) const {  // who wrote the first such line of them, or 0
+        for (u32 line = physical / kLine; bytes && line <= (physical + bytes - 1) / kLine && line < writer.size(); ++line) if (writer[line]) return writer[line];
+        return 0;
+    }
+};
+
 struct Cpu {
+    static inline Cache* cache = nullptr;  // null: nobody asks
     u8* memory = nullptr;  // address 0 of the console's 4 GB
     Io* io = nullptr;
     u32 r[8] = {};
@@ -94,6 +127,7 @@ struct Cpu {
             }
         }
         memcpy(memory + at, &v, sizeof v);
+        if (cache && at >= Cache::kFrom) cache->wrote(at, sizeof v, ip);
     }
 
     void push(u32 v) { store<u32>(r[ESP] -= 4, v); }
@@ -134,7 +168,6 @@ struct Cpu {
     // Told when the CPU refuses a division, with words for a person. Nothing has changed then, and `ip` is at the instruction, as when
     // the chip calls the kernel. None: a Fault.
     std::function<void(const std::string& what)> divide_error;
-    static inline std::function<void()> written_back;  // told of each wbinvd: there is no cache here
 
     // Runs one instruction.
     void step();

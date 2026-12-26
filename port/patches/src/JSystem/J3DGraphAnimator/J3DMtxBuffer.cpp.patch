@@ -11,7 +11,34 @@ diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGrap
  }
  
  enum {
-@@ -177,6 +180,32 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
+@@ -111,6 +114,13 @@ s32 J3DMtxBuffer::createDoubleDrawMtx(J3DModelData* pModelData, u32 mtxNum) {
+ 
+     for (s32 i = 0; i < 2; i++) {
+         for (u32 j = 0; j < mtxNum; j++) {
++#ifdef GXB_PORT  // as with the lists in J3DPacket.cpp: a draw takes the matrices that were made last
++            if (i == 1) {
++                mpDrawMtxArr[1][j] = mpDrawMtxArr[0][j];
++                mpNrmMtxArr[1][j] = mpNrmMtxArr[0][j];
++                continue;
++            }
++#endif
+             if (pModelData->getDrawMtxNum() != 0) {
+                 mpDrawMtxArr[i][j] = new (0x20) Mtx[pModelData->getDrawMtxNum()];
+                 mpNrmMtxArr[i][j] = new (0x20) Mtx33[pModelData->getDrawMtxNum()];
+@@ -160,6 +170,12 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
+                 J3DMaterial* material = i_modelData->getMaterialNodePointer((u16)j);
+                 if (material->getNBTScale()->mbHasScale == true) {
+                     for (int k = 0; k < mtxNum; k++) {
++#ifdef GXB_PORT
++                        if (i == 1) {
++                            mpBumpMtxArr[1][offset][k] = mpBumpMtxArr[0][offset][k];
++                            continue;
++                        }
++#endif
+                         mpBumpMtxArr[i][offset][k] = new (0x20) Mtx33[i_modelData->getDrawMtxNum()];
+                     }
+                     offset++;
+@@ -177,6 +193,32 @@ s32 J3DMtxBuffer::createBumpMtxArray(J3DModelData* i_modelData, u32 mtxNum) {
  
  static f32 J3DUnit01[] = {0.0f, 1.0f};
  
@@ -44,7 +71,7 @@ diff --git a/src/JSystem/J3DGraphAnimator/J3DMtxBuffer.cpp b/src/JSystem/J3DGrap
  void J3DMtxBuffer::calcWeightEnvelopeMtx() {
      __REGISTER MtxPtr weightAnmMtx;
      __REGISTER MtxPtr worldMtx;
-@@ -303,10 +332,14 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
+@@ -303,10 +345,14 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
          }
      }
  }

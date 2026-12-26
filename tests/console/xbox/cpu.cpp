@@ -523,6 +523,7 @@ void Cpu::sse(u8 op, u8 prefix) {
             } else {
                 if (ea % 16) throw Fault(text("access to %08x at %08x isn't aligned", ea, instruction_start));
                 store<Vector>(ea, to);
+                if (op == 0x2B && cache) cache->replaced(ea, 16);  // movntps writes past the cache
             }
             return;
         case 0x2A:
@@ -666,7 +667,7 @@ void Cpu::escape_0f(u8 prefix) {
     switch (op) {
         case 0x08:
         case 0x09:  // wbinvd
-            if (written_back) written_back();
+            if (cache) cache->write_back();
             return;
         case 0x18:
         case 0x1F: return modrm();
