@@ -1,4 +1,5 @@
-// One script for two kinds of worker. The page starts one reader and, for building, several converters.
+// One script for three kinds of worker. The page starts one reader and, for building, several converters; and in some browsers a
+// writer, which only does what save/place.js asks of it.
 //
 // The reader opens the dump, hands files to the converters through message ports, and puts what comes back into the pack
 // in the planned order. So the pack is the same whichever converter finishes first, and the same as gxprep's.
@@ -47,15 +48,62 @@ function startConverter(module, port) {
   };
 }
 
+// --- writer ---
+
+const open = new Map();
+
+async function put({ place, name, offset, bytes }) {
+  let file = open.get(name);
+  if (!file) {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(place);
+    file = await (await folder.getFileHandle(name, { create: true })).createSyncAccessHandle();
+    open.set(name, file);
+  }
+  if (file.write(bytes, { at: offset }) !== bytes.length) throw new Error("the disk is full");
+  discard(bytes.buffer);
+  postMessage({ is: "put" });
+}
+
+async function putAll() {
+  for (const file of open.values()) {
+    await file.flush();
+    await file.close();
+  }
+  open.clear();
+  postMessage({ is: "put" });
+}
+
 // --- reader ---
 
 // What goes along with a file whose converter needs another one.
 let core, files, companion;
 const reader = new FileReaderSync();
 
+function canRead() {
+  try {
+    return reader.readAsArrayBuffer(new Blob(["abc"])).byteLength === 3;
+  } catch {
+    return false;
+  }
+}
+
+// The dump where the page copied it (save/place.js), if this browser needs that.
+let copy;
+
+async function openCopy(folder, sizes) {
+  const root = await navigator.storage.getDirectory();
+  const file = await (await root.getDirectoryHandle(folder)).getFileHandle("dump");
+  copy = await file.createSyncAccessHandle();
+  let start = 0;
+  return sizes.map((size) => ({ size, start: (start += size) - size }));
+}
+
 function readSlice(file, offset, to) {
   try {
-    const bytes = reader.readAsArrayBuffer(files[file].slice(offset, offset + to.length));
+    const from = files[file];
+    if (from instanceof Uint8Array) return to.set(from.subarray(offset, offset + to.length)), 0;
+    if (copy) return copy.read(to, { at: from.start + offset }) === to.length ? 0 : 3;
+    const bytes = reader.readAsArrayBuffer(from.slice(offset, offset + to.length));
     if (bytes.byteLength !== to.length) return 3;
     to.set(new Uint8Array(bytes));
     discard(bytes);
@@ -65,11 +113,11 @@ function readSlice(file, offset, to) {
   }
 }
 
-function check({ module, chosen, paths, key, testDol }) {
-  files = chosen;
+async function check({ module, chosen, copied, paths, key, testDol }) {
+  files = copied ? await openCopy(copied.folder, copied.sizes) : chosen;
   let last = 0;
   core = new Core(module, {
-    size: (file) => files[file].size,
+    size: (file) => files[file].size ?? files[file].length,
     read: readSlice,
     progress(done, total) {
       const now = performance.now();
@@ -84,15 +132,8 @@ function check({ module, chosen, paths, key, testDol }) {
   if (paths) core.input(PATHS, new TextEncoder().encode(paths.join("\0")));
   if (testDol) core.input(TEST, Uint8Array.from(testDol.match(/../g), (pair) => parseInt(pair, 16)));
   if (key) {
-    let bytes;
-    try {
-      // Far more than a key, so that a wrong file is refused instead of cut to fit.
-      bytes = new Uint8Array(reader.readAsArrayBuffer(key.slice(0, 4096)));
-    } catch {
-      throw new CoreError("Your computer couldn't read the key file. Choose it again.", { key: true });
-    }
-    core.input(DATA, bytes);
-    bytes.fill(0);
+    core.input(DATA, key);
+    key.fill(0);
   }
   const { result, said } = core.call("gx_check", paths ? 1 : 0, key ? 1 : 0);
   if (result) throw new CoreError(said.error[0], { key: result === 2 });
@@ -137,10 +178,11 @@ function flush() {
 let wake = () => {};
 const something = () => new Promise((resolve) => (wake = resolve));
 
-async function build({ partBytes, ports }) {
+async function build({ partBytes, program, ports }) {
   const plan = core.must(-1, "gx_plan");
   const count = plan.result, skipped = plan.said.skipped ?? [];
-  core.must(0, "gx_pack_start", partBytes);
+  if (program) files = [...files, program];
+  core.must(0, "gx_pack_start", partBytes, program ? files.length - 1 : -1);
 
   const finished = new Map();
   const idle = [...ports];
@@ -231,7 +273,9 @@ onmessage = serve((message) => {
   if (message.do === "saved") {
     unsaved -= message.bytes;
     wake();
+  } else if (message.do === "hello") {
+    postMessage({ is: "ready", canRead: canRead() });
   } else {
-    return { check, build, convert: ({ module, port }) => startConverter(module, port) }[message.do](message);
+    return { check, build, put, putAll, convert: ({ module, port }) => startConverter(module, port) }[message.do](message);
   }
 });

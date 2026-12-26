@@ -22,23 +22,23 @@ Checked with Chromium on Linux, page opened as a local `file://`:
 | needed | result |
 |---|---|
 | Counts as a secure page | yes |
-| Save and folder pickers available (big files without filling memory) | present; writing a multi-GB file is still to be tested in P08 |
+| Save and folder pickers available (big files without filling memory) | present; see "Saving" below |
 | SHA-1 | about 780 MB/s |
 | AES decryption | about 760 MB/s |
 | Web Workers from inline code | yes |
 | Shared memory between workers | no, so each worker gets its own copy and passes buffers |
-| Browser private storage (OPFS) | no on `file://`; don't depend on it |
+| Browser private storage (OPFS) | Chromium: no on `file://`. Firefox 155 and WebKit 26.6 (Playwright's builds, on a Mac): yes, but not in WebKit's private windows |
+| Reading a file in a worker | Chromium and Firefox: yes. WebKit: no worker of a `file://` page can read any file or blob; it can read OPFS |
 | Reading a dropped folder | only through `getAsFileSystemHandle`; the older `webkitGetAsEntry` fails on `file://` |
 
 Rules that follow: one HTML file with the WASM and scripts inside it, no network requests at all
-(enforced with a Content-Security-Policy), no shared-memory threads. Chrome and Edge are the supported
-browsers. Safari and Firefox have no save picker, so they get the pack as several smaller downloads; the
-XBE already reads split packs. P08 tests a downloaded copy on a real Mac and a real PC with security settings
-at their defaults.
+(enforced with a Content-Security-Policy), no shared-memory threads. Chrome and Edge are the recommended
+browsers: they write straight into the player's folder. Safari and Firefox can't open a folder for a page, so the player saves
+each file at the end. The owner tests a downloaded copy on a real Mac and a real PC with security settings at their defaults.
 
 ## The page
 
-`python3 prep/web/build.py` makes `build-prep/Galaxy-Box Prep.html`, 1.2 MB. The same sources, `Cargo.lock` and Rust version give the same bytes,
+`python3 prep/web/build.py` makes `build-prep/Galaxy-Box Prep.html`, 2.0 MB. The same sources, `Cargo.lock` and Rust version give the same bytes,
 wherever the repo is; `tests/web/run.py` builds it in two folders and compares. Mac, Linux and Windows haven't been compared with each other. Nothing in it comes from npm, and the interface to the
 WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
 
@@ -49,24 +49,44 @@ WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
   A converter that grew past 96 MiB starts afresh. Used buffers are given back at once (`src/discard.js`): the browser itself waits too long.
   For the wave files the reader unpacks the sound archive once: at most its size on the disc and three times its unpacked size, which the reader's memory keeps as free space.
   The converters get 24 bytes for each wave of the disc with every wave file.
-- **Measured** with `python3 tests/web/run.py --big 410`, all processes of Chromium 1243 on a Mac together, about 290 MB of it for the empty page:
+- **Measured** with `python3 tests/web/run.py --big 3300` and `--big 410` on a Mac (Playwright's Chromium 1243, Firefox 155, WebKit 26.6): the most memory of all of
+  the browser's processes together, as Activity Monitor counts it, read about once a second, so a shorter peak can be missed. Every pack had gxprep's root hash,
+  and every file saved from Firefox and WebKit was compared with gxprep's.
 
-  | made-up disc | check | build |
-  |---|---|---|
-  | ISO, 411 MB, saved to a folder | 381 MB | 681 MB |
-  | RVZ, 365 MB, saved to a folder | 383 MB | 502 to 673 MB |
-  | RVZ, 365 MB, as downloads | 384 MB | 831 MB |
+  | made-up disc | browser | empty page | check | build | save |
+  |---|---|---|---|---|---|
+  | ISO, 3.3 GB, to a pack (2,030 and 948 MB) | Chromium | 102 MB | 154 MB, 65 s | 225 MB, 65 s | - |
+  | | Firefox | 476 MB | 515 MB, 79 s | 789 MB, 145 s | 789 MB, 8 s |
+  | | WebKit | 165 MB | 217 MB, 67 s | 627 MB, 60 s | 627 MB, 3 s |
+  | ISO, 3.3 GB, to an Xbox ISO | Chromium | 103 MB | 155 MB, 62 s | 464 MB, 64 s | - |
+  | | Firefox | 472 MB | 513 MB, 82 s | 813 MB, 123 s | 813 MB, 11 s |
+  | | WebKit | 177 MB | 247 MB, 57 s | 669 MB, 59 s | 190 MB, 4 s |
+  | RVZ, 365 MB, to a pack | Chromium | 103 MB | 144 MB | 449 MB | - |
+  | | Firefox | 471 MB | 517 MB | 814 MB | 814 MB |
+  | | WebKit | 177 MB | 266 MB | 671 MB | 194 MB |
 
-  With 1.2 GB on the disc, checking and saving to a folder took no more (384 MB and 686 MB), but downloads took 1.6 GB: the browser holds the whole pack.
-  "To a folder" was measured with a stand-in that throws the data away, because a test can't click the browser's folder window. P08 measures the real one.
-
-- **Saving** is behind `openSave()` in `src/save/save.js`, which says what P08 has to keep. For now: a folder in Chrome and Edge, a list of 512 MiB downloads elsewhere.
+  An RVZ of a full disc wasn't measured. The time of a real disc depends on its files: these hold mostly movies, which are quick.
+- **Saving** is behind `openSave()` in `src/save/save.js`. Every part holds 1,936 MiB of data, whatever the browser, so the pack is `GALAXY.GXP` and, over 2 GB,
+  `GALAXY.001`. Nothing has to be put together: the console reads the parts as they are.
+  - *Chrome and Edge* (`folder.js`): into the folder that the player picks. The browser writes to a file of its own and puts it in place when it is closed.
+    `GALAXY.GXP` is closed last, so it has something in it only if the pack is whole. A folder with a pack in it, or with part of an unfinished one, is refused
+    with the names; empty files from a killed browser are written over.
+  - *Safari and Firefox* (`kept.js`, `place.js`): into the page's own place on the disk (OPFS), then a button for each file. That is a copy from disk to disk.
+    It needs room for the pack twice. A worker writes with `createSyncAccessHandle()`. `createWritable()` won't do: WebKit writes a second file for it and never
+    deletes that one, which left 12 GB on the Mac after two measurements. The place is cleared at the start, after "Start again", after a failure, and at the next visit if the browser was
+    killed. A lock keeps a second tab out. Without such a place (a private window in Safari) the page says to use a normal window, or Chrome or Edge.
+  - *Safari's workers can't read files*, so there the page copies the dump into that place first, and removes the copy before the player saves. The page tries
+    whether a worker can read; it doesn't go by the browser's name.
+  - A part's header, and an image's directory, are written at the very end. Until then there are zeros, which nothing takes for a pack or a disc.
 - **Messages** from the core are shown whole and unchanged. A key file can be added after the message that asks for one; it is read once and not kept.
-- **Tests**: `tests/web/test_page.mjs` opens the built page in Chromium from `file://` and fails on any request or console message. The only
+- **Tests**: `tests/web/test_page.mjs` opens the built page from `file://` and fails on any request or console message: everything in Chromium, and making,
+  saving, cancelling and clearing up in Firefox and WebKit too. Those say NOT RUN if they aren't installed. A test can't click the browser's folder window, nor let
+  Chromium write into a player's folder, so there the page gets a folder of Chromium's own, which it writes the same way. One test kills Chromium when
+  everything but `GALAXY.GXP` is in place. The only
   difference from the page players get is one line that holds the SHA-1 of the made-up disc's program; players' pages have `null` there.
-- Not there yet: the Xbox ISO choice is shown but off until P11.
+- **Xbox ISO**: the page asks for the player's `default.xbe` too, knows it by its title ID, and saves one `Galaxy-Box.iso`. See "Xbox ISO" below.
 
-Only Chromium has run it so far. What it needs from a browser on `file://`: workers from `blob:` addresses, WebAssembly under a policy with `'wasm-unsafe-eval'`, and `FileReaderSync`.
+Not tried yet: the released Chrome, Edge, Safari and Firefox, Windows, and a real folder with the browser's own question for it.
 
 ## Input
 
@@ -319,6 +339,8 @@ developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`
   and can drain the output after every call, so a browser can write more than 4 GB. Memory holds the names and directory tables, never file data.
 - Volume descriptor at sector 32, directory tables (balanced search trees, names compared in capitals), files on sector boundaries, size padded
   to 64 KiB. Fixed timestamp 0 from the command line: the same folder gives the same image.
+- The page doesn't know the sizes of the parts before the end. `PackImage` takes the pack while it is written and puts `default.xbe` first and the parts behind it
+  in their order: all parts but the last are full, so each one's place is known. The directory comes last. The console hasn't started such an image yet.
 - Names: up to 42 letters, digits, spaces or ``!#$%&'()-.@[]^_`{}~``. Paths up to 255. A file must be under 4 GB. Anything else is an error that
   names the file.
 

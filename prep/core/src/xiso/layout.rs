@@ -59,6 +59,15 @@ impl Layout {
     /// `filetime` is the image's timestamp (Windows FILETIME). The same input gives the same image, in whatever
     /// order the entries come.
     pub fn new(entries: &[Entry], filetime: u64) -> Result<Layout, XisoError> {
+        Self::plan(entries, filetime, false)
+    }
+
+    /// The same, but the files' data lies in the order of the entries. So where one starts depends only on those before it.
+    pub fn in_order(entries: &[Entry], filetime: u64) -> Result<Layout, XisoError> {
+        Self::plan(entries, filetime, true)
+    }
+
+    fn plan(entries: &[Entry], filetime: u64, in_order: bool) -> Result<Layout, XisoError> {
         let folders = tree(entries)?;
 
         // Folders breadth first, children in name order, so input order doesn't show.
@@ -86,24 +95,30 @@ impl Layout {
         for &i in &order {
             for (name, node) in folders[i].children.values() {
                 if let Node::File { entry, size } = *node {
-                    // An empty file has no sectors.
-                    let start = if size == 0 { 0 } else { sector32(sector)? };
-                    sector += (size as u64).div_ceil(SECTOR);
                     files.push(PlacedFile {
                         entry,
                         path: join(&folders[i].path, name),
                         size,
-                        sector: start,
+                        sector: 0,
                     });
                 }
             }
+        }
+        if in_order {
+            files.sort_by_key(|f| f.entry);
+        }
+        // An empty file has no sectors.
+        let mut sectors = vec![0; entries.len()];
+        for f in files.iter_mut().filter(|f| f.size != 0) {
+            f.sector = sector32(sector)?;
+            sectors[f.entry] = f.sector;
+            sector += (f.size as u64).div_ceil(SECTOR);
         }
         let image_size = (sector * SECTOR).next_multiple_of(IMAGE_ALIGN);
         sector32(image_size / SECTOR)?;
 
         let root = tables[0].as_ref().ok_or(XisoError::ImageTooBig)?;
         let mut head = descriptor(root.sector, root.size as u32, filetime);
-        let mut file = files.iter();
         for &i in &order {
             let Some(table) = &tables[i] else { continue };
             let start = head.len();
@@ -116,11 +131,7 @@ impl Layout {
                         let t = tables[*child].as_ref().ok_or(XisoError::ImageTooBig)?;
                         (t.sector, t.size as u32, ATTR_FOLDER)
                     }
-                    Node::File { size, .. } => {
-                        // `files` was filled in this same order.
-                        let placed = file.next().ok_or(XisoError::ImageTooBig)?;
-                        (placed.sector, *size, ATTR_FILE)
-                    }
+                    Node::File { entry, size } => (sectors[*entry], *size, ATTR_FILE),
                 };
                 let link = |child: Option<usize>| {
                     child
