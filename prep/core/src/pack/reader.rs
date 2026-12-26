@@ -77,7 +77,7 @@ impl<S: PartSource> Pack<S> {
             || head.names_size != header.names_size
             || head.disc_id != header.disc_id
             || head.chunk_count != layout.chunk_count()
-            || head.reserved != [0; 12]
+            || head.reserved != [0; 8]
         {
             return Err(PackError::Invalid("table and header disagree"));
         }
@@ -112,6 +112,7 @@ impl<S: PartSource> Pack<S> {
         let order = check_files(&files, head.data_sectors)?;
         check_scenes(&scenes, &head)?;
         let names = check_names(&names, &files)?;
+        check_archived(&files, &names, head.in_archive_count)?;
         Ok(Pack {
             source,
             header,
@@ -328,6 +329,29 @@ fn check_scenes(scenes: &[SceneEntry], head: &TocHead) -> Result<(), PackError> 
     }
     if sectors != head.data_sectors as u64 || files != head.file_count as u64 {
         return Err(PackError::Invalid("scenes don't cover the files"));
+    }
+    Ok(())
+}
+
+/// The console drops every entry with [`FLAG_IN_ARCHIVE`], so a wrong one would be a file that can't be found.
+fn check_archived(files: &[FileEntry], names: &[String], count: u32) -> Result<(), PackError> {
+    let is_archive = |path: &str| {
+        let hash = path_hash(path);
+        let i = files.binary_search_by_key(&hash, |e| e.path_hash);
+        i.is_ok_and(|i| files[i].kind == Kind::ARCHIVE)
+    };
+    let mut found = 0;
+    for (e, name) in files.iter().zip(names) {
+        let inside = name
+            .match_indices('/')
+            .any(|(at, _)| is_archive(&name[..at]));
+        if inside != (e.flags & FLAG_IN_ARCHIVE != 0) {
+            return Err(PackError::Invalid("wrong mark for a file in an archive"));
+        }
+        found += inside as u32;
+    }
+    if found != count {
+        return Err(PackError::Invalid("wrong count of files in archives"));
     }
     Ok(())
 }

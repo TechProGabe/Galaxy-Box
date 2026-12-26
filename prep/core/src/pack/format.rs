@@ -1,4 +1,4 @@
-//! The pack format, version 1, as constants and structs. `docs/prep-tool.md` describes the same thing for the
+//! The pack format, version 2, as constants and structs. `docs/prep-tool.md` describes the same thing for the
 //! C++ reader; change both together, and raise [`FORMAT_VERSION`].
 //!
 //! The structs are `repr(C)`, little-endian and naturally aligned, so the console uses them in place. Here they are
@@ -9,7 +9,8 @@ use std::mem::{offset_of, size_of};
 use super::sha1::{sha1, Digest, DIGEST_SIZE};
 
 pub const MAGIC: [u8; 8] = *b"GXBPACK\0";
-pub const FORMAT_VERSION: u32 = 1;
+/// 2: [`FLAG_IN_ARCHIVE`] and [`TocHead::in_archive_count`]. No version 1 pack was ever given out.
+pub const FORMAT_VERSION: u32 = 2;
 
 pub const HEADER_SIZE: usize = 4096;
 /// Bytes of a part header covered by its own SHA-1, which fills the rest.
@@ -32,12 +33,15 @@ pub const MAX_NAMES_SIZE: u32 = 4 << 20;
 pub const MAX_PATH: usize = 255;
 
 pub const COMPRESSION_NONE: u8 = 0;
-/// Reserved for card M06. Version 1 writers don't write it and readers refuse it.
+/// Reserved for card M06. Version 2 writers don't write it and readers refuse it.
 pub const COMPRESSION_LZ4: u8 = 1;
 
 /// The GPU reads this file, so it must be loaded into the contiguous block.
 pub const FLAG_GPU: u8 = 1 << 0;
-pub const FLAGS_KNOWN: u8 = FLAG_GPU;
+/// The file is inside an archive that was unpacked into the pack, so the archive's own list has its place and size and
+/// the console needs no entry for it. The writer sets this by itself; callers never pass it.
+pub const FLAG_IN_ARCHIVE: u8 = 1 << 1;
+pub const FLAGS_KNOWN: u8 = FLAG_GPU | FLAG_IN_ARCHIVE;
 
 const _: () = {
     assert!(PART_DATA_SECTORS % CHUNK_SECTORS == 0);
@@ -126,7 +130,9 @@ pub struct TocHead {
     pub names_size: u32,
     pub disc_id: [u8; 8],
     pub names_sha1: Digest,
-    pub reserved: [u8; 12],
+    /// Files with [`FLAG_IN_ARCHIVE`], so the console knows the size of its table before it reads the entries.
+    pub in_archive_count: u32,
+    pub reserved: [u8; 8],
 }
 
 /// One file. The table is sorted by `path_hash`, with no two equal.
@@ -177,7 +183,8 @@ const _: () = {
     assert!(size_of::<TocHead>() == TOC_HEAD_SIZE);
     assert!(offset_of!(TocHead, disc_id) == 0x18);
     assert!(offset_of!(TocHead, names_sha1) == 0x20);
-    assert!(offset_of!(TocHead, reserved) == 0x34);
+    assert!(offset_of!(TocHead, in_archive_count) == 0x34);
+    assert!(offset_of!(TocHead, reserved) == 0x38);
 
     assert!(size_of::<FileEntry>() == FILE_ENTRY_SIZE);
     assert!(offset_of!(FileEntry, first_sector) == 0x08);
@@ -249,7 +256,8 @@ impl TocHead {
         }
         b[0x18..0x20].copy_from_slice(&self.disc_id);
         b[0x20..0x34].copy_from_slice(&self.names_sha1);
-        b[0x34..].copy_from_slice(&self.reserved);
+        b[0x34..0x38].copy_from_slice(&self.in_archive_count.to_le_bytes());
+        b[0x38..].copy_from_slice(&self.reserved);
         b
     }
 
@@ -263,7 +271,8 @@ impl TocHead {
             names_size: le32(b, 0x14),
             disc_id: bytes(b, 0x18),
             names_sha1: bytes(b, 0x20),
-            reserved: bytes(b, 0x34),
+            in_archive_count: le32(b, 0x34),
+            reserved: bytes(b, 0x38),
         }
     }
 
@@ -411,6 +420,11 @@ pub fn path_hash(path: &str) -> u64 {
     path.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ b.to_ascii_lowercase() as u64).wrapping_mul(0x0000_0100_0000_01b3)
     })
+}
+
+/// The console keeps this much of a path's hash (docs/prep-tool.md, "Memory"), so it must be enough to tell files apart.
+pub fn console_hash(path_hash: u64) -> u64 {
+    path_hash >> 16
 }
 
 /// The one accepted spelling of a path: printable ASCII in lowercase, `/` between names, none of them empty, `.`

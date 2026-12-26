@@ -19,10 +19,22 @@ int32_t linux_read(int file, void* to, uint32_t at, uint32_t bytes);   // bytes 
 int linux_write(int file, const void* from, uint32_t bytes);           // 0 when everything was written
 void linux_close(int file);
 int linux_exists(const char* path);
+int linux_remove(const char* path);
+uint64_t linux_written(int file);                          // when it was last written, in nanoseconds; 0 if unknown
+uint32_t linux_room_kb(const char* folder);                // free for us on its disk, 0xFFFFFFFF if unknown
 int linux_make_folder(const char* path);
 int linux_rename(const char* from, const char* to);
 // Finds `name` in `folder` without looking at capitals, as the Xbox's drives do. 0 when found; `out` gets the real name.
 int linux_find(const char* folder, const char* name, char* out, uint32_t out_size);
+
+// One lock, one more thread, and a flag to wait for: 0 until linux_flag_set, and 0 again once linux_flag_wait returns.
+void linux_lock();
+void linux_unlock();
+int linux_thread_start(void (*run)(), uint32_t stack);     // 0 when it runs
+void linux_thread_join();
+void linux_flag_set(int* flag);
+void linux_flag_wait(int* flag);
+void linux_sleep_ms(uint32_t ms);
 
 // Runs `run` on a new stack of exactly `bytes`. Using more ends the program with `message` and `exit_code`.
 void linux_run_on_stack(void (*run)(), uint32_t bytes, const char* message, int exit_code);

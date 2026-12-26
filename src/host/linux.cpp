@@ -4,6 +4,8 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/futex.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +13,8 @@
 #include <strings.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -68,6 +72,21 @@ int linux_write(int file, const void* from, uint32_t bytes) {
 
 void linux_close(int file) { close(file); }
 int linux_exists(const char* path) { return access(path, F_OK) == 0; }
+int linux_remove(const char* path) { return unlink(path); }
+
+uint64_t linux_written(int file) {
+    struct stat info;
+    if (fstat(file, &info) != 0) return 0;
+    return static_cast<uint64_t>(info.st_mtim.tv_sec) * 1000000000u + static_cast<uint64_t>(info.st_mtim.tv_nsec);
+}
+
+uint32_t linux_room_kb(const char* folder) {
+    struct statvfs info;
+    if (statvfs(folder, &info) != 0) return 0xFFFFFFFFu;
+    uint64_t kb = static_cast<uint64_t>(info.f_bavail) * info.f_frsize / 1024;
+    return kb < 0xFFFFFFFEu ? static_cast<uint32_t>(kb) : 0xFFFFFFFEu;
+}
+
 int linux_make_folder(const char* path) { return mkdir(path, 0755) == 0 || errno == EEXIST ? 0 : -1; }
 int linux_rename(const char* from, const char* to) { return rename(from, to); }
 
@@ -86,6 +105,45 @@ int linux_find(const char* folder, const char* name, char* out, uint32_t out_siz
 }
 
 [[noreturn]] void linux_exit(int code) { _exit(code); }
+
+// --- threads ---------------------------------------------------------------------------------------
+
+static pthread_mutex_t the_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_t the_thread;
+static void (*thread_run)();
+
+void linux_lock() { pthread_mutex_lock(&the_lock); }
+void linux_unlock() { pthread_mutex_unlock(&the_lock); }
+
+static void* thread_entry(void*) {
+    thread_run();
+    return nullptr;
+}
+
+int linux_thread_start(void (*run)(), uint32_t stack) {
+    thread_run = run;
+    pthread_attr_t settings;
+    pthread_attr_init(&settings);
+    pthread_attr_setstacksize(&settings, stack);
+    int error = pthread_create(&the_thread, &settings, thread_entry, nullptr);
+    pthread_attr_destroy(&settings);
+    return error;
+}
+
+void linux_thread_join() { pthread_join(the_thread, nullptr); }
+
+void linux_flag_set(int* flag) {
+    __atomic_store_n(flag, 1, __ATOMIC_SEQ_CST);
+    syscall(SYS_futex, flag, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+}
+
+void linux_flag_wait(int* flag) {
+    while (!__atomic_exchange_n(flag, 0, __ATOMIC_SEQ_CST)) {
+        syscall(SYS_futex, flag, FUTEX_WAIT_PRIVATE, 0, nullptr, nullptr, 0);
+    }
+}
+
+void linux_sleep_ms(uint32_t ms) { usleep(ms * 1000); }
 
 // --- stack -----------------------------------------------------------------------------------------
 

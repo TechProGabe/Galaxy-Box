@@ -33,6 +33,7 @@ pub struct FileMeta<'a> {
     /// Scene whose files this one is stored with. 0 is for files not tied to one scene.
     pub scene: u32,
     pub kind: Kind,
+    /// 0 or [`FLAG_GPU`]. The writer adds [`FLAG_IN_ARCHIVE`] below any path that was added as [`Kind::ARCHIVE`].
     pub flags: u8,
 }
 
@@ -119,7 +120,7 @@ impl<S: PartSink> PackWriter<S> {
     fn add_inner(&mut self, meta: &FileMeta, data: &mut dyn Read) -> Result<(), PackError> {
         let path =
             canonical_path(meta.path).ok_or_else(|| PackError::BadPath(meta.path.to_string()))?;
-        if meta.kind.0 == 0 || meta.flags & !FLAGS_KNOWN != 0 {
+        if meta.kind.0 == 0 || meta.flags & !FLAG_GPU != 0 {
             return Err(PackError::BadOption("unknown file type or flag"));
         }
         let first_sector = self.sector()?;
@@ -143,13 +144,18 @@ impl<S: PartSink> PackWriter<S> {
         // Checked per file, before its data, so a hopeless pack fails early and the table can't outgrow memory.
         self.head()?;
         let hash = path_hash(&path);
+        let in_archive = if self.in_archive(&path) {
+            FLAG_IN_ARCHIVE
+        } else {
+            0
+        };
         let entry = FileEntry {
             path_hash: hash,
             first_sector,
             stored_size: 0,
             loaded_size: 0,
             kind: meta.kind,
-            flags: meta.flags,
+            flags: meta.flags | in_archive,
             compression: COMPRESSION_NONE,
         };
         insert(&mut self.files, hash, path, entry)?;
@@ -167,6 +173,15 @@ impl<S: PartSink> PackWriter<S> {
             s.file_count += 1;
         }
         Ok(())
+    }
+
+    /// Whether a folder in `path` is really an archive. Its list always comes before its files.
+    fn in_archive(&self, path: &str) -> bool {
+        path.match_indices('/').any(|(at, _)| {
+            self.files
+                .get(&path_hash(&path[..at]))
+                .is_some_and(|(_, e)| e.kind == Kind::ARCHIVE)
+        })
     }
 
     fn copy(&mut self, data: &mut dyn Read) -> Result<u32, PackError> {
@@ -234,7 +249,8 @@ impl<S: PartSink> PackWriter<S> {
                 .ok_or(PackError::TooBig("over 4 MiB of names"))?,
             disc_id: self.disc_id,
             names_sha1: [0; 20],
-            reserved: [0; 12],
+            in_archive_count: 0,
+            reserved: [0; 8],
         };
         if head.toc_size() > MAX_TOC_SIZE as u64 {
             return Err(PackError::TooBig("over 4 MiB of table of contents"));
@@ -258,6 +274,9 @@ impl<S: PartSink> PackWriter<S> {
             names.push(0);
         }
         head.names_sha1 = sha1(&names);
+        let archived = |f: &&(String, FileEntry)| f.1.flags & FLAG_IN_ARCHIVE != 0;
+        head.in_archive_count = self.files.values().filter(archived).count() as u32;
+        check_console_hashes(&self.files)?;
 
         let mut toc = Vec::with_capacity(head.toc_size() as usize);
         toc.extend(head.encode());
@@ -334,6 +353,16 @@ fn insert(
     }
 }
 
+/// The same for the shorter hash that the console keeps. The files are in hash order, so equal ones are neighbors.
+fn check_console_hashes(files: &BTreeMap<u64, (String, FileEntry)>) -> Result<(), PackError> {
+    for ((a, x), (b, y)) in files.iter().zip(files.iter().skip(1)) {
+        if console_hash(*a) == console_hash(*b) {
+            return Err(PackError::HashCollision(x.0.clone(), y.0.clone()));
+        }
+    }
+    Ok(())
+}
+
 /// `s` is no longer than `N`; the callers check.
 fn padded<const N: usize>(s: &str) -> [u8; N] {
     let mut out = [0; N];
@@ -355,5 +384,11 @@ mod tests {
         assert!(matches!(e, PackError::HashCollision(a, b) if a == "a" && b == "b"));
         let e = insert(&mut files, 7, "a".into(), entry).unwrap_err();
         assert!(matches!(e, PackError::DuplicatePath(_)));
+
+        insert(&mut files, 7 + (1 << 16), "c".into(), entry).unwrap();
+        check_console_hashes(&files).unwrap();
+        insert(&mut files, 8, "d".into(), entry).unwrap();
+        let e = check_console_hashes(&files).unwrap_err();
+        assert!(matches!(e, PackError::HashCollision(a, d) if a == "a" && d == "d"));
     }
 }
