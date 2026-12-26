@@ -92,6 +92,86 @@ basis = "estimate"
 what = "Reads the pack"
 
 [[line]]
+id = "system.stack_interrupt"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Runs alarms and what else is an interrupt on the Wii"
+
+[[line]]
+id = "system.stack_worker"
+owner = "S04"
+kind = "stack"
+budget_kib = 128
+basis = "estimate"
+what = "Two threads of 64 KiB that build a scene, free it, load at start. Both as on the Wii"
+
+[[line]]
+id = "system.stack_audio"
+owner = "S04"
+kind = "stack"
+budget_kib = 32
+basis = "estimate"
+what = "The game's sound thread. As on the Wii"
+
+[[line]]
+id = "system.stack_audio_files"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Loads sound banks and music. The Wii has 32"
+
+[[line]]
+id = "system.stack_aram"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Copies to the Wii's sound memory. The Wii has 48"
+
+[[line]]
+id = "system.stack_aram_stream"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Same, in pieces. As on the Wii"
+
+[[line]]
+id = "system.stack_unpack"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Unpacks files that are read in the background. As on the Wii"
+
+[[line]]
+id = "system.stack_files"
+owner = "S04"
+kind = "stack"
+budget_kib = 64
+basis = "estimate"
+what = "Two threads of 32 KiB: the disc's files, and the saves. As on the Wii"
+
+[[line]]
+id = "system.stack_draw_sync"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "Waits for the GPU to reach a mark. The Wii has 32"
+
+[[line]]
+id = "system.stack_panic"
+owner = "S04"
+kind = "stack"
+budget_kib = 16
+basis = "estimate"
+what = "The game's crash screen, asleep unless the game stops itself. As on the Wii"
+
+[[line]]
 id = "system.game_heap"
 owner = "M02"
 kind = "pool"

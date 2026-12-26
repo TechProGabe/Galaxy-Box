@@ -1,51 +1,6 @@
 # Functions that may be stubs in the XBE. One per line, as the linker spells them; # starts a comment.
 # Written by tools/stubs.py with src/sdk/stubs.cpp. docs/toolchain.md says how the check finds them in a build.
 
-# S04: threads, messages, alarms, time
-OSCancelAlarm
-OSCancelThread
-OSClearContext
-OSCreateAlarm
-OSCreateThread
-OSDetachThread
-OSDisableInterrupts
-OSDisableScheduler
-OSEnableInterrupts
-OSEnableScheduler
-OSExitThread
-OSGetCurrentContext
-OSGetCurrentThread
-OSGetStackPointer
-OSGetThreadPriority
-OSGetTick
-OSGetTime
-OSInitMessageQueue
-OSInitMutex
-OSInitThreadQueue
-OSIsThreadSuspended
-OSIsThreadTerminated
-OSJamMessage
-OSJoinThread
-OSLockMutex
-OSReceiveMessage
-OSRestoreInterrupts
-OSResumeThread
-OSSendMessage
-OSSetAlarm
-OSSetCurrentContext
-OSSetPeriodicAlarm
-OSSetThreadPriority
-OSSleepThread
-OSSleepTicks
-OSSuspendThread
-OSTicksToCalendarTime
-OSUnlockMutex
-OSWakeupThread
-OSYieldThread
-PPCMfmsr
-PPCMtmsr
-PPCSync
-
 # S06: disc and archives
 ARCChangeDir
 ARCClose

@@ -1,0 +1,15 @@
+diff --git a/src/JSystem/JKernel/JKRThread.cpp b/src/JSystem/JKernel/JKRThread.cpp
+--- a/src/JSystem/JKernel/JKRThread.cpp
++++ b/src/JSystem/JKernel/JKRThread.cpp
+@@ -49,7 +49,11 @@ void JKRThread::setCommon_mesgQueue(JKRHeap* pHeap, int msgCount) {
+ void JKRThread::setCommon_heapSpecified(JKRHeap* pHeap, u32 stack_size, int param_3) {
+     mHeap = pHeap;
+     mStackSize = stack_size & 0xffffffe0;
++#ifdef GXB_PORT
++    mStackMemory = nullptr;  // the stack comes from src/sdk/os/
++#else
+     mStackMemory = JKRAllocFromHeap(mHeap, mStackSize, 0x20);
++#endif
+     mThread = reinterpret_cast< OSThread* >(JKRAllocFromHeap(mHeap, sizeof(OSThread), 0x20));
+     OSCreateThread(mThread, start, this, reinterpret_cast< u8* >(mStackMemory) + mStackSize, mStackSize, param_3, 1);
+ }

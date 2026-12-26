@@ -1,0 +1,14 @@
+diff --git a/libs/MSL_C/include/__internal/__size_t.h b/libs/MSL_C/include/__internal/__size_t.h
+--- a/libs/MSL_C/include/__internal/__size_t.h
++++ b/libs/MSL_C/include/__internal/__size_t.h
+@@ -1,6 +1,10 @@
+ #ifndef __INTERNAL_SIZE_T_H__
+ #define __INTERNAL_SIZE_T_H__
+ 
++#ifdef GXB_PORT
++typedef __SIZE_TYPE__ size_t;
++#else
+ typedef unsigned long int size_t;
++#endif
+ 
+ #endif // __INTERNAL_SIZE_T_H__
