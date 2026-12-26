@@ -4,7 +4,7 @@
 //   every draw   BeginPush, EndPush
 //   some draws   KickPushBuffer, InsertFence, IsFencePending
 //   every frame  Swap, GetBackBuffer
-//   G14          BeginVisibilityTest, EndVisibilityTest, GetVisibilityTestResult
+//   some draws   BeginVisibilityTest, EndVisibilityTest, and GetVisibilityTestResult two frames later
 // None of them sends a state word that the GX layer keeps a shadow of. Anything that does (SetRenderTarget, Clear, Draw..,
 // SetRenderState) must stand between GXFlush() and gx_state_lost().
 #include "nv2a/device.h"
@@ -15,8 +15,6 @@
 #include "gxb/log.h"
 #include "gxb/mem.h"
 #include "gxb/watchdog.h"
-
-extern "C" void GXFlush(void);
 
 namespace gxb {
 namespace nv2a {
@@ -106,6 +104,16 @@ void change(uint32_t gpu, uint32_t bytes, void (*f)(uint8_t*, uint32_t, unsigned
     gxb_mem_cpu_wrote(p, bytes);
 }
 
+// The layer has pushed its draws, and Direct3D writes its words after them. The end also kicks.
+void count_begin() { D3DDevice_BeginVisibilityTest(); }
+void count_end(unsigned place) { D3DDevice_EndVisibilityTest(place); }
+bool counted(unsigned place, uint32_t* pixels) {
+    UINT n = 0;
+    if (D3DDevice_GetVisibilityTestResult(place, &n, nullptr) != D3D_OK) return false;
+    *pixels = n;
+    return true;
+}
+
 }  // namespace
 
 void device_wanted(D3DPRESENT_PARAMETERS* want) {
@@ -148,32 +156,19 @@ bool device_start(uint32_t copies_bytes) {
         if (!tiled) log_line("gpu: going on without; expect a lower frame rate");
     }
 
-    // Direct3D allocates the memory for the answers with the first test, so that happens here and not in play
+    // Direct3D allocates the memory for the answers, 256 at once, with the first test. That happens here and not in play
+    static_assert(gx::kCounts <= 256, "more than one block of answers");
     D3DDevice_BeginVisibilityTest();
     D3DDevice_EndVisibilityTest(0);
     D3DDevice_SetWaitCallback(reinterpret_cast<D3DWAITCALLBACK>(on_wait));
-    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0, change};
+    c.gpu = {begin, end, kick, fence, pending, swap, surfaces, now, relax, gxb_mem_gpu_sync, read_register, nullptr, 0, 0, change,
+             count_begin, count_end, counted};
     find_push_buffer(&c.gpu);
     start(c);
     return true;
 }
 
 void device_rest(void (*fn)()) { rest = fn; }
-
-void query_begin() {
-    GXFlush();
-    D3DDevice_BeginVisibilityTest();
-}
-void query_end(unsigned slot) {
-    GXFlush();
-    D3DDevice_EndVisibilityTest(slot % kQueries);
-}
-bool query_result(unsigned slot, uint32_t* pixels) {
-    UINT n = 0;
-    if (D3DDevice_GetVisibilityTestResult(slot % kQueries, &n, nullptr) != D3D_OK) return false;
-    *pixels = n;
-    return true;
-}
 
 }  // namespace nv2a
 }  // namespace gxb

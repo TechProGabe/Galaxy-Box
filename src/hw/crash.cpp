@@ -13,7 +13,7 @@
 // One exception isn't a crash: a whole number divided by 0 by the game's own code. The Wii goes on, so we do (S09,
 // gxb/divide_core.h). Our code and the libraries still stop.
 //
-// Memory: about 750 bytes of state. With GXB_CATCH_STACK_OVERFLOW 8 KB more.
+// Memory: about 850 bytes of state. With GXB_CATCH_STACK_OVERFLOW 8 KB more.
 #include "gxb/crash.h"
 
 #include <xtl.h>
@@ -62,7 +62,7 @@ struct Known {
     PKTHREAD thread;
     const char* name;
     bool reported;
-} known[16];
+} known[24];  // the game has 13, and ours come on top
 
 core::CodeRange code[12];
 uint32_t code_count;
@@ -304,13 +304,37 @@ const char* thread_name(PKTHREAD thread) {
     return "?";
 }
 
-void say_build() {
+bool known_thread(uint32_t number, PKTHREAD* thread, const char** name) {
+    if (number >= sizeof known / sizeof known[0]) return false;
+    *thread = known[number].thread, *name = known[number].name;
+    return true;
+}
+
+bool return_address(uint32_t address) {
+    core::Frame frame;
+    return core::after_call(code, code_count, address, &frame);
+}
+
+// With the log's own formatting: a crash report can't trust the C library.
+__attribute__((format(printf, 3, 4))) static void write_line(char* out, uint32_t room, const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    core::format_text(out, room, nullptr, format, args);
+    va_end(args);
+}
+
+void build_line(char* out, uint32_t room) {
     find_sections();
     PXBE_FILE_HEADER header = CURRENT_XBE_HEADER;
     // Two builds with uncommitted changes have the same ID, so sym.py also compares where these functions are.
-    gxb_log("build %s, image %08lx-%08lx, marks %p %p %p", GXB_BUILD_ID, header->ImageBase,
-            header->ImageBase + header->SizeOfImage, reinterpret_cast<void*>(gxb_log),
-            reinterpret_cast<void*>(gxb_crash_guard), reinterpret_cast<void*>(gxb_fatal));
+    write_line(out, room, "build %s, image %08lx-%08lx, marks %p %p %p", GXB_BUILD_ID, header->ImageBase, header->ImageBase + header->SizeOfImage,
+               reinterpret_cast<void*>(gxb_log), reinterpret_cast<void*>(gxb_crash_guard), reinterpret_cast<void*>(gxb_fatal));
+}
+
+void say_build() {
+    char line[160];
+    build_line(line, sizeof line);
+    gxb_log("%s", line);
 }
 
 void check_divisions() {

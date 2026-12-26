@@ -86,10 +86,14 @@ struct Chip {
     uint32_t opened_for = 0;
     uint32_t cpu_fence = 1, gpu_fence = 1;
     uint64_t ns = 1000000, stall_until = 0;
+    bool counting = false;                   /* ZPASS_PIXEL_COUNT_ENABLE. picture.h adds what passes */
+    uint32_t counted = 0;
+    std::map<uint32_t, uint32_t> reports;    /* place in the memory for reports: the count. Not there: not written yet */
     double speed = 200;                      /* words the GPU does in a microsecond */
     double credit = 0;
     bool stopped = false;                    /* hung */
     uint32_t back = COLOR_A;
+    uint32_t relaxed = 0;                    /* looks at a fence that wasn't passed yet */
     uint32_t swaps = 0, flips = 0, wraps = 0, fences = 0, syncs = 0;
     uint64_t words_run = 0;
     uint32_t called = 0;                     /* where the next word is while a call runs; 0: in the push buffer */
@@ -165,6 +169,9 @@ struct Chip {
         if (in_draw) fail("state inside a draw", at);
         own[at / 4] = v;
         if (at == 0x1D70) gpu_fence = v;
+        if (at == 0x17C8) counted = 0;
+        if (at == 0x17CC) counting = v;
+        if (at == 0x17D0) reports[v & 0xFFFFFF] = counted;
         if (at == 0x0130) flips++, stall_until = (ns / 16666667 + 1) * 16666667;     /* the next vertical blank */
     }
     /* gen::Game knows what to expect only after a draw's last vertex and sets m.hold until then: the GPU gets as far as the
@@ -266,6 +273,13 @@ struct Chip {
         p[0] = 1u << 18 | to, p[1] = v;
         end(p + 2);
     }
+    /* as Direct3D's */
+    void count_begin() { put2(0x17C8, 1), put2(0x17CC, 1); }
+    void count_end(uint32_t place) {
+        reports.erase(place * 16);
+        put2(0x17CC, 0), put2(0x17D0, 1u << 24 | place * 16);
+        kicked = put;
+    }
     uint32_t fence() {
         cpu_fence += 2, fences++;
         put2(0x1D70, cpu_fence);
@@ -303,12 +317,19 @@ inline nv2a::Config config(Chip& c, uint8_t* copies = nullptr, uint32_t copies_b
     f.gpu.now = [] { chip->pass(1000); return chip->ns; };
     f.gpu.relax = [] {
         if (chip->holding && chip->get >= chip->held_at) fail("a draw waits for itself");
+        chip->relaxed++;
         chip->pass(5000);
     };
     f.gpu.sync = [] { chip->syncs++; };
     f.gpu.reg = [](uint32_t at) { return chip->mmio(at); };
     f.gpu.push = c.push.data(), f.gpu.push_gpu = PUSH_GPU, f.gpu.push_bytes = (uint32_t)c.push.size() * 4;
     f.gpu.change = [](uint32_t gpu, uint32_t n, void (*g)(uint8_t*, uint32_t, unsigned), unsigned how) { g(const_cast<uint8_t*>(chip->m.fetch(gpu, n)), n, how); };
+    f.gpu.count_begin = [] { chip->count_begin(); };
+    f.gpu.count_end = [](unsigned place) { chip->count_end(place); };
+    f.gpu.counted = [](unsigned place, uint32_t* n) {
+        const auto it = chip->reports.find(place * 16);
+        return it != chip->reports.end() && (*n = it->second, true);
+    };
     f.ring = c.m.ring.data(), f.ring_gpu = rec::RING_GPU, f.ring_bytes = (uint32_t)c.m.ring.size();
     f.copies = copies, f.copies_gpu = COPIES, f.copies_bytes = copies_bytes;
     if (copies) c.m.regions.push_back({COPIES, copies, copies_bytes});

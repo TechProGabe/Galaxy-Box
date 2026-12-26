@@ -12,6 +12,7 @@
 
 #include "../gx/generate.h"
 #include "chip.h"
+#include "gxb/query.h"
 #include "nv2a/gfx_test.h"
 #include "picture.h"
 
@@ -34,7 +35,7 @@ struct Setup {
     uint8_t* fifo;
     explicit Setup(uint32_t push_bytes = 256 * 1024, uint32_t ring = 256 * 1024, uint32_t s = seed) : c(push_bytes / 4, ring) {
         c.m.rng.seed(s);
-        fifo = (uint8_t*)mem.take(0x20000);
+        fifo = (uint8_t*)mem.take(0x80000);      /* the game's */
         c.m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& d) { check.on_draw(nv, d); };
         gx::gx_stats = gx::Stats{};
         nv2a::start(chip::config(c));
@@ -311,7 +312,7 @@ void copies() {
     memset(copy_memory, 0xEE, sizeof copy_memory);
     enum { ROOM = 256 * 1024 };
     nv2a::start(chip::config(t.c, copy_memory, ROOM));
-    GXInit(t.fifo, 0x20000);
+    GXInit(t.fifo, 0x80000);
     t.c.check_twice = false;
     for (uint32_t y = 0; y < 480; y++)
         for (uint32_t x = 0; x < 640; x++) {
@@ -418,6 +419,97 @@ void copies() {
     u.end();
 }
 
+/* What the game asks of the picture, in pictures of one to four steps. The answers come in the same steps whether the GPU is quick or
+ * slow, asking and looking never waits, and nothing is told of a picture that was never asked about. */
+std::string asked(double speed, uint32_t s) {
+    static std::vector<uint8_t> memory(nv2a::kTestMemory);
+    static uint8_t fifo[gx::kFifoUsed + 64];
+    Setup t(1024 * 1024, gx::kRingSize);
+    picture::Screen screen;
+    screen.attach(t.c);
+    t.c.m.regions.push_back({chip::TEST_MEMORY, memory.data(), (uint32_t)memory.size()});
+    t.c.speed = speed;
+    nv2a::start(chip::config(t.c, copy_memory, sizeof copy_memory));
+    CHECK(nv2a::test_load({memory.data(), chip::TEST_MEMORY, (uint32_t)memory.size()}, fifo, sizeof fifo));
+    t.c.check_twice = false;
+    nv2a::test_draw(0, 0, "");
+    std::mt19937 rng(s);
+    const float n = 100, f = 800000, m[4][4] = {{1.8f, 0, 0, 0}, {0, 2.4f, 0, 0}, {0, 0, -n / (f - n), -f * n / (f - n)}, {0, 0, -1, 0}};
+    static const float same[3][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+    GxbDepth depth = {};
+    unsigned question[2] = {}, seen = 0;
+    std::string told;
+    std::vector<float> walls;                            /* how far the wall was in each picture */
+    bool marked = false, asking = true;
+    for (int picture = 0, quiet = 0; picture < 60; picture++) {
+        if (marked) GXWaitDrawDone();                    /* as gxb_frame_steps() */
+        GXSetDrawDone();
+        marked = true;
+        const uint32_t before = t.c.relaxed;
+        const int steps = 1 + (int)(rng() % 4);
+        for (int i = 0; i < steps; i++) {
+            unsigned z = 0;
+            const int there = gxb_depth_answer(&depth, &z);
+            quiet = asking ? 0 : quiet + 1;
+            told += there ? '1' : '0';
+            if (picture < 2) CHECK(!there);
+            else if (asking && picture < 40) CHECK(there);     /* in every step, so nothing blinks */
+            if (quiet > 8) CHECK(!there);
+            if (!there || !asking) continue;
+            const float d = f * n / (f - (float)z / 16777215 * (f - n)), was = walls[(size_t)picture - 2];
+            const bool jumped = picture < 4 || std::max(was / walls[(size_t)picture - 4], walls[(size_t)picture - 4] / was) > 1.1f;
+            if (std::fabs(d / was - 1) > (jumped ? 0.04f : 0.002f)) rec::fail("a wrong distance", (long)d, (long)was);
+        }
+        for (unsigned& q : question) {
+            if (!q) continue;
+            const int there = gxb_points_answer(q, 17, &seen);
+            if (there == 1) CHECK(seen == 0x0FF01), q = 0;
+            CHECK(there >= 0);
+        }
+        asking = picture < 40;
+        walls.push_back(picture && rng() % 8 ? walls.back() * (0.99f + (float)(rng() % 100) / 5000) : 300 + (float)(rng() % 50000));
+        const float d = walls.back();
+        GXSetProjection(m, static_cast<GXProjectionType>(GX_PERSPECTIVE));
+        GXSetViewport(0, 0, 640, 480, 0, 1);
+        GXSetScissor(0, 0, 640, 480);
+        GXLoadPosMtxImm(same, GX_PNMTX0), GXSetCurrentMtx(GX_PNMTX0);
+        GXSetZMode(1, GX_LEQUAL, 1), GXSetCullMode(GX_CULL_NONE), GXSetNumChans(0);
+        GXClearVtxDesc(), GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GXBegin(GX_TRIANGLES, GX_VTXFMT0, 3);
+        GXPosition3f32(-3 * d, -3 * d, -d), GXPosition3f32(3 * d, -3 * d, -d), GXPosition3f32(0, 5 * d, -d);
+        if (asking) {
+            float projection[7], viewport[6];
+            GXGetProjectionv(projection), GXGetViewportv(viewport);
+            gxb_depth_ask(&depth, 320, 240, projection, viewport);
+            float at[17][3];
+            for (int i = 0; i < 17; i++) {
+                const float far = i && i < 8 + 8 && i >= 8 ? 0.5f : 2;
+                at[i][0] = (float)(i - 8) * far * d / 100, at[i][1] = 0, at[i][2] = -far * d;
+            }
+            at[0][2] = -0.5f * d, at[16][0] = 0, at[16][1] = 0, at[16][2] = -2 * d;
+            question[picture & 1] = gxb_points_ask(at, 17);
+        }
+        CHECK(t.c.relaxed == before);
+        GXSetZMode(1, GX_LEQUAL, 1), GXSetColorUpdate(1), GXSetAlphaUpdate(1);
+        GXCopyDisp(memory.data(), 1);
+    }
+    /* What is older than the last kCounts has no answer any more, and neither has what was never asked */
+    const float point[1][3] = {{0, 0, -1000}};
+    const unsigned first = gxb_points_ask(point, 1);
+    CHECK(gxb_points_answer(first, 1, &seen) == 0 && gxb_points_answer(0, 1, &seen) == -1);
+    GXDrawDone();
+    CHECK(gxb_points_answer(first, 1, &seen) == 1 && seen == 1);
+    for (int i = 0; i < gx::kCounts; i++) gxb_points_ask(point, 1);
+    CHECK(gxb_points_answer(first, 1, &seen) == -1);
+    t.c.finish();
+    gx::gx_set_driver(nullptr);
+    return told;
+}
+void counts() {
+    for (uint32_t s = seed; s < seed + 3; s++) CHECK(asked(200, s) == asked(4, s));
+}
+
 /* The owner's test pages, drawn by the model: both halves of every cell must agree */
 void pages() {
     static std::vector<uint8_t> memory(nv2a::kTestMemory);
@@ -436,6 +528,7 @@ void pages() {
     const bool upside_down = t.c.m.nv.at(0x09C4) == 0x3F800000;
     for (unsigned page = 0; page < nv2a::test_pages(); page++) {
         screen.rounding = strcmp(nv2a::test_name(page), "WATER") ? NvRounding::kFloat : NvRounding::kNearest;    /* it compares sums */
+        if (!strcmp(nv2a::test_name(page), "VISIBILITY COUNTS")) nv2a::test_draw(page, 1.3f, "");     /* it shows the answers of the frame before */
         nv2a::test_draw(page, 1.3f, "16.7 MS CPU 2.1 WAIT 14.2 PUSH 23K TILES OK");
         /* the picture is complete, and the clear after it went into the other buffer */
         const uint32_t shown = t.c.back == chip::COLOR_A ? chip::COLOR_B : chip::COLOR_A;
@@ -470,7 +563,7 @@ void pages() {
 
 const struct { const char* name; void (*f)(); } kTests[] = {
     {"decoder", decoder}, {"random", random_draws}, {"fences", fences}, {"frames", frames}, {"full", full}, {"hang", hang},
-    {"tiles", tiles}, {"copies", copies}, {"pages", pages}};
+    {"tiles", tiles}, {"copies", copies}, {"counts", counts}, {"pages", pages}};
 
 } /* namespace */
 

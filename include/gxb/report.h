@@ -40,6 +40,10 @@ void check_stacks();                            // logs a thread whose stack has
 void check_divisions();                         // logs the places where the game divided by 0
 void stop_other_threads();
 const char* thread_name(PKTHREAD thread);
+void build_line(char* out, uint32_t room);      // what say_build() says
+// Threads inside of gxb_crash_guard, by number. *thread is null for a free number. False: no more numbers
+bool known_thread(uint32_t number, PKTHREAD* thread, const char** name);
+bool return_address(uint32_t address);          // in the program's code, right after a call
 
 // --- watchdog.cpp ---
 // From the crashed thread. False if there is no watchdog to do the report; the caller then does it itself.

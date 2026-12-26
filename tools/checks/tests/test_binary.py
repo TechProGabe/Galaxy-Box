@@ -214,8 +214,12 @@ class Compiled(unittest.TestCase):
         named = 'extern "C" __attribute__((noinline)) int gxb_autopad_step(int x) { asm volatile(""); return x; }\n'
         build = self.build(named + 'extern "C" int start(int x) { return gxb_autopad_step(x) + 1; }')
         self.assertEqual(self.found(binary.check_developer, build), [("developer", "default.xbe")])
-        build = self.build('extern "C" const char* start() { return "D:\\\\script.txt"; }')
+        for name in ("D:\\\\script.txt", "D:\\\\prof.txt", "E:\\\\UDATA\\\\47580001\\\\prof.bin"):
+            build = self.build(f'extern "C" const char* start() {{ return "{name}"; }}')
+            self.assertEqual(self.found(binary.check_developer, build), [("developer", "default.xbe")])
+        build = self.build(named.replace("autopad_step", "prof_start") + 'extern "C" int start(int x) { return gxb_prof_start(x) + 1; }')
         self.assertEqual(self.found(binary.check_developer, build), [("developer", "default.xbe")])
+        self.assertEqual(self.found(binary.check_developer, self.build('extern "C" int start(int x) { return x; }')), [])
 
 
 class StubList(unittest.TestCase):

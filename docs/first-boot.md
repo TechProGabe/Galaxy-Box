@@ -148,7 +148,7 @@ Only after the first boot worked. The pack is made by a script and has no game d
 
 ## Later: the graphics test (G03)
 
-Only after the first boot worked. It draws thirteen test pages made by code and needs no game files.
+Only after the first boot worked. It draws fourteen test pages made by code and needs no game files.
 
 1. Build it: `GXB_GFX_TEST=1 python3 tools/build.py`. On Windows, in PowerShell: `$env:GXB_GFX_TEST=1; py tools/build.py`, and afterwards
    `Remove-Item Env:GXB_GFX_TEST`.
@@ -158,6 +158,7 @@ Only after the first boot worked. It draws thirteen test pages made by code and 
    of each page. In every cell the left and right half should look the same. On the page DEPTH, STENCIL, ALPHA, **DEPTH READ** may differ: either answer helps.
    **PASS COUNTS** and **FAIL COUNTS** tell which way the chip counts shadows.
    On the page BENT PICTURES, FUR, **BEND FAR** may be shifted a little: take a close photo of it.
+   On the page VISIBILITY COUNTS, left and right must be alike and nothing may flicker: sun glare and the star pointer hang on it. Take a photo.
    On the page WATER, CONTOUR has one bright stripe, the squares behind the water sway, and nothing is torn or black. Write down the frame
    time in its last line.
 4. Quit with **L + R + Back + Black** and send back `boot.log` and the photos. The log has one practice hang report at frame 3: that isn't a
@@ -225,6 +226,26 @@ Only after the first boot and the controller test (I01) worked. Use the newest n
 3. Over FTP, open `E:\UDATA\47580001\settings.ini`, change the rumble line to `rumble = banana`, and restart. It should say that the settings were
    repaired. Send back `boot.log`.
 4. Change a value, close the screen and pull the power at once. The next start should have the old or the new value, nothing else.
+
+## Later: the profiler (O05)
+
+Only when the game itself runs with the real files.
+
+1. Build with `GXB_DEVELOPER=1 python3 tools/build.py`. Copy `build-xbox/default.xbe` to the console and keep `build-xbox/default.map` from the
+   same build.
+2. Put a text file `prof.txt` beside `default.xbe` with `20 60` in it: wait 20 seconds, then take samples for 60. For a stage, choose the wait so
+   that you are playing by then.
+3. Start the game and play until the time is over. `boot.log` then has `[prof] sampling for 60 s` and `[prof] done: ...`. Expect close to 60,000
+   samples.
+4. Fetch `E:\UDATA\47580001\prof.bin` and run `python3 tools/prof.py prof.bin --map default.map`.
+5. It should name 50 functions under "The game's own thread (main)". Send the whole output, above all a line with DOUBT or LOST, the "not seen"
+   time and the sampler's share.
+6. Play the same place once without `prof.txt` and compare the frame rate. The difference is what the profiler costs. Delete `prof.txt` afterwards.
+
+## Later: a stage twice (G16)
+
+Only when the game itself runs with the real files. Play a stage for more than a minute, start the console again and play the same stage.
+`boot.log` of the second time should say `[shaders] list N` with N above 0, and the first seconds should be as smooth as before or smoother. Send both logs.
 
 ## Later: sound (A01, A02)
 

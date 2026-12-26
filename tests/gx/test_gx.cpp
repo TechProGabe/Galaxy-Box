@@ -3,6 +3,7 @@
  * The GX layer against the reference. run.py builds and runs this; each test can be named on the command line. */
 #include "generate.h"
 #include "sdk/gx/cache.h"
+#include "sdk/gx/shader_list.h"
 
 #include <set>
 
@@ -41,7 +42,7 @@ struct Setup {
     explicit Setup(uint32_t ring = 256 * 1024, uint32_t s = seed) {
         m.rng.seed(s);
         d = rec::driver(m, ring);
-        fifo = (uint8_t*)mem.take(0x20000);
+        fifo = (uint8_t*)mem.take(0x80000);      /* the game's */
         m.on_draw = [this](const rec::Nv& nv, const rec::DrawCall& c) { check.on_draw(nv, c); };
         gx_stats = Stats{};
         gx_set_target(Target{0, 0, 1, 1, 640, 480, 16777215.0f, 0});
@@ -191,6 +192,128 @@ void caches() {
     }
     CHECK(sum.tev_evicted > 100 && sum.vp_evicted > 100 && sum.tev_hits > 10);
     printf("  %u TEV and %u vertex programs evicted, %d of %d plain entries\n", sum.tev_evicted, sum.vp_evicted, evictions, lost);
+}
+
+/* ---- programs made while a stage loads ---- */
+
+/* The list by itself, against sets of what each stage needed */
+void shader_list() {
+    std::mt19937 rng(seed);
+    std::vector<uint32_t> memory(16 * 1024 / 4), other(memory.size());
+    ShaderList l, m;
+    CHECK(!l.block());
+    l.init((uint8_t*)memory.data(), 16 * 1024);
+    m.init((uint8_t*)other.data(), 16 * 1024);
+    typedef std::vector<uint8_t> Key;
+    std::map<uint32_t, std::set<Key>> stages;
+    std::vector<uint32_t> order;                    /* names, the last visited at the end */
+    const auto read = [](ShaderList& from) {
+        std::set<Key> all;
+        while (const ShaderList::Record* r = from.next()) CHECK(all.insert(Key(r->key(), r->key() + r->key_size)).second && r->hash == r->key()[0] % 5u);
+        return all;
+    };
+    uint32_t forgotten = 0, number = 0;
+    for (int turn = 0; turn < 3000; turn++) {
+        const uint32_t name = 1 + rng() % (turn < 1000 ? 20 : turn < 2000 ? 150 : 5);
+        l.stage(name);
+        order.erase(std::remove(order.begin(), order.end(), name), order.end());
+        order.push_back(name);
+        /* what it had is all there, or, once it was dropped, nothing */
+        std::set<Key> have = read(l);
+        CHECK(have == stages[name] || have.empty());
+        forgotten += have != stages[name];
+        for (int n = rng() % 12; n; n--) {
+            const uint8_t what = (uint8_t)rng();
+            Key key(4 + what % 40 * 4, what);
+            const bool news = !have.count(key);
+            CHECK(l.mark(what % 5, what % 3, key.data(), (uint32_t)key.size()) == news);
+            have.insert(key);
+        }
+        stages[name] = have;
+        CHECK(l.used() <= 16 * 1024);
+        l.stage(name);
+        CHECK(read(l) == have);
+        /* through a file */
+        if (turn % 10) continue;
+        l.seal();
+        other = memory;
+        const uint32_t now = m.taken();
+        CHECK(now == number + 1), number = now;
+        m.stage(name);
+        CHECK(read(m) == have);
+        for (int k = 0; k < 20; k++) {              /* one wrong bit anywhere in it */
+            other = memory;
+            const uint32_t at = rng() % (l.used() + 700);
+            ((uint8_t*)other.data())[at] ^= (uint8_t)(1u << rng() % 8);
+            CHECK(!m.taken() && !m.used());
+        }
+    }
+    CHECK(forgotten > 100);
+    std::fill(other.begin(), other.end(), 0);
+    CHECK(!m.taken() && !m.used());
+}
+
+/* A stage, and then again after a restart: nothing is made while it draws, and every word is the same */
+void second_visit() {
+    std::vector<uint8_t> file;
+    uint32_t needed = 0;
+    for (int visit = 0; visit < 3; visit++) {
+        Setup t(256 * 1024, seed);
+        Options o;
+        o.simple_tev = true;                         /* as many states as a stage could have, not thousands */
+        Game g(seed * 5, t.mem, t.check, o);
+        g.fifo = t.fifo;
+        g.begin();
+        uint32_t bytes = 0;
+        void* const block = gx_list(&bytes);
+        CHECK(block && bytes == kListSize);
+        if (visit) memcpy(block, file.data(), bytes);
+        CHECK(gx_list_taken() == (uint32_t)visit);
+        CHECK(!gx_list_stage(77));
+        /* the loading screen draws meanwhile, and none of it goes wrong */
+        int pictures = 0;
+        for (bool more = true; more || pictures < 3; pictures++) {
+            const uint32_t before = gx_stats.made_early;
+            more = gx_list_make(8);
+            CHECK(gx_stats.made_early - before <= 8);
+            if (pictures < 3) g.draw();
+        }
+        const Stats start = gx_stats;
+        for (int i = 0; i < 260; i++) {
+            for (unsigned k = g.r(6); k; k--) g.call();
+            g.draw();
+        }
+        t.end();
+        const uint32_t tev = gx_stats.tev_misses - start.tev_misses, vp = gx_stats.vp_misses - start.vp_misses;
+        if (!visit) {
+            CHECK(tev > 30 && vp > 30 && !start.made_early && gx_list_note());
+            needed = tev + vp;
+        } else {
+            CHECK(!tev && !vp && gx_stats.made_early >= needed && !gx_list_note());
+        }
+        if (visit < 2) printf("  visit %d: %u TEV and %u vertex programs made in play, %u before, in %d pictures\n", visit + 1, tev, vp, start.made_early, pictures);
+        /* what is still in the caches at a stage's start counts as needed there once it is found there, and only then */
+        gx_list_stage(78), g.draw(), t.end();
+        gx_list_note(), gx_list_seal();
+        file.assign((uint8_t*)block, (uint8_t*)block + bytes);
+        gx_list_stage(78);
+        CHECK(!gx_list_make(1000) && gx_stats.made_early == start.made_early);
+    }
+    /* a stage that needs more than the caches hold: it stops in time, and everything still draws right */
+    Setup t;
+    Game g(seed, t.mem, t.check, Options{});
+    g.fifo = t.fifo;
+    g.begin();
+    for (int visit = 0; visit < 2; visit++) {
+        gx_list_stage(5);
+        while (gx_list_make(8)) {}
+        for (int i = 0; i < 1200; i++) {
+            for (unsigned k = g.r(60); k; k--) g.call();
+            g.draw();
+        }
+        t.end();
+    }
+    CHECK(gx_stats.tev_evicted > 100);
 }
 
 /* ---- display lists ---- */
@@ -871,7 +994,7 @@ void lights() {
 
 const struct { const char* name; void (*f)(); } kTests[] = {
     {"no_driver", no_driver},   /* first: a note is logged only once in a run */
-    {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"lists", lists}, {"outside", outside},
+    {"random", random_calls}, {"dirty", dirty}, {"joining", joining}, {"ring", ring}, {"caches", caches}, {"shader_list", shader_list}, {"second_visit", second_visit}, {"lists", lists}, {"outside", outside},
     {"shadows", shadows}, {"gd", gd}, {"broken", broken_lists}, {"textures", textures}, {"census", census}, {"sync", sync},
     {"copies", copies}, {"depth", constant_depth}, {"meshes", meshes}, {"lost", lost}, {"lights", lights}};
 

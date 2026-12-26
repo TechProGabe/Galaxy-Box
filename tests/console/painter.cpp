@@ -188,7 +188,7 @@ void Painter::method(u32 at, u32 v, bool library) {
         memcpy(&current_[slot][word], &v, 4);
         if (slot == 0 && word == 3) {
             Vertex out;
-            if (drawing) shade(current_, out), immediate_.push_back(out);
+            if (drawing || depths) shade(current_, out), immediate_.push_back(out);
         }
         return;
     }
@@ -203,7 +203,7 @@ void Painter::method(u32 at, u32 v, bool library) {
                 indices_.clear(), immediate_.clear();
             } else {
                 ++draws;
-                if (drawing) draw(primitive_);
+                if (drawing || (depths && (counting || reg(0x035C) || reg(0x032C)))) draw(primitive_);
             }
             break;
         case 0x1800: indices_.push_back(v & 0xFFFF), indices_.push_back(v >> 16); break;
@@ -211,6 +211,8 @@ void Painter::method(u32 at, u32 v, bool library) {
         case 0x1810:
             for (u32 i = 0; i <= v >> 24; ++i) indices_.push_back((v & 0xFFFFFF) + i);
             break;
+        case 0x17C8: counted = 0; break;
+        case 0x17CC: counting = v != 0; break;
         case 0x1D94: clear(); break;
     }
 }
@@ -763,7 +765,8 @@ bool Painter::ready(Pipe& p) {
 
     p.used = 0;
     const u32 control = reg(0x1E60);
-    p.stages = static_cast<int>(std::min(control & 255, 8u));
+    const bool plain = !drawing && !reg(0x0300);  // no color comes of it, and none decides what does
+    p.stages = plain ? 0 : static_cast<int>(std::min(control & 255, 8u));
     const auto reads = [&p](Input i) {
         if (i.from == 4 || i.from == 5) p.used |= 1u << (i.from - 4);
         if (i.from == 15 || i.from == 14) p.used |= 3;
@@ -780,11 +783,11 @@ bool Painter::ready(Pipe& p) {
     }
     for (int k = 0; k < 4; ++k) p.last[k] = input(reg(0x0288) >> (24 - 8 * k) & 0x3F);
     for (int k = 0; k < 3; ++k) p.last[4 + k] = input(reg(0x028C) >> (24 - 8 * k) & 0x3F);
-    for (int k = 0; k < 7; ++k) reads(p.last[k]);
+    for (int k = 0; k < 7 && !plain; ++k) reads(p.last[k]);
     p.fc0 = unpack(reg(0x1E20)), p.fc1 = unpack(reg(0x1E24));
     const f4 fog = unpack(reg(0x02A8));  // in the order A B G R
     p.fog_color = f4{fog[2], fog[1], fog[0], 1};
-    p.fog = reg(0x02A4) != 0;
+    p.fog = reg(0x02A4) != 0 && !plain;
     if (p.fog) {
         p.used |= 1u << FOG;
         if (reg(0x029C) != 0x2601) note("a fog mode that the model doesn't know");
@@ -793,7 +796,7 @@ bool Painter::ready(Pipe& p) {
 
     for (u32 u = 0; u < 4; ++u) {
         const u32 mode = reg(0x1E70) >> u * 5 & 31, o = 0x1B00 + u * 64;
-        p.stage_on[u] = mode != 0 && (reg(o + 12) >> 30 & 1);
+        p.stage_on[u] = mode != 0 && (reg(o + 12) >> 30 & 1) && !plain;
         if (mode > 1) note("a texture stage that the model doesn't know"), p.stage_on[u] = false;
         if (!p.stage_on[u]) continue;
         Unit& to = p.unit[u];
@@ -827,7 +830,8 @@ bool Painter::ready(Pipe& p) {
     p.logic = reg(0x17BC) != 0, p.logic_op = reg(0x17C0) & 15;
     const u32 mask = reg(0x0358);
     p.keep = (mask >> 24 & 1 ? 0 : 0xFF000000u) | (mask >> 16 & 1 ? 0 : 0xFF0000u) | (mask >> 8 & 1 ? 0 : 0xFF00u) | (mask & 1 ? 0 : 0xFFu);
-    return p.keep != ~0u || p.depth_write || p.stencil;
+    if (!drawing) p.keep = ~0u;
+    return p.keep != ~0u || p.depth_write || p.stencil || counting;
 }
 
 // --- triangles ---------------------------------------------------------------------------------------------------------------
@@ -1056,8 +1060,6 @@ void Painter::draw(u32 primitive) {
             shade(in, vertices_.emplace_back());
         }
     }
-    left_out = whole_only && std::any_of(vertices_.begin(), vertices_.end(), [](const Vertex& v) { return !(v.w > 0); });
-    if (left_out) return;
     Pipe p;
     triangles_.clear();
     area_ = 0;
@@ -1138,7 +1140,7 @@ void Painter::draw(u32 primitive) {
     } else {
         workers_.each(bands, band);
     }
-    for (const u64 n_pixels : done) pixels += n_pixels;
+    for (const u64 n_pixels : done) pixels += n_pixels, counted += counting ? n_pixels : 0;
 }
 
 }  // namespace painter

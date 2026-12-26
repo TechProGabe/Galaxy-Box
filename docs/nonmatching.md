@@ -118,6 +118,7 @@ Read and left for the card that owns the file:
 |---|---|---|
 | `FurShader.cpp:212,269,326` | Read vertex counts and indices out of GX display lists, which converted models don't have | not called any more: `FurCtrl` makes a stream instead (G13) |
 | `NormalMapBase.cpp:756,786` | Writes 16-bit texels into a texture. High and low byte trade places on x86 | done: `gxb_texels_tiled`, `gxb_texels_swap_gb` (G13) |
+| `MarioActorSpecialDraw.cpp:477,866` | Write the dots of the shade on a wall and of the dark at a game over into 8 x 8 textures, IA4 in GX's tiles, and read them again in the next step | done: `gxb_texels_beside` keeps a copy for the GPU (G13) |
 
 A type read from disc may have a `bool` in it only if the file holds 0 or 1. In `ResTIMG` and `J3DIndInitData` the converters should make sure.
 
@@ -557,7 +558,7 @@ The script reads the sources with our patches in. "No body found" and "much less
 purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not something Petari lacks.
 
 <!-- nonmatching.py: begin -->
-587 of 2196 objects. By risk word: 33 look, 327 unknown, 148 low, 41 replaced, 38 irrelevant.
+587 of 2196 objects. By risk word: 34 look, 326 unknown, 148 low, 41 replaced, 38 irrelevant.
 
 ### MapObj (134)
 
@@ -566,6 +567,7 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | object | risk | USA code, bytes | script's note |
 |---|---|---|---|
 | ElectricRailMoving.cpp | look | 7,244 | matches no version; much less source than machine code: `updatePointPos` |
+| BrightObj.cpp | look | 5,444 | matches no version; 1 function with no body found: `checkVisible` |
 | StarPiece.cpp | unknown | 15,184 | matches no version |
 | NormalMapBase.cpp | unknown | 13,796 | matches no version |
 | SuperSpinDriver.cpp | unknown | 12,540 | matches no version |
@@ -580,7 +582,6 @@ purpose ("Wii parts the game no longer has" in `controls-and-ui.md`), not someth
 | Sandstorm.cpp | unknown | 6,640 | matches no version |
 | SpinningBox.cpp | unknown | 6,328 | matches no version |
 | SpiderThread.cpp | unknown | 5,712 | matches no version |
-| BrightObj.cpp | unknown | 5,444 | matches no version |
 | ItemBubble.cpp | unknown | 4,356 | matches no version |
 | RailMoveObj.cpp | unknown | 4,092 | matches no version |
 | AstroMapObj.cpp | unknown | 3,988 | matches no version |

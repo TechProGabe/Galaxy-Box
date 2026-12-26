@@ -14,7 +14,7 @@ and is rewritten on RXDK's `BeginPush`/`EndPush`.
 | Indirect textures | 4 stages, general | bump offsets, dot products | one way for all: "Bending" |
 | Vertex data | separate index per attribute | one index per vertex | rebuilt on the PC |
 | Screen copies | EFB to texture | render to texture, or draw from the back buffer | shared pool of targets |
-| Reading depth or color back | `GXPeekZ`, `GXPeekARGB` | stalls the GPU | visibility tests, one frame late |
+| Reading depth or color back | `GXPeekZ`, `GXPeekARGB` | stalls the GPU | visibility counts, two pictures late: "What the game reads back" |
 
 ## Pipeline
 
@@ -25,8 +25,8 @@ set matrices, draw indices".
 part of drawing in Majoras-X. Color and depth must be tiled; log it at boot. Opaque packets are already sorted by material in
 J3D; keep that order.
 
-**Shaders** are generated once per distinct state and cached. The list of states seen during play is saved
-in the title's save folder and prebuilt on the next loading screen, so there is no first-use hitch.
+**Shaders** are generated once per distinct state and cached. The list of states seen during play is kept
+on the hard drive and they are made during the next load, so only a first visit makes them while it plays.
 
 **Lighting and skinning** run on the GPU. The CPU still builds bone matrices.
 
@@ -225,23 +225,48 @@ once (`stub: gx: no_driver`, through `gxb_log_stub`), and so does every other no
 
 | what | bytes | where |
 |---|---|---|
-| TEV programs | 49,136 | start of the block the game gives `GXInit` for the FIFO |
+| List of programs | 47,104 | start of the block the game gives `GXInit` for the FIFO ("Programs made while a stage loads") |
+| TEV programs | 49,136 | the same |
 | Vertex programs | 40,960 | the same |
 | Scratch for the generator | 25,600 | the same |
 | Vertex ring | 524,288 | the driver's, contiguous (ledger line `frame.ring`) |
 | Static data | 13,787 | no single object over 6 KB |
 | Code and constants | 134,291 | in the program: 68,185 for this layer, 66,106 for the TEV and vertex program generators |
 
-The FIFO block is 512 KB and 115,712 of it are used. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
+The FIFO block is 512 KB and 162,816 of it are used, so it could be 0x28000 bytes. The caches drop the program that was unused longest. Programs are copied into the push buffer, so
 one may be dropped while the GPU still draws with it. The ring is cut into 8 parts with a fence each; a part is written
 again only when its fence has passed. Its size comes from counting the game's own drawing in the source, not from a
 measurement: `gx_stats.ring_bytes` and `ring_waits` will tell.
 
+### Programs made while a stage loads
+
+Card G16. A new state costs a moment when it is first drawn, so what a stage needed is noted, kept on the drive, and made during its next load.
+
+**What a new state costs**, x86 instructions on the made-up console: 7,700 to make the TEV state canonical, 9,400 to compile it, 27,500 for a usual vertex program. All of it is about 45,000, some 0.1 ms.
+Not every program is that cheap. On a Mac, over 1,500 random states each, the longest TEV state took 9 times the middle one and the longest vertex program 50 times: 6.7 million instructions, with
+more lights than fit. That is several milliseconds for a single program.
+
+**The made-up stage with 120 objects**, the same program started twice with the drive kept:
+
+| | first visit | second visit |
+|---|---|---|
+| made while the stage draws | 12 TEV, 3 vertex | 0 |
+| most in one picture | 11 | 0 |
+| made while loading | 0 | 13, up to 8 a picture |
+
+- **The first visit** makes programs as they come up, as before. They are in the list a minute later at the latest, or when the next stage loads.
+- **The list** (`shader_list.cpp`) has what programs are made from: raw TEV states and `VpKey`s, 52 to 292 bytes each, and which of the last 96 stages needed them. Never the programs, so a list from an older build
+  can't put a wrong one on the GPU. If those bytes get another meaning, `LIST_VERSION` has to change. It takes 46 KB. When it is full, the stage that wasn't visited for longest goes.
+- **The files**, `E:\TDATA\<title id>\shaders\0.bin` and `1.bin` (`src/port/shaders.cpp`): a save goes over the older one, with a number and a checksum. A power cut leaves the other. If both are gone, the list starts
+  again, and nothing else is lost. The settings' thread does the work, never while the game saves. In developer builds a script neither reads nor writes them, as with the settings.
+- **Main makes them** between two pictures, 8 at a time, fewer if they are long. It stops when a stage's programs would push each other out of the caches.
+- `gx_stats.made_early` counts them, `tev_misses` and `vp_misses` only what drawing had to wait for.
+
 ### Not as on GX
 
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
-`clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma, turning clipping
-off, repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
+`clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
+repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
 
 `gx_set_census` writes each TEV state as a line for `python3 tests/tev/run.py --states FILE --list`.
@@ -266,7 +291,7 @@ Nothing of it has run on a console yet.
 | now and then | `KickPushBuffer`, `InsertFence`, `IsFencePending` |
 | every frame | `Swap`, `GetBackBuffer2` |
 | when the game ends | `SetGammaRamp`, for a black screen |
-| G14 | `Begin`, `End`, `GetVisibilityTestResult` |
+| when the game asks what can be seen | `BeginVisibilityTest`, `EndVisibilityTest` (which kicks), `GetVisibilityTestResult` two pictures later |
 
 No Direct3D state, draw or clear. None of these sends a method the layer keeps a copy of. Anything new that does must stand
 between `GXFlush()` and `gx_state_lost()`, as the screen copy does.
@@ -503,8 +528,8 @@ the chip's status registers, and the push-buffer words around the place the GPU 
 
 ### The test program
 
-`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with thirteen pages instead of the game: a spinning lit model, blend factors, logic
-operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, a skinned mesh. It uses no game data.
+`GXB_GFX_TEST=1 python3 tools/build.py` makes an XBE with fourteen pages instead of the game: a spinning lit model, blend factors, logic
+operations, alpha compare, fog and light, texture formats, sampling, TEV with depth, screen copies, water, depth with stencil and alpha, bent pictures and fur, visibility counts, a skinned mesh. It uses no game data.
 
 In every cell the left half is drawn by the feature and the right half is the answer, worked out by the CPU and drawn as
 plain rectangles. **They must look the same**, except in DEPTH READ, where either answer is news. The text below says what else to look for. The last line has frame time, CPU
@@ -521,9 +546,36 @@ The page WATER has the strips, the contour and the specks in cells, and below th
 - Random draws under a GPU that is slow, fast or in between equal a slow reference, and equal a run that sends everything again.
   No state word goes twice. About 1 constant row in 200 does: one that changed and changed back.
 - Fences, a wrapping and a full push buffer, frame pacing, the hang report, right and wrong tiles, copies.
-- All thirteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
+- What the game asks of the picture: the same answers in the same steps under a quick and a slow GPU, one to four steps a picture, and no wait.
+- All fourteen pages are drawn by a software renderer and both halves compared. `--pictures DIR` saves them as PNG.
 
 The model can't show speed, tile and cache behavior, the chip's rounding and mipmap choice, or whether Direct3D does what we think.
+
+## What the game reads back
+
+On GX the game stops the chip at a point of the picture (a draw-sync token) and reads single pixels, `GXPeekZ` and `GXPeekARGB`. Three classes do:
+
+| who | reads | for | here |
+|---|---|---|---|
+| `StarPointerPeekZ` | depth under each pointer | where star bits fly, what the pointer is on, what it does to snow, plants and the camera | planes one behind the other at that pixel; the count says how many are in front of the picture |
+| `BrightObjBase`, for the lens flare | alpha at 17 places of a disc that it draws into alpha, at the depth of the sun or a bright object | how bright the flare is, where it is, or that there is none | the 17 points themselves, no disc |
+| `TalkPeekZ` | depth at the speech balloon | nothing: no code uses the answer | not asked |
+
+Mario behind things, bloom and depth of field don't read: they draw. `GXPeekZ` and `GXPeekARGB` still exist, have no answer and log it.
+
+`src/fx/query.cpp` ([gxb/query.h](../include/gxb/query.h)) asks by the chip's count of pixels that pass the depth test. The points write nothing.
+
+- **Points**: point i of a group of six is drawn 2^i times, so the bits of one count are the points. 17 points: 3 counts, 157 vertices.
+- **Depth**: 128 planes from the nearest to the farthest, each 7% further away than the last, and 128 more close around the last answer. The distance is right
+  to 0.2%, or 4% in the first picture after a jump. 2 counts and 256 vertices for a pointer.
+- **When**: an answer is looked for only once `GXWaitDrawDone` has waited past its picture, as the game does before every picture anyway. That is two
+  pictures later, in the same game step however quick the GPU was, and never a wait of its own. Until then, and in the other steps of a picture, the last
+  answer holds. After four steps without a new question there is none: the thing isn't drawn any more.
+- **Nobody is called back.** Whoever asked keeps the question's number and looks. A scene that is gone leaves nothing behind that could be written to.
+- Sixteen bright objects and two pointers ask 52 counts a picture; 256 are kept.
+
+**Only a console can show** that a point of size 1 is one pixel to the chip, and that it counts where nothing is written. The test program's page
+VISIBILITY COUNTS shows both.
 
 ## 2D: layouts, text, J2D
 
@@ -820,7 +872,7 @@ Two steps in one picture draw nothing twice: steps only compute.
 | Fur | `FurDrawer` | done: "Fur" |
 | Depth of field, screen blur | `DepthOfFieldBlur`, `ScreenBlurEffect` | done: "Effects over the whole picture" |
 | Shadows | `ShadowVolume*`, `ShadowSurface*` | done: "Shadows and constant alpha" |
-| Pointer depth, sun flare, bright objects | `StarPointerDirector`, `LensFlare`, `BrightObj` | visibility test or a CPU ray, one frame late |
+| Pointer depth, sun flare, bright objects | `StarPointerDirector`, `LensFlare`, `BrightObj` | done: "What the game reads back" |
 | Mirror surfaces | `MirrorCamera` | done as on the Wii: "Mirrors" |
 
 ## Never guess silently

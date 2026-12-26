@@ -42,6 +42,7 @@ class Map:
             raise SymError("not a map file from the pinned linker")
         self.base, self.build, self.places = base, None, {}
         found, end, source, code = {}, 0, "", False  # start: [end, name, source]
+        text_end = last = 0
         for line in lines[1:]:
             row = ROW.match(line)
             if not row:
@@ -49,8 +50,11 @@ class Map:
             at, size, rest = int(row[1], 16), int(row[2], 16), row[3]
             if not rest.startswith(" "):  # a section of the program. Libraries' own have no dot and hold code too
                 code = rest == ".text" or not rest.startswith(".")
+                text = rest == ".text"
+                text_end = at + size if text else text_end
             elif not rest.startswith(" " * 16):  # a piece of an object file
                 end = at + size
+                last = max(last, end) if text else last
                 source = re.split(r"[\\/]", rest.strip().rsplit(":(", 1)[0])[-1]
                 source = re.sub(r"^default\.exe\.lto\.|\.(obj|o)$", "", source)
             else:
@@ -60,6 +64,8 @@ class Map:
                 self.places.setdefault(name, at)
                 if code and at < end:
                     found.setdefault(at, [end, name, source])
+        # The linker's own jumps to the kernel's functions, six bytes each, are the end of .text. The map has no line for them
+        self.jumps = (last + base, text_end + base)
         self.functions = sorted((at, *entry) for at, entry in found.items())
         self.starts = [entry[0] for entry in self.functions]
 

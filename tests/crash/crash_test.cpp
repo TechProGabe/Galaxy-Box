@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <functional>
 #include <set>
 #include <string>
@@ -325,7 +326,7 @@ static void divide() {
     std::set<uint32_t> named;
     const auto run = [&](const divisions::Case& c, const std::vector<uint8_t>& code, Divider& now) {
         const uint8_t* const exact = new uint8_t[code.size()];  // so that ASan sees a byte too many
-        memcpy(const_cast<uint8_t*>(exact), code.data(), code.size());
+        std::copy(code.begin(), code.end(), const_cast<uint8_t*>(exact));
         const bool done = divide_as_the_wii(now, exact, static_cast<uint32_t>(code.size()), [&](uint32_t at) {
             CHECK(c.memory && at - c.at < c.bytes);
             return static_cast<uint8_t>(c.value >> (at - c.at) * 8);

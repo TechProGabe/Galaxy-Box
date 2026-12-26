@@ -10,6 +10,7 @@
 #include "cache.h"
 #include "gxb/gpu.h"
 #include "hw.h"
+#include "shader_list.h"
 
 namespace gxb {
 namespace gx {
@@ -135,6 +136,18 @@ void reading(uint32_t gpu) { reads.used[gpu >> REGION & (REGIONS - 1)] = reads.n
 
 enum { K_ALIAS, K_PROGRAM, K_VP };
 Cache tev_cache, vp_cache;
+ShaderList list;
+uint8_t list_stage = 1;           /* counts stages, for Entry.stage. 0: made ahead of time, not needed yet */
+bool list_news;
+struct { uint32_t tev_clock, vp_clock; bool on; } early;
+/* Records are these bytes. If one of them gets another meaning, ShaderList::LIST_VERSION has to change */
+static_assert(sizeof(tev::State) == 272 && sizeof(tev::Stage) == 16 && sizeof(VpKey) == 40 && K_ALIAS == 0 && K_VP == 2, "ShaderList::LIST_VERSION");
+
+/* What the list keeps of a program: the raw state, which leads to the canonical one, or the vertex program's key */
+bool list_note(Entry* e) {
+    if (e->stage == list_stage && e->kind != K_PROGRAM && list.block() && list.mark(e->hash, e->kind, e->key(), e->key_size)) list_news = true;
+    return list_news;
+}
 VpWork* work;
 
 struct Texture {                  /* of a map */
@@ -503,6 +516,7 @@ void log_state(const tev::State& s, uint32_t count, const char* name) {
 }
 
 void tev_evicted(Entry* e) {
+    list_note(e);
     if (e->kind != K_PROGRAM) return;
     gx_stats.tev_evicted++;
     tev::State s;
@@ -510,7 +524,7 @@ void tev_evicted(Entry* e) {
     memcpy(&s, e->key(), e->key_size);
     log_state(s, e->count, e->name);
 }
-void vp_evicted(Entry*) { gx_stats.vp_evicted++; }
+void vp_evicted(Entry* e) { list_note(e), gx_stats.vp_evicted++; }
 
 uint8_t reg_class(const int16_t* v, int n) {
     bool pos = true, neg = true;
@@ -968,6 +982,18 @@ void put_constants(unsigned r, unsigned n) {
     gx_stats.words += 3 + n * 4;
 }
 
+Entry* make_vp(const VpKey& key, uint32_t hash) {
+    VpProgram made_now;
+    const VpStats before = vp_stats;
+    const VpError err = vp_generate(key, &made_now, work);
+    if (err) note(N_vp_error, err);
+    if (vp_stats.lights_dropped != before.lights_dropped) note(N_vp_lights, made_now.lights_dropped);
+    const uint32_t bytes = (uint32_t)offsetof(VpProgram, words) + made_now.n * 16u;
+    Entry* const e = vp_cache.add(hash, &key, sizeof key, K_VP, bytes, nullptr);
+    memcpy(e->data(), &made_now, bytes);            /* fits: the block is many times the longest program */
+    return e;
+}
+
 void send_program(PassVp& v) {
     const VpProgram* p;
     Entry* e = v.entry && v.changes == vp_cache.changes() ? v.entry : nullptr;
@@ -977,14 +1003,7 @@ void send_program(PassVp& v) {
         gx_stats.vp_hits++;
     } else {
         gx_stats.vp_misses++;
-        VpProgram made_now;
-        const VpStats before = vp_stats;
-        const VpError err = vp_generate(v.key, &made_now, work);
-        if (err) note(N_vp_error, err);
-        if (vp_stats.lights_dropped != before.lights_dropped) note(N_vp_lights, made_now.lights_dropped);
-        const uint32_t bytes = (uint32_t)offsetof(VpProgram, words) + made_now.n * 16u;
-        e = vp_cache.add(v.hash, &v.key, sizeof v.key, K_VP, bytes, nullptr);
-        memcpy(e->data(), &made_now, bytes);        /* fits: the block is many times the longest program */
+        e = make_vp(v.key, v.hash);
     }
     v.entry = e, v.changes = vp_cache.changes();
     p = (const VpProgram*)e->data();
@@ -1730,9 +1749,88 @@ bool draw_setup(uint8_t* mem, uint32_t size) {
     mem += skip;
     work = (VpWork*)mem;
     mem += sizeof(VpWork);
-    tev_cache.init(mem, 48 * 1024 - 16, tev_evicted);
-    vp_cache.init(mem + 48 * 1024 - 16, 40 * 1024, vp_evicted);
+    static_assert(sizeof(VpWork) <= kWork, "kWork");
+    list.init(mem, kListSize);
+    mem += kListSize;
+    tev_cache.init(mem, kTevCache - 16, tev_evicted);
+    vp_cache.init(mem + kTevCache - 16, kVpCache, vp_evicted);
+    early.on = false;
+    list_stage = 1, list_news = false;
+    tev_cache.stage(1), vp_cache.stage(1);
     return true;
+}
+
+/* ---- programs made while a stage loads ---- */
+
+void* gx_list(uint32_t* bytes) {
+    *bytes = list.block() ? list.size() : 0;
+    return list.block();
+}
+uint32_t gx_list_taken() { return list.taken(); }
+void gx_list_seal() { list.seal(), list_news = false; }
+
+bool gx_list_note() {
+    if (!list.block()) return false;
+    tev_cache.each([](Entry* e) { list_note(e); });
+    vp_cache.each([](Entry* e) { list_note(e); });
+    return list_news;
+}
+
+bool gx_list_stage(uint32_t name) {
+    if (!list.block()) return false;
+    const bool news = gx_list_note();
+    if (!++list_stage) list_stage = 1;
+    tev_cache.stage(list_stage), vp_cache.stage(list_stage);
+    list.stage(name);
+    early = {tev_cache.clock(), vp_cache.clock(), true};
+    return news;
+}
+
+bool gx_list_make(unsigned most) {
+    if (!early.on || !hw.drv || !list.block()) return false;
+    draw_flush();
+    /* find_program() works on the state of the last draw */
+    const tev::State raw = made.raw;
+    const uint32_t hash = made.state_hash;
+    const Stats stats = gx_stats;                        /* what drawing itself found and missed */
+    bool tev = false;
+    tev_cache.stage(0), vp_cache.stage(0);
+    while (most) {
+        const ShaderList::Record* const r = list.next();
+        if (!r) {
+            early.on = false;
+            break;
+        }
+        if (r->kind == K_VP) {
+            VpKey key;
+            if (r->key_size != sizeof key) continue;
+            memcpy(&key, r->key(), sizeof key);
+            if (!vp_key_ok(key) || !vp_cache.room_since(early.vp_clock)) continue;
+            const uint32_t at = vp_hash(key);
+            if (vp_cache.find(at, &key, sizeof key, K_VP)) continue;
+            /* long ones, with many lights, can cost a hundred times a usual one: then no more in this picture */
+            const uint32_t n = ((const VpProgram*)make_vp(key, at)->data())->n, more = n * n / 1024;
+            most = more < most ? most - more : 1;
+        } else if (r->kind == K_ALIAS) {
+            if (r->key_size > sizeof made.raw || !tev_cache.room_since(early.tev_clock)) continue;
+            memset(&made.raw, 0, sizeof made.raw);
+            memcpy(&made.raw, r->key(), r->key_size);
+            if (made.raw.nstages > tev::kMaxStages || tev::state_size(made.raw) != r->key_size) continue;
+            const uint32_t misses = gx_stats.tev_misses;
+            tev = true;
+            find_program();
+            if (gx_stats.tev_misses == misses) continue;
+        } else {
+            continue;
+        }
+        gx_stats.made_early++;
+        most--;
+    }
+    made.raw = raw, made.state_hash = hash;
+    if (tev && program) program = find_program();        /* the cache may have moved it */
+    gx_stats.tev_hits = stats.tev_hits, gx_stats.tev_misses = stats.tev_misses;
+    tev_cache.stage(list_stage), vp_cache.stage(list_stage);
+    return early.on;
 }
 
 void gx_set_census(void (*line)(const char*)) { census = line; }

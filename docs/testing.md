@@ -104,7 +104,10 @@ It is `src/port/autopad.cpp` (the script) and `src/port/autopad_game.cpp` (what 
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped (`movie.py`, `movie.cpp`);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash
-  changes with the processor's speed or with what was in memory at the start, or misses a changed bit. With another build it says `NOT RUN`;
+  changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
+  come on once, or comes and goes. With another build it says `NOT RUN`;
+- in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
+  functions in the stage, or has samples from a place that has no name;
 - a function doesn't return to where it was called from.
 
 The last is checked at every return, in all tests that use this console (`Cpu::Frame` in `xbox/cpu.h`). It finds callbacks with the wrong calling
@@ -121,7 +124,7 @@ stack back from `ebp` before it returns, and the start function of a thread, whi
 - **What the real chip does differently from the names of its registers.** The chip model knows no caches, no tiles' compression and no hang after a
   wrong order of methods. Rounding, the exact place of samples and the choice of mipmaps are as in OpenGL, not measured.
 - **The end of `src/hw/main.cpp`'s start.** The console calls the loading screen, the pack's check, the driver and the game itself, in the same order.
-- Visibility tests, 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
+- 480i, 16:9. A thing that the painter can't draw is a `note` in `pictures.txt`.
 
 ## State hash
 
@@ -227,6 +230,9 @@ Tests without a console: `python3 tests/crash/test_crash.py`. Threads: `python3 
   that one program with `--driver-mode=gcc -lstdc++ -lm`. The runner's clang is version 18: options of newer ones may do nothing there.
 - **`calloc` and `delete[]`.** Only Linux's address sanitizer complains when memory from one is given back with the other. A test whose game
   heaps are `calloc` sets `alloc_dealloc_mismatch=0`, or brings its own `operator delete`.
+- **A copy of nothing.** Linux's `memcpy`, `memmove`, `memset` and `memcmp` may never get a null pointer, not even with 0 bytes, and the
+  sanitizer stops there. An empty `std::vector` gives one: use `std::copy`. To see it on a Mac, declare the four again with
+  `__attribute__((nonnull))` in a header, and add it with `-include` through `CXX=`.
 - **Wider numbers.** `std::mt19937` gives an `unsigned long` of 64 bits on Linux. In a list of `u32`, as in `call("...", {...})`, that
   doesn't compile: write `u32(dice() % 20)`.
 - **Dividing whole numbers by 0.** ARM goes on with 0, x86 stops on Linux. The Wii goes on, and so does the game's code on the console, but not ours
