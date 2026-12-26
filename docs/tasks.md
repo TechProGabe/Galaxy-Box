@@ -17,7 +17,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **D01** | `tools/petari.py` sync, export and check, cloning from the shared cache | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
+| ☑ | **D01** | `tools/petari.py` sync, export and check, cloning from the shared cache | `tools/petari.py` | - | Clean round trip on an empty and a real patch |
 | ☐ | **D02** | Header shims 1 to 7 from [toolchain.md](toolchain.md), built with RXDK clang | `port/patches/{include,libs}/`, `include/gxb/compat.h` | D01, F01 | All files in `Game`, `JSystem` and `nw4r` parse, or are listed with a reason |
 | ☐ | **D03** | Shift-JIS string literals at build time | `tools/sjis.py` | D02 | A test shows byte-identical strings to a Shift-JIS compiler |
 | ☐ | **D04** | Plain C for all PowerPC assembly: math, animation, matrices | `port/patches/**/{MathUtil,JMath,J3D*}*`, `src/math/` | D02 | Host tests against reference math, including zero and denormal input |

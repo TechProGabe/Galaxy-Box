@@ -25,6 +25,7 @@ keys.*
 /build*/
 /dist/
 target/
+__pycache__/
 *.xbe
 *.o
 *.map
