@@ -102,6 +102,7 @@ that no line explains. `src/host/` is skipped.
 
 - One line per id. Blocks with the same id are added up. `peak` is the highest `used` since boot. `xbe` is logged too, with the image size in
   all three. `kernel`, groups and `static` lines are not
+- `(128MB)` after the scene's name means that the 64 MB hold failed (see below)
 - `id=free` comes last and ends the report. It is the whole machine: 64 MB, bytes in use now, most ever in use
 - `change` counts scene changes since boot. `kept` is what is still in use after the old scene is freed and before the new one loads
 
@@ -113,13 +114,77 @@ never seen, and pools that used less than half their budget.
 
 ## How it is held
 
-- One block of physically contiguous memory is taken at boot for all GPU-visible data. Textures and vertex
-  buffers are loaded straight into it and used in place. The game's `Napa` and `GDDR3` heaps both live in it.
-  S03 must first settle which cache mode lets the CPU build matrices quickly without the GPU reading stale data.
-- `JKRHeap` stays the game's allocator, with new sizes. Its solid heaps free a whole scene at once, which is
-  what we want.
-- No heap growth, no page file by default. Prime-X's swap file is a last resort (M08).
-- `gxb_mem_report()` logs every heap's size, use and peak at each scene change. Test builds draw it on screen.
+`include/gxb/mem.h` is the only way to get memory. `src/hw/mem.cpp` asks the kernel, `src/host/pools.cpp` asks Linux, and
+`src/sdk/mem/` keeps the books for both, so a pool that is too small fails on the PC as well.
+
+```cpp
+void* streams = gxb_mem_take("audio", "streams", GXB_POOL("audio", 256 * 1024), 0, GXB_MEM_CACHED);  // for GPU or sound
+void* index = gxb_mem_take_pages("files", "index", GXB_POOL("files", 64 * 1024), GXB_MEM_CACHED);    // CPU only, scattered pages
+gxb_mem_note("push", "push buffer", 512 * 1024);                                                    // a library took it
+```
+
+They never return null. Over budget, or no memory left, logs one line, writes it on the screen with the CPU, and ends in `gxb_fatal()`, so
+there is a crash report with the stack and every line's peak too, and the reset buttons work:
+`out of memory: pool audio, asked 262144 bytes, 0 of 5242880 free, for streams, scene AstroGalaxy`. A budget covers the line and
+the lines inside it. The sizes come from the ledger through `src/sdk/mem/budgets.inc`; after changing the ledger run
+`python3 tests/mem/test_mem.py --write-budgets`. A test fails when it is out of date.
+
+**64 MB on a 128 MB console.** `gxb_mem_hold()` runs before anything allocates and takes every page above 64 MB, in blocks of 4 MB
+down to 4 KB: right after the log and the watchdog, before the code repair, the pads and Direct3D. From then on the kernel and Direct3D can only get the lower half too. Pages above 64 MB that the kernel already uses can't
+be taken; for each one, a page below is taken instead, so what is free is what a 64 MB console would have free. If the BIOS already
+keeps to the XBE's 64 MB flag, there is nothing to do. If more than 16 MB above is in use, or a page can't be had, the hold has
+failed: that is logged, the program goes on, the screen says 128 MB, and every `[mem]` report line has `(128MB)` after the scene's name.
+Our own contiguous blocks are always below 64 MB, even then.
+
+**The game's memory.** The Wii has two regions. Here both are parts of one contiguous block, or of two if there is no piece that
+big. The sizes are estimates to start with; M02 to M04 set them from measured peaks.
+
+| region | ledger line | bytes | on the Wii | set in |
+|---|---|---|---|---|
+| MEM1 | `system.game_heap` | 262,144 | 262,144 | `HeapMemoryWatcher::createHeaps` |
+| MEM1 | `audio.heap` | 1,966,080 | 1,966,080 | same |
+| MEM1 | `stationed.napa` | 4,587,520 | 9,437,184 | same |
+| MEM1 | `scene.napa` | 6,291,456 | the rest | the rest of the region |
+| MEM2 | `audio.aram` | 3,276,800 | 14,680,064 | `GXB_MEM_ARAM_BYTES`: `HeapMemoryWatcher::createRootHeap`, `AudParams.cpp`, `GameSystem.cpp` |
+| MEM2 | `stationed.gddr` | 10,092,544 | 20,971,520 | `createHeaps` |
+| MEM2 | `scene.files` | 14,680,064 | 17,040,384 | `createFileCacheHeapOnGameHeap`, whose argument no longer counts |
+| MEM2 | `scene.gddr` | 3,293,184 | the rest | the rest of the region |
+| | **MEM1 + MEM2** | 13,107,200 + 31,342,592 = **44,449,792** | | |
+
+The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Remote library is the game's system heap, since ours
+asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at
+once, which is what we want. No heap grows, and there is no page file; Prime-X's swap file is a last resort (M08).
+
+**Addresses.** Contiguous memory is at `0x80000000` plus its physical address, as on the Wii, so every pointer into the game's heaps has
+its top bit set. Pointers to statics and to `gxb_mem_take_pages()` don't, and the GPU can't read those. `gxb_gpu_address()` gives what the
+GPU is told; `OSCachedToPhysical()` and its three relatives are defined with it. `nonmatching.md` lists the code that relies on this.
+
+### Cache modes
+
+The game writes through the CPU's cache and calls `DCStoreRange()` or `DCFlushRange()` about 150 times. The Pentium III can't write
+back a range, only everything (`wbinvd`). So those calls only make a mark, and `gxb_mem_gpu_sync()` writes back if there is one. The renderer calls it before
+the commands that make the GPU read the game's memory. Before the kick is too late: Direct3D also kicks by itself when 32 KB are waiting. `DCInvalidateRange()` does nothing: the disc and the sound chip are expected to go
+through the CPU's caches. What the GPU wrote is read through `gxb_gpu_combined()`, a second, write-combined view of all memory. The locked
+cache has no memory behind it, since no code of the game uses its address.
+
+This is the careful choice, **not yet measured on a console**. Whether the GPU sees the CPU's cache by itself is not documented: RXDK's own
+source says both. The test for it is `GXB_CACHE_TEST=1 python3 tools/build.py`; `first-boot.md` has the steps. It logs:
+
+```
+[cache] mode=cached,wbinvd matrices_us=? fill_256k_us=? texture_bad=? copy_bad=? vertex_bad=?
+[cache] readback of 262144 pixels: cached_bad=? combined_bad=? cached_after_wbinvd_bad=?
+```
+
+`matrices_us` is the time to build 1,024 matrices and make them visible to the GPU, `fill_256k_us` the same for 256 KB of plain writes. The
+`bad` numbers count wrong pixels when the GPU reads what was just written as a texture, in a copy, and as vertices.
+
+| result | then |
+|---|---|
+| `combined` has any `bad` | the test or the fence is wrong. Decide nothing |
+| `cached,nothing` has `bad` above 0 | the GPU doesn't see the cache: keep `gxb_mem_gpu_sync()` as it is |
+| `cached,nothing` is 0 everywhere, on every console tried | the write-back in `gxb_mem_gpu_sync()` can go |
+| `combined` or `combined,movntps` has the lowest `matrices_us` | per-frame matrices and vertices go in `GXB_MEM_COMBINED` memory |
+| readback `cached_bad` is 0 | the CPU may read screen copies through the cache |
 
 ## Levers, in the order to pull them
 

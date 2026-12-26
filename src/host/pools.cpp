@@ -1,92 +1,99 @@
-// Memory: about 6 KB of tables. The blocks themselves come from Linux, so AddressSanitizer sees reads past their end.
-#include "host/host.h"
+// The host's side of include/gxb/mem.h: memory from Linux, with the budgets and the bookkeeping of the console's build.
+//
+// Blocks come from the C library one by one, so AddressSanitizer sees reads past their end. The game's arenas are mapped at
+// 0x80000000, where the console has contiguous memory, so pointers into the game's heaps have the same top bit here.
+#include "gxb/mem.h"
 
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 
-namespace gxb::host {
+#include "host/host.h"
+#include "sdk/mem/backend.h"
+
 namespace {
 
-constexpr uint32_t kPage = 4096;
+// Recursive, as on the console.
+pthread_mutex_t mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 
-struct Line {
-    const char* id;
-    const char* kind;
-    uint32_t budget;
-    int parent;
-};
-
-const Line kLines[] = {
-#define GXB_HOST_BUDGET(id, kind, bytes, parent) {id, kind, bytes, parent},
-#include "gxb_host_budgets.inc"
-#undef GXB_HOST_BUDGET
-};
-constexpr int kLineCount = sizeof kLines / sizeof kLines[0];
-
-struct Block {
+struct Mapping {
     void* at;
-    uint32_t bytes;  // whole pages
-    int line;
+    uint32_t bytes;
 };
+Mapping arenas[2];
+uint32_t next_arena = GXB_MEM_CACHED_BASE;
 
-uint32_t used[kLineCount];
-Block blocks[256];
-
-int find(const char* id) {
-    for (int i = 0; i < kLineCount; ++i) {
-        if (strcmp(kLines[i].id, id) == 0) return i;
+void* take_arena(uint32_t bytes) {
+    for (Mapping& arena : arenas) {
+        if (arena.at) continue;
+        void* want = reinterpret_cast<void*>(next_arena);
+        void* at = mmap(want, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        if (at == MAP_FAILED) return nullptr;
+        if (at != want) {  // a kernel older than 4.17 takes the address as a wish
+            munmap(at, bytes);
+            return nullptr;
+        }
+        arena = {at, bytes};
+        next_arena += bytes;
+        return at;
     }
-    log_line("pool %s is not in port/ledger.toml", id);
-    quit(kFailed);
+    return nullptr;
 }
 
 }  // namespace
 
-void* pool_take(const char* id, uint32_t bytes) {
-    int line = find(id);
-    if (strcmp(kLines[line].kind, "pool") != 0) {
-        log_line("pool %s: its kind in port/ledger.toml is %s, so nothing can be taken from it", id, kLines[line].kind);
-        quit(kFailed);
+extern "C" {
+
+void gxb_mem_show(void (*)(const char*)) {}
+uint32_t gxb_mem_hold(void) { return 64; }
+
+void* gxb_mem_backend_take(int kind, uint32_t bytes, uint32_t align, int) {
+    void* at = nullptr;
+    if (kind == GXB_BLOCK_ARENA) {
+        at = take_arena(bytes);
+        if (!at) return nullptr;
+    } else if (posix_memalign(&at, align, bytes ? bytes : 1) != 0) {
+        return nullptr;
     }
-    uint32_t whole = (bytes + kPage - 1) / kPage * kPage;
-    for (int i = line; i >= 0; i = kLines[i].parent) {
-        uint32_t left = kLines[i].budget - used[i];
-        if (bytes > left || whole > left) {  // both: rounding a huge size up gives 0
-            log_line("out of memory: pool %s, asked %u bytes, %u of %u free", kLines[i].id, bytes, left, kLines[i].budget);
-            quit(kOutOfMemory);
-        }
-    }
-    for (Block& block : blocks) {
-        if (block.at) continue;
-        // The size asked for, not the whole pages, so AddressSanitizer catches the first byte too many.
-        void* at = nullptr;
-        if (posix_memalign(&at, kPage, bytes ? bytes : 1) != 0) {
-            log_line("pool %s: Linux has no %u bytes left", id, bytes);
-            quit(kFailed);
-        }
-        memset(at, 0xCD, bytes);
-        block = {at, whole, line};
-        for (int i = line; i >= 0; i = kLines[i].parent) used[i] += whole;
-        return at;
-    }
-    log_line("pool %s: more than %u blocks in use", id, static_cast<unsigned>(sizeof blocks / sizeof blocks[0]));
-    quit(kFailed);
+    memset(at, 0xCD, bytes);
+    return at;
 }
 
-void pool_give(void* at) {
-    if (!at) return;
-    for (Block& block : blocks) {
-        if (block.at != at) continue;
-        for (int i = block.line; i >= 0; i = kLines[i].parent) used[i] -= block.bytes;
-        block.at = nullptr;
-        free(at);
+void gxb_mem_backend_give(int kind, void* block) {
+    if (kind != GXB_BLOCK_ARENA) {
+        free(block);
         return;
     }
-    log_line("pool_give: %p is not a block in use", at);
-    quit(kFailed);
+    for (Mapping& arena : arenas) {
+        if (arena.at != block) continue;
+        munmap(arena.at, arena.bytes);
+        arena.at = nullptr;
+    }
 }
 
-uint32_t pool_used(const char* id) { return used[find(id)]; }
-uint32_t pool_budget(const char* id) { return kLines[find(id)].budget; }
+uint32_t gxb_mem_backend_in_use(void) { return 0; }  // Linux's figure would mean nothing: the ledger's lines are added up
+uint32_t gxb_mem_backend_image(void) { return 0; }
+int gxb_mem_backend_held(void) { return 1; }
+
+void gxb_mem_backend_lock(void) { pthread_mutex_lock(&mutex); }
+void gxb_mem_backend_unlock(void) { pthread_mutex_unlock(&mutex); }
+
+void gxb_mem_backend_write_back(void) {}
+void gxb_mem_backend_fence(void) {}
+
+void gxb_mem_backend_log(const char* line) { gxb::host::log_line("%s", line); }
+[[noreturn]] void gxb_mem_backend_stop(const char*, int out_of_memory) {
+    gxb::host::quit(out_of_memory ? gxb::host::kOutOfMemory : gxb::host::kFailed);
+}
+
+}  // extern "C"
+
+namespace gxb::host {
+
+void* pool_take(const char* id, uint32_t bytes) { return gxb_mem_take(id, "host", bytes, 0, GXB_MEM_CACHED); }
+void pool_give(void* at) { gxb_mem_give(at); }
+uint32_t pool_used(const char* id) { return gxb_mem_used(id); }
+uint32_t pool_budget(const char* id) { return gxb_mem_budget(id); }
 
 }  // namespace gxb::host

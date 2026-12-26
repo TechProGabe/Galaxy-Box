@@ -18,6 +18,7 @@ typedef void* PIMAGE_TLS_DIRECTORY_32;  // the SDK's next header uses this name 
 #include <xboxkrnl/winnt/xbe.h>
 
 #include "gxb/log.h"
+#include "gxb/mem.h"
 #include "gxb/report.h"
 #include "gxb/watchdog.h"
 #include "gxb_build_id.h"
@@ -278,6 +279,7 @@ void say_memory() {
     if (MmQueryStatistics(&stats) < 0) return;
     say("[memory] %lu KB total, %lu KB free, stacks %lu KB, pool %lu KB, cache %lu KB", stats.TotalPhysicalPages * 4,
         stats.AvailablePages * 4, stats.StackPagesCommitted * 4, stats.PoolPagesCommitted * 4, stats.CachePagesCommitted * 4);
+    gxb_mem_crash_lines(say);
 }
 
 uint32_t crash_headline(char* out, uint32_t room) {

@@ -55,9 +55,9 @@ what = "Names and settings of the player's animations, constant data of the game
 id = "system"
 owner = "S04"
 kind = "group"
-budget_kib = 1520  # 16 went to video
+budget_kib = 1376  # 16 went to video, 144 to the scene
 basis = "estimate"
-what = "Thread stacks, small system heap, HOME replacement"
+what = "Thread stacks, small system heap"
 
 [[line]]
 id = "system.stack_main"
@@ -82,6 +82,14 @@ kind = "stack"
 budget_kib = 16
 basis = "estimate"
 what = "Watchdog. Also writes crash and hang reports"
+
+[[line]]
+id = "system.game_heap"
+owner = "M02"
+kind = "pool"
+budget_kib = 256
+basis = "estimate"
+what = "The game's system heap, in MEM1. As on the Wii"
 
 [[line]]
 id = "video"
@@ -124,6 +132,22 @@ basis = "estimate"
 what = "Sound samples and streams"
 
 [[line]]
+id = "audio.heap"
+owner = "A04"
+kind = "pool"
+budget_kib = 1920
+basis = "estimate"
+what = "The game's sound system heap, in MEM1. As on the Wii"
+
+[[line]]
+id = "audio.aram"
+owner = "A04"
+kind = "pool"
+budget_kib = 3200  # GXB_MEM_ARAM_BYTES in gxb/mem.h says the same
+basis = "estimate"
+what = "Sound samples, the start of MEM2. The Wii has 14336"
+
+[[line]]
 id = "files"
 owner = "S05"
 kind = "pool"
@@ -140,12 +164,52 @@ basis = "estimate"
 what = "Always-loaded data"
 
 [[line]]
+id = "stationed.napa"
+owner = "M03"
+kind = "pool"
+budget_kib = 4480
+basis = "estimate"
+what = "Its part in MEM1. The Wii has 9216"
+
+[[line]]
+id = "stationed.gddr"
+owner = "M03"
+kind = "pool"
+budget_kib = 9856
+basis = "estimate"
+what = "Its part in MEM2. The Wii has 20480"
+
+[[line]]
 id = "scene"
 owner = "M07"
 kind = "pool"
-budget_kib = 23552
+budget_kib = 23696  # 144 of it were for the HOME menu and the Remote library
 basis = "estimate"
 what = "Current scene"
+
+[[line]]
+id = "scene.napa"
+owner = "M02"
+kind = "pool"
+budget_kib = 6144
+basis = "estimate"
+what = "The scene's heap in MEM1"
+
+[[line]]
+id = "scene.files"
+owner = "M02"
+kind = "pool"
+budget_kib = 14336
+basis = "estimate"
+what = "Archives of the scene, in MEM2. The Wii has 16641"
+
+[[line]]
+id = "scene.gddr"
+owner = "M02"
+kind = "pool"
+budget_kib = 3216
+basis = "estimate"
+what = "The scene's heap in MEM2"
 
 [[line]]
 id = "free"

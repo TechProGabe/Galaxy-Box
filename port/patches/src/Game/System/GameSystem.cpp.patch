@@ -13,3 +13,12 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      OSInitFastCast();
      DVDInit();
      VIInit();
+@@ -77,7 +81,7 @@ GameSystem::GameSystem()
+ }
+ 
+ void GameSystem::init() {
+-    JKRAram::create(0xE00000, 0xFFFFFFFF, 8, 7, 3);
++    JKRAram::create(GXB_MEM_ARAM_BYTES, 0xFFFFFFFF, 8, 7, 3);
+     mObjHolder = new GameSystemObjHolder();
+     mFontHolder = new GameSystemFontHolder();
+     mFontHolder->createFontFromEmbeddedData();

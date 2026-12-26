@@ -1,0 +1,225 @@
+// The game's own heaps on our arenas: Petari's JKRHeap, JKRExpHeap, JKRSolidHeap and HeapMemoryWatcher, patched as in the
+// XBE, with the parts of the game and the SDK that they call replaced by the few lines below.
+#include <Game/System/HeapMemoryWatcher.hpp>
+#include <Game/Util/MemoryUtil.hpp>
+#include <Game/Util/SceneUtil.hpp>
+#include <JSystem/JAudio2/JASHeapCtrl.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <JSystem/JKernel/JKRSolidHeap.hpp>
+#include <JSystem/JUtility/JUTConsole.hpp>
+#include <JSystem/JUtility/JUTException.hpp>
+#include <revolution.h>
+
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "gxb/mem.h"
+
+// --- what stands in for the rest of the program ---
+extern "C" void _exit(int);
+
+namespace gxb::host {
+void log_line(const char* format, ...) {
+    char line[256];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof line, format, args);
+    va_end(args);
+    printf("%s\n", line);
+}
+[[noreturn]] void quit(int code) {
+    fflush(nullptr);
+    _exit(code);
+    __builtin_trap();
+}
+}  // namespace gxb::host
+
+using gxb::host::log_line;
+using gxb::host::quit;
+
+extern "C" {
+void OSInitMutex(OSMutex*) {}
+void OSLockMutex(OSMutex*) {}
+void OSUnlockMutex(OSMutex*) {}
+void OSReport(const char*, ...) {}
+void OSPanic(const char*, int, const char*, ...) { quit(1); }
+void JUTWarningConsole_f_va(const char*, va_list) {}
+void JUTReportConsole_f(const char*, ...) {}
+void JUTReportConsole(const char*) {}
+}
+void JUTException::panic_f(const char* file, int line, const char* text, ...) {
+    log_line("panic: %s:%d: %s", file, line, text);
+    quit(1);
+}
+
+JASGenericMemPool::JASGenericMemPool() {}  // for a static object in Overwrite.cpp
+
+namespace MR {
+const char* getCurrentStageName() { return "TestGalaxy"; }
+bool isEqualCurrentHeap(JKRHeap* heap) { return heap == JKRHeap::sCurrentHeap; }
+void becomeCurrentHeap(JKRHeap* heap) { heap->becomeCurrentHeap(); }
+void adjustHeapSize(JKRExpHeap* heap, const char*) { heap->adjustSize(); }
+CurrentHeapRestorer::CurrentHeapRestorer(JKRHeap* heap) : _0(JKRHeap::sCurrentHeap) { heap->becomeCurrentHeap(); }
+CurrentHeapRestorer::~CurrentHeapRestorer() { _0->becomeCurrentHeap(); }
+}  // namespace MR
+
+// --- tests ---
+namespace {
+
+int failures;
+#define CHECK(what)                                               \
+    do {                                                          \
+        if (!(what)) {                                            \
+            ++failures;                                           \
+            log_line("FAIL heaps_test.cpp:%d: %s", __LINE__, #what); \
+        }                                                         \
+    } while (0)
+
+u32 random_state = 12345;
+u32 below(u32 n) {
+    random_state = random_state * 1664525u + 1013904223u;
+    return (random_state >> 8) % n;
+}
+
+struct Block {
+    u8* at;
+    u32 bytes;
+    u8 fill;
+};
+
+bool intact(const Block& block) {
+    for (u32 i = 0; i < block.bytes; ++i) {
+        if (block.at[i] != block.fill) return false;
+    }
+    return true;
+}
+
+// Random blocks, checked against a list of them: aligned, inside the heap, never the same memory twice.
+void test_exp_heap(JKRExpHeap* heap) {
+    static Block blocks[400];
+    int count = 0;
+    CHECK(heap->isEmpty());
+    const s32 all = heap->getTotalFreeSize();
+    CHECK(all == heap->getFreeSize());
+    for (int step = 0; step < 20000; ++step) {
+        if (count < 400 && below(100) < 54) {
+            u32 bytes = 4 + below(below(10) ? 3000 : 60000);
+            int align = 4 << below(6);
+            if (static_cast<u32>(heap->getFreeSize()) < bytes + 256) continue;  // it would stop the program
+            u8* at = static_cast<u8*>(heap->alloc(bytes, below(3) ? align : -align));
+            CHECK(at && reinterpret_cast<u32>(at) % align == 0);
+            CHECK(at >= heap->getStart() && at + bytes <= heap->getEnd());
+            blocks[count] = {at, bytes, static_cast<u8>(step)};
+            memset(at, blocks[count++].fill, bytes);
+        } else if (count) {
+            int which = below(count);
+            CHECK(intact(blocks[which]));
+            heap->free(blocks[which].at);
+            blocks[which] = blocks[--count];
+        }
+        if (step % 500 == 0) CHECK(heap->check());
+    }
+    while (count) {
+        CHECK(intact(blocks[--count]));
+        heap->free(blocks[count].at);
+    }
+    CHECK(heap->isEmpty() && heap->check());
+    CHECK(heap->getTotalFreeSize() == all && heap->getFreeSize() == all);  // one piece again
+    log_line("exp heap: %ld bytes, all back in one piece", static_cast<long>(all));
+}
+
+void test_solid_heap(JKRSolidHeap* heap) {
+    static Block blocks[300];
+    const s32 all = heap->getFreeSize();
+    s32 taken = 0;
+    for (int i = 0; i < 300; ++i) {
+        u32 bytes = 4 + below(4000);
+        int align = 4 << below(6);
+        u8* at = static_cast<u8*>(heap->alloc(bytes, below(2) ? align : -align));
+        CHECK(at && reinterpret_cast<u32>(at) % align == 0);
+        CHECK(at >= heap->getStart() && at + bytes <= heap->getEnd());
+        blocks[i] = {at, bytes, static_cast<u8>(i)};
+        memset(at, blocks[i].fill, bytes);
+        taken += bytes;
+    }
+    bool good = true;
+    for (const Block& block : blocks) good &= intact(block);
+    CHECK(good && heap->check());
+    CHECK(all - heap->getFreeSize() >= taken);
+    heap->freeTail();
+    CHECK(heap->check());
+    heap->freeAll();
+    CHECK(heap->getFreeSize() == all);
+    log_line("solid heap: %ld bytes", static_cast<long>(all));
+}
+
+bool inside(const JKRHeap* heap, int arena) {
+    void* low;
+    void* high;
+    gxb_mem_arena(arena, &low, &high);
+    return heap->getStart() >= low && heap->getEnd() <= high;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const bool full = argc > 1 && !strcmp(argv[1], "full");
+    HeapMemoryWatcher::createRootHeap();
+    HeapMemoryWatcher* watcher = new HeapMemoryWatcher();
+    CHECK(OSGetArenaLo() == OSGetArenaHi());  // the root heap took all of MEM1
+    CHECK(JKRHeap::getAltAramStartAdr() == reinterpret_cast<u32>(OSGetMEM2ArenaLo()));
+    CHECK(OSCachedToPhysical(watcher) < 0x04000000);
+    CHECK(OSPhysicalToCached(OSCachedToPhysical(watcher)) == watcher);
+
+    watcher->createFileCacheHeapOnGameHeap(0x1040400);
+    watcher->createSceneHeapOnGameHeap();
+    struct {
+        JKRHeap* heap;
+        const char* id;
+        int arena;
+    } const heaps[] = {
+        {JKRHeap::sSystemHeap, "system.game_heap", GXB_MEM1}, {watcher->mAudSystemHeap, "audio.heap", GXB_MEM1},
+        {watcher->mStationedHeapNapa, "stationed.napa", GXB_MEM1}, {watcher->mSceneHeapNapa, "scene.napa", GXB_MEM1},
+        {watcher->mStationedHeapGDDR, "stationed.gddr", GXB_MEM2}, {watcher->mFileCacheHeap, "scene.files", GXB_MEM2},
+        {watcher->mSceneHeapGDDR, "scene.gddr", GXB_MEM2},
+    };
+    for (const auto& one : heaps) {
+        CHECK(one.heap);
+        CHECK(inside(one.heap, one.arena));
+        CHECK((reinterpret_cast<u32>(one.heap) & 0x80000000) != 0);
+        // Nearly all of its budget: the rest is headers, and the last heap of each arena pays for everyone's.
+        u32 budget = gxb_mem_budget(one.id);
+        CHECK(one.heap->mSize <= budget && one.heap->mSize + 2048 > budget);
+        for (const auto& other : heaps) {
+            CHECK(&one == &other || one.heap->getEnd() <= other.heap->getStart() || other.heap->getEnd() <= one.heap->getStart());
+        }
+    }
+
+    if (full) {
+        for (;;) watcher->mSceneHeapNapa->alloc(100000, 32);
+    }
+    test_exp_heap(watcher->mStationedHeapNapa);
+    test_exp_heap(watcher->mStationedHeapGDDR);
+    test_solid_heap(watcher->mSceneHeapNapa);
+    test_solid_heap(static_cast<JKRSolidHeap*>(watcher->mSceneHeapGDDR));
+
+    // Scene after scene, alternating as the game does between keeping its archives and not.
+    void* first = nullptr;
+    for (int scene = 0; scene < 40; ++scene) {
+        void* block = watcher->mSceneHeapNapa->alloc(50000 + below(50000), 32);
+        if (!first) first = block;
+        CHECK(block == first);
+        watcher->mSceneHeapGDDR->alloc(70000, -32);
+        if (scene % 2) {
+            watcher->destroyGameHeap();
+            watcher->createFileCacheHeapOnGameHeap(0x1040400);
+        } else {
+            watcher->destroySceneHeap();
+        }
+        watcher->createSceneHeapOnGameHeap();
+    }
+    log_line("game heaps: %s", failures ? "FAILED" : "ok");
+    quit(failures ? 1 : 0);
+}
