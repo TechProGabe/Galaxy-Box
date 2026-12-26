@@ -2,6 +2,7 @@
 //!
 //! All of them serve Wii features that the port removes (card D09). Whoever goes over a disc asks [`find`] before
 //! [`convert`](super::convert), and counts and names what it skips in its report: nothing is left out silently.
+//! `convert` refuses a listed file, so a caller that forgets to ask fails instead of packing it.
 //! A file that isn't listed here and has no converter stays an error. The disc's update partition needs no entry:
 //! only the game partition is ever read.
 //!

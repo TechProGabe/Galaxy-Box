@@ -285,7 +285,8 @@ needs no change gets a `CopyAsIs` line there, with the reason. Two converters cl
 ### Skipped files
 
 Some files serve only Wii features that the port removes (card D09): the HOME menu, Mii faces and the Wii Menu banner. They are listed, each with its reason, in
-`prep/core/src/conv/skip.rs`. Whoever goes over a disc asks `conv::skip::find` before converting, and counts and names what it skips. Nothing else is left out:
+`prep/core/src/conv/skip.rs`. Whoever goes over a disc asks `conv::skip::find` before converting, and counts and names what it skips:
+`gxprep pack` and `census`, the page on its last screen, and `gxfixture`. `conv::convert` refuses a listed file. `pack --raw` stores everything. Nothing else is left out:
 a file that isn't on the list and has no converter is an error. The update partition is never read.
 
 ### Archives

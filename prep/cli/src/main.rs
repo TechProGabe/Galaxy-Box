@@ -157,13 +157,22 @@ fn run(command: Command) -> Result<bool, Error> {
     match command {
         Command::Help => out.write_all(USAGE.as_bytes())?,
         Command::Pack(options) => {
-            let s = pack::run(&options)?;
+            let pack::Packed {
+                summary: s,
+                skipped,
+            } = pack::run(&options)?;
             writeln!(out, "root {}", hex(&s.root))?;
             writeln!(
                 out,
                 "{} files, {} parts, {} bytes",
                 s.files, s.parts, s.bytes
             )?;
+            if !skipped.is_empty() {
+                writeln!(out, "{} files left out on purpose:", skipped.len())?;
+                for (path, why) in skipped {
+                    writeln!(out, "  {path}: {why}")?;
+                }
+            }
         }
         Command::Check(options) => dump::check(&options, &mut out)?,
         Command::Manifest(options, to) => dump::manifest(&options, &to, &mut out)?,

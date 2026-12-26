@@ -1,14 +1,15 @@
 //! `gxprep census`: checks a dump, then counts what is on it. The report holds numbers and file names only; see
 //! `gxprep_core::census`.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, IsTerminal, Read, Seek, SeekFrom, Write};
+use std::fs::{self, OpenOptions};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use gxprep_core::census::{Census, Checked};
-use gxprep_core::disc::{validate, Folder, Found, Input, Key, ReadAt, Target};
+use gxprep_core::disc::{validate, Found, Target};
 use gxprep_core::pack::SceneList;
 
+use crate::dump::{open, read_key};
 use crate::Error;
 
 #[derive(Default)]
@@ -108,65 +109,5 @@ impl Percent {
         if self.0.take().is_some() {
             eprint!("\r             \r");
         }
-    }
-}
-
-fn read_key(path: &Path) -> Result<Key, Error> {
-    let failed = |e: io::Error| format!("{}: {e}", path.display());
-    let mut contents = Vec::new();
-    let file = File::open(path).map_err(failed)?;
-    file.take(4096).read_to_end(&mut contents).map_err(failed)?;
-    Ok(Key::from_file(&contents)?)
-}
-
-fn open(path: &Path) -> Result<Input, Error> {
-    if path.is_dir() {
-        return Ok(Input::Folder(Box::new(DiskFolder(path.to_path_buf()))));
-    }
-    let file = File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(Input::Image(Box::new(DiskFile(file))))
-}
-
-struct DiskFile(File);
-
-impl ReadAt for DiskFile {
-    fn size(&mut self) -> io::Result<u64> {
-        Ok(self.0.metadata()?.len())
-    }
-
-    fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
-        self.0.seek(SeekFrom::Start(offset))?;
-        self.0.read_exact(buf)
-    }
-}
-
-struct DiskFolder(PathBuf);
-
-impl Folder for DiskFolder {
-    fn list(&mut self) -> io::Result<Vec<(String, u64)>> {
-        let mut files = Vec::new();
-        let mut folders = vec![(self.0.clone(), String::new())];
-        while let Some((folder, prefix)) = folders.pop() {
-            for item in fs::read_dir(folder)? {
-                let item = item?;
-                // A name that isn't Unicode isn't from the disc.
-                let Some(name) = item.file_name().to_str().map(|n| format!("{prefix}{n}")) else {
-                    continue;
-                };
-                let kind = item.file_type()?;
-                if kind.is_dir() {
-                    folders.push((item.path(), name + "/"));
-                } else if kind.is_file() {
-                    files.push((name, item.metadata()?.len()));
-                }
-            }
-        }
-        Ok(files)
-    }
-
-    fn read_at(&mut self, path: &str, offset: u64, buf: &mut [u8]) -> io::Result<()> {
-        let mut file = File::open(self.0.join(path))?;
-        file.seek(SeekFrom::Start(offset))?;
-        file.read_exact(buf)
     }
 }

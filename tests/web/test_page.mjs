@@ -46,6 +46,7 @@ function withSmallParts(html) {
 function gxprep(mib) {
   const out = join(work, `pack ${mib}`);
   const said = execFileSync(GXB_PREP, ["pack", "--part-mib", String(mib), disc("files"), out], { encoding: "utf8" });
+  assert.match(said, /^1 files left out on purpose:\r?\n  opening\.bnr: /m);
   const files = readdirSync(out).sort().map((name) => [name, readFileSync(join(out, name))]);
   expected[mib] = { files: Object.fromEntries(files), root: /^root (\w{40})$/m.exec(said)[1] };
 }
@@ -155,6 +156,7 @@ async function build(page) {
   await page.getByRole("button", { name: /build/i }).click();
   await heading(page, "Your game pack is ready");
   assert.equal(await page.locator("#root").textContent(), expected[1].root);
+  assert.equal(await page.locator("#skipped").textContent(), "Left out on purpose, because only the Wii uses them: opening.bnr (1 in all).");
 }
 
 const inputs = {

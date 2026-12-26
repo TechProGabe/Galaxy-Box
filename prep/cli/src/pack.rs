@@ -3,7 +3,7 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-use gxprep_core::conv::{self, ConvertError, Input};
+use gxprep_core::conv::{self, skip, ConvertError, Input};
 use gxprep_core::pack::format::{canonical_path, Kind};
 use gxprep_core::pack::{FileMeta, PackWriter, SceneList, Summary, WriterOptions};
 
@@ -25,7 +25,14 @@ struct Source {
     path: String,
 }
 
-pub fn run(options: &Options) -> Result<Summary, Error> {
+/// What was written, and what was left out on purpose.
+pub struct Packed {
+    pub summary: Summary,
+    /// Path and why, in pack order. Always empty with `--raw`, which stores a folder as it is.
+    pub skipped: Vec<(String, &'static str)>,
+}
+
+pub fn run(options: &Options) -> Result<Packed, Error> {
     let scenes = match &options.scenes {
         Some(p) => {
             let text = fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
@@ -47,6 +54,7 @@ pub fn run(options: &Options) -> Result<Summary, Error> {
     let plan = scenes.plan(&paths)?;
 
     let mut writer = PackWriter::new(FileSink::new(&options.output)?, &options.writer)?;
+    let mut skipped = Vec::new();
     for (scene, i) in plan {
         let source = &sources[i];
         let failed = |e: &dyn std::fmt::Display| format!("{}: {e}", source.file.display());
@@ -59,6 +67,10 @@ pub fn run(options: &Options) -> Result<Summary, Error> {
             };
             let mut file = File::open(&source.file).map_err(|e| failed(&e))?;
             writer.add(&meta, &mut file).map_err(|e| failed(&e))?;
+            continue;
+        }
+        if let Some(s) = skip::find(&source.path) {
+            skipped.push((source.path.clone(), s.reason));
             continue;
         }
         let data = fs::read(&source.file).map_err(|e| failed(&e))?;
@@ -76,7 +88,7 @@ pub fn run(options: &Options) -> Result<Summary, Error> {
     }
     let (summary, sink) = writer.finish()?;
     sink.keep()?;
-    Ok(summary)
+    Ok(Packed { summary, skipped })
 }
 
 fn walk(folder: &Path, prefix: &str, out: &mut Vec<Source>) -> Result<(), Error> {

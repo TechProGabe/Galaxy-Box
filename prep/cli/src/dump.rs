@@ -95,7 +95,7 @@ fn describe(disc: &Disc, report: &Report, out: &mut dyn Write) -> io::Result<()>
     Ok(())
 }
 
-fn read_key(path: &Path) -> Result<Key, Error> {
+pub(crate) fn read_key(path: &Path) -> Result<Key, Error> {
     let failed = |e: io::Error| format!("{}: {e}", path.display());
     let mut contents = Vec::new();
     // Far more than a key, so that a wrong file is refused instead of cut to fit.
@@ -104,7 +104,7 @@ fn read_key(path: &Path) -> Result<Key, Error> {
     Ok(Key::from_file(&contents)?)
 }
 
-fn open(path: &Path) -> Result<Input, Error> {
+pub(crate) fn open(path: &Path) -> Result<Input, Error> {
     let failed = |e: io::Error| format!("{}: {e}", path.display());
     if path.is_dir() {
         return Ok(Input::Folder(Box::new(DiskFolder {

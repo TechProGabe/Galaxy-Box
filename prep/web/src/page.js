@@ -116,11 +116,13 @@ async function build() {
   }
 }
 
-function finish({ files, root, folder, count }) {
+function finish({ files, root, folder, count, skipped }) {
   const toFolder = folder !== undefined;
   $("done-text").textContent = toFolder
     ? `The pack is in the folder ${folder}. Every file in it whose name starts with GALAXY belongs to it.`
     : "One step is left: save each file below. Keep this page open until you have them all.";
+  $("skipped").hidden = !skipped.length;
+  $("skipped").textContent = `Left out on purpose, because only the Wii uses them: ${skipped.join(", ")} (${skipped.length} in all).`;
   $("downloads").replaceChildren();
   if (!toFolder) {
     for (const { name, size: bytes, url } of files) {
