@@ -21,6 +21,9 @@ cpu 3000 500 400 600 5 Walk.bck
 cpu 1000 400 300 600 4 Again.bck
 cpu 2000 1000 900 600 6 TicoComet.kcl
 kcl 360 300 480 240 0 640 520 TicoComet.kcl
+less normals 2000 1880 1600 TicoComet.kcl
+less keys 1000 900 800 Run.bck
+less keys 3000 2000 1000 Walk.bck
 gpu 1000 7 TicoComet.bdl/pixels
 picture 512 8 TicoComet.bdl/pixels
 picture 488 9 TicoComet.bdl/pixels
@@ -53,6 +56,7 @@ class Sums(unittest.TestCase):
         self.assertEqual(t.gpu, 1024)
         self.assertEqual(t.shared["picture"], (2, 1000, 0, 512))    # one is Mario's, which is always there
         self.assertEqual(t.kcl, [360, 300, 480, 240, 0, 640, 520])
+        self.assertEqual(t.less, {"normals": [2016, 1888, 1600], "keys": [4032, 2944, 1824], "columns": [0, 0, 0]})
         self.assertEqual(t.moving, [(5056, 1344, 1056, 1824, 3008, 3, "objectdata/ticocomet.arc")])
         self.assertEqual(stage_parts.Total(parts, {"objectdata/mario.arc"}).shared["picture"], (2, 1024, 512, 512))
 

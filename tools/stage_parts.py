@@ -7,7 +7,8 @@
 
 A stage is what tools/stage_files.py calls "sure", without the files that are always loaded. Sizes are in memory: every file for the CPU
 rounded up to 32 bytes, for the GPU to 128. "lz4", "zlib" and "yaz0" pack each file by itself and leave those that don't get smaller.
-"again" is what is there a second time, in this stage or in the files that are always loaded. SPDX-License-Identifier: GPL-3.0-or-later
+"again" is what is there a second time, in this stage or in the files that are always loaded. "without a loss" is what files would take if
+they repeated less, as prep/core/src/census/less.rs counts it in two ways; it is not in any pack. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
 import sys
@@ -29,6 +30,10 @@ KINDS = {
 }
 KIND_OF = {e: kind for kind, all_ in KINDS.items() for e in all_.split()}
 SHARED = ("picture", "shape", "draw")
+# What less.rs counts: the kind it is about and its two ways
+LESS = {"normals": ("collision", "normals from two parts", "edges from their faces"),
+        "keys": ("joint animations", "times in 1 or 2 bytes", "no zero tangents, equal tracks once"),
+        "columns": ("tables", "equal columns once", "small numbers in small types")}
 
 
 def up(size, to):
@@ -47,7 +52,7 @@ class Parts:
     """The list, by the disc's file: [(kind, size, lz4, zlib, yaz0, number, name)] for the CPU, [(size, number)] for the GPU and each of SHARED."""
 
     def __init__(self, text):
-        self.cpu, self.kcl = defaultdict(list), defaultdict(list)
+        self.cpu, self.kcl, self.less = defaultdict(list), defaultdict(list), defaultdict(list)
         self.gpu = {what: defaultdict(list) for what in ("gpu", *SHARED)}
         path = ""
         for line in text.splitlines():
@@ -60,6 +65,9 @@ class Parts:
                 self.cpu[path].append((kind_of(path, name), size, *(min(size, up(int(p), 32)) for p in packed), int(number), name))
             elif what == "kcl":
                 self.kcl[path].append([int(n) for n in rest.split(" ", 7)[:7]])
+            elif what == "less":
+                about, *sizes, _ = rest.split(" ", 4)
+                self.less[path].append((about, *(up(int(n), 32) for n in sizes)))
             elif what in self.gpu:
                 size, number, _ = rest.split(" ", 2)
                 self.gpu[what][path].append((int(size), int(number)))
@@ -94,6 +102,8 @@ class Total:
             before = {n for p in always for _, n in parts.gpu[what][p]}
             self.shared[what] = (len(items), sum(size for size, _ in items), again(items, ()), again(items, before))
         self.kcl = [sum(k[i] for p in paths for k in parts.kcl[p]) for i in range(7)]
+        less = [row for p in paths for row in parts.less[p]]
+        self.less = {about: [sum(row[i] for row in less if row[0] == about) for i in (1, 2, 3)] for about in LESS}
         # Archives with joint animations: bytes, packed, the largest one, how many
         self.moving = []
         for p in paths:
@@ -112,6 +122,10 @@ class Total:
             print(f"{what + 's':20}{row[0]:>6}{row[1]:>10}{row[2]:>10}{row[3]:>10}", file=out)
         if any(self.kcl):
             print("collision: corners {} (different {}), normals {} (different {}, exact in 16 bits {}), triangles {}, tree {}".format(*self.kcl), file=out)
+        for about, (now, first, second) in self.less.items():
+            if now:
+                kind, a, b = LESS[about]
+                print(f"without a loss, {kind}: {now}, {a} {first}, {b} {second}", file=out)
         if self.moving:
             print("joint animations: bytes, lz4, zlib, yaz0, the largest, how many", file=out)
         for m in self.moving[:12]:
@@ -141,11 +155,13 @@ def main(arguments=None, out=sys.stdout):
     rows.sort(key=lambda r: (-r[0], r[1], r[2]))
     if options.all:
         names = [*KINDS, "rest"]
-        print("stage\tscenario\tcpu\tgpu\t" + "\t".join(f"{k}\t{k} lz4" for k in names) + "\tfiles again\t" + "\t".join(f"{w}s again" for w in SHARED), file=out)
+        print("stage\tscenario\tcpu\tgpu\t" + "\t".join(f"{k}\t{k} lz4" for k in names) + "\tfiles again\t" + "\t".join(f"{w}s again" for w in SHARED) + "\t"
+              + "\t".join(f"{k} less {way}" for k in LESS for way in (0, 1, 2)), file=out)
         for name, number, paths in [("always", 0, always), *(r[1:] for r in rows)]:
             t = Total(parts, paths, always)
             kinds = [str(n) for k in names for n in t.kinds.get(k, [0] * 6)[1:3]]
-            print("\t".join([name, str(number), str(t.cpu[1]), str(t.gpu), *kinds, str(t.cpu[5]), *(str(t.shared[w][3]) for w in SHARED)]), file=out)
+            print("\t".join([name, str(number), str(t.cpu[1]), str(t.gpu), *kinds, str(t.cpu[5]), *(str(t.shared[w][3]) for w in SHARED),
+                             *(str(n) for row in t.less.values() for n in row)]), file=out)
         return 0
     if options.stage:
         rows = [r for r in rows if r[1] == options.stage.lower()]

@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 
+use super::less::{self, Less, Normals};
 use super::{block, le16, le32};
 use crate::conv::tex::record::{Record, MAGIC as TEXTURE_MAGIC, RECORD_SIZE};
 use crate::conv::Output;
@@ -30,6 +31,9 @@ pub(super) struct Parts {
     waiting: Waiting,
     list: String,
     unread: u64,
+    /// Of all files: collision, joint animations, tables. How many, and the sums.
+    pub less: [(usize, Less); 3],
+    pub normals: Normals,
 }
 
 impl Parts {
@@ -65,6 +69,7 @@ impl Parts {
             "cpu {} {lz4} {deflate} {yaz0} {number} {name}",
             o.data.len()
         );
+        self.could_be_less(o, name);
         self.waiting = Waiting {
             path: o.path.clone(),
             pixels: pixels(&o.data),
@@ -92,6 +97,35 @@ impl Parts {
             }
             _ => {}
         }
+    }
+
+    /// Files of the kinds that less.rs counts.
+    fn could_be_less(&mut self, o: &Output, name: &str) {
+        let end = name.to_ascii_lowercase();
+        let (kind, what, found) = match o.kind {
+            Kind::COLLISION if end.ends_with(".kcl") => {
+                let (less, normals) = less::normals(&o.data).unzip();
+                self.normals.add(normals.unwrap_or_default());
+                (0, "normals", less)
+            }
+            Kind::ANIMATION if end.ends_with(".bck") => (1, "keys", less::keys(&o.data)),
+            Kind::TABLE => (2, "columns", less::columns(&o.data)),
+            _ => return,
+        };
+        // Tables without rows and animations without keys have nothing to count
+        let Some(less) = found else {
+            return;
+        };
+        let (count, all) = &mut self.less[kind];
+        *count += 1;
+        all.now += less.now;
+        all.first += less.first;
+        all.second += less.second;
+        let _ = writeln!(
+            self.list,
+            "less {what} {} {} {} {name}",
+            less.now, less.first, less.second
+        );
     }
 
     fn of_the_gpu(&mut self, o: &Output, name: &str) {
@@ -124,6 +158,7 @@ impl Parts {
              # picture, shape (its vertices), draw (its commands): bytes, number, the part they are in\n\
              # kcl: bytes of corners, of different ones, of normals, of different ones, of those that 16 bits hold exactly, of triangles, of\n\
              #      the tree with its lists, name\n\
+             # less: what it is about, bytes, bytes in the first way of census/less.rs, in the second, name\n\
              # {} parts could not be read\n{}",
             self.unread, self.list
         )

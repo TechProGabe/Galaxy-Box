@@ -122,6 +122,62 @@ fn effects(out: &mut String, c: &Census) {
     table(out, &["what", "number"], rows);
 }
 
+/// What less.rs counted.
+fn less(out: &mut String, c: &Census) {
+    let (kinds, n) = (&c.parts.less, &c.parts.normals);
+    if kinds.iter().all(|k| k.0 == 0) {
+        return;
+    }
+    let _ = writeln!(out, "## Less without a loss\n");
+    let _ = writeln!(
+        out,
+        "Counted only, nothing is stored so. Whole files, each time one is on the disc; `tools/stage_parts.py` has the stages.\n"
+    );
+    let ways = [
+        (
+            "collision",
+            "normals from two parts",
+            "edges from their faces",
+        ),
+        (
+            "joint animations",
+            "times in one or two bytes",
+            "no zero tangents, equal tracks once",
+        ),
+        (
+            "tables",
+            "equal columns once",
+            "small numbers in small types",
+        ),
+    ];
+    let rows = kinds.iter().zip(ways).map(|((count, l), (what, a, b))| {
+        let number = |n: usize| n.to_string();
+        vec![
+            what.into(),
+            number(*count),
+            number(l.now),
+            a.into(),
+            number(l.first),
+            b.into(),
+            number(l.second),
+        ]
+    });
+    let head = [
+        "files", "number", "bytes", "first", "bytes", "also", "bytes",
+    ];
+    table(out, &head, rows);
+    let rows = [
+        ("normals", n.all),
+        ("follow from two parts", n.two_parts),
+        ("edges of one face, corrections up to 7 steps", n.edges[0]),
+        ("up to 127", n.edges[1]),
+        ("up to 32767", n.edges[2]),
+        ("edges of several faces", n.of_several),
+    ];
+    let rows = rows.map(|(what, n)| vec![what.into(), n.to_string()]);
+    table(out, &["what", "number"], rows);
+}
+
 /// The waves of each bank, and what the stages need of them.
 fn sounds(out: &mut String, c: &Census) {
     let s = &c.sounds;
@@ -381,6 +437,7 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
     table(out, &["archive", "CPU", "GPU", "both", "of a scene"], rows);
 
     effects(out, c);
+    less(out, c);
 
     let _ = writeln!(out, "## Scenes against memory\n");
     let _ = writeln!(out, "Scenes as in the scene list given to the pack writer. Scene 0 is every file not in the list, not one scene's load.\n");
