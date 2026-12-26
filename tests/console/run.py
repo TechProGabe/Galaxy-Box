@@ -469,7 +469,7 @@ def the_start(s):
 @step("options")
 def options_screen(s):
     """The options screen over the file select."""
-    _, images, _ = s.start()
+    plain, images, _ = s.start()
     count = len(images)
     opened, more, took = s.run(1, until="file-select+3.5", script=OPTIONS)
     s.say(f"the options screen: {len(opened.stills)} pictures of it, {len(opened.pictures)} of the game, in {took:.1f} s")
@@ -484,7 +484,10 @@ def options_screen(s):
     said = [line for line in opened.log if line in ("[options] open", "[settings] saved", "[options] closed")]
     if said != ["[options] open", "[settings] saved", "[options] closed"]:
         s.fail(f"the options screen didn't open, save and close: {said}")
-    other = next((n for n in range(1, count + 1) if images[n] != more.get(n)), None)
+    # From where the logo scene has loaded its files. How many pictures come before that depends on when exactly that is: the loading
+    # screen's, and black ones, which the_start() looks at
+    ours, theirs = (next(p[0] for p in run.pictures if p[1] >= run.points["file-select-loads"]) for run in (plain, opened))
+    other = next((n for n in range(ours, count + 1) if images[n] != more.get(n - ours + theirs)), None)
     if other:
         s.fail(f"after the options screen, picture {other} isn't what it is without")
 
