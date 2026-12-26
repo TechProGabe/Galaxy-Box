@@ -19,6 +19,7 @@ struct Console : Machine {
     u32 blanks = 0, pictures = 0;
     std::function<u32(Script&)> game;  // null: gxbGameMain
     bool in_game = false;
+    u32 music_volume = 100;  // of the settings, in percent
     std::map<std::string, std::vector<u8>> saves;  // the files on E:
 
     std::unique_ptr<Gpu> gpu;                      // with `draws`
@@ -161,6 +162,7 @@ struct Console : Machine {
         s.t.cpu.fcw = 0x027F;  // gxb_float_mode_set
         s.call("gxb_mem_hold");
         s.call("gxb_settings_load()");  // gxb_settings_apply() is inlined into main; the defaults are what everybody starts with
+        if (music_volume != 100) s.call("gxb_volume_set(int, int, int)", {music_volume, 100, 100});
         if (gpu && !(s.call("gxb::video::open(bool)", {1}) & 0xFF)) throw Stopped("no video mode");
         if (has("gxb_autopad_start")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
         if (files.count("prof.txt")) s.call("gxb_prof_start");

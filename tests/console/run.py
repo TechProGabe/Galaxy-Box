@@ -17,6 +17,8 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - the loading screen's music, made here with tools/loading_music.py: only while the files are checked, over the end of the song and on
+    from its start, each side where it belongs, silent before the game begins; and nothing without the file, with a broken one, or at volume 0
   - in the file select, the left stick moves the pointer as the right one does: the same pictures to the byte
   - made-up movies through the game's own classes: movie.py, movie.cpp
   - the game's divisions by 0 go on as on the Wii, in every form of the instruction, and nobody else's do (test_divide.cpp)
@@ -43,6 +45,7 @@ It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py.
 import argparse
 import array
 import hashlib
+import math
 import os
 import re
 import struct
@@ -58,6 +61,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import loading_music  # noqa: E402
 import menus  # noqa: E402
 import movie  # noqa: E402
 import play  # noqa: E402
@@ -467,6 +471,62 @@ def the_start(s):
         s.fail(f"sound: {started} voices, {refused} refused, {stuck} stuck")
 
 
+def tone(sound, side, start, end, hz):
+    """How strong one frequency is in one side of the sound, 0 to 32768."""
+    rate, data = sound
+    samples = array.array("h", data[int(start * rate) * 4:int(end * rate) * 4])[side::2]
+    turn = [2 * math.pi * hz * i / rate for i in range(len(samples))]
+    return 2 * math.hypot(sum(s * math.cos(t) for s, t in zip(samples, turn)), sum(s * math.sin(t) for s, t in zip(samples, turn))) / max(1, len(samples))
+
+
+@step("loading-music")
+def the_loading_music(s):
+    """The loading screen's music, with a disk so slow that the check takes as long as a song."""
+    rate, seconds = 48000, 11.0  # three pieces of 4.8 s, the last one with silence
+    left, right = (array.array("h", (round(12000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(int(seconds * rate)))) for hz in (440, 1000))
+    made = loading_music.convert(rate, left, right)
+    song, broken = s.suite.temp / "tone.gxm", s.suite.temp / "broken.gxm"
+    song.write_bytes(made)
+    broken.write_bytes(made[:-1])
+
+    def boot(*more):
+        result, _, _ = s.run(0, "disk=650", "patience=60", *more, until="logo", pack="stage")
+        return result, [line for line in result.log if line.startswith("loading music")]
+
+    played, said = boot(f"music={song}")
+    checked = next((int(m[1]) / 1000 for line in played.log if (m := re.search(r"checked \d+ MiB in (\d+) ms", line))), 0)
+    logo = played.points["logo"]
+    level = 12000 * 0.32
+    s.say(f"the loading screen's music: {said}, a check of {checked:.1f} s, the logo after {logo:.1f} s")
+    if said != ["loading music: 3 pieces"] or checked < 18.5:
+        s.fail("the music didn't play, or not long enough to begin anew")
+    heard = []
+    for at in (2.5, 6.5, 10.5, 17.5):  # in each piece, and in the second round after 3 s of silence
+        heard.append([round(tone(played.sound, side, at, at + 0.2, hz)) for side in range(2) for hz in (440, 1000)])
+    s.say(f"left at 440 and 1000 Hz, right at 440 and 1000 Hz: {heard}")
+    if any(not 0.8 * level < v < 1.2 * level for row in heard for v in (row[0], row[3])) or any(v > level / 50 for row in heard for v in (row[1], row[2])):
+        s.fail(f"it should be {level:.0f}, 0, 0, {level:.0f}")
+    if loudest(played.sound, 0, 0.3) or loudest(played.sound, logo - 0.2, logo):
+        s.fail("there is sound before the check, or when the game begins")
+    if not played.voices or played.voices[1] or played.voices[2]:
+        s.fail(f"voices: {played.voices}")
+
+    def heard_any(result):  # no voice, no sound at all
+        return bool(result.sound and loudest(result.sound, 0, result.points["logo"]))
+
+    without, said = boot()
+    if len(said) != 1 or "no LOADING.GXM" not in said[0] or heard_any(without):
+        s.fail(f"without the file: {said}")
+    plain = next(int(m[1]) / 1000 for line in without.log if (m := re.search(r"checked \d+ MiB in (\d+) ms", line)))
+    s.say(f"the check without music: {plain:.1f} s")
+    refused, said = boot(f"music={broken}")
+    if len(said) != 1 or "can't be used" not in said[0] or heard_any(refused):
+        s.fail(f"with a broken file: {said}")
+    silent, said = boot("volume=0")
+    if said or heard_any(silent):  # it would say that there is no file
+        s.fail(f"at volume 0 it still looks for the file: {said}")
+
+
 @step("options")
 def options_screen(s):
     """The options screen over the file select."""
@@ -579,6 +639,25 @@ def state_hash(s):
             s.fail("who asked for the memory in scene.napa isn't known for enough of it")
         if difference or len(told) != 3 or seen != told or measured.stages.get("EggStarGalaxy") != 3:
             s.fail(f"they should be {told}, with the same game: {difference or 'it is'}")
+
+
+@step("beside", developer=True)
+def scene_heaps(s):
+    """scene.napa and scene.gddr, each much too small in turn: the other takes the rest, the game is the same, and nothing stays behind."""
+    whole, _ = s.state("heaps=1")
+    for name, other in (("scene.napa", "scene.gddr"), ("scene.gddr", "scene.napa")):
+        needs = next(n["peak"] for scene, heap, n in whole.heaps if (scene, heap) == ("now", name))  # the stage, which runs until the end
+        less = f"less={name}:{needs // 2}"
+        small, difference = s.state("heaps=1", less)
+        said = [line for line in small.log if line.startswith(f"[mem] {name} is full")]
+        peaks = [next(n["peak"] for scene, heap, n in run.heaps if (scene, heap) == ("now", other)) for run in (whole, small)]
+        s.say(f"with {needs // 2} bytes of the {needs} that the stage puts into {name}, {other} takes {peaks[1] - peaks[0]} more; {difference or 'the same game'}")
+        if difference or not said or peaks[1] - peaks[0] < needs // 3:
+            s.fail(f"{other} should have taken the rest, with the same game: {difference}, {said}")
+        result, _, _ = s.run(0, "heaps=1", less, until="visit5+0.2", script=FROM_THE_LIST, pack="stage")
+        free = dict(match.groups() for line in result.log if (match := re.match(r"\[stages\] (\d+) free: (.*)", line)))
+        if len(free) != 5 or free["3"] != free["5"] or free["2"] != free["4"]:
+            s.fail(f"with a small {name}, a stage doesn't find the same memory every time: {free}")
 
 
 @step("sampled", developer=True)

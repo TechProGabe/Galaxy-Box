@@ -113,4 +113,8 @@ void gxbHeapWatch(const char* id, JKRHeap* heap);
 void gxbHeapForget(JKRHeap* heap);
 void gxbHeapAllocated(JKRHeap* heap);
 void gxbHeapFull(void* heap, unsigned long bytes, int align);
+// src/sdk/mem/beside.cpp: what one of the scene's two heaps has no room for goes to the other
+void gxbSceneHeaps(JKRHeap* napa, JKRHeap* gddr);
+void gxbSceneHeapsEnd();  // before either is destroyed
+void* gxbSceneAlloc(JKRHeap* heap, unsigned long bytes, int align);  // null: not one of them, or no room in either
 #endif

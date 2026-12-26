@@ -308,5 +308,14 @@ own: 440 KB of vertices are in the block that is the driver's vertex ring afterw
 5 KB of the game's MEM2. It never waits while something loads: a picture is only drawn when the one before is on the screen. `boot.log`
 says how many pictures there were and what the CPU needed for one ("loading screen:"). The limit is 1 ms.
 
+**Music.** While the files are checked, `src/hw/loading_music.cpp` plays `LOADING.GXM` from beside `default.xbe`: it fades in, begins anew when
+it is over, and fades out in 0.7 s when the check ends or is skipped, before the dive. Any other start is silent, since it is over too soon.
+Without the file the check is silent too, which is no error. To use a song of your own: `python3 tools/loading_music.py SONG.wav LOADING.GXM`,
+and copy it there. The settings' music volume counts, and at 0 the file isn't even opened. At 100 it plays 10 dB below full scale.
+
+It is Xbox ADPCM at the song's own rate; 48,000 Hz is what the chip plays unchanged. The disk writes it straight into a ring of 504 KB in the
+game's sample memory, which is empty until the game starts, in rows of 252 KB: one every 4.8 s, so that the check loses little time. The two
+voices are off and the ring is cleared before the game's sound begins.
+
 Tests, the sound test, the cache test and the live screen keep the first version. So does a start without memory for the game. No characters,
 logos, music or fonts from Nintendo or Microsoft.
