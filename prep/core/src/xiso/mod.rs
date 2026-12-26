@@ -8,6 +8,7 @@
 //! to a multiple of 64 KiB. Integers are little-endian.
 
 mod layout;
+mod pack;
 #[cfg(test)]
 mod tests;
 
@@ -15,6 +16,7 @@ use std::fmt;
 use std::io::{self, Write};
 
 pub use layout::Layout;
+pub use pack::PackImage;
 
 /// Longest name the Xbox takes.
 pub const MAX_NAME: usize = 42;

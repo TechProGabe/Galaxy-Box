@@ -8,6 +8,8 @@ let job = null;
 let dump = null; // what was chosen, to check it again with a key
 let isKeyWanted = false;
 let isBuilding = false;
+let program = null; // what is in the player's default.xbe, for an Xbox ISO
+let unsaved = 0; // files that wait for the player to save them, and are gone with the page
 
 function show(stage, step = STEP[stage]) {
   for (const s of STAGES) $(s).hidden = s !== stage;
@@ -75,9 +77,15 @@ function list(element, lines, className) {
 
 async function check() {
   await job?.stop();
-  const mine = (job = new Job(dump, progress));
+  const checking = () => {
+    progress.show = startProgress("Checking your dump", "Reading every file and comparing it with what the disc should hold. A full dump takes a few minutes.");
+  };
+  const mine = (job = new Job(dump, progress, () => {
+    if (job === mine) progress.show = startProgress("Copying your dump", "This browser can only work on a copy of it, on your disk. The copy is removed at the end.");
+    return () => job === mine && checking();
+  }));
   isKeyWanted = false;
-  progress.show = startProgress("Checking your dump", "Reading every file and comparing it with what the disc should hold. A full dump takes a few minutes.");
+  checking();
   show("working", 1);
   try {
     const { disc, notes, goodNotes } = await mine.check();
@@ -93,38 +101,80 @@ async function check() {
   }
 }
 
+const isImage = () => $("as-image").checked;
+
+// The Xbox ISO needs a file more before it can start.
+function showKind() {
+  $("program-row").hidden = !isImage();
+  $("build").disabled = isImage() && !program;
+  $("ready-problem").textContent = "";
+}
+
+// What tools/ and cmake/ put into every default.xbe of ours.
+const TITLE_ID = 0x47580001;
+
+async function pickProgram(file) {
+  program = null;
+  let isOurs = false, bytes;
+  try {
+    // Nothing for an Xbox is bigger than its memory.
+    bytes = file.size <= 64 << 20 ? await file.arrayBuffer() : new ArrayBuffer(0);
+    const head = new DataView(bytes);
+    // "XBEH", and in the certificate, which says where it is, the title's number.
+    const certificate = head.getUint32(0x118, true) - head.getUint32(0x104, true);
+    isOurs = head.getUint32(0) === 0x58424548 && head.getUint32(certificate + 8, true) === TITLE_ID;
+  } catch {
+    // Too short, or not readable: the same to the player.
+  }
+  if (isOurs) program = new Uint8Array(bytes);
+  $("program-name").textContent = isOurs ? "Good, that is Galaxy-Box." : "";
+  showKind();
+  if (!isOurs) $("ready-problem").textContent = `${file.name} isn't Galaxy-Box's default.xbe. It is in the folder that you got with this page.`;
+}
+
 async function build() {
   $("ready-problem").textContent = "";
   const mine = job;
+  const forImage = isImage();
   let save;
   $("build").disabled = true;
   try {
-    save = await openSave();
+    save = await openSave(forImage);
   } catch (e) {
     $("ready-problem").textContent = e instanceof Problem ? e.message : `The browser couldn't open that folder (${e.message}). Pick another one.`;
   } finally {
-    $("build").disabled = false;
+    $("build").disabled = isImage() && !program;
   }
   // The player closed the window that asks for a folder, or chose another dump while it was open.
-  if (!save || job !== mine) return;
-  progress.show = startProgress("Building the game pack", "Converting the game's files for the Xbox. Leave this page open, and keep the computer awake.");
+  if (!save) return;
+  if (job !== mine) return save.abandon();
+  progress.show = startProgress(forImage ? "Building the Xbox ISO" : "Building the game pack", "Converting the game's files for the Xbox. Leave this page open, and keep the computer awake.");
   show("working", 2);
   try {
-    finish(await mine.build(save));
+    finish(await mine.build(save, forImage ? program : null), forImage);
   } catch (e) {
     if (job === mine) fail(e, "build");
   }
 }
 
-function finish({ files, root, folder, count, skipped }) {
+function finish({ files, root, folder, count, skipped }, forImage) {
   const toFolder = folder !== undefined;
-  $("done-text").textContent = toFolder
-    ? `The pack is in the folder ${folder}. Every file in it whose name starts with GALAXY belongs to it.`
-    : "One step is left: save each file below. Keep this page open until you have them all.";
+  $("done-title").textContent = forImage ? "Your Xbox ISO is ready" : "Your game pack is ready";
+  $("done-text").textContent = !toFolder
+    ? files.length > 1
+      ? "One step is left: save each file below. Nothing has to be put together: the Xbox reads them as they are. Keep this page open until you have them all."
+      : "One step is left: save the file below. Keep this page open until you have it."
+    : forImage
+      ? `${IMAGE_NAME} is in the folder ${folder}.`
+      : `The pack is in the folder ${folder}. Every file in it whose name starts with GALAXY belongs to it.`;
+  $("copy-files").hidden = forImage;
+  $("copy-image").hidden = !forImage;
   $("skipped").hidden = !skipped.length;
   $("skipped").textContent = `Left out on purpose, because only the Wii uses them: ${skipped.join(", ")} (${skipped.length} in all).`;
   $("downloads").replaceChildren();
+  unsaved = 0;
   if (!toFolder) {
+    unsaved = files.length;
     for (const { name, size: bytes, url } of files) {
       const a = document.createElement("a");
       a.href = url;
@@ -132,6 +182,7 @@ function finish({ files, root, folder, count, skipped }) {
       a.className = "button";
       a.textContent = `Save ${name} (${size(bytes)})`;
       a.onclick = () => {
+        if (!a.classList.contains("quiet")) unsaved--;
         a.classList.add("quiet");
         a.textContent = `Save ${name} again (${size(bytes)})`;
       };
@@ -157,7 +208,7 @@ function fail({ message, key, bug, saving }, during) {
   $("problem-next").textContent = bug
     ? "Your disc is most likely fine: this is a fault in the tool. Look for a newer Galaxy-Box, or report the message above."
     : saving
-      ? "Nothing was left behind in the folder."
+      ? "Nothing was left behind."
       : "";
   $("add-key").hidden = !key;
   $("again").hidden = !!key || !dump;
@@ -176,6 +227,7 @@ function choose(found) {
 
 function restart(text) {
   job?.stop();
+  unsaved = 0;
   job = null;
   dump = null;
   isKeyWanted = false;
@@ -215,6 +267,15 @@ function start() {
   $("again").onclick = check;
   $("another").onclick = $("restart").onclick = $("not-this").onclick = () => restart("");
   $("build").onclick = build;
+  $("as-files").onchange = $("as-image").onchange = showKind;
+  $("pick-program").onclick = () => $("program").click();
+  $("program").onchange = (e) => {
+    const [file] = e.target.files;
+    e.target.value = "";
+    if (file) pickProgram(file);
+  };
+  showKind();
+  if (!savesToFolder()) clearPlaces();
   $("cancel").onclick = () => restart("Cancelled. Nothing was saved.");
 
   // Anywhere on the page: a file dropped beside the target would otherwise replace the page.
@@ -233,7 +294,7 @@ function start() {
     if (!isBusy()) chosen(fromDrop(e.dataTransfer));
   });
   addEventListener("beforeunload", (e) => {
-    if (isBuilding) e.preventDefault();
+    if (isBuilding || unsaved) e.preventDefault();
   });
 }
 

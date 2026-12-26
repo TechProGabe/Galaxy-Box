@@ -1,81 +1,155 @@
-// Time and peak memory for a big made-up disc: python3 tests/web/run.py --big 410
-// Memory is the resident size of all of the browser's processes together, read several times a second. Mac and Linux only.
+// Time and peak memory for a big made-up disc, all the way to files on the disk: python3 tests/web/run.py --big 410
+// Memory is that of all of the browser's processes together, read again and again: on a Mac what Activity Monitor shows, on Linux the
+// resident size, which counts shared pages more than once.
 
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 
 const { GXB_PAGE, GXB_DISCS, GXB_PREP } = process.env;
+const ask = promisify(execFile);
 const disc = (name) => join(GXB_DISCS, name);
-const work = mkdtempSync(join(tmpdir(), "gxb-measure-"));
+const work = mkdtempSync(join(realpathSync(tmpdir()), "gxb-measure-"));
+const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
 
-// Everything this script started, without itself. A browser it only connected to would get copies of the files instead.
-async function memory() {
-  const asking = promisify(execFile)("ps", ["-axo", "pid=,ppid=,rss="]);
-  const { stdout: rows } = await asking;
-  const all = rows.trim().split("\n").map((row) => row.trim().split(/\s+/).map(Number));
-  const family = new Set([process.pid]);
-  for (let size = 0; size !== family.size; ) {
-    size = family.size;
-    for (const [pid, parent] of all) if (family.has(parent)) family.add(pid);
+async function memory(kind) {
+  // Some of WebKit's processes are nobody's children, but all are in the browser's folder.
+  const folder = /^.*ms-playwright[^/]*\/[^/]+/.exec(kind.executablePath())[0];
+  const { stdout } = await ask("ps", ["-axo", "pid=,rss=,command="], { maxBuffer: 1 << 26 });
+  const rows = stdout.split("\n").filter((row) => row.includes(folder)).map((row) => row.trim().split(/\s+/));
+  if (process.platform !== "darwin") return rows.reduce((sum, [, rss]) => sum + rss * 1024, 0);
+  const ours = new Set(rows.map(([pid]) => pid));
+  const { stdout: top } = await ask("top", ["-l", "1", "-stats", "pid,mem"], { maxBuffer: 1 << 26 });
+  let sum = 0;
+  for (const [, pid, n, unit] of top.matchAll(/^(\d+)\*?\s+(\d+)([BKMG])/gm)) {
+    if (ours.has(pid)) sum += n * { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3 }[unit];
   }
-  return all.reduce((sum, [pid, , rss]) => sum + (family.has(pid) && pid !== process.pid && pid !== asking.child.pid ? rss * 1024 : 0), 0);
+  return sum;
 }
 
-// Takes the pack and forgets it, as a disk would.
-function discard() {
-  window.showDirectoryPicker = async () => ({
-    name: "Nowhere",
-    async *keys() {},
-    getFileHandle: async () => ({ createWritable: async () => ({ async write() {}, async close() {} }) }),
-  });
+async function sha1(path) {
+  const hash = createHash("sha1");
+  for await (const piece of createReadStream(path, { highWaterMark: 1 << 20 })) hash.update(piece);
+  return hash.digest("hex");
 }
+
+const program = Buffer.alloc(8_000_000, "made up ");
+program.write("XBEH");
+program.writeUInt32LE(0x10000, 0x104);
+program.writeUInt32LE(0x10178, 0x118);
+program.writeUInt32LE(0x47580001, 0x180);
 
 try {
   const said = execFileSync(GXB_PREP, ["pack", disc("files"), join(work, "pack")], { encoding: "utf8" });
+  rmSync(disc("files"), { recursive: true });
   const root = /^root (\w{40})$/m.exec(said)[1];
+  const parts = {};
+  for (const name of readdirSync(join(work, "pack"))) {
+    const path = join(work, "pack", name);
+    parts[name] = { size: statSync(path).size, sha1: await sha1(path) };
+  }
+  rmSync(join(work, "pack"), { recursive: true });
+  console.log(`The pack: ${Object.entries(parts).map(([name, { size }]) => `${name} ${mb(size)}`).join(", ")}`);
+
   const html = readFileSync(GXB_PAGE, "utf8").replace('id="test-dol">null<', `id="test-dol">"${readFileSync(disc("dol.sha1"), "utf8")}"<`);
-  const page = join(work, "page.html");
-  writeFileSync(page, html);
-  const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
-  for (const [name, files, folder] of [
-    ["ISO, to a folder", ["disc.iso", "test.key"], true],
-    ["RVZ, to a folder", ["disc.rvz"], true],
-    ["RVZ, as downloads", ["disc.rvz"], false],
-  ]) {
-    const browser = await chromium.launch();
-    const context = await browser.newContext();
-    await context.addInitScript(folder ? discard : () => delete window.showDirectoryPicker);
-    const tab = await context.newPage();
-    tab.setDefaultTimeout(600_000);
-    await tab.goto(pathToFileURL(page).href);
-    const idle = await memory();
-    let peak = 0, isWatching = true;
-    const watch = (async () => {
-      while (isWatching) {
-        peak = Math.max(peak, await memory());
-        await new Promise((resolve) => setTimeout(resolve, 100));
+  const file = join(work, "page.html");
+  writeFileSync(file, html);
+  for (const folder of ["Library/Application Support", "Downloads", "Documents"]) mkdirSync(join(work, "home", folder), { recursive: true });
+  const home = { HOME: join(work, "home"), CFFIXED_USER_HOME: join(work, "home") };
+
+  const wanted = process.env.GXB_BROWSERS?.split(",");
+  for (const [name, kind] of Object.entries({ chromium, firefox, webkit })) {
+    if (wanted && !wanted.includes(name)) continue;
+    if (!existsSync(kind.executablePath())) {
+      console.log(`${name}: NOT RUN, it isn't installed`);
+      continue;
+    }
+    for (const [image, forImage] of [["disc.iso", false], ["disc.iso", true], ["disc.rvz", false]]) {
+      if (!existsSync(disc(image))) continue;
+      const profile = mkdtempSync(join(work, `${name}-`));
+      const context = await kind.launchPersistentContext(profile, name === "firefox" ? { env: { ...process.env, ...home } } : {});
+      const tab = await context.newPage();
+      tab.setDefaultTimeout(1_800_000);
+      let address = pathToFileURL(file).href;
+      if (name === "chromium") {
+        // In place of the player's folder: see test_page.mjs.
+        address = "https://galaxy-box.invalid/";
+        await tab.route(address, (route) => route.fulfill({ contentType: "text/html", body: html }));
+        await tab.addInitScript(() => {
+          window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("My pack", { create: true });
+        });
       }
-    })();
-    const step = async (action, title) => {
-      peak = 0;
-      const start = performance.now();
-      await action();
-      await tab.getByRole("heading", { name: title }).waitFor();
-      return `${((performance.now() - start) / 1000).toFixed(1)} s, peak ${mb(peak)}`;
-    };
-    const check = await step(() => tab.locator("#file").setInputFiles(files.map(disc)), "Your dump is good");
-    const build = await step(() => tab.locator("#build").click(), "Your game pack is ready");
-    isWatching = false;
-    await watch;
-    assert.equal(await tab.locator("#root").textContent(), root, "the pack differs from gxprep's");
-    console.log(`${name} (${mb(statSync(disc(files[0])).size)}): check ${check}; build ${build}; idle page ${mb(idle)}`);
-    await browser.close();
+      await tab.goto(address);
+      const idle = await memory(kind);
+      let peak = 0, isWatching = true;
+      const watch = (async () => {
+        while (isWatching) {
+          peak = Math.max(peak, await memory(kind));
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      })();
+      const step = async (action) => {
+        peak = 0;
+        const start = performance.now();
+        await action();
+        return `${((performance.now() - start) / 1000).toFixed(1)} s, peak ${mb(peak)}`;
+      };
+      const heading = (title) => tab.getByRole("heading", { name: title }).waitFor();
+      const line = [`${name}, ${image} (${mb(statSync(disc(image)).size)}) to ${forImage ? "an Xbox ISO" : "a pack"}: idle ${mb(idle)}`];
+      line.push("check " + await step(async () => {
+        await tab.locator("#file").setInputFiles(image === "disc.iso" ? [disc(image), disc("test.key")] : [disc(image)]);
+        await heading("Your dump is good");
+      }));
+      if (forImage) {
+        await tab.getByLabel("Xbox ISO").check();
+        const xbe = join(work, "default.xbe");
+        writeFileSync(xbe, program);
+        await tab.locator("#program").setInputFiles(xbe);
+        await tab.getByText("Good, that is Galaxy-Box.").waitFor();
+      }
+      line.push("build " + await step(async () => {
+        await tab.locator("#build").click();
+        await heading(/^Your .* is ready$/);
+      }));
+      assert.equal(await tab.locator("#root").textContent(), root, "the pack differs from gxprep's");
+      if (name !== "chromium") {
+        const links = await tab.locator("#downloads a").all();
+        assert.equal(links.length, forImage ? 1 : Object.keys(parts).length);
+        const saved = [];
+        line.push("saving " + await step(async () => {
+          for (const link of links) {
+            const waiting = tab.waitForEvent("download");
+            await link.click();
+            const download = await waiting;
+            assert.equal(await download.failure(), null);
+            const path = await download.path();
+            saved.push([download.suggestedFilename(), statSync(path).size, await sha1(path)]);
+            await download.delete();
+          }
+        }));
+        for (const [its, size, hash] of saved) {
+          if (forImage) assert.ok(size > Object.values(parts).reduce((sum, part) => sum + part.size, 0));
+          else assert.deepEqual({ size, sha1: hash }, parts[its], its);
+        }
+        // Takes the files off the disk before the next one.
+        await tab.getByRole("button", { name: "Start again" }).click();
+        await tab.waitForFunction(async () => {
+          for await (const _ of (await navigator.storage.getDirectory()).keys()) return false;
+          return true;
+        });
+      }
+      isWatching = false;
+      await watch;
+      console.log(line.join("; "));
+      await context.close();
+      rmSync(profile, { recursive: true, force: true });
+    }
   }
 } finally {
   rmSync(work, { recursive: true, force: true });

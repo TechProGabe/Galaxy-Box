@@ -8,17 +8,18 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 
 const { GXB_PAGE, GXB_DISCS, GXB_PREP, GXB_SHOTS } = process.env;
 const disc = (name) => join(GXB_DISCS, name);
-const work = mkdtempSync(join(tmpdir(), "gxb-page-"));
+// Firefox doesn't start with a profile behind a link, as /var is on a Mac.
+const work = mkdtempSync(join(realpathSync(tmpdir()), "gxb-page-"));
 
 let browser, testPage, smallParts, withProgram;
 // What gxprep makes of the same files, by MiB of data in a part.
@@ -36,7 +37,7 @@ function makeTestPage(html, name, more = "") {
 // Parts of 1 MiB, so that a small disc makes several. This changes the script, so the policy needs its new hash.
 function withSmallParts(html) {
   const [, before, script] = /^([^]*<script>)([^]*)<\/script>/.exec(html);
-  const changed = script.replace(/partBytes: \d+ << 20/g, "partBytes: 1 << 20");
+  const changed = script.replace(/PART_BYTES = \d+ << 20/, "PART_BYTES = 1 << 20");
   assert.notEqual(changed, script);
   const hash = (text) => `sha256-${createHash("sha256").update(text).digest("base64")}`;
   assert.ok(before.includes(hash(script)));
@@ -65,7 +66,7 @@ before(async () => {
   testPage = makeTestPage(html, "test page.html");
   smallParts = makeTestPage(withSmallParts(html), "small parts.html");
   withProgram = makeTestPage(html, "with program.html", "01");
-  [1, 512, 1936].forEach(gxprep);
+  [1, 1936].forEach(gxprep);
   assert.ok(Object.keys(expected[1].files).length > 2);
   browser = await chromium.launch();
 });
@@ -102,17 +103,14 @@ function onPage(name, { path = () => testPage, context: options = {}, init, comp
   });
 }
 
-// Browsers without a folder picker, which is also the way a test can take the files.
-const noPicker = () => delete window.showDirectoryPicker;
-
 // A folder in memory in place of the browser's own window, which a test can't click. Same calls, same rules.
 function fakePicker() {
   const files = new Map();
   window.saved = files;
   window.showDirectoryPicker = async () => ({
     name: "My pack",
-    async *keys() {
-      yield* files.keys();
+    async *entries() {
+      for (const [name, bytes] of files) yield [name, { kind: "file", getFile: async () => new File([bytes], name) }];
     },
     async getFileHandle(name) {
       if (!files.has(name)) files.set(name, new Uint8Array());
@@ -123,6 +121,7 @@ function fakePicker() {
             async write({ type, position, data }) {
               if (type !== "write") throw new Error(type);
               if (window.failAt !== undefined && position >= window.failAt) throw new Error("The disk is full");
+              if (position > bytes.length) throw new Error("a gap");
               if (position + data.length > bytes.length) {
                 const more = new Uint8Array(position + data.length);
                 more.set(bytes);
@@ -144,7 +143,46 @@ function fakePicker() {
   });
 }
 
+// Asks for an Xbox ISO with this program.
+async function asImage(page, xbe = program) {
+  await page.getByLabel("Xbox ISO").check();
+  assert.ok(await page.locator("#build").isDisabled());
+  await page.locator("#program").setInputFiles({ name: "default.xbe", mimeType: "", buffer: xbe });
+}
+
+// As much of an XBE as the page looks at, and then anything.
+const program = Buffer.alloc(300_001, "made up ");
+program.write("XBEH");
+program.writeUInt32LE(0x10000, 0x104);
+program.writeUInt32LE(0x10178, 0x118);
+program.writeUInt32LE(0x47580001, 0x180);
+
+// The files of an Xbox ISO without folders.
+function insideImage(image) {
+  const magic = "MICROSOFT*XBOX*MEDIA";
+  const volume = image.subarray(32 * 2048, 33 * 2048);
+  assert.ok(volume.toString("latin1").startsWith(magic) && volume.toString("latin1").endsWith(magic));
+  assert.equal(image.length % 65536, 0);
+  const root = volume.readUInt32LE(20) * 2048;
+  const table = image.subarray(root, root + volume.readUInt32LE(24));
+  const files = {};
+  for (let at = 0; table[at + 13] !== 0xff; ) {
+    const length = table[at + 13];
+    const start = table.readUInt32LE(at + 4) * 2048;
+    files[table.toString("latin1", at + 14, at + 14 + length)] = image.subarray(start, start + table.readUInt32LE(at + 8));
+    at += (14 + length + 3) & ~3;
+  }
+  return files;
+}
+
+function sameImage(image, mib) {
+  const { "default.xbe": xbe, ...pack } = insideImage(image);
+  assert.ok(program.equals(xbe));
+  samePack(pack, mib);
+}
+
 const heading = (page, text) => page.getByRole("heading", { name: text, level: 2 }).waitFor();
+const good = (page) => heading(page, "Your dump is good");
 const problem = (page) => page.locator("#problem-text").textContent();
 
 async function downloadPack(page) {
@@ -162,10 +200,9 @@ function samePack(got, mib) {
   for (const [name, bytes] of Object.entries(files)) assert.ok(bytes.equals(got[name]), `${name} differs from gxprep's`);
 }
 
-async function build(page) {
-  await heading(page, "Your dump is good");
+async function build(page, title = "Your game pack is ready") {
   await page.getByRole("button", { name: /build/i }).click();
-  await heading(page, "Your game pack is ready");
+  await heading(page, title);
   assert.equal(await page.locator("#root").textContent(), expected[1].root);
   assert.equal(await page.locator("#skipped").textContent(), "Left out on purpose, because only the Wii uses them: opening.bnr (1 in all).");
 }
@@ -177,18 +214,13 @@ const inputs = {
 };
 
 for (const [name, choose] of Object.entries(inputs)) {
-  onPage(`${name} becomes the pack gxprep makes`, { init: noPicker }, async (page) => {
+  onPage(`${name} becomes the pack gxprep makes`, { path: () => smallParts, init: fakePicker }, async (page) => {
     await choose(page);
+    await good(page);
     await build(page);
-    samePack(await downloadPack(page), 512);
+    samePack(await savedPack(page), 1);
   });
 }
-
-onPage("several parts, as downloads", { path: () => smallParts, init: noPicker }, async (page) => {
-  await inputs.RVZ(page);
-  await build(page);
-  samePack(await downloadPack(page), 1);
-});
 
 async function savedPack(page) {
   const got = {};
@@ -199,14 +231,23 @@ async function savedPack(page) {
   return got;
 }
 
-onPage("several parts, in a folder", { path: () => smallParts, init: fakePicker }, async (page) => {
+onPage("an Xbox ISO with the program and the pack", { path: () => smallParts, init: fakePicker }, async (page) => {
   await inputs.RVZ(page);
-  await build(page);
-  samePack(await savedPack(page), 1);
+  await good(page);
+  await asImage(page, Buffer.concat([program.subarray(0, 0x180), Buffer.alloc(9000)]));
+  await page.getByText("default.xbe isn't Galaxy-Box's default.xbe").waitFor();
+  assert.ok(await page.locator("#build").isDisabled());
+  await asImage(page);
+  await page.getByText("Good, that is Galaxy-Box.").waitFor();
+  await build(page, "Your Xbox ISO is ready");
+  const { "Galaxy-Box.iso": image, ...more } = await savedPack(page);
+  assert.deepEqual(more, {});
+  sameImage(image, 1);
 });
 
 onPage("the pack goes into a folder where the browser can do that", { init: fakePicker }, async (page) => {
   await inputs.RVZ(page);
+  await good(page);
   await build(page);
   assert.match(await page.locator("#done-text").textContent(), /in the folder My pack/);
   samePack(await savedPack(page), 1936);
@@ -216,6 +257,12 @@ onPage("the pack goes into a folder where the browser can do that", { init: fake
   await heading(page, "Your dump is good");
   await page.getByRole("button", { name: /build/i }).click();
   await page.getByText("already holds a pack (GALAXY.GXP)").waitFor();
+  // Empty files are what a browser that was closed leaves behind. With anything in them they may be somebody's.
+  await page.evaluate(() => (saved.set("GALAXY.GXP", new Uint8Array()), saved.set("GALAXY.001", new Uint8Array(5))));
+  await page.getByRole("button", { name: /build/i }).click();
+  await page.getByText("already holds part of an unfinished pack (GALAXY.001)").waitFor();
+  await page.evaluate(() => saved.set("GALAXY.001", new Uint8Array()));
+  await build(page);
 });
 
 onPage("a full disk says so and leaves nothing", { init: `(${fakePicker})(); window.failAt = 0` }, async (page) => {
@@ -275,7 +322,7 @@ onPage("an encrypted dump asks for the player's key", {}, async (page) => {
   await heading(page, "Your dump is good");
 });
 
-onPage("a file no converter knows stops the build", { init: noPicker }, async (page) => {
+onPage("a file no converter knows stops the build", { init: fakePicker }, async (page) => {
   await page.locator("#file").setInputFiles(disc("unknown.rvz"));
   await heading(page, "Your dump is good");
   await page.getByRole("button", { name: /build/i }).click();
@@ -285,7 +332,7 @@ onPage("a file no converter knows stops the build", { init: noPicker }, async (p
 });
 
 // Only the real program can be converted, so this is as far as it goes here. It shows that main.dol is sent there.
-onPage("the disc's program goes through its converter", { path: () => withProgram, init: noPicker }, async (page) => {
+onPage("the disc's program goes through its converter", { path: () => withProgram, init: fakePicker }, async (page) => {
   await inputs.RVZ(page);
   await heading(page, "Your dump is good");
   await page.getByRole("button", { name: /build/i }).click();
@@ -321,6 +368,7 @@ for (const step of ["Checking your dump", "Building the game pack"]) {
     await page.waitForFunction(() => saved.size === 0);
     // And everything still works afterwards.
     await inputs.RVZ(page);
+    await good(page);
     await build(page);
   });
 }
@@ -364,7 +412,210 @@ onPage("dropping a folder", {}, async (page) => {
   await heading(page, "Your dump is good");
 });
 
-onPage("works from the keyboard", { init: noPicker }, async (page) => {
+// A folder of Chromium's own, on the disk, in place of one of the player's: no test can click the window that lets a page write into
+// those. The page is handed the same kind of folder and writes it the same way. Chromium has one only for pages with an address.
+async function onChromiumsDisk(profile, body) {
+  const context = await chromium.launchPersistentContext(profile, {});
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    const address = "https://galaxy-box.invalid/";
+    await page.route(address, (route) => route.fulfill({ contentType: "text/html", body: readFileSync(smallParts, "utf8") }));
+    await page.addInitScript(() => {
+      window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("My pack", { create: true });
+    });
+    await page.goto(address);
+    await body(page, context);
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+const onDisk = async (page) => {
+  const files = await page.evaluate(async () => {
+    const found = {};
+    for await (const [name, handle] of (await showDirectoryPicker()).entries()) {
+      const url = await new Promise(async (good) => {
+        const reader = new FileReader();
+        reader.onload = () => good(reader.result);
+        reader.readAsDataURL(await handle.getFile());
+      });
+      found[name] = url.slice(url.indexOf(",") + 1);
+    }
+    return found;
+  });
+  return Object.fromEntries(Object.entries(files).sort().map(([name, text]) => [name, Buffer.from(text, "base64")]));
+};
+
+test("files in a folder on the disk", { timeout: 120_000 }, () =>
+  onChromiumsDisk(mkdtempSync(join(work, "chromium-")), async (page) => {
+    await inputs.RVZ(page);
+    await good(page);
+    await build(page);
+    samePack(await onDisk(page), 1);
+  }));
+
+test("a browser that is killed while it writes leaves nothing that looks like a pack", { timeout: 120_000 }, async () => {
+  const profile = mkdtempSync(join(work, "chromium-"));
+  await onChromiumsDisk(profile, async (page, context) => {
+    await inputs.RVZ(page);
+    await good(page);
+    // Stops for good once every file but GALAXY.GXP is in place: the worst moment.
+    await page.evaluate(() => {
+      const { close } = FileSystemWritableFileStream.prototype;
+      let closed = 0;
+      FileSystemWritableFileStream.prototype.close = async function () {
+        const parts = [];
+        for await (const name of (await showDirectoryPicker()).keys()) if (/^GALAXY\.\w{3}$/.test(name)) parts.push(name);
+        if (closed === parts.length - 1) return (window.stopped = true), new Promise(() => {});
+        closed++;
+        return close.call(this);
+      };
+    });
+    await page.getByRole("button", { name: /build/i }).click();
+    await page.waitForFunction(() => window.stopped);
+    const { processInfo } = await (await context.browser().newBrowserCDPSession()).send("SystemInfo.getProcessInfo");
+    const gone = new Promise((resolve) => context.once("close", resolve));
+    process.kill(processInfo.find(({ type }) => type === "browser").id, "SIGKILL");
+    await gone;
+  });
+  await onChromiumsDisk(profile, async (page) => {
+    const left = await onDisk(page);
+    assert.equal(left["GALAXY.GXP"].length, 0);
+    assert.ok(left["GALAXY.001"].length);
+    // The page knows what that is.
+    await inputs.RVZ(page);
+    await good(page);
+    await page.getByRole("button", { name: /build/i }).click();
+    await page.getByText("already holds part of an unfinished pack (GALAXY.001").waitFor();
+  });
+});
+
+// --- browsers that can't open a folder ---
+
+const mine = {
+  webkit: {},
+  // Its own home folder, so that it neither needs nor touches the one of whoever runs this.
+  firefox: { env: { ...process.env, HOME: join(work, "home"), CFFIXED_USER_HOME: join(work, "home") } },
+};
+
+for (const [name, kind] of Object.entries({ firefox, webkit })) {
+  const skip = !existsSync(kind.executablePath()) && `NOT RUN: npx --prefix tests/web playwright-core install ${name}`;
+  const onKept = (what, body) => test(`${name}: ${what}`, { timeout: 180_000, skip }, async () => {
+    // macOS makes a Downloads folder that can't be deleted, unless there is one.
+    for (const folder of ["Library/Application Support", "Downloads", "Documents"]) mkdirSync(join(work, "home", folder), { recursive: true });
+    const profile = mkdtempSync(join(work, `${name}-`));
+    const open = () => kind.launchPersistentContext(profile, { acceptDownloads: true, ...mine[name] });
+    const address = pathToFileURL(smallParts).href;
+    const visit = async (context) => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(60_000);
+      // WebKit says this when the page tries whether a worker can read, and it can't.
+      page.on("console", (m) => /^Cannot load blob:null/.test(m.text()) || assert.fail(`${m.type()}: ${m.text()}`));
+      page.on("pageerror", (e) => assert.fail(String(e)));
+      await page.goto(address);
+      return page;
+    };
+    let context = await open();
+    try {
+      await body(await visit(context), {
+        another: () => visit(context),
+        reopen: async () => {
+          await context.close();
+          return visit((context = await open()));
+        },
+      });
+    } finally {
+      await context.close();
+    }
+  });
+  // What the page keeps on the disk.
+  const kept = (page, places = ["galaxy-box-dump", "galaxy-box"]) => page.evaluate(async (places) => {
+    const names = [];
+    const root = await navigator.storage.getDirectory();
+    for (const place of places) {
+      try {
+        for await (const inside of (await root.getDirectoryHandle(place)).keys()) names.push(`${place}/${inside}`);
+      } catch {
+        // Not there, or on its way out.
+      }
+    }
+    return names.sort();
+  }, places);
+  const nothingKept = async (page) => {
+    while ((await kept(page)).length) await new Promise((resolve) => setTimeout(resolve, 100));
+  };
+
+  onKept("the pack as files to save, and nothing stays behind", async (page) => {
+    await inputs.RVZ(page);
+    await good(page);
+    await build(page);
+    samePack(await downloadPack(page), 1);
+    assert.ok((await kept(page)).length > 2);
+    await page.getByRole("button", { name: "Start again" }).click();
+    await heading(page, "Choose your dump");
+    await nothingKept(page);
+  });
+
+  onKept("cancel while it saves, and nothing stays behind", async (page) => {
+    await inputs.RVZ(page);
+    await good(page);
+    await page.evaluate(() => {
+      const { write } = FileSystemWritableFileStream.prototype;
+      let count = 0;
+      FileSystemWritableFileStream.prototype.write = function (...what) {
+        return ++count < 3 ? write.apply(this, what) : new Promise(() => (window.stopped = true));
+      };
+    });
+    await page.getByRole("button", { name: /build/i }).click();
+    await page.waitForFunction(() => window.stopped);
+    assert.ok((await kept(page)).length);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await heading(page, "Choose your dump");
+    await nothingKept(page);
+  });
+
+  onKept("an Xbox ISO as one file", async (page) => {
+    await inputs["ISO and key file"](page);
+    await good(page);
+    await asImage(page);
+    await build(page, "Your Xbox ISO is ready");
+    const { "Galaxy-Box.iso": image, ...more } = await downloadPack(page);
+    assert.deepEqual(more, {});
+    sameImage(image, 1);
+  });
+
+  onKept("another tab leaves the files alone, and a new visit clears them away", async (page, { another, reopen }) => {
+    await inputs.RVZ(page);
+    await good(page);
+    await build(page);
+    const files = await kept(page);
+    assert.ok(files.every((name) => name.startsWith("galaxy-box/")), "the copy of the dump is still there");
+    const second = await another();
+    await inputs.RVZ(second);
+    await good(second);
+    await second.getByRole("button", { name: /build/i }).click();
+    await second.getByText("This page is open in another tab").waitFor();
+    assert.deepEqual(await kept(page, ["galaxy-box"]), files);
+    samePack(await downloadPack(page), 1);
+    const later = await reopen();
+    await nothingKept(later);
+  });
+}
+
+test("webkit: a private window says what to do", { timeout: 60_000, skip: !existsSync(webkit.executablePath()) && "NOT RUN" }, async () => {
+  const its = await webkit.launch();
+  try {
+    const page = await (await its.newContext()).newPage();
+    await page.goto(pathToFileURL(smallParts).href);
+    await inputs.RVZ(page);
+    await page.getByText("If this is a private window, open the page in a normal one.").waitFor();
+  } finally {
+    await its.close();
+  }
+});
+
+onPage("works from the keyboard", { init: fakePicker }, async (page) => {
   const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "pick-file");
@@ -385,7 +636,7 @@ for (const [look, options] of Object.entries({
   dark: { colorScheme: "dark", viewport: { width: 1000, height: 1100 } },
   narrow: { colorScheme: "light", viewport: { width: 320, height: 900 } },
 })) {
-  onPage(`no sideways scrolling, and names for everything: ${look}`, { init: noPicker, context: options }, async (page) => {
+  onPage(`no sideways scrolling, and names for everything: ${look}`, { init: fakePicker, context: options }, async (page) => {
     const inspect = async (stage) => {
       const { wide, nameless } = await page.evaluate(() => ({
         wide: document.documentElement.scrollWidth - innerWidth,
@@ -405,8 +656,11 @@ for (const [look, options] of Object.entries({
     await page.getByText("cut short").waitFor();
     await inspect("problem");
     await inputs.RVZ(page);
-    await heading(page, "Your dump is good");
+    await good(page);
     await inspect("ready");
+    await asImage(page);
+    await inspect("ready-image");
+    await page.getByLabel("Hard drive folder").check();
     await build(page);
     await inspect("done");
   });

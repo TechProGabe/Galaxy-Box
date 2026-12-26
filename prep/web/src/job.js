@@ -15,9 +15,11 @@ function startWorker() {
 const converterCount = () => Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
 class Job {
-  // dump: as pick.js gives it. onProgress(done, total) is called while a step runs.
-  constructor(dump, onProgress) {
+  // dump: as pick.js gives it. onProgress(done, total) is called while a step runs, and onCopy() before one more step that only
+  // some browsers need.
+  constructor(dump, onProgress, onCopy) {
     this.dump = dump;
+    this.onCopy = onCopy;
     this.onProgress = onProgress;
     this.workers = [];
   }
@@ -52,10 +54,36 @@ class Job {
     this.reader = this.worker();
     const { image, files, paths, key } = this.dump;
     const testDol = JSON.parse(embedded("test-dol"));
-    return this.run({ do: "check", module, chosen: image ? [image] : files, paths, key, testDol }, "checked");
+    let chosen = image ? [image] : files;
+    let copied, keyBytes;
+    if (!(await this.run({ do: "hello" }, "ready")).canRead) {
+      const checking = this.onCopy();
+      this.place = await copyDump(chosen, this.onProgress, () => this.stopped);
+      if (this.stopped) return this.letGo(), new Promise(() => {});
+      checking();
+      copied = { folder: this.place.name, sizes: chosen.map((file) => file.size) };
+      chosen = null;
+    }
+    if (key) {
+      try {
+        // Far more than a key, so that a wrong file is refused instead of cut to fit.
+        keyBytes = new Uint8Array(await key.slice(0, 4096).arrayBuffer());
+      } catch {
+        throw { message: "Your computer couldn't read the key file. Choose it again.", key: true };
+      }
+    }
+    return this.run({ do: "check", module, chosen, copied, paths, key: keyBytes, testDol }, "checked");
   }
 
-  async build(save) {
+  // The copy of the dump, if there is one.
+  async letGo() {
+    const { place } = this;
+    this.place = null;
+    await place?.close();
+  }
+
+  // program: what is in the player's default.xbe, for an Xbox ISO. Without, the pack's own files.
+  async build(save, program) {
     this.save = save;
     const module = await compiled();
     if (this.stopped) return new Promise(() => {});
@@ -81,12 +109,16 @@ class Job {
       });
       writes.catch((e) => this.fail(failure(e)));
     };
-    const built = await this.run({ do: "build", partBytes: save.partBytes, ports }, "built", write, ports);
+    const built = await this.run({ do: "build", partBytes: PART_BYTES, program, ports }, "built", write, ports);
     try {
       await writes;
       if (this.stopped) return new Promise(() => {});
+      // Makes room before the player saves the files.
+      this.workers.forEach((worker) => worker.terminate());
+      await this.letGo();
       const result = { ...built, ...(await save.finish()) };
-      this.save = null;
+      // Files in a folder are the player's now. Others go when the player is done with them.
+      if (result.folder !== undefined) this.save = null;
       return result;
     } catch (e) {
       throw failure(e);
@@ -101,5 +133,6 @@ class Job {
     const save = this.save;
     this.save = null;
     await save?.abandon();
+    await this.letGo();
   }
 }
