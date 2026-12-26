@@ -11,6 +11,7 @@ endif()
 function(gxb_parse_petari OUT)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/parse_petari.py ${ARGN}
     OUTPUT_VARIABLE lines OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  string(REPLACE "\r" "" lines "${lines}")  # Windows
   string(REPLACE "\n" ";" lines "${lines}")
   set(${OUT} "${lines}" PARENT_SCOPE)
 endfunction()

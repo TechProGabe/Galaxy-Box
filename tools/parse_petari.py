@@ -216,12 +216,8 @@ def warning_places(results):
     return sorted(set().union(*(found for _, found, _ in results.values())))
 
 
-# Why a file on the list still fails. A failure with no entry here is a new problem.
-REASONS = {
-    "src/Game/System/StoryProgressTable.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-    "src/Game/System/PowerStarNumTable.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-    "src/Game/System/ErrorMessageArchive.cpp": "table comes from the disc's main.dol; needs P05 and D06",
-}
+# Why a file on the list still fails: {path: reason}. A failure with no entry here is a new problem.
+REASONS = {}
 
 
 # Checked by hand: doing nothing is right here.
