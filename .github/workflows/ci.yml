@@ -204,6 +204,10 @@ jobs:
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/fx/run.py
 
+      - name: Fur, glass, haze and mirrors
+        if: ${{ !cancelled() }}  # one run shows every failure
+        run: python3 tests/misc/run.py
+
       - name: Screen copies and freed memory
         if: ${{ !cancelled() }}  # one run shows every failure
         run: python3 tests/targets/run.py
