@@ -1,5 +1,6 @@
 //! `gxprep`: the prep library on the command line, for CI and developers. Players use the web page.
 
+mod census;
 mod dump;
 mod files;
 mod pack;
@@ -19,6 +20,7 @@ gxprep verify <pack>                          check every chunk; names the damag
 gxprep root <pack>                            print the root hash
 gxprep check [--key <file>] <dump>            is this the right disc, and undamaged?
 gxprep manifest [options] <dump> <out.json>   the same checks, then write the list of the disc's files
+gxprep census [options] <dump> <report.md>    count what is on the disc and list every conversion error
 
 <pack> is GALAXY.GXP or the folder it is in. <dump> is an RVZ, WIA, ISO or WBFS file, or a folder
 from Dolphin's Extract Entire Disc.
@@ -32,6 +34,11 @@ Options for pack:
 Options for check and manifest:
   --key <file>        your own key file. Only ISO and WBFS need one
   --unchecked         manifest only: any disc, any format. For test discs
+
+Options for census:
+  --key <file>        as for check
+  --scenes <file>     as for pack, to total bytes by scene
+  --unchecked         any disc. For test discs
 ";
 
 /// A message for the user.
@@ -44,6 +51,7 @@ enum Command {
     Root(PathBuf),
     Check(dump::Options),
     Manifest(dump::Options, PathBuf),
+    Census(census::Options),
     Xiso(PathBuf, PathBuf),
     Help,
 }
@@ -79,7 +87,9 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
     let mut paths = Vec::new();
     let mut options = pack::Options::default();
     let mut dump = dump::Options::default();
+    let mut census = census::Options::default();
     let is_pack = command == "pack";
+    let is_census = command == "census";
     let is_dump = command == "check" || command == "manifest";
     while let Some(arg) = args.next() {
         let text = arg.to_str().unwrap_or_default();
@@ -99,6 +109,9 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
                 options.writer.part_data_bytes = mib as u64 * (1 << 20);
             }
             "--key" if is_dump => dump.key = Some(value()?.into()),
+            "--key" if is_census => census.key = Some(value()?.into()),
+            "--scenes" if is_census => census.scenes = Some(value()?.into()),
+            "--unchecked" if is_census => census.unchecked = true,
             "--unchecked" if command == "manifest" => dump.unchecked = true,
             _ => return Err(format!("unknown option {text}").into()),
         }
@@ -122,6 +135,11 @@ fn parse(args: impl Iterator<Item = std::ffi::OsString>) -> Result<Command, Erro
         "manifest" => {
             dump.input = path("dump")?;
             Command::Manifest(dump, path("output file")?)
+        }
+        "census" => {
+            census.dump = path("dump")?;
+            census.report = path("report file")?;
+            Command::Census(census)
         }
         "help" | "--help" | "-h" => return Ok(Command::Help),
         other => return Err(format!("unknown command {other}").into()),
@@ -149,6 +167,7 @@ fn run(command: Command) -> Result<bool, Error> {
         }
         Command::Check(options) => dump::check(&options, &mut out)?,
         Command::Manifest(options, to) => dump::manifest(&options, &to, &mut out)?,
+        Command::Census(options) => census::run(&options, &mut out)?,
         Command::Xiso(from, to) => {
             let bytes = xiso::run(&from, &to)?;
             writeln!(out, "{bytes} bytes")?;

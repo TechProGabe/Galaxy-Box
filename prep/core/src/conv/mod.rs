@@ -32,6 +32,9 @@ pub mod kcl;
 pub mod lyt;
 pub mod thp;
 
+// P09
+pub mod skip;
+
 // P10
 
 /// Every converter. Order doesn't matter: a file that two of them claim is an error.

@@ -282,6 +282,12 @@ needs no change gets a `CopyAsIs` line there, with the reason. Two converters cl
 (`RARC`, `Yaz0`, `Yay0`) wins over a name, so a compressed `x.bcsv` is unpacked first. Errors give the whole path, archives included:
 `stagedata/s.arc/arc/in.arc/x.unk`.
 
+### Skipped files
+
+Some files serve only Wii features that the port removes (card D09): the HOME menu, Mii faces and the Wii Menu banner. They are listed, each with its reason, in
+`prep/core/src/conv/skip.rs`. Whoever goes over a disc asks `conv::skip::find` before converting, and counts and names what it skips. Nothing else is left out:
+a file that isn't on the list and has no converter is an error. The update partition is never read.
+
 ### Archives
 
 `a.arc` becomes the file `a.arc`, which is the list (type `archive`), and right after it `a.arc/<folders>/<name>` for each file, in the
@@ -451,6 +457,12 @@ Rust, one library compiled twice: to WASM for the page, natively for a command-l
 developers. Layout: `prep/core` (library), `prep/cli`, `prep/web`, `prep/manifest`. Tests use small files made by the
 tests themselves, never game files.
 
-`gxprep census` prints counts only: file types and sizes, texture formats, TEV stages and textures per material,
-indirect stages, vertex counts, bones per packet, bytes loaded per scene. The renderer and memory work depend on this
-report. It has no names of anything but file types and scene numbers.
+### Census
+
+`gxprep census [--key <file>] [--scenes <file>] <dump> <report.md>` checks the dump as `check` does, then converts every file and counts (`prep/core/src/census/`).
+It doesn't stop at a failed file: every error is listed with its path, also inside archives. The report has counts, sizes and histograms, and the paths and names
+of files; no text, pixels, table contents, hashes of content or other game data, so it can be committed. Error messages lose what is in brackets or quotes, and their numbers.
+A second file, `<report>.tev-states.txt`, has the materials' TEV states for `tests/tev/run.py --states FILE --list`. A dump that fails the checks gives no report.
+`--unchecked` takes a test disc.
+
+Scenes are those of `--scenes`, the same file `pack` takes. Without one, everything is scene 0.
