@@ -236,6 +236,52 @@ void haze() {
     }
 }
 
+/* GameScene::drawMirror and what follows: things seen from below the mirror, a copy, the screen as good as new, and the picture with
+ * the mirror's surface in it */
+void mirror() {
+    for (int wide = 0; wide < 2; wide++) {
+        Machine m;
+        Model things = scenery(m), surface;
+        things.shapes.erase(things.shapes.begin()), things.materials.erase(things.materials.begin()), things.joints[0].shapes = {0, 1};      /* the balls */
+        for (Material& x : things.materials) x.registers = true, x.texture = 0;
+        surface.joints = {{"root", -1, {}, {0}}};
+        surface.textures = {fresh(m, "MirrorTex", 8, 8, files::A8R8G8B8, GX_TF_RGBA8, [](int, int) { return 0xFFFF00FFu; })};
+        surface.materials = {material("Mirror", 0)};
+        Material& x = surface.materials[0];
+        x.vertex_color = false, x.source = 0, x.mapping = 0x80 | 8, x.projected = true;
+        surface.shapes = {ground(300, 400, 8)};
+        Actor t(m, things, 0), s(m, surface, kChanges);
+        g_screen(s.data, "MirrorTex");
+        void* const setter = g_setter(s.made, 1);
+        const Pose camera = {{{1, 1, 1}}, {{2500, 1500, 0}}, {{0, -20, -500}}};
+        m.camera(camera), projection(wide);
+        t.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), t.step(), s.place({{{1, 1, 1}}, {{0, 0, 0}}, {{0, 0, 0}}}), s.step();
+        float view[3][4], normal[3], position[3], own[3][4];
+        g_mirror(s.data, view, normal, position);
+        CHECK(normal[1] == 1 && !normal[0] && !normal[2] && position[1] == -100);
+        Drawing d(m);
+        b_view(view), projection(wide), t.look(), t.draw();
+        g_capture();
+        /* what our own screen has now, so that the rest can start from it */
+        g_mirror_end();
+        m.done();
+        const picture::Rgba8 corner = m.screen.look(m.c.back, 3, 20);
+        CHECK(corner.r == 0 && corner.g == 0 && corner.b == 255);
+        matrix(camera).floats(own), b_view(own), projection(wide);
+        real.clear({{0, 0, 255, 255}});
+        g_update(setter), t.look(), t.draw(), s.look(), s.draw();
+        d.compare(wide ? "mirror_wide" : "mirror", 6, 1200, 8);
+        /* A ball's middle, mirrored by hand: what the camera sees there is the ball */
+        const std::array<double, 3> at = {{-120, -100 - (90 + 100), 0}};
+        double eye[3];
+        for (int k = 0; k < 3; k++) eye[k] = own[k][0] * at[0] + own[k][1] * at[1] + own[k][2] * at[2] + own[k][3];
+        const reference3d::Screen r;
+        const int px = (int)(320 + 320 * eye[0] / -eye[2] / r.wide * (wide ? 0.75 : 1)), py = (int)(12 + 228 - 228 * eye[1] / -eye[2] / r.tall);
+        const picture::Rgba8 seen = m.screen.look(m.c.back, px, py), beside = m.screen.look(m.c.back, px, std::min(470, py + 90));
+        printf("  the ball's image at %d, %d: %d %d %d, below it %d %d %d\n", px, py, seen.r, seen.g, seen.b, beside.r, beside.g, beside.b);
+    }
+}
+
 /* ---- textures that the CPU writes ---- */
 void texels() {
     Machine m;
@@ -485,7 +531,7 @@ void fewer() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
+const Test kTests[] = {{"formats", formats}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

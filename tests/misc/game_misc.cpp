@@ -60,6 +60,10 @@ void g_start() {                          // for MR::getRandom()
     system->mObjHolder = blank<GameSystemObjHolder>();
     system->mObjHolder->mRandom.mSeed = 1;
     SingletonHolder<GameSystem>::sInstance = system;
+    static GXRenderModeObj mode;          // for MR::clearZBuffer()
+    mode.fbWidth = 640, mode.efbHeight = 456;
+    JUTVideo::sManager = blank<JUTVideo>();
+    JUTVideo::sManager->mRenderObj = &mode;
 }
 void* g_actor(void* model, const float at[3], const float scale[3]) {
     LiveActor* const actor = blank<LiveActor>();
