@@ -55,6 +55,7 @@ def build(folder):
     # Petari's flags without the ones for a 32-bit Windows target. compat.h checks sizes that differ here and don't matter.
     drop = {*parse_petari.abi_flags()} - {"-fms-extensions", "-fms-compatibility", "-fno-rtti", "-fno-exceptions", "-fno-math-errno",
                                          "-ffunction-sections", "-fdata-sections", "-fcheck-new", "-fno-threadsafe-statics"}
+    drop.add("-fno-strict-bool")  # too new for the clang on CI's Linux, and no function tested here reads a bool from data
     flags = [flag for flag in parse_petari.flags_for() if flag not in drop and flag != "-isystem" and "/lib/clang/" not in flag]
     # Without contract=off an ARM compiler joins a * b + c into one step, which the Xbox can't do.
     common = ["-O2", "-g0", "-fPIC", "-ffp-contract=off", "-fno-math-errno", "-ffunction-sections", "-fdata-sections"]
