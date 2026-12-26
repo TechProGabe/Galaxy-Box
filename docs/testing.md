@@ -18,6 +18,10 @@ fine: CI runs it for every batch of merges to `dev`, and nobody needs it to buil
 records GX calls instead of drawing. With a made-up pack it runs in CI. With the owner's real pack it runs whole
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
+The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
+what the game loads up to file select. A card that changes a converter's output on purpose also updates the golden hashes in
+`tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
+
 ## State hash
 
 Every N steps, hash the player's position, speed and state, the random seed and each actor's position and state. The same input must give the same hashes

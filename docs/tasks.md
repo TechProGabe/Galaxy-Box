@@ -25,7 +25,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **D06** | Load the three `main.dol` tables from the pack: `programdata/storyprogresstable.bcsv`, `powerstarnumtable.bcsv`, `errormessagearchive.arc` | `port/patches/src/Game/System/` | D05, P05 | No generated `assets/*.hpp` needed |
 | ☑ | **D07** | Struct size and offset checks for every type read from disc; bit-field order on x86, including run-time types also read as whole words ([list](nonmatching.md)), and `JMapInfo`'s `bool*` getter, which must read the column's own width | `src/port/layout_asserts.cpp` | D02 | Compile-time checks for all pack types |
 | ☑ | **D08** | List the 587 objects that don't match on the USA build, with a risk note each (many differ only by region); review the 30 riskiest | `docs/nonmatching.md` | D01 | List and review notes |
-| ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
+| ☐ | **D09** | Remove or stub Mii, mail, message board, HOME menu, banner, battery and Remote warnings. The pack has no `HomeButton2/`, `ModuleData/` or `MiiFaceDatabase.arc`: take them off `StationedFileInfo.cpp`'s list and out of the code that loads them | `src/port/wii_stubs/`, `port/patches/src/Game/{NWC24,NPC}/Mii*` | D05 | File select works with built-in icons only |
 
 ## P. Prep tool
 
@@ -39,9 +39,9 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☑ | **P06** | Collision, particles, text, layouts, fonts, cameras, movies | `prep/core/src/conv/{kcl,jpc,bmg,lyt,font,cam,thp}.rs` | P03 | A test per type |
 | ☐ | **P07** | The page: drop, check, pick, progress, done. WASM and workers inside one HTML file | `prep/web/` | P01, P02 | Playwright run from `file://` with zero network requests |
 | ☐ | **P08** | Writing 2 GB and more in Chrome and Edge; split downloads for Safari and Firefox; test on a default-settings Mac and PC. **OWNER** confirms | `prep/web/src/save/` | P07 | No security prompt on either system; memory stays under 1 GB |
-| ☐ | **P09** | `census` report | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report |
+| ☐ | **P09** | `census` report. Also the list of files the prep tool leaves out on purpose (HOME menu, Mii faces), so a real disc doesn't stop on them | `prep/core/src/census/` | P02, P03 | Counts only; **OWNER** runs it and commits the report |
 | ☐ | **P10** | Sound: banks, sequences, samples to Xbox ADPCM with loops, streams. Sequences are copied unchanged, big-endian | `prep/core/src/conv/snd/` | P03, A01 | Loop test: no click above a set level |
-| ☐ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
+| ☑ | **P11** | Xbox ISO output that includes `default.xbe` | `prep/core/src/xiso/` | P01 | Image lists correctly in `xdvdfs` |
 
 ## S. System layer
 
@@ -52,7 +52,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md` |
 | ☐ | **S04** | Threads, mutexes, message queues, alarms (`OS*`) | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
 | ☐ | **S05** | Pack reader, async reads, quick and full checks, error screens; a pack flag for files inside archives, so their table entries (about 0.5 MB, a guess) can be dropped at boot | `src/hw/pack.cpp`, `src/port/boot_check.cpp` | P01, S01 | Bad packs each give the right screen; full check over 90% of raw drive speed |
-| ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
+| ☐ | **S06** | `DVD*`, archives and `FileRipper` on the pack; **first boot into game code**. Fill `rt_gpu_address` in every texture record, those inside `.jpc` and `.brfnt` files too. Move the archive list structs out of `layout_asserts.cpp` into the header that reads them. Try it on `gxfixture --size stage` | `src/sdk/dvd/`, `port/patches/src/Game/System/File*` | S03, S04, S05, D05, P03 | Reaches the logo scene without drawing |
 | ☐ | **S07** | Saves: NAND calls to `E:\UDATA`, written to a new file and then swapped; save icon | `src/sdk/nand/` | S06 | Power cut at any step keeps the old save |
 | ☐ | **S08** | Video modes, frame pacing, two steps per draw | `src/hw/video.cpp`, `src/port/frame.cpp` | S02, D05 | 60 steps a second at any draw rate |
 
@@ -127,10 +127,10 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
 | ☐ | **H01** | 32-bit Linux build of the port layer. Needs `-fshort-wchar` for message text | `src/host/`, `cmake/host.cmake` | D02 | Runs in CI |
-| ☐ | **H02** | Game loop in the host build with GX recording | `src/host/gx_record.cpp` | H01, D05, S06 | Boots a made-up scene in CI |
+| ☐ | **H02** | Game loop in the host build with GX recording. Made-up scene: `gxfixture --size stage` ([README](../tests/fixtures/gen/README.md)) | `src/host/gx_record.cpp` | H01, D05, S06 | Boots a made-up scene in CI |
 | ☐ | **H03** | Scripted input and stage select | `src/port/autopad.cpp` | I02 | Any stage from a script |
 | ☐ | **H04** | State hash and compare tool. Compile the host with `-ffp-contract=off` | `src/port/statehash.cpp`, `tools/statehash.py` | H02 | Two runs match; an injected change is found |
-| ☐ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
+| ☑ | **H05** | Made-up pack generator | `tests/fixtures/gen/` | - | No real data; covers every pack type as converters land |
 | ☐ | **H06** | Owner scripts | `tools/owner/` | H02 | One command each on Mac and Windows |
 | ☐ | **H07** | xemu runner and frame dumps for the owner | `tools/xemu/` | F02 | Documented; not in CI |
 
