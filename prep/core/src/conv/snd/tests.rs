@@ -8,7 +8,7 @@ use fit::{Fit, Sound};
 
 #[allow(dead_code)]
 #[path = "../../../../../tests/fixtures/gen/src/wii/sound.rs"]
-mod made;
+pub(crate) mod made;
 
 const STREAM: &str = "AudioRes/Stream/Made.ast";
 

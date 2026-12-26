@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use super::sound::Stages;
 use super::{Census, Checked, Split};
 
 /// "Current scene" in `docs/memory.md`.
@@ -76,6 +77,69 @@ fn split(name: String, s: &Split) -> Vec<String> {
     let mut row = vec![name];
     row.extend([s.files, s.cpu, s.gpu, s.streamed].map(|v| v.to_string()));
     row
+}
+
+/// The waves of each bank, and what the stages need of them.
+fn sounds(out: &mut String, c: &Census) {
+    let s = &c.sounds;
+    let _ = writeln!(out, "## Samples\n");
+    let _ = writeln!(
+        out,
+        "Converted bytes. Files that aren't as long as the wave table says: {}. Archives that could not be read: {}\n",
+        s.disagree(),
+        s.unreadable
+    );
+    let rows = s.files.iter().map(|f| {
+        let bytes = s.size(f).map_or("missing".into(), |b| b.to_string());
+        let mut row = vec![f.bank.to_string(), f.number.to_string(), path(&f.name)];
+        row.extend([bytes, f.waves.to_string(), f.longest.to_string()]);
+        row
+    });
+    table(
+        out,
+        &["bank", "file", "name", "bytes", "waves", "longest wave"],
+        rows,
+    );
+
+    let stages = Stages::read();
+    let list = |banks: &mut dyn Iterator<Item = &u32>| {
+        let names: Vec<_> = banks.map(u32::to_string).collect();
+        names.join(" ")
+    };
+    let _ = writeln!(out, "## Samples of a stage against memory\n");
+    let _ = writeln!(
+        out,
+        "From the game's own tables. Every stage also has the banks {} and one file of the player's bank, all counted here. The room is {} bytes (docs/audio.md). \
+         Stages that need more still have every sound, but the long ones are read when they are played. Scenario `*`: all that have no line of their own.\n",
+        list(&mut stages.always.iter()),
+        stages.room
+    );
+    let rows = stages.needs(s).into_iter().map(|n| {
+        let most = n.bytes[0].max(n.bytes[1]);
+        let mut row = vec![n.stage.into(), n.scenarios.into()];
+        row.push(list(&mut n.banks.iter()));
+        row.extend(n.bytes.map(|b| b.to_string()));
+        row.push(format!("{}%", (most * 100).div_ceil(stages.room)));
+        row.push(match (n.missing, stages.fits(most)) {
+            (0, true) => "yes".into(),
+            (0, false) => "no".into(),
+            (missing, _) => format!("{missing} banks missing"),
+        });
+        row
+    });
+    table(
+        out,
+        &[
+            "stage",
+            "scenario",
+            "banks",
+            "with Mario",
+            "with Luigi",
+            "of the room",
+            "all fits",
+        ],
+        rows,
+    );
 }
 
 pub(super) fn write(c: &Census, checked: Checked) -> String {
@@ -234,6 +298,8 @@ pub(super) fn write(c: &Census, checked: Checked) -> String {
         &["scene", "files", "CPU", "GPU", "streamed", "of a scene"],
         rows,
     );
+
+    sounds(out, c);
 
     let _ = writeln!(out, "## Skipped on purpose\n");
     let rows = c

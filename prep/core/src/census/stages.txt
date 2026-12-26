@@ -1,0 +1,73 @@
+# Which banks of samples the game loads for each stage. Facts from its tables (AudSceneMgr.cpp in Petari), written as our own list.
+# `python3 tests/audio/run.py --only samples` lets the game load every stage and compares.
+#
+# room: bytes that all of them share on the console, src/sdk/ax/waves.cpp
+# always: banks that never go
+# player: the bank with the player's voice, and which of its files is Mario's and which Luigi's, from 0
+# then a stage, * for its own banks or the scenarios that bring more, and the banks
+room 2857216
+always 0 1 2 3 4 5 6 7 8 11
+player 34 1 2
+HellProminenceGalaxy * 13 16 20 33
+OceanRingGalaxy * 14 9 10
+OceanRingGalaxy 1,2,3,5,6 35 36
+OceanRingGalaxy 4 40
+OceanFloaterLandGalaxy * 14 41 9 35
+OceanPhantomCaveGalaxy * 14 9
+OceanPhantomCaveGalaxy 1,4 18
+OceanPhantomCaveGalaxy 2 41
+OceanPhantomCaveGalaxy 3 35
+EggStarGalaxy * 14 46
+EggStarGalaxy 1,4 20
+EggStarGalaxy 3 17
+StarDustGalaxy * 13
+StarDustGalaxy 2 18
+StarDustGalaxy 3 15
+BattleShipGalaxy * 12 21 16 46
+CannonFleetGalaxy * 21 16 9
+PhantomGalaxy * 39 46
+CosmosGardenGalaxy * 22 29 14 13
+AstroDome * 26 37 38 23
+IceVolcanoGalaxy * 13 14 35 40
+HeavenlyBeachGalaxy * 14 9 35 10
+KoopaBattleVs1Galaxy * 27
+AstroGalaxy * 38 37 46
+HoneyBeeKingdomGalaxy * 24 36 46
+HoneyBeeKingdomGalaxy 3 25
+HoneyBeeKingdomGalaxy 4 40
+ReverseKingdomGalaxy * 24 36
+ReverseKingdomGalaxy 4 40
+FileSelect * 26 47 23
+SurfingLv1Galaxy * 9 32 35 10
+SandClockGalaxy * 30 14
+TriLegLv1Galaxy * 12 21
+TriLegLv2Galaxy * 12
+KoopaJrShipLv1Galaxy * 21
+KoopaJrDriverGalaxy * 21
+FactoryGalaxy * 31 13
+HoneyBeeExGalaxy * 24 36
+TamakoroExLv1Galaxy * 33
+TamakoroExLv2Galaxy * 33
+HeavensDoorGalaxy * 44 38 37 42
+FloaterOtaKingGalaxy * 17 21
+TransformationExGalaxy * 30
+LibraryRoom * 26 37 38 23
+PeachCastleGardenGalaxy * 37 43
+FishTunnelGalaxy * 14 9 19 35
+TearDropGalaxy * 14 9 35
+EpilogueDemoStage * 45 37
+KoopaBattleVs3Galaxy * 27 21
+DarkRoomGalaxy * 22
+PeachCastleFinalGalaxy * 37 43 36 35
+SkullSharkGalaxy * 14 19 9
+KoopaBattleVs2Galaxy * 27
+SurfingLv2Galaxy * 9 32 35 10
+BeltConveyerExGalaxy * 33
+CocoonExGalaxy *
+TeresaMario2DGalaxy *
+BreakDownPlanetGalaxy *
+CubeBubbleExLv1Galaxy *
+CubeBubbleExLv2Galaxy *
+FlipPanelExGalaxy *
+SnowCapsuleGalaxy *
+E3HeavenlyBeachGalaxy * 14 9 35 10

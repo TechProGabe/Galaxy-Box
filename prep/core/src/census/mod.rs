@@ -10,6 +10,7 @@
 //! file is held at a time (an archive with everything in it), never the disc.
 
 mod report;
+mod sound;
 mod tev;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -269,6 +270,7 @@ pub struct Census {
     bad_records: u64,
     models: Models,
     materials: tev::Materials,
+    sounds: sound::Sounds,
     /// The largest archives: bytes in memory, path, CPU and GPU bytes.
     archives: BTreeSet<(u64, String, u64, u64)>,
     archive_count: u64,
@@ -385,6 +387,7 @@ impl Census {
         self.scenes.entry(scene).or_default().add(&o, true);
         match o.kind {
             Kind::ARCHIVE => self.archive(&o),
+            Kind::SOUND_BANK => self.sounds.add(&o.path, &o.data),
             Kind::MODEL if o.flags & FLAG_GPU == 0 => {
                 self.model(&o.data);
                 self.materials.add(&o.data);

@@ -8,7 +8,7 @@ mod stream;
 mod swap;
 mod tables;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod waves;
 
 use super::{yaz0, ConvertError, Converter, CopyAsIs, Emit, Input, Needed, Output};
