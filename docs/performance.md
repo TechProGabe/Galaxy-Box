@@ -113,6 +113,12 @@ Merging runs in Actions, so nobody needs `llvm-profdata` on their own computer. 
 - **The file of counters** is a head of 256 bytes, filled up with zeros, and the bytes between the two markers. The head is
   `GXBPGO1 <the build line of the crash reports>, counters <first address>-<end>`, both with 8 hex digits. `merge` compares the
   build line and the place with the EXE and its map, and refuses counters of another build with exit code 3.
+- **Trained in the made-up console**, 2026-12-27: ten plays of about 45 seconds with the real files (`tools/build.py --train`, then `tools/play.py`), of a scripted Mario who runs,
+  jumps and spins in nine galaxies, and one in the dome. A picture takes 13% fewer instructions in the three galaxies that were measured (5.98 to 5.20, 5.70 to 4.98 and
+  9.23 to 7.99 million) and by the model 4 to 6% less time, since the reads from memory stay. The program is 350 KB larger. Every step's state is the same. On the console it still has to be measured.
+- The linker may not sort the game's code by the counts (`-profile-guided-section-prefix=false`, `/call-graph-profile-sort:no` in `cmake/xbe.cmake`): all of it has to lie between the marks inside which a
+  division by 0 is allowed.
+- More functions are compiled into their callers, and arguments that are always the same are left out. A test that looks for a function by name has to expect that.
 - Several files are added up: `pgo.py merge pgo1.bin pgo2.bin`.
 - The training build is bigger: code +42%, plus counters (390 KB for these files). Names and records (2.1 MB here) must not be
   loaded: `pgo.py unload default.xbe` clears their preload flag in the XBE. The training build still has to run on 64 MB.
