@@ -158,7 +158,7 @@ It begins in the middle, stays for half a second after the last need and until t
 **Why not the left trigger halfway**, as this file said before: Z crouches from the first quarter of the way and lets go of a pull star, so a finger that
 slips costs a jump; and who aims mostly wants to shoot next, which is the same finger here.
 
-**Star bits** within 1,250 units of Mario (he is about 160 tall), not through a floor or wall, come to him by themselves, unless "Auto-grab bits" is off.
+**Star bits** within 800 units of Mario (he is about 160 tall), not through a floor or wall, come to him by themselves, unless "Auto-grab bits" is off.
 
 | try | if it isn't right (`CameraFeel`) |
 |---|---|
@@ -374,7 +374,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
-| Auto-grab bits | on, off. Those within 1,250 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | on | at once |
+| Auto-grab bits | on, off. Those within 800 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | on | at once |
 | Rumble | 0% to 100% in tens. 100% is 75% of what the motors can do | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |
@@ -406,8 +406,9 @@ above, also those whose feature isn't there yet. `src/port/settings.cpp`, `inclu
 ## Skipping (U10)
 
 **Start, held for a second**, ends a movie or a cutscene, also at the first time. The game reads Start only for its pause menu, and doesn't pause
-in any of these scenes. A press of any button shows "Hold Start to skip" for two seconds at the bottom right, and only where skipping works. It is one of the game's
-buttons, dim, and it fills from the left while Start is held. Where the game can't draw it, a plain version with a bar appears. Who touches nothing sees nothing.
+in any of these scenes. A press of any button shows "Hold Start to skip" for two seconds at the bottom right, and only where skipping works. It is
+written as the game writes a galaxy's name, white with a shadow and with the picture of Start, fades in and out, and turns gold from the left while Start is
+held. Where the game can't draw for 15 pictures in a row, as in a movie, a plain version with a bar appears. Who touches nothing sees nothing.
 
 Code: `src/port/skip.cpp`, `include/gxb/skip.h`. A scene asks `gxb_skip()` in every step in which it could end. While it asks, and until Start is
 let go afterwards, the game doesn't see Start: held on, it would open the pause menu. After a skip the next scene needs a new press.
@@ -491,7 +492,7 @@ found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 **Final version (U05).** `src/port/splash/` makes the picture, `src/hw/splash.cpp` brings it to the screen. Original art, all generated in code:
 
 - Deep black with a few faint stars. A cube of eight small ones with bright edges turns at the center.
-- "TechProGabe Presents..." stands alone under it and fades. Then come the name GALAXY-BOX, a bar with a bright end, the step on the left
+- "TechProGabe Presents..." stands alone under it and fades, with a small "L + R + Y FORCES INTEGRITY CHECK". It can be asked for in the first 2.4 s. Then come the name GALAXY-BOX, a bar with a bright end, the step on the left
   (STARTING, or CHECKING THE FILES) and the time left on the right, all in glowing lines. The name is `look.title` in `open()`: null takes it out.
 - The cube bursts with a flash. A black hole opens in its place, with a thin ring of light, and the eight pieces go into orbit around it.
 - **The disc around the hole is the progress.** It grows from the inside outward, hot and pale inside, green outside. Its left side is brighter than
@@ -511,8 +512,8 @@ found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 | Dive | 1.9 s | the same |
 
 So a normal start shows it for about 7.5 s, while the pack opens. It took 3.6 s until the owner found that too fast to read and to enjoy. The cube
-first draws the light and the sky in, gets small and trembles; then it bursts with a flash and a ring, and the hole opens. Any
-button skips to the dive. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
+first draws the light and the sky in, gets small and trembles; then it bursts with a flash and a ring, and the hole opens. No
+button shortens it. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
 or when asked for.
 
 25,000 points, 220 soft lights and the ring stay in memory unchanged. Where each is follows in the vertex program (35 instructions) from its distance,

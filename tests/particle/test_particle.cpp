@@ -282,6 +282,21 @@ void pool() {
     b_pool(managers[0], &p[1]);
     CHECK(p[1].live == 64 && p[1].bytes > before && strstr(b_log, "effects: all "));
     printf("  at most %u different at once, a pool of %u KB, %u with 64 big ones\n", most, before / 1024, p[1].bytes / 1024);
+    /* the list of stars: its heap is closed after the start. The first effects are there, those without room are left out, and later there is room again */
+    void* const closed = b_open_closed(file.data(), 1200, 32);
+    b_log[0] = 0;
+    std::vector<void*> there;
+    int left_out = 0;
+    for (int i = 0; i < 32; i++) {
+        void* const e = b_emit(closed, 199 - i, middle, 0);
+        if (e) there.push_back(e);
+        else left_out++;
+    }
+    CHECK(there.size() > 5 && left_out && strstr(b_log, "one is left out"));
+    for (int i = 0; i < 10; i++) b_step(closed, 0);
+    for (void* e : there) b_delete(closed, e);
+    CHECK(b_emit(closed, 100, middle, 0));
+    printf("  a closed heap: %zu of 32 big ones at once\n", there.size());
     /* no emitter is free: nothing is unpacked for it. Nor for a number that the file doesn't have */
     CHECK(!b_emit(managers[0], 1, middle, 0));
     b_pool(managers[0], &p[0]);

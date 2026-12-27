@@ -145,10 +145,7 @@ unsigned boot_buttons() {
            ((held & check) == check ? GXB_BOOT_CHECK : 0) | (gxb_pad_quit() ? GXB_BOOT_QUIT : 0);
 }
 
-bool any_button() {
-    gxb_pad_poll();
-    return gxb_pad_any() != 0;
-}
+int may_ask() { return splash && gxb::splash::begins(); }
 
 }  // namespace
 
@@ -342,7 +339,7 @@ static void run(void*) {
         quit_to_dashboard("the sound test could not start");
     }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
-    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME, splash, gxb::splash::damaged};
+    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME, splash, gxb::splash::damaged, may_ask};
     if (!gxb_boot_check(&boot)) quit_to_dashboard("the pack can't be used");
     screen.error = nullptr;
     gxb_mem_report();
@@ -353,7 +350,7 @@ static void run(void*) {
         gxb_log("starting the game");
         // Asked here and not when the game's sound begins, because from its first picture on the screen is the game's.
         const bool sound = gxbAudioStart();
-        if (splash) gxb::splash::finish(any_button), splash = false;
+        if (splash) gxb::splash::finish(), splash = false;
         if (!sound) show_no_sound();
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_os_init();

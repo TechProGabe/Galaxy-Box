@@ -27,6 +27,7 @@
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/SoundUtil.hpp"
+#include "Game/Util/SystemUtil.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <cstdio>
 #include <cstring>
@@ -40,6 +41,7 @@
 #include "gxb/frame.h"
 #include "gxb/log.h"
 #include "gxb/options.h"
+#include "gxb/prompts.h"
 #include "gxb/skin.h"
 #include "gxb/skip.h"
 
@@ -207,44 +209,6 @@ void draw_button(const Button& button, const wchar_t* words, u16 length, f32 x, 
     unstretch(button.pane, widths);
 }
 
-// "Hold Start to skip", at the bottom right inside the borders that a TV may hide. While Start is held the button is dim and fills from the left.
-bool hinted;
-void draw_hint() {
-    const int part = gxb_skip_hint();
-    SysInfoWindow* const window = part < 0 || gxb_frame_held() ? nullptr : idle_window();
-    if (!window) return;
-    LayoutManager* const layout = window->getLayoutManager();
-    Pane* const root = layout->mLayout->mpRootPane;
-    Button button = {window, root->FindPaneByName(kButton, true), root->FindPaneByName(kButtonBox, true), {}};
-    f32 widths[kButtonPanes];
-    if (!button.pane || !button.box || !widths_of(button.pane, widths)) return;
-    show_all(button.pane);
-    // The last question has left it faded out, and only coming up brings it back: as it is at the end of that
-    MR::startPaneAnim(window, kButton, "ButtonAppear", 0);
-    MR::setPaneAnimFrameAndStopAtEnd(window, kButton, 0);
-    layout->calcAnim();
-    button.rest = place_of(button.box);
-    if (!stands(button.rest) || button.box->mSize.width <= 0.0f || button.box->mSize.height <= 0.0f) return;
-    static constexpr wchar_t kWords[] = L"Hold Start to skip";
-    constexpr f32 kX = 132.0f, kY = -148.0f, kHintWide = 228.0f, kHintHigh = 38.0f;
-    const auto draw = [&](int alpha) {
-        layout->calcAnim();  // anew: the last drawing has moved it
-        each(button.pane, [&](Pane* pane) { pane->mGlbAlpha = static_cast<u8>(pane->mGlbAlpha * alpha / 255); });
-        draw_button(button, kWords, sizeof kWords / sizeof kWords[0] - 1, kX, kY, kHintWide, kHintHigh);
-    };
-    draw(part ? 120 : 255);
-    if (part) {
-        u32 x, y, wide, high;
-        GXGetScissor(&x, &y, &wide, &high);
-        const f32 screen = static_cast<f32>(MR::getFrameBufferWidth()), left = (0.5f + (kX - 0.5f * kHintWide) / 608.0f) * screen;
-        const u32 to = static_cast<u32>(left + kHintWide / 608.0f * screen * static_cast<f32>(part) * 0.01f);
-        GXSetScissor(0, 0, to, static_cast<u32>(MR::getScreenHeight()));
-        draw(255);
-        GXSetScissor(x, y, wide, high);
-    }
-    hinted = true;
-}
-
 // --- the options -------------------------------------------------------------------------------------------------------------
 
 struct Skin {
@@ -372,6 +336,78 @@ void draw_page(Page& page, const gxb::Options& options, int first, int count, f3
     const f32 wide = page.width(kSmall, hint);
     page.line(kEdge, kHintY, 2, {wide > 2.0f * kEdge ? kSmall.wide * 2.0f * kEdge / wide : kSmall.wide, kSmall.high}, kGrey, hint);
 }
+
+// --- "Hold Start to skip" ----------------------------------------------------------------------------------------------------
+
+// White words with a shadow, as the game writes a galaxy's name, and its picture of Start. They come and go softly at the bottom right, inside the
+// borders that a TV may hide. While Start is held they turn gold from the left. Written with the text pane of the window that asks about saving,
+// which is away and stays away: only its pane is drawn.
+bool hinted;
+
+void draw_hint() {
+    static f32 seen;       // 0 to 1
+    static int filled;     // of the last picture that had any, for while it goes
+    const int part = gxb_skip_hint();
+    if (gxb_frame_held()) return;
+    if (part >= 0) filled = part;
+    const f32 change = 0.09f * static_cast<f32>(gxb_frame_due_steps());
+    seen = part >= 0 ? (seen + change < 1.0f ? seen + change : 1.0f) : (seen > change ? seen - change : 0.0f);
+    SysInfoWindow* const window = seen > 0.0f ? idle_window() : nullptr;
+    if (!window) return;
+    LayoutManager* const layout = window->getLayoutManager();
+    Pane* const inside = layout->mLayout->mpRootPane->FindPaneByName(kInside, true);
+    TextBox* const box = inside ? last_of<TextBox>(inside) : nullptr;
+    nw4r::ut::Font* const symbols = MR::getPictureFontNW4R();
+    if (!box || !box->mpFont || !box->mpMaterial || !symbols) return;
+
+    constexpr Letters kHint = {17.0f, 23.0f}, kSymbol = {25.0f, 25.0f};
+    constexpr f32 kRight = 230.0f, kMiddle = -164.0f, kGap = 5.0f;
+    static constexpr char kStart[] = {GXB_PROMPT_CHAR_PLUS, 0};
+    const nw4r::lyt::DrawInfo& info = layout->mDrawInfo;
+    const f32 narrow = info.IsLocationAdjust() ? info.GetLocationAdjustScale().x : 1.0f;  // on a wide picture, as the game's own words
+    nw4r::ut::Font* const letters = const_cast<nw4r::ut::Font*>(box->mpFont);
+    const u8 alpha = box->mGlbAlpha;
+    // The window's words are dark: its material turns white into that
+    nw4r::lyt::Material* const material = box->mpMaterial;
+    const GXColorS10 darkest = material->GetTevColor(0), brightest = material->GetTevColor(1);
+    material->SetTevColor(0, GXColorS10{0, 0, 0, 0});
+    material->SetTevColor(1, GXColorS10{255, 255, 255, 255});
+    MR::setupDrawForNW4RLayout(1.0f, true);
+    {
+        Page page(box, {narrow, kRight, 1.0f, kMiddle}, info);
+        const f32 last = page.width(kHint, "to skip"), first = page.width(kHint, "Hold");
+        box->mpFont = symbols;
+        const f32 symbol = page.width(kSymbol, kStart);
+        box->mpFont = letters;
+        const f32 wide = first + symbol + last + 2.0f * kGap;
+        const auto write = [&](f32 x, f32 y, u32 color, bool shadow) {
+            page.line(x, y, 2, kHint, color, "to skip");
+            page.line(x - wide, y, 0, kHint, color, "Hold");
+            if (shadow) return;
+            box->mpFont = symbols;
+            page.line(x - last - kGap, y, 2, kSymbol, kWhite, kStart);
+            box->mpFont = letters;
+        };
+        box->mGlbAlpha = static_cast<u8>(200.0f * seen);
+        write(2.0f, -2.0f, 0x000000FFu, true);
+        box->mGlbAlpha = static_cast<u8>(255.0f * seen);
+        write(0.0f, 0.0f, kWhite, false);
+        if (filled) {
+            u32 x, y, across, high;
+            GXGetScissor(&x, &y, &across, &high);
+            const f32 to = kRight - wide * narrow * (1.0f - static_cast<f32>(filled) * 0.01f);
+            GXSetScissor(0, 0, static_cast<u32>((0.5f + to / 608.0f) * static_cast<f32>(MR::getFrameBufferWidth())), static_cast<u32>(MR::getScreenHeight()));
+            write(0.0f, 0.0f, 0xFFD23CFFu, false);
+            GXSetScissor(x, y, across, high);
+        }
+    }
+    material->SetTevColor(0, darkest);
+    material->SetTevColor(1, brightest);
+    box->mGlbAlpha = alpha;
+    hinted = true;
+}
+
+// --- what the options do ---------------------------------------------------------------------------------------------------
 
 void start(const char* animation) {
     static const char* const kPanes[] = {kFrame, kInside, kButton};

@@ -19,6 +19,7 @@ void b_archive(const void* file, unsigned size);
 void* b_open(const void* jpc, int particles, int emitters);
 /* The same with room for the effects of so many emitters */
 void* b_open_with(const void* jpc, int particles, int emitters, int pool);
+void* b_open_closed(const void* jpc, int particles, int emitters); /* its pool is in a heap that gives nothing afterwards, and ends the test if it is asked */
 void* b_emit(void* manager, int effect, const float at[3], int group);     /* NULL: no such effect, or no emitter is free */
 struct BridgeEmitter {
     float turn[3][4], size[3], particle[2];

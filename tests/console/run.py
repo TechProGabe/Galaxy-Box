@@ -970,15 +970,17 @@ def skip(s):
     if times != [0, 2]:
         s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
     start = skipped.points["stage"]
-    # "Hold Start to skip", the game's button, from x 334 to 562 around line 388. While Start is held its bright part grows
+    # "Hold Start to skip", at the bottom right. While Start is held its words turn gold from the left. They
+    # come with that press here, and are too faint in the first fifth of a second
     fills = []
     for number, at, *_ in skipped.pictures:
-        if number in images and start + 1.05 < at < start + 1.95:
-            line = images[number][2][388 * 640 * 3:389 * 640 * 3]
+        if number in images and start + 1.25 < at < start + 1.95:
+            rows = [images[number][2][y * 640 * 3:(y + 1) * 640 * 3] for y in range(390, 425)]
             last = number
-            fills.append(max((x for x in range(334, 562) if tuple(line[x * 3:x * 3 + 3]) == (124, 217, 194)), default=0))
+            gold = [x for line in rows for x in range(280, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
+            fills.append(max(gold, default=0))
     if len(fills) < 4 or 0 in fills or fills != sorted(set(fills)):
-        s.fail(f"the hint isn't there or doesn't fill: bright up to {fills}")
+        s.fail(f"the hint isn't there or doesn't fill: gold up to {fills}")
     else:
         s.save("skip", images[last])
     a, b = actors(watched.details), actors(skipped.details)

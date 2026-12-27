@@ -138,7 +138,7 @@ void show_boot(const char*, int, const char* error) {
 unsigned press_quit() { return boot_failed ? GXB_BOOT_QUIT : 0; }
 
 void check_pack() {
-    const GxbBootScreen screen = {show_boot, press_quit, 1, 0, nullptr};
+    const GxbBootScreen screen = {show_boot, press_quit, 1, 0, nullptr, nullptr};
     if (!gxb_boot_check(&screen)) quit(kFailed);
 }
 

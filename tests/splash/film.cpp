@@ -141,8 +141,7 @@ void start(double seconds, double press) {
     } else {
         later(40000000);  // the pack opens
     }
-    pressed_at = pressed() ? 1e9 : pressed_at;  // that press was for the check
-    gxb::splash::finish(pressed);
+    gxb::splash::finish();
     later(1000000000u);
 }
 
@@ -153,7 +152,7 @@ void test() {
     constexpr double kMost[3] = {0.75, 0.75, 0.2};  // a little above what the flash, the fading and the disc as it comes near do
     constexpr double kBurst = 0.7;  // so long after the cube has burst, once in a start, the flash and its ring change everything
     // Seconds of the check, and when B is pressed: under the closed cube, while the words change, in the burst, later
-    const double starts[][2] = {{0, kNever}, {0, 0.1}, {0, 1.05}, {0, 1.5}, {0.4, kNever}, {1.5, kNever}, {5, kNever}, {5, 0.5}, {5, 3.1}, {5, 3.6}, {12, 5.6}};
+    const double starts[][2] = {{0, kNever}, {0.4, kNever}, {1.5, kNever}, {5, kNever}, {5, 0.5}, {5, 3.1}, {5, 3.6}, {12, 5.6}};
     static const char* const kWhat[3] = {"the words", "the scene", "the disc's outer half"};
     double worst[3] = {}, brightest[3] = {};
     for (const auto& [check, press] : starts) {
