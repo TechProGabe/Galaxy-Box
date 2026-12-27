@@ -1281,6 +1281,22 @@ fn a_texture_for_both_is_stored_twice() {
     let whole = nv::decode_level(NvFormat::A8r8g8b8, &plain.pixels, 16, 16, false);
     assert!(whole.iter().all(|p| p[3] == 255));
     assert_eq!(green_blue(texels(&r[3])), green_blue(whole));
+    // Every material changes 16 bits in one way. In 32 bits, which a picture with holes needs, one of three has to go
+    let one_way = |r: &Record| r.flags & record::ONE_WAY != 0;
+    assert_eq!(
+        r.iter().map(one_way).collect::<Vec<_>>(),
+        [false, true, false, true, false]
+    );
+    for b in blocks.chunks_exact_mut(8) {
+        (b[0], b[2], b[7]) = (b[0] & 0x7F, b[2] | 0x80, 0xFF);
+    }
+    let holes = source(GxFormat::Cmpr, 16, 16, &blocks);
+    let rule = Some(Rule::OnlyOffsets);
+    let holes = convert(&holes, &Options { rule, ..both }).unwrap().record;
+    assert_eq!((holes.format, one_way(&holes)), (NvFormat::A8r8g8b8, false));
+    let mut wrong = holes.to_bytes();
+    wrong[9] |= 4;
+    assert!(Record::parse(&wrong).is_err());
 }
 
 #[test]

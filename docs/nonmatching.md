@@ -553,13 +553,14 @@ Patched by G15 ([audio.md](audio.md#movies-g15)).
 
 ### The port's options
 
-Patched by U04 ([controls-and-ui.md](controls-and-ui.md#the-games-look-u04)).
+Patched by U04 ([controls-and-ui.md](controls-and-ui.md#the-games-look-u04)); `StarPiece` by I05 ([there](controls-and-ui.md#the-right-stick-as-the-camera-i05)).
 
 | file | what | why |
 |---|---|---|
 | `GameSystem` | `draw()` ends with the options. While they are open, no star pointer is drawn, and the picture isn't kept for the screen saver | They are drawn by the game's code, over all it draws |
 | `LayoutManager` | `draw()` leaves out question windows, information windows and speech balloons while the options are open | One that was fading would stand still half way |
 | `PauseMenu` | One more button, with calls beside those of its own two. While it is pressed, its own aren't asked. While the options are open, the menu isn't drawn | The row "Options" |
+| `StarPiece::tryGotJudge` | A star bit near Mario counts as pointed at, while the right stick is the camera (`gxb_star_bit_near`) | The row "Right stick". Off, nothing changes |
 
 ## What clang says
 

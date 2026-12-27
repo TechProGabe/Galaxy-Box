@@ -341,6 +341,7 @@ class Scan:
     newer: list = field(default_factory=list)      # (address, library:function, text, why)
     rdtsc: list = field(default_factory=list)
     nowhere: list = field(default_factory=list)
+    forever: list = field(default_factory=list)
     count: int = 0
 
 
@@ -359,11 +360,55 @@ def jump_table(exe, piece, address):
 BRANCH = re.compile(r"(?:calll?|jmpl?|j[a-z]{1,3}) 0x([0-9a-f]+)")
 
 
+JUMP = re.compile(r"j([a-z]{1,3}) 0x([0-9a-f]+)")
+# What gives the same again when it is done again, if it only has registers and constants. Everything else may count or read something.
+SAME_AGAIN = re.compile(r"(mov[a-z]*|cmov[a-z]+|set[a-z]+|cmp[bwl]|test[bwl]|and[bwl]|or[bwl]|u?comiss|nop[wl]?|pause) ?(.*)")
+ZERO = re.compile(r"xor(?:[bwl]|ps) (%\w+), \1")
+LONGEST_LOOP = 400  # bytes
+
+
+def loops_forever(function):
+    """The jumps back in a function that can be reached again from where they go without a call, memory, or anything that counts."""
+    at = {one.address: i for i, one in enumerate(function)}
+    for one in function:
+        back = JUMP.match(one.text)
+        if not back or not 0 <= one.address - int(back[2], 16) <= LONGEST_LOOP:
+            continue
+        ways, seen = [int(back[2], 16)], set()
+        while ways:
+            address = ways.pop()
+            i = at.get(address)
+            if i is None or address in seen:
+                continue
+            seen.add(address)
+            text = function[i].text.partition("#")[0].strip()
+            if address == one.address:
+                yield one
+                break
+            jump = JUMP.match(text)
+            if jump:
+                ways.append(int(jump[2], 16))
+                if jump[1] == "mp":
+                    continue
+            elif not ZERO.fullmatch(text):
+                same = SAME_AGAIN.fullmatch(text)
+                if not same or not same[1].startswith("nop") and re.search(r"\(|:|(?<![$\w])-?0x|(?<![$\w])\d", same[2]):
+                    continue
+            if i + 1 < len(function):
+                ways.append(function[i + 1].address)
+
+
 def scan(instructions, where):
-    result, tables = Scan(), []
+    result, tables, function = Scan(), [], []
     piece, start, end, skip = None, 0, 0, False
+
+    def ended():
+        result.forever += [(one.address, where.name(piece, one.address), one.text) for one in loops_forever(function)]
+        function.clear()
+
     for one in instructions:
         if not start <= one.address < end:
+            ended()
             piece = where.find(one.address)
             start = where.exe.base + piece.start if piece else one.address
             end = start + piece.size if piece else one.address + 1
@@ -371,6 +416,7 @@ def scan(instructions, where):
         if skip:
             continue
         result.count += 1
+        function.append(one)
         text = one.text
         if ",4)" in text and piece:
             table = TABLE.search(text)
@@ -391,8 +437,9 @@ def scan(instructions, where):
             branch = BRANCH.match(text)
             if branch and not where.in_code(int(branch[1], 16)):
                 result.nowhere.append((one.address, where.name(piece, one.address), text))
+    ended()
     # Clang puts the jump table of an inline or template function right behind it, in the code section.
-    for name in ("newer", "rdtsc", "nowhere"):
+    for name in ("newer", "rdtsc", "nowhere", "forever"):
         setattr(result, name, [f for f in getattr(result, name) if not any(low <= f[0] < high for low, high in tables)])
     return result
 
@@ -420,6 +467,15 @@ def check_clock(build):
             yield Finding("rxdkclock", f"0x{build.exe.base + piece.start:08x} {library}:{name}",
                           "RXDK's version is linked, which counts CPU cycles and assumes 733 MHz",
                           "link our own (card S02, docs/boot-safety.md)", f"{library}:{name}")
+
+
+def check_forever(build):
+    """loops that nothing can end: they read no memory, call nothing and count nothing"""
+    # What an interrupt or another thread changes is read only once if the compiler doesn't know that somebody else writes it. The game waited so for
+    # the next picture to be shown, and hung when it had to wait at all.
+    for address, name, text in build.scan.forever:
+        yield Finding("forever", f"0x{address:08x} {name}", f"'{text}' goes back, and nothing in between reads memory",
+                      "wait with a function of the system's in the loop (VIWaitForRetrace(), OSSleepTicks()), or read a volatile", name)
 
 
 def check_unwind(build):
@@ -543,7 +599,7 @@ def check_imports(build):
                 at = max(at, piece.start + piece.size)
 
 
-CHECKS = {"cpu": check_cpu, "clock": check_clock, "unwind": check_unwind, "size": check_size, "limit64": check_limit64,
+CHECKS = {"cpu": check_cpu, "clock": check_clock, "forever": check_forever, "unwind": check_unwind, "size": check_size, "limit64": check_limit64,
           "header": check_header, "stubs": check_stubs, "developer": check_developer, "imports": check_imports}
 
 

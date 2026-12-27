@@ -16,3 +16,13 @@ rdtsc libd3d8.lib:D3D::CMiniport::SoftwareMethod(unsignedlong) # only fills swap
 # The linker gives the libraries our function (src/hw/chip_error.cpp) for the kernel's DbgPrint, as --wrap is meant to. It takes their text and
 # never goes on to the kernel's. ___wrap_DbgPrint:itself, which hung before main, is not allowed.
 imports ___wrap_DbgPrint # what the libraries call for DbgPrint
+
+# Where a program that is over stands still, on purpose
+forever libc.lib:__exit # after the end of main()
+forever libxapi.lib:_XapiTitleStartup # when no thread can be made
+forever libxapi.lib:_XapiTitleMain@4 # after the end of main()
+forever ours:gxb::hw::*::on_exception* # a second crash in a deferred call, where no thread can run any more
+forever ours:gxb::hw::*::crash() # a crash in a deferred call: nothing can be written then
+# Mario::delTask() never gets past the first task of its list when it looks for one behind the second. Nothing in the game ever puts one in.
+forever ours:Mario::callExtraTasks* # an empty list
+forever ours:gxb::vp::optimize* # it ends in the second round: the register that it looks at first is 0 then

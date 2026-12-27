@@ -143,13 +143,15 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title, the file select or the options screen doesn't look like the small pictures in `tests/console/pictures/` (the average color of every
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
-- the options, in the game's look or the plain one, draw outside of the safe borders or don't save, or the game's pictures after them aren't those of a
+- the options, in the game's look or the plain one, draw outside of the safe borders or don't save (also with the settings really written, as a script's run in a developer build doesn't), or the game's pictures after them aren't those of a
   run without them, to the byte;
 - in a developer build: the pause menu's row doesn't open the options, by pointer or by D-pad, or the pause menu or one of the game's questions looks
   different after them; or a question that is fading is seen behind them;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped at any moment; or a skipped one leaves its memory, a voice or a subtitle behind
   (`movie.py`, `movie.cpp`);
+- in a developer build: with the right stick as the camera, chosen in the options, it doesn't get into first person and out, or doesn't turn to a pull
+  star behind the camera that the pointer then takes hold of, or star bits near Mario don't come, or far ones do; or any of that happens with "pointer";
 - in a developer build: a galaxy's first camera and flight, skipped with Start, leave other actors, places or memory than watched;
 - in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
   loaded, or a file is loaded while a scene runs (`[late]` in the log);

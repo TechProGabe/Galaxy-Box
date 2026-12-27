@@ -412,6 +412,11 @@ class CheckPack(unittest.TestCase):
             self.assertEqual(path, "1.arc")
             self.assertIn(words, message)
         self.assertIn("another number", look([one, (6, 2, 7, 0, 1)])[0][0][1])
+        # Rewritten, but always in one way: the number says so
+        bends = check_pack.OFFSETS | check_pack.ONE_WAY
+        self.assertEqual(look([(1 << 63 | 5, 1, 7, bends, 0)], [one])[0], [])
+        for other in ((5, 1, 7, bends, 0), (1 << 63 | 5, 1, 7, check_pack.OFFSETS, 0), (1 << 63 | 5, 1, 7, 0, 0)):
+            self.assertIn("may be rewritten", look([other])[0][0][1])
 
 
 if __name__ == "__main__":

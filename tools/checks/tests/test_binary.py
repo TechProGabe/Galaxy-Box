@@ -210,6 +210,17 @@ class Compiled(unittest.TestCase):
                          [("rxdkclock", "libtheirs.lib:_QueryPerformanceFrequency@4")])
         self.assertEqual(self.found(binary.check_clock, self.build(clock + use)), [])
 
+    def test_loops_forever(self):
+        shown = "static int shown; __attribute__((noinline)) int now() { return shown; }\nextern \"C\" void blank() { ++shown; }\n"
+        wait = 'extern "C" int start(int next) { %s while (next == now()) %s; return next; }'
+        for start, body, bad in (("", "", True), ("", "blank()", False), ("volatile int n = 0;", "++n", False)):
+            found = self.found(binary.check_forever, self.build(shown + wait % (start, body), compile=("-O2", "-fno-finite-loops")))
+            self.assertEqual(found, [("forever", "ours:_start")] if bad else [], body)
+        several = 'extern "C" int start(int* p, int n) { int s = 0; for (int i = 0; i < n; ++i) s += p[i] ^ s; while (n > 1) n = n & 1 ? 3 * n + 1 : n / 2; return s + n; }'
+        self.assertEqual(self.found(binary.check_forever, self.build(several)), [])
+        self.assertEqual(self.found(binary.check_forever, self.build("extern \"C\" void start() { for (;;) asm volatile(\"pause\"); }")), [("forever", "ours:_start")])
+        self.assertEqual(self.found(binary.check_forever, self.build("volatile int go; extern \"C\" void start() { while (!go) {} }")), [])
+
     def test_unwind_tables(self):
         code = 'void g(); extern "C" void start() { g(); }\n__attribute__((noinline)) void g() { asm volatile(""); }'
         build = self.build(code, compile=("-O2", "-fdwarf-exceptions", "-fasynchronous-unwind-tables"))

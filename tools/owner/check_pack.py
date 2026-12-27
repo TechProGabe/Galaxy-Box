@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CONSOLE = ROOT / "tests" / "console"
 SECTOR, HEADER = 2048, 4096  # docs/prep-tool.md, "The pack"
 ARCHIVE = 2                  # the kind of a list of files
-OFFSETS = 1 << 8             # GXB_TEX_OFFSETS in include/gxb/texture.h
+OFFSETS, ONE_WAY = 1 << 8, 1 << 10  # GXB_TEX_* in include/gxb/texture.h
 PARTS = ("pixels", "vertices", "commands")
 # As tests/console/checks.cpp numbers them
 LIST, TEXTURES, MODEL, ANIMATION, LAYOUT, MOVES, FONT, PARTICLES, PALETTE, SOUND, PACKED, COLLISION, TABLES = range(13)
@@ -234,8 +234,8 @@ def pictures_of(pack, path):
         wrong = None
         if len(looks) != 1:
             wrong = f"picture {i} has a number and {len(looks)} kinds of records"
-        elif any(struct.unpack_from("<I", r, 8)[0] & OFFSETS for r in records):
-            wrong = f"picture {i} has a number, but its texels may be rewritten"
+        elif any(struct.unpack_from("<I", r, 8)[0] & (OFFSETS | ONE_WAY) != (OFFSETS | ONE_WAY if number >> 63 else 0) for r in records):
+            wrong = f"picture {i} has a number, but its texels may be rewritten" + (" in the way of all others only" if number >> 63 else "")
         elif same and found[same - 1][0] != number:
             wrong = f"picture {i} is said to be the same as {same - 1}, which has another number"
         start, skip = divmod(offset, SECTOR)

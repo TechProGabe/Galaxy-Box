@@ -18,6 +18,7 @@ import play  # noqa: E402
 # Its arguments: build, pack, until, every, pad, options. The pack's text says how the run ends.
 PLAYER = '''
 import sys
+sys.stdout.reconfigure(newline="\\n")  # as the real one, also where Python would end lines with \\r\\n
 pack, until, pad, more = open(sys.argv[2]).read().split()[0], sys.argv[3], open(sys.argv[5]).read(), "heaps=2" in sys.argv
 def heap(scene, name, has, peak):
     print(f"heap {scene} {name} has={has} size={has} peak={peak} peak_files=100 used={peak} files=100 free=5 piece=5 blocks=3")

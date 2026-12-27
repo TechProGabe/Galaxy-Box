@@ -34,7 +34,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 | In an archive | Makes |
 |---|---|
-| `model <name>... [joints=a,b:a] [materials=] [texture=<format>\|none] [kind=bdl4\|bdl3\|bmd3\|bmd2\|bmt3] [size=] [skinned] [inside]` | A box for each material. `b:a` hangs `b` on `a`. `inside`: seen from within, for a sky. |
+| `model <name>... [joints=a,b:a] [materials=] [texture=<format>\|none] [kind=bdl4\|bdl3\|bmd3\|bmd2\|bmt3] [size=] [skinned] [inside] [bends=<name>]` | A box for each material. `bends`: an indirect stage moves their textures by a picture that is the same wherever the name is. `b:a` hangs `b` on `a`. `inside`: seen from within, for a sky. |
 | `bck`, `bca`, `btk`, `brk`, `bpk`, `bpa`, `btp`, `bva`, `blk`, `bla`, `bxk`, `bxa` `<name>... [frames=] [for=]` | Animations of the model above, or of the joints or materials after `for=`. |
 | `sounds <name>` | `.bas` |
 | `texture <name>... [format=<format>,...\|all] [width=] [height=] [levels=] [tpl] [shaded]` | `.bti`, or one `.tpl` with all formats. `shaded`: too many colors to be compressed |

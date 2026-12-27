@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The star pointer (I04): what it has to know of the game. Interfaces: gxb/pointer.h and gxb/pointer_game.h. Only in the Xbox build.
+// The star pointer (I04) and the right stick as the camera (I05): what they have to know of the game. Interfaces: gxb/pointer.h,
+// gxb/pointer_game.h and gxb/camera_mode.h. Only in the Xbox build.
 //
 // The star pointer's mode is the game's own word for what the player is doing, see StarPointerOnOffController.
 #ifndef GXB_HOST
 #include "gxb/pointer.h"
 
+#include "gxb/camera_mode.h"
 #include "gxb/pointer_game.h"
 
 #include "Game/LiveActor/LiveActor.hpp"
 #include "Game/Screen/LayoutActor.hpp"
 #include "Game/Screen/LayoutCoreUtil.hpp"
 #include "Game/Screen/LayoutManager.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/Screen/StarPointerDirector.hpp"
 #include "Game/Screen/StarPointerGuidance.hpp"
 #include "Game/Screen/StarPointerTarget.hpp"
@@ -24,6 +27,7 @@
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/LiveActorUtil.hpp"
 #include "Game/Util/MapUtil.hpp"
+#include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/StarPointerUtil.hpp"
@@ -33,7 +37,7 @@
 bool gxbRemoteInMenu();  // game.cpp
 
 // Classes are known by their tables, so that they need no patch.
-extern "C" const char _ZTV9StarPiece[], _ZTV14GCaptureTarget[], _ZTV17AstroDomeBlueStar[], _ZTV21BlueStarCupsulePlanet[];
+extern "C" const char _ZTV9StarPiece[], _ZTV14GCaptureTarget[], _ZTV17AstroDomeBlueStar[], _ZTV21BlueStarCupsulePlanet[], _ZTV12SlingShooter[], _ZTV11SpaceCocoon[];
 
 namespace {
 
@@ -73,6 +77,15 @@ bool behind_wall(const StarPointerTarget* target) {
     return MR::getFirstPolyOnLineToMap(&hit, nullptr, from, way) && hit.distance(from) + target->mRadius3d + 60.0f < way.length();
 }
 
+// A pull star, or a pod with Mario in it or next to the Toad in it: A takes hold of it with the pointer, and nothing else does. A pull star
+// only asks while it is close enough.
+constexpr f32 kPodNear = 1000.0f;
+bool needs_pointer(const LiveActor* actor, bool star) {
+    return star || ((is(actor, _ZTV12SlingShooter) || is(actor, _ZTV11SpaceCocoon)) && actor->mPosition.distance(*MR::getPlayerCenterPos()) < kPodNear);
+}
+
+bool on_screen(const TVec2f& at) { return at.x >= 0.0f && at.y >= 0.0f && at.x <= MR::getScreenWidth() && at.y <= MR::getScreenHeight(); }
+
 unsigned key_of(const void* actor, const void* part) {
     const unsigned key = reinterpret_cast<unsigned>(actor) * 31 + reinterpret_cast<unsigned>(part);
     return key ? key : 1;
@@ -90,13 +103,15 @@ float gxb_pointer_ask(const LiveActor* actor, const StarPointerTarget* target, l
                                                now == StarPointerMode_SphereSelectorFinger)) {
         flags |= gxb::kTargetJump;
     }
-    if (is(actor, _ZTV14GCaptureTarget) || is(actor, _ZTV17AstroDomeBlueStar) || is(actor, _ZTV21BlueStarCupsulePlanet)) flags |= gxb::kTargetStar;
+    const bool star = is(actor, _ZTV14GCaptureTarget) || is(actor, _ZTV17AstroDomeBlueStar) || is(actor, _ZTV21BlueStarCupsulePlanet);
+    if (star) flags |= gxb::kTargetStar;
 
     TVec3f world, view;
     TVec2f screen;
     target->calcPosition(&world);
     PSMTXMultVec(MR::getStarPointerViewMtx(), &world, &view);
     if (view.z >= 0.0f || !target->calcScreenPositionFromView(&screen, view)) return 0;
+    if (channel == 0 && gxb::camera_feel.on && on_screen(screen) && needs_pointer(actor, star) && !behind_wall(target)) gxb::camera_wants_pointer();
     const f32 radius = target->calcRadius2d(target->mRadius3d, 0.0f, -view.z);
     if (!(flags & gxb::kTargetJump)) {
         if (!gxb::pointer_near(channel, screen.x, screen.y, radius, flags)) return 0;
@@ -134,7 +149,7 @@ void gxb_pointer_ask(const LayoutActor* actor, const StarPointerLayoutTarget* ta
 
 void gxb_pointer_keeps(bool left_right) { (left_right ? keeps_x : keeps_y) = true; }
 
-bool gxb_pointer_shown(long channel) { return !gxb::pointer_hidden(channel); }
+bool gxb_pointer_shown(long channel) { return !gxb::pointer_hidden(channel) && !(channel == 0 && gxb::camera_has_stick()); }
 
 void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
     const int now = mode();
@@ -166,5 +181,34 @@ void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
     scene->jump = gxbRemoteInMenu();
     scene->own_x = keeps_x, scene->own_y = keeps_y;
     keeps_x = keeps_y = false;
+}
+
+bool gxb_star_bit_near(const TVec3f& at) {
+    if (!gxb::camera_feel.on || !gxb::camera_has_stick() || !MR::isExistMario()) return false;
+    const TVec3f from = *MR::getPlayerCenterPos(), way = at - from;
+    TVec3f hit;
+    if (way.length() >= gxb::camera_feel.bits_near) return false;
+    return !MR::getFirstPolyOnLineToMap(&hit, nullptr, from, way) || hit.distance(from) + 60.0f >= way.length();  // not through the floor
+}
+
+void gxb_camera_scene(gxb::CameraScene* scene) {
+    switch (mode()) {
+        case StarPointerMode_Game:
+        case StarPointerMode_1PInvalid2PValid:
+        case StarPointerMode_Base:
+            scene->pointer = guided();
+            break;
+        default:
+            scene->pointer = true;
+            return;
+    }
+    scene->first_person = MR::isExistSceneObj(SceneObj_CameraDirector) && MR::isFirstPersonCamera();
+}
+
+bool gxb_camera_can(int what) {
+    if (!MR::isExistSceneObj(SceneObj_CameraDirector)) return false;
+    if (what == gxb::kCameraLeft) return MR::isCameraPossibleToRoundLeft();
+    if (what == gxb::kCameraRight) return MR::isCameraPossibleToRoundRight();
+    return MR::isExistMario() && MR::isPossibleToShiftToFirstPersonCamera();
 }
 #endif

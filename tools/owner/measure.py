@@ -304,6 +304,9 @@ class Runner:
             missed = sorted({line for line in result.log if "ind_not_marked" in line})
             if missed:
                 short.append("the converter missed textures that are read for offsets: " + "; ".join(missed))
+            drawn = sorted({line for line in result.log if "ind_drawn" in line})
+            if drawn:
+                short.append("textures that the converter keeps for offsets only are drawn: " + "; ".join(drawn))
             if ending.kind != "memory":
                 break
         (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")

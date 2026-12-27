@@ -10,6 +10,7 @@
 #include <revolution/kpad.h>
 #include <revolution/sc.h>
 
+#include "gxb/camera_mode.h"
 #include "gxb/log.h"
 #include "gxb/pad.h"
 #include "gxb/skip.h"
@@ -273,6 +274,9 @@ void make_samples(s32 chan, Channel& ch, int count) {
     GxbPad pad = connected ? *gxb_pad_get(ch.port) : nobody;
     if (chan == 0 && connected && gxb::remote_hooks.in_menu && gxb::remote_hooks.in_menu()) pad = for_menu(ch, pad);
     else ch.left_points = false;
+    GxbPad aim = pad;  // what the pointer sees of it
+    constexpr f32 kSeconds = 1.0f / gxb::kStepsPerSecond;
+    const bool middle = chan == 0 && connected && gxb::remote_hooks.camera && gxb::remote_hooks.camera(pad, aim, kSeconds);
     if (!connected) {
         --ch.letting_go;
         ch.plus = ch.minus = 0;
@@ -286,9 +290,10 @@ void make_samples(s32 chan, Channel& ch, int count) {
     gxb::Vec down = {0.0f, -1.0f, 0.0f}, nunchuk_down = down;
     if (connected && gxb::remote_hooks.tilt) gxb::remote_hooks.tilt(chan, pad, down, nunchuk_down);
 
+    if (middle) ch.x = ch.y = 0.0f;  // at once: nobody sees it, and it is not a stroke across the screen
     f32 from_x = ch.x, from_y = ch.y;
     auto pointer = gxb::remote_hooks.pointer;
-    bool shown = connected && (!pointer || pointer(chan, pad, 1.0f / gxb::kStepsPerSecond, ch.x, ch.y));
+    bool shown = connected && (!pointer || pointer(chan, aim, kSeconds, ch.x, ch.y));
 
     for (int i = 1; i <= count; ++i) {
         accelerate(ch, down, ch.remote.sample(), kRemoteLimit, now.acc, now.acc_value, now.acc_speed);
@@ -346,6 +351,7 @@ void KPADInit() {
     gxb::remote_hooks.in_menu = gxbRemoteInMenu;
     gxb::remote_hooks.pointer = gxb::pointer_step;
     gxb::remote_hooks.tilt = gxb::tilt_step;
+    gxb::remote_hooks.camera = gxb::camera_step;
     gxb::remote_players(2);  // the co-star's pad may come and go at any time
 #endif
 }
@@ -445,6 +451,8 @@ BOOL WPADIsSpeakerEnabled(s32 chan) {
 #ifdef GXB_HOST
 // The host build has no game to ask (pointer_game.cpp).
 __attribute__((weak)) void gxb_pointer_scene(int, gxb::PointerScene*) {}
+__attribute__((weak)) void gxb_camera_scene(gxb::CameraScene*) {}
+__attribute__((weak)) bool gxb_camera_can(int) { return false; }
 // It has no pads either. A script or a test defines the real ones.
 extern "C" {
 __attribute__((weak)) void gxb_pad_poll() {}

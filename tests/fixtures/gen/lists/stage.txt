@@ -69,6 +69,7 @@ archives ObjectData MarioAnime
   bck for=@body DamageSmallBack DamageSmallFront DamageStart DamageWait DamageWeakFront DamageWeakFrontAir
   bck for=@body DamageWeakFrontLand DemoGetPower DieBlackHole DieBury DieElectric DieEvent DieFall DieFire
   bck for=@body DieOver DieSit DieSwimEvent DieUnder Dive DiveBack DiveWait ElementGet ElementGetGround Fall
+  bck for=@body GCaptureBreak SpaceStruggle SpaceWait
   bck for=@body FireRun FireRunStart FireSpin FlickAir FooEnd FooFly FooFlyStart FooSpin FooStart FooWait
   bck for=@body Freeze GoThrough GravityChange HangSlipUp HangSlipUpStart HangStart HangStartUnder HangUp
   bck for=@body HangWait HipDrop HipDropHoming HipDropHomingLand HipDropHomingStart HipDropLand HipDropStart
@@ -150,7 +151,8 @@ archives ObjectData StarPiece
   bck Land
   btk Gift
 archives ObjectData PowerStar GrandStar
-  model $ joints=PowerStar materials=GrandStarEmpty,FooMat
+  # Archives share the picture that bends the others: two here, one in the galaxy.
+  model $ joints=PowerStar materials=GrandStarEmpty,FooMat bends=wave
   bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet
   brk Recover
   btp PowerStar
@@ -512,11 +514,14 @@ archives ParticleData Effect
     | Coin LavaFall - - - LavaFall - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Coin Blur - - - Blur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Coin CoinSpinBlur - - - CoinSpinBlur - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
-    | StarPiece StarPieceLight - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | StarPiece {GetAble,StarPieceTouchLight,StarPieceLight,StarPieceLightS,StarPieceGet,StarPieceGetS,StarPieceGetBlur,StarPieceFlyingBlur,StarPieceBreak,StarPieceBreakS} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet} {Open,Vanish,Copy,Complete} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | StarPieceCounter StarPieceCounterLight - - StarPieceCounter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | GCapture {LightGrow,Light,LightBreak,LightSplash,RibbonPoint,RibbonBreak} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | GCaptureTarget {TargetLight,Touch,TouchAble,Active} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario SlipUp - - - SlipUp - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario WallSpark - - - WallSpark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -648,10 +653,10 @@ archives UsEnglish/MessageData Message
     > Layout_StoryDemoPeachTalk000
     > Layout_StoryDemoKameckTalk000
     > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
-    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy,PeachCastleGardenGalaxy} Test Galaxy
+    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy} Test Galaxy
     > GalaxyName_AstroGalaxy Test Observatory
-    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
-    > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy}{1,2,3} A Test
+    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
+    > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy}{1,2,3} A Test
     > ScenarioName_EggStarGalaxy4 A Test
     > ScenarioName_{PeachCastleGardenGalaxy1,AstroGalaxy1} A Test
     > ScenarioName_AstroDome{1,2,3,4,5,6} A Dome
@@ -702,7 +707,7 @@ archives StageData BeltConveyerExGalaxy/BeltConveyerExGalaxyScenario BreakDownPl
     | CocoonExGalaxy
     | FlipPanelExGalaxy
     | FloaterOtaKingGalaxy
-archives StageData HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario OceanFloaterLandGalaxy/OceanFloaterLandGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
+archives StageData HoneyBeeExGalaxy/HoneyBeeExGalaxyScenario CubeBubbleExLv1Galaxy/CubeBubbleExLv1GalaxyScenario CubeBubbleExLv2Galaxy/CubeBubbleExLv2GalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
   table ZoneList.bcsv ZoneName:s
