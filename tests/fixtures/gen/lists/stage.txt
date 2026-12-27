@@ -32,7 +32,7 @@ program
     | HeavensDoorGalaxy 3 0 -
   # What `GameSystemErrorWatcher` can show before anything is loaded.
   archive ErrorMessageArchive.arc
-    archive UsEnglish/MessageData/System.arc
+    archive Us{English,French,Spanish}/MessageData/System.arc
       messages
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
@@ -666,7 +666,7 @@ archives StageData ObjNameTable
     | ScenarioStarter sjis:83568369838a83498358835e815b835e815b
     | StarPiece StarPiece
     | Tico Tico
-archives UsEnglish/MessageData Message
+archives UsEnglish/MessageData Message also=Us{French,Spanish}/MessageData
   # For lists/scenes.txt. Kinopio says the first, and the next time the second, asks, and says the third
   messages talks=HoneyBeeKingdomGalaxy_Tico000/HoneyBeeKingdomGalaxy_Kinopio000,HoneyBeeKingdomGalaxy_Kinopio001?,HoneyBeeKingdomGalaxy_Kinopio002
     > HoneyBeeKingdomGalaxy_Tico000 One {1.1:} Two {1.1:} Three

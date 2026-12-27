@@ -8,11 +8,12 @@
   play.py --out DIR --stage EggStarGalaxy:2   starts in a stage, 2 is the scenario. For ten seconds, or --until stage+30
   play.py --out DIR --every 1             every picture; 0 for none
   play.py --out DIR --quiet               a made-up pack without sound files
+  play.py --out DIR --language french     as chosen in the options: english, french or spanish. Without it it's English
   play.py --out DIR --costs 5             costs.txt: what each function did with the processor in the last 5 seconds, for tools/costs.py
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
 DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py,
-and with --prof prof.bin, for tools/prof.py.
+and with --prof prof.bin, for tools/prof.py. A training build gives pgo.bin, for tools/pgo.py.
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
 It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. For --stage it has to be a
@@ -41,6 +42,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "tests" / "console"
 TO_FILE_SELECT = "title press A B\ntitle-end release A B\n"  # the title wants both at once
 SKIP_CHECK = "0 press B\n1 release B\n"  # of a whole pack, which would take long here
+LANGUAGES = ["english", "french", "spanish"]
 COLUMNS = "number  seconds  steps  bytes pushed  draws  pixels drawn  copies of the screen  notes"
 
 
@@ -87,10 +89,14 @@ def stage_line(text):
     return f"title stage {name} {scenario or 1}\n"
 
 
+BASE = 0x10000  # where every XBE is in memory
+
+
 class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
+        self.counters = 0, 0, b""  # of a training build: from, to and the bytes, for tools/pgo.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.broken = 0  # the player itself ended, or somebody ended it: its exit code
         self.tables, self.wrote = 0, []  # tables of numbers in memory at most, and those that the game wrote to, with the option heaps=
@@ -166,6 +172,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.details = take(int(rest))
                 elif kind == "profile":
                     result.profile = take(int(rest))
+                elif kind == "counters":
+                    start, end = map(int, rest.split())
+                    result.counters = start, end, take(end - start)
                 elif kind == "stack":
                     used, size, name = rest.split(" ", 2)
                     result.stacks.append((name, int(used), int(size)))
@@ -250,6 +259,17 @@ def wav(path, rate, samples):
         file.writeframes(samples)
 
 
+def counters(result, build):
+    """The file of counters as tools/pgo.py wants it, or nothing. The made-up console doesn't write main's line about the build, so its map says it."""
+    start, end, data = result.counters
+    if not data:
+        return b""
+    symbols = sym.Map((build / "default.map").read_text(encoding="utf-8", errors="replace"))
+    marks = " ".join(f"{symbols.places[name] + BASE:08x}" for name in sym.MARKS)
+    head = f"GXBPGO1 build {symbols.build}, image {BASE:08x}-{end:08x}, marks {marks}, counters {start:08x}-{end:08x}".encode()
+    return head.ljust(256, b"\0") + data
+
+
 def outside(path):
     path = path.resolve()
     if path == ROOT or ROOT in path.parents:
@@ -267,6 +287,7 @@ def main():
     parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, or nothing with --stage; and with --pack also B at the start")
     parser.add_argument("--prof", metavar="SECONDS", help="also prof.bin, for tools/prof.py. \"20 10\": 10 s of it, from second 20 on. A developer build")
     parser.add_argument("--costs", metavar="SECONDS", type=float, help="also costs.txt, of the last SECONDS")
+    parser.add_argument("--language", choices=LANGUAGES, help="the options' row \"Language\"")
     parser.add_argument("--every", type=int, default=30, metavar="N")
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     options = parser.parse_args()
@@ -292,13 +313,15 @@ def main():
             jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
-        result = play(exe, options.build, pack, until, options.every, script, image, [*([f"prof={options.prof}"] if options.prof else []), *([f"costs={options.costs}"] if options.costs else [])])
+        result = play(exe, options.build, pack, until, options.every, script, image, [*([f"prof={options.prof}"] if options.prof else []), *([f"costs={options.costs}"] if options.costs else []),
+                                                                                                  *([f"language={1 + LANGUAGES.index(options.language)}"] if options.language else [])])
         for job in jobs:
             job.result()
         took = time.monotonic() - started
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
-    for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile)):
+    for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile),
+                       ("pgo.bin", counters(result, options.build))):
         (out / name).unlink(missing_ok=True)
         if data:
             (out / name).write_bytes(data)

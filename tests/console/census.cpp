@@ -113,7 +113,13 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
     // Whole sectors go straight from the disk to where they stay; the ends of a file, and small ones, are copied there.
     k_.disk_gave = [this](u32 to, u32) { filled(to); };
     const char* const submit = "gxb::pack::Reader<gxb::pack::Os>::submit(GxbPackRead&)";
-    if (k_.has(submit)) k_.observe_too(submit, [this](Thread& t) { filled(k_.load<u32>(Machine::arg(t, 0) + kReadTo)); });
+    if (k_.has(submit)) {
+        // There is only one reader. With a profile the linker leaves `this` out, and the read is in its register
+        const u32 reader = k_.symbol("gxb::pack::reader");
+        k_.observe_too(submit, [this, reader](Thread& t) {
+            filled(k_.load<u32>((t.cpu.r[ECX] == reader ? Machine::arg(t, 0) : t.cpu.r[ECX]) + kReadTo));
+        });
+    }
 }
 
 Census::Room Census::room(u32 heap) const {

@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0] [costs=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [language=N] [dashboard=N] [wbinvd=0] [costs=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -34,7 +34,8 @@
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
-// volume: the settings' music volume, in percent. fps=1: with the FPS counter.
+// volume: the settings' music volume, in percent. fps=1: with the FPS counter. language: the row "Language", 1 English, 2 French, 3 Spanish.
+// dashboard: its language as the kernel tells it, 1 English, 4 French, 5 Spanish; without it there is none.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -55,6 +56,7 @@
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
 //   details BYTES, and the bytes: its state.txt
+//   counters FROM TO, and the bytes: of a training build, what it counted (tools/pgo.py)
 //   end SECONDS PICTURES | failed WORDS
 #include <algorithm>
 #include <chrono>
@@ -144,6 +146,8 @@ int main(int argc, char** argv) {
     std::string poke, prof, music;
     u32 disk = 0, volume = 100;
     bool counter = false;
+    int language = 0;
+    u32 dashboard = 0;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
     bool fills = false;
     std::set<u32> keep;
@@ -158,6 +162,8 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
         if (!strcmp(argv[i], "fps=1")) counter = true;
+        if (!strncmp(argv[i], "language=", 9)) language = atoi(argv[i] + 9);
+        if (!strncmp(argv[i], "dashboard=", 10)) dashboard = static_cast<u32>(atoi(argv[i] + 10));
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
         if (!strncmp(argv[i], "disk=", 5)) disk = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
@@ -230,6 +236,8 @@ int main(int argc, char** argv) {
     if (!music.empty() && !part(music, "LOADING.GXM")) return printf("failed there's no music at %s\n", music.c_str()), 2;
     k.music_volume = volume;
     k.counter = counter;
+    k.language = language;
+    if (dashboard) k.settings[7] = dashboard;  // XC_LANGUAGE
     if (disk) k.bytes_per_second = disk * 1024ull;
     the_console = &k;
     if (!drive.empty()) {
@@ -350,13 +358,14 @@ int main(int argc, char** argv) {
         });
         // Deep in JKRExpHeap::do_alloc and do_free. Not each time: that would be thousands
         for (const char* name : {"JKRExpHeap::removeFreeBlock(JKRExpHeap::CMemBlock*)", "JKRExpHeap::joinTwoBlocks(JKRExpHeap::CMemBlock*)",
+                                 "JKRExpHeap::recycleFreeBlock(JKRExpHeap::CMemBlock*)", "JKRExpHeap::appendUsedList(JKRExpHeap::CMemBlock*)",
                                  "JKRExpHeap::CMemBlock::initiate(JKRExpHeap::CMemBlock*, JKRExpHeap::CMemBlock*, unsigned long, unsigned char, unsigned char)"}) {
             if (!k.has(name)) continue;
             k.observe_too(name, [&, calls = 0u](Thread& t) mutable {
-                if (calls++ % 23) return;
+                if (calls++ % 11) return;
                 census->print("changing", false);
                 const u32 back = k.load<u32>(t.cpu.r[ESP]);
-                if (makers.insert(back).second) k.observe_at_too(back, [&, returns = 0u](Thread&) mutable { if (returns++ % 23 == 0) census->print("changing", false); });
+                if (makers.insert(back).second) k.observe_at_too(back, [&, returns = 0u](Thread&) mutable { if (returns++ % 11 == 0) census->print("changing", false); });
             });
         }
     }
@@ -571,6 +580,11 @@ int main(int argc, char** argv) {
         }
         printf("%s %zu\n", name, bytes.size());
         fwrite(bytes.data(), 1, bytes.size(), stdout);
+    }
+    if (has_symbol(argv[1], "_gxb_pgo_first")) {  // a training build: from behind its first mark up to the last one
+        const u32 from = k.symbol("gxb_pgo_first") + 8, to = k.symbol("gxb_pgo_last");
+        printf("counters %u %u\n", from, to);
+        for (u32 at = from; at < to; ++at) putchar(k.load<u8>(at));
     }
     for (const auto& t : k.threads) {
         if (t->stack_high - t->stack_low > 64) printf("stack %u %u %s\n", k.stack_used(*t), t->stack_high - t->stack_low, printable(t->name).c_str());

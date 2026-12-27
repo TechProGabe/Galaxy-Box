@@ -17,6 +17,8 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - the game in French as chosen in the options and in Spanish as the dashboard has it, the options in both, in the game's look and the plain one, and
+    the choice read from settings.ini
   - the FPS counter: it reads 30, and beside it no pixel of any picture changes
   - the loading screen's music, made here with tools/loading_music.py: only while the files are checked, over the end of the song and on
     from its start, each side where it belongs, silent before the game begins; and nothing without the file, with a broken one, or at volume 0
@@ -590,6 +592,48 @@ def options_simple(s):
             s.fail("the options screen draws outside of the safe borders")
         s.save("options-simple", screens[2])
     s.fail(options_log(opened, []))
+
+
+@step("languages")
+def languages(s):
+    """French as chosen in the options, Spanish as the dashboard's: the game reads that language's files, and the port's own screen speaks it."""
+    def spoken_in(run):
+        return [line for line in run.log if line.startswith("[language]")]
+
+    system = SCRIPT + "file-select+0.4 tap BACK\nfile-select+1 tap L\n"  # to the row "Language"
+    for name, option, says in (("french", "language=2", "French, from the options"), ("spanish", "dashboard=5", "Spanish, as the dashboard")):
+        opened, images, took = s.run(1, option, script=system)
+        if spoken_in(opened) != ["[language] " + says]:
+            s.fail(f"{name}: the log says {spoken_in(opened)}")
+        if not any("messages speak of the pad" in line for line in opened.log):
+            s.fail(f"{name}: none of our lines are in the game's messages")
+        if not any(line.startswith("[options] drawn") for line in opened.log):
+            s.fail(f"{name}: the options aren't drawn by the game")
+        screen = images[max(n for n in images if isinstance(n, int))]
+        s.compare(f"options-{name}", screen)
+        s.save(f"options-{name}", screen)
+        plain, more, again = s.run(1, option, until="logo+1.4", script="logo+0.2 tap BACK\nlogo+0.5 tap L\n")
+        screens = [more[number] for number, _ in plain.stills]
+        if len(screens) != 2:
+            s.fail(f"{name}: the plain options screen changed {len(screens)} times, not 2")
+        else:
+            s.compare(f"options-simple-{name}", screens[1])
+            s.save(f"options-simple-{name}", screens[1])
+            if any(outside_of_safe(*each) for each in screens):
+                s.fail(f"{name}: the plain options screen draws outside of the safe borders")
+        s.say(f"the game and the options in {name.capitalize()}, in {took + again:.1f} s")
+
+    # From the file, as on a console. A word that is no language is the dashboard's, and the file is put right
+    for words, says, kept in (("french", "French, from the options", "french"), ("klingon", "Spanish, as the dashboard", "xbox")):
+        with tempfile.TemporaryDirectory(prefix="gxb-drive-") as folder:
+            path = Path(folder) / "filesE:%UDATA%47580001%settings.ini"
+            path.write_bytes(f"language = {words}\r\n".encode())
+            read, _, _ = s.run(0, "hand=1", f"drive={folder}", "dashboard=5", until="title+0.2", script="")
+            if spoken_in(read) != ["[language] " + says] or not re.match(rf"language = {kept}\s", path.read_bytes().decode()):
+                s.fail(f"with \"{words}\" in settings.ini: {spoken_in(read)}, and the file says {path.read_bytes()[:60]}")
+            if any("bad value for language" in line for line in read.log) != (words != kept):
+                s.fail(f"with \"{words}\" in settings.ini, the log doesn't say what it should")
+    s.say("the language from settings.ini, a good one and a bad one")
 
 
 def options_log(run, before):

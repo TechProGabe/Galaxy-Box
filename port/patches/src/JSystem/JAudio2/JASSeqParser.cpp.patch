@@ -147,7 +147,7 @@ diff --git a/src/JSystem/JAudio2/JASSeqParser.cpp b/src/JSystem/JAudio2/JASSeqPa
 +            break;
 +        }
 +        if (args[0] >= count) {
-+            return gxbSequenceBad("a command for something that isn't there");
++            return gxbSequenceNone("sequences", cmdCode, args[0]);
 +        }
 +    }
 +#endif

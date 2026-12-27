@@ -43,6 +43,7 @@ constexpr SettingPage kVideo = SettingPage::kVideo, kControls = SettingPage::kCo
 #define GXB_RANGE_AUTO(name, min, max, step, unit) name, kRange, min, (max) + 1, step, (max) + 1, unit, {"auto"}
 #define GXB_CHOICE2(name, preset, a, b) name, kChoice, 0, 1, 1, preset, "", {a, b}
 #define GXB_CHOICE3(name, preset, a, b, c) name, kChoice, 0, 2, 1, preset, "", {a, b, c}
+#define GXB_CHOICE4(name, preset, a, b, c, d) name, kChoice, 0, 3, 1, preset, "", {a, b, c, d}
 #define GXB_SWITCH(name, preset) GXB_CHOICE2(name, preset, "off", "on")
 
 // name, type, range, default; page, needs a restart, the feature is there; the row's text; its line of help.
@@ -69,6 +70,8 @@ const SettingInfo kTable[] = {
     {GXB_RANGE("music_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Music", "Volume of the music."},
     {GXB_RANGE("effects_volume", 0, 100, 10, 100, "%"), kSound, false, true, "Effects", "Volume of the sound effects."},
     {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, true, "Remote sounds", "The Remote's speaker, on the TV."},
+    // First on its page, the last one: Back, then L leads to it, whatever the words around it say
+    {GXB_CHOICE4("language", 0, "xbox", "english", "french", "spanish"), kSystem, true, true, "Language", "Xbox setting: the dashboard's language."},
     {GXB_SWITCH("log_file", 1), kSystem, false, false, "Log file", "Writes boot.log."},
 };
 static_assert(sizeof kTable / sizeof kTable[0] == GXB_SETTINGS, "one line for each GxbSetting");
@@ -206,8 +209,9 @@ unsigned make_line(char (&line)[kLineMost], int id, Span comment) {
     if (comment.length) {
         length = snprintf(line, sizeof line, "%-24s %.*s", left, static_cast<int>(comment.length > 100 ? 100 : comment.length), comment.at);
     } else if (s.kind == kChoice) {
-        length = snprintf(line, sizeof line, "%-24s ; %s%s%s%s%s. %s%s", left, s.choices[0], ", ", s.choices[1], s.max > 1 ? ", " : "",
-                          s.max > 1 ? s.choices[2] : "", s.help, s.ready ? "" : " Not used yet.");
+        const char *const third = s.max > 1 ? s.choices[2] : "", *const fourth = s.max > 2 ? s.choices[3] : "";
+        length = snprintf(line, sizeof line, "%-24s ; %s, %s%s%s%s%s. %s%s", left, s.choices[0], s.choices[1], s.max > 1 ? ", " : "", third,
+                          s.max > 2 ? ", " : "", fourth, s.help, s.ready ? "" : " Not used yet.");
     } else {
         length = snprintf(line, sizeof line, "%-24s ; %d to %d%s%s. %s%s", left, s.min, s.choices[0] ? s.max - 1 : s.max, s.choices[0] ? ", " : "",
                           s.choices[0] ? s.choices[0] : "", s.help, s.ready ? "" : " Not used yet.");

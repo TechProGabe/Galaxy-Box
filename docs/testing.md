@@ -45,7 +45,7 @@ With your own pack, let a script begin with `0 press B` and `1 release B`: that 
 `--press` that happens by itself.
 
 If the game played anything, the folder also gets `sound.wav`: what the sound chip's model heard, from the start on. `--quiet` makes the made-up pack
-without sound files.
+without sound files. `--language french` or `spanish` is as if that had been chosen in the options.
 
 The options are pictures like all others, but for the plain version, before the game's files are loaded: the game stands still, and the processor draws
 on the picture that is shown. Each such change is saved too:
@@ -150,6 +150,7 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title can't be heard, or the sound chip refused a voice;
 - the options, in the game's look or the plain one, draw outside of the safe borders or don't save (also with the settings really written, as a script's run in a developer build doesn't), or the game's pictures after them aren't those of a
   run without them, to the byte;
+- the game doesn't start in French as the options say, or in Spanish as the dashboard says, or the options don't look as they should in either;
 - in a developer build: the pause menu's row doesn't open the options, by pointer or by D-pad, or the pause menu or one of the game's questions looks
   different after them; or a question that is fading is seen behind them;
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:

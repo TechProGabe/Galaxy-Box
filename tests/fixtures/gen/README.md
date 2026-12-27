@@ -26,7 +26,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 `lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt`, `lists/scenes.txt` and `lists/observatory.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
-- `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
+- `archives <folder> <name>... [also=<folder>,...]`: one archive for each name, all with the contents below, and the same in the folders after `also=`. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
 - `scene <number>`: the scene of everything after it.
 - `let <name> <words>`: `@<name>` stands for these words from here on.

@@ -97,6 +97,22 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_C_FLAGS_DEBUG "-O1 -fno-omit-frame-pointer")
 set(CMAKE_CXX_FLAGS_DEBUG "-O1 -fno-omit-frame-pointer")
 set(GXB_LTO $<$<CONFIG:Release>:-flto=thin>)
+# The profile (docs/performance.md, "PGO"): counted by a training build, tools/build.py --train, and used by every release build. For the
+# compiler only: the linker would look for a runtime. A copy with its hash in the name, so that a new profile compiles everything again.
+set(GXB_PROFILE)
+set(GXB_TRAIN 0)
+if("$ENV{GXB_TRAIN}")
+  set(GXB_TRAIN 1)
+  set(GXB_PROFILE -fprofile-generate "SHELL:-mllvm -disable-vp" "SHELL:-mllvm -static-func-full-module-prefix=false")
+elseif(CMAKE_BUILD_TYPE STREQUAL Release AND EXISTS ${CMAKE_SOURCE_DIR}/port/pgo/galaxy.profdata)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS port/pgo/galaxy.profdata)
+  file(SHA256 port/pgo/galaxy.profdata hash)
+  set(profile ${CMAKE_BINARY_DIR}/profile-${hash}.profdata)
+  configure_file(port/pgo/galaxy.profdata ${profile} COPYONLY)
+  # What changed since the training has no counts, which is no reason for a warning
+  set(GXB_PROFILE -fprofile-use=${profile} "SHELL:-mllvm -static-func-full-module-prefix=false" -Wno-profile-instr-out-of-date
+    -Wno-profile-instr-unprofiled -Wno-backend-plugin)
+endif()
 
 # --- program ---------------------------------------------------------------------------------------
 # The compiler calls memcpy, memset and friends by itself, after LTO has already dropped what looked unused.
@@ -113,7 +129,8 @@ target_link_libraries(gxb_nolto PRIVATE gxb_port)
 set_property(SOURCE src/hw/string.c APPEND PROPERTY COMPILE_OPTIONS -fno-builtin -mno-sse -mno-mmx -mno-80387)
 
 add_executable(galaxybox ${GXB_WITH_LTO})
-target_compile_options(galaxybox PRIVATE ${GXB_LTO})
+target_compile_options(galaxybox PRIVATE ${GXB_LTO} ${GXB_PROFILE})
+set_property(SOURCE src/hw/pgo.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_TRAIN=${GXB_TRAIN})
 target_link_options(galaxybox PRIVATE ${GXB_LTO})
 target_link_libraries(galaxybox PRIVATE gxb_port gxb_nolto)
 set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_START_GAME=${GXB_START_GAME}

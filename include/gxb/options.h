@@ -69,11 +69,24 @@ private:
 
 int options_page(int row);  // its SettingPage
 
-// The words, for both looks: src/port/options/words.cpp
+// The words, for both looks: src/port/options/words.cpp. UTF-8 up to U+00FF, in gxb_language() (gxb/language.h).
 const char* options_label(int row);
 void options_value(char* out, unsigned size, const Options& options, int row);  // "" if it has none
 const char* options_help(int row, const char*& when);                           // what it does, and when that happens
-extern const char* const kOptionsThanks[3];
+// The next letter, which is its place in Latin-1 too, and on to the one behind it. 0xA0 looks like a space, and no line breaks there.
+unsigned char options_letter(const char*& at);
+
+struct OptionsWords {
+    const char *title;        // of the button in the pause menu and at the title too
+    const char *plain_title;  // in capitals and without accents
+    const char *pages[4];     // SettingPage
+    const char *place;        // printf's: row, rows
+    const char *saving, *repaired;
+    const char *keys, *plain_keys;  // the line at the bottom
+    const char *thanks[3];
+    const char *hold, *to_skip;  // before and behind the picture of Start, or the word
+};
+const OptionsWords& options_words(int language);
 
 // Rows that fit the list, page names included.
 constexpr int kOptionsLines = 10;

@@ -49,6 +49,10 @@ function(gxb_link_xbe target)
       # Without this, LTO silently uses a kind of thread-local storage the Xbox lacks.
       -Wl,-mllvm,-emulated-tls
       -Wl,-mllvm,-import-instr-limit=10  # D-22
+      # With a profile: no .text$hot and .text$unlikely, and nothing ordered by who calls whom. The game's code has to stay between its marks,
+      # where src/hw/crash.cpp lets it divide by 0
+      -Wl,-mllvm,-profile-guided-section-prefix=false
+      -Wl,-Xlink=/call-graph-profile-sort:no
       -Wl,--thinlto-cache-dir=${out}/lto-cache)
   endif()
   target_link_libraries(${target} PRIVATE

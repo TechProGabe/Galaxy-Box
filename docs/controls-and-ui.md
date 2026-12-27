@@ -284,8 +284,10 @@ once after each load; `src/sdk/layout/words.cpp` hands it the messages. The pack
   or into what others have left. If there is none, the game's line stays, and the log says so. Nothing is allocated. The program is about 13 KB larger,
   and 3 KB of the stack are used for a moment.
 - Tags (pictures, colors, the end of a page) are written as `{3.15}`, `{c1}`. A pause or a number is only in lines that we leave alone.
-- **French and Spanish are in, but NO NATIVE SPEAKER HAS READ THEM.** The disc's other languages can't be chosen on an American disc and have only
-  the program's error messages.
+- **French and Spanish are a careful best effort;** no native speaker has read them, and the owner decided that none has to. In French, characters and
+  signs say "tu", system texts and the butler "vous"; Spanish is Latin American, "tú", and "usted" from the butler. The disc's other languages can't
+  be chosen on an American disc and have only the program's error messages. How a player picks one: [Language](#language-u08).
+- In French "shake" becomes "appuie sur", which is wider. One message, `PuffballZone_Rabbit000`, has no room for that and gets "presse" (`kShortVerbs`).
 
 **What can't come up,** and so has no line of ours. The room of most of them is lent out, and they have no text any more. If one is asked for all the same, a
 developer build logs `words: NAME was asked for and is lent out`, and the console tests fail:
@@ -320,9 +322,30 @@ The game is held while it is open, and a small loop of our own runs; Prime-X's f
 | Video | Output 480i / 480p*, Widescreen, Frame rate: 30 / 60 when possible, Bloom: full / simple / off, Flicker filter, FPS counter |
 | Controls | Right stick: pointer / camera, Pointer speed, Pointer magnet, Invert camera X / Y, Rumble, Dead zones, Tilt strength |
 | Sound | Music, effects, Remote sounds |
-| System | Check game files, Log file, Defaults, Quit to dashboard |
+| System | Language, Check game files, Log file, Defaults, Quit to dashboard |
 
 `*` applies after a restart. If the dashboard doesn't allow a mode, show what will really be used.
+
+### Language (U08)
+
+**How a player changes it:** Back, then L, which leads to the last page. The first row there is "Language": "Xbox setting" (the dashboard's language,
+the default), "English", "Français", "Español". Left and right choose, B closes, and the game speaks it **after a restart**.
+
+- **The way back** is the same for whoever can't read the screen: Back, L, and the row that is lit up. Each language has its own name in all of them, and
+  the row is called "Langue/Language" and "Idioma/Language" in the other two.
+- The options screen itself changes at once (`gxb_language()`). The game reads its files in one language when it starts, so the game, its messages, the
+  saving texts, the skip hint and the button "Port Options" stay with the language that was decided then (`gxb_language_of_game()`,
+  `src/port/language.cpp`). Settings are read before the picture is even opened, long before the game asks (`SCGetLanguage()`). The log says
+  `[language] French, from the options`.
+- In `settings.ini` it is `language = xbox`, `english`, `french` or `spanish`. Anything else becomes `xbox`, and the log says so.
+- **Our words** for all of this are in `src/port/options/words.cpp`, French and Spanish as a best effort like the game's lines. English labels
+  and help are in the table in `settings.cpp`, since the file has them. A setting without words in one of the languages doesn't compile.
+- **Room.** In the plain look a line has 33 letters, and a label and its value 30 together; `tests/options/run.py` checks every text of every language.
+  In the game's look, whose letters come from the disc, what is too wide is drawn narrower. `python3 tests/options/run.py --pack FOLDER` measures that with
+  a real pack, and says if the game's font lacks a letter.
+- The plain look's font has only ASCII. `options/draw.cpp` puts the accents on its small letters; its capitals go without.
+- **English only:** the loading screen, the start-up errors (`src/port/boot_check.cpp`), crash reports, the log, the comments in `settings.ini` and the
+  developer's list of stages. The first two have fonts of our own without accents, and come before or instead of the game.
 
 ### The game's look (U04)
 
@@ -379,6 +402,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |
 | Effects | the same, for everything that isn't music | 100% | with the next picture |
+| Language | Xbox setting, English, Français, Español. First on its page | Xbox setting | after a restart; the options at once |
 | Check game files | only where the game is started | | at the next start |
 | Defaults | all settings | | at once |
 | Quit to dashboard | | | at once |
@@ -406,7 +430,7 @@ above, also those whose feature isn't there yet. `src/port/settings.cpp`, `inclu
 ## Skipping (U10)
 
 **Start, held for a second**, ends a movie or a cutscene, also at the first time. The game reads Start only for its pause menu, and doesn't pause
-in any of these scenes. A press of any button shows "Hold Start to skip" for two seconds at the bottom right, and only where skipping works. It is
+in any of these scenes. A press of any button shows "Hold Start to skip", in the game's language, for two seconds at the bottom right, and only where skipping works. It is
 written as the game writes a galaxy's name, white with a shadow and with the picture of Start, fades in and out, and turns gold from the left while Start is
 held. Where the game can't draw for 15 pictures in a row, as in a movie, a plain version with a bar appears. Who touches nothing sees nothing.
 
@@ -493,7 +517,7 @@ there too. To go somewhere else, change that one function.
 callback the game gives to `WPADSetConnectCallback` (`WPad::connectCallback`): call it with `WPAD_ERR_NONE` or `WPAD_ERR_NO_CONTROLLER`.
 Until something does, the game believes that no controller is there and shows the message, in our words (U08).
 
-**System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the dashboard's language (English, French, Spanish),
+**System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the language (the [options'](#language-u08), else the dashboard's),
 sound mode, and with the widescreen and 480p that `src/hw/video.cpp` really set, from the dashboard and the port's own settings.
 
 ## Loading screen

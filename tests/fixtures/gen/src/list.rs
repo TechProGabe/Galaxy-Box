@@ -169,7 +169,7 @@ impl Folder {
                 let ranges = match i.take("letters").as_deref() {
                     Some("few") => vec![(0x20, 0x20), (0x30, 0x39), (0x41, 0x5A)],
                     _ if ways => vec![(0x20, 0x7E), (0xC0, 0xFF), (0x3042, 0x3052)],
-                    _ => vec![(0x20, 0x7E)],
+                    _ => vec![(0x20, 0x7E), (0xA1, 0xFF)],
                 };
                 for n in &i.names {
                     let about = format!("font, {} ranges of characters", ranges.len());
@@ -774,16 +774,20 @@ pub fn read(text: &str) -> Result<Source, String> {
             // Archives on the disc: a folder and names without extension, all with the same contents.
             "archives" => {
                 let packing = head.take("packing").unwrap_or("yaz0".into());
+                // The same in other folders, as each language has them.
+                let also = head.list("also");
                 let (path, names) = head
                     .names
                     .split_first()
                     .ok_or("no folder")
                     .map_err(|e| failed(e.into()))?;
                 for name in names {
-                    let mut inner = Folder::default();
-                    fill(&mut inner, inside, 0, stem(name))?;
-                    disc.put_archive(&format!("{path}/{name}.arc"), inner, &packing)
-                        .map_err(failed)?;
+                    for path in std::iter::once(path).chain(&also) {
+                        let mut inner = Folder::default();
+                        fill(&mut inner, inside, 0, stem(name))?;
+                        disc.put_archive(&format!("{path}/{name}.arc"), inner, &packing)
+                            .map_err(failed)?;
+                    }
                 }
             }
             other => return Err(failed(format!("unknown keyword {other}"))),
