@@ -205,9 +205,8 @@ void draw(const Source& from, const Surfaces& to, const Plan& plan, const Surfac
     w.put(0x1B04, from.format);
     w.put(0x1B08, 0x00030303);
     w.put(0x1B0C, 0x4003FFC0);
-    w.put(0x1B10, from.pitch << 16);
     w.put(0x1B14, 0x02022000);            // linear; between four pixels at half size, in the middle of one at full
-    w.put(0x1B1C, from.rect);
+    if (from.rect) w.put(0x1B10, from.pitch << 16), w.put(0x1B1C, from.rect);      // only of a linear one: the chip refuses 0
     w.put(0x1E70, 1);                     // unit 0: a 2D texture
 
     w.put(0x0A60, plan.weights);

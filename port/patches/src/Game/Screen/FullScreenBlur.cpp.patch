@@ -23,9 +23,13 @@ diff --git a/src/Game/Screen/FullScreenBlur.cpp b/src/Game/Screen/FullScreenBlur
          GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
          GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
  
-@@ -33,7 +38,11 @@ namespace MR {
+@@ -32,8 +37,15 @@ namespace MR {
+ 
          GXColorS10 color2 = {0, 0, 0, param4};
          GXSetTevColorS10(GX_TEVREG0, color2);
++#ifdef GXB_PORT  // nothing is in it before the first time
++        if (gxb_copy_held(MR::getFullScreenBlurTexture()->mImage))
++#endif
          TDDraw::drawTexture(TVec2f(-param2, -param2), MR::getFullScreenBlurTexture(), TVec2f(screenWidth + param2 * 2.0f, 456.0f + param2 * 2.0f));
 +#ifdef GXB_PORT
 +        gxb_copy_again(texture.mImage, MR::getFullScreenBlurTexture()->mImage, 128, 64, GX_TF_RGB565);
