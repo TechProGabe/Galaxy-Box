@@ -59,6 +59,7 @@ scene 0
 archives ObjectData MarioAnime
   # What `MarioActor` starts on itself: with animations of its own archive, a model only looks there.
   btp for=Body_v ElementEnd ColorChange TornadoElement
+  bck for=@body frames=120 DemoPeachCastleGate
   bck for=@body AirControl AppearGhost BallIdle BallRun BallSquat BallWalk BallWalkSoft BattleWait
   bck for=@body BeeCreepLand BeeCreepWait BeeCreepWalk BeeCreepWallWalk BeeFly BeeFlyWait BeeHipDrop
   bck for=@body BeeHipDropLand BeeHipDropStart BeeJump BeeLand BeeSpin BeeSpinGround BeeWait BeeWallJump
@@ -196,6 +197,14 @@ archives ObjectData RosettaLow RosettaMiddle
 archives ObjectData LuigiNPCLow LuigiNPCMiddle
   model $ joints=Root,Center
   bck Wait SquatStart Squat SquatEnd Talk
+# The prologue, for skipping it (U10): what is behind its book and its letter, and the way that Mario comes
+archives ObjectData DemoLetter
+  model $
+  shot $
+archives ObjectData DemoPeachCastleGate
+  model $ joints=MarioPosition
+  bck $ frames=120
+  shot $ frames=120
 archives ObjectData CutBush
   model $
   bck Wait HintShake Shake
@@ -418,8 +427,8 @@ archives LayoutData RetryButton
   layout $ buttons=NBackUp:BoxButton1,NBackDown:BoxButton2
   move @button
 archives LayoutData SelectButton
-  layout $ panes=Left,Right texts=Left/TxtLeft,Right/TxtRight
-  move @button
+  layout $ buttons=Left:BoxLeft,Right:BoxRight texts=Left/TxtLeft,Right/TxtRight
+  move Appear Wait End @button
 archives LayoutData StageTitle
   layout $ texts=Galaxy,Scenario
   move Appear End
@@ -438,6 +447,13 @@ archives LayoutData SysInfoWindowMini
 archives LayoutData TalkBalloonEvent TalkBalloonStretch TalkBalloonLetter SignBoardBalloon
   layout $ panes=Balloon,AButtonPosition pictures=PicBeak,ShaBeak texts=TxtText,Text00
   move Appear Beak End OneLine TwoLine Wait
+archives LayoutData PrologueDemo
+  # Two of the book's pages
+  layout $ panes=AButtonPosition pictures=PicPage
+  move Prologue frames=800
+archives LayoutData PeachLetterMini
+  layout $ panes=AButtonPosition pictures=PicLetter
+  move Appear Wait End
 archives LayoutData TooBad
   layout $ pictures=PicBad
   move Appear
@@ -541,6 +557,8 @@ archives ParticleData Effect
     | FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet} {Open,Vanish,Copy,Complete} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarPieceCounter StarPieceCounterLight - - StarPieceCounter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | SelectButton LeftText - - Left CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | SelectButton RightText - - Right CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | GCapture {LightGrow,Light,LightBreak,LightSplash,RibbonPoint,RibbonBreak} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -633,13 +651,14 @@ archives StageData ObjNameTable
     | StarPiece StarPiece
     | Tico Tico
 archives UsEnglish/MessageData Message
-  # In lists/scenes.txt
-  messages talks=HoneyBeeKingdomGalaxy_Tico000,HoneyBeeKingdomGalaxy_Tico001/HoneyBeeKingdomGalaxy_Kinopio000,HoneyBeeKingdomGalaxy_Kinopio001,HoneyBeeKingdomGalaxy_Kinopio002?,HoneyBeeKingdomGalaxy_Kinopio003
-    > HoneyBeeKingdomGalaxy_Tico000 One
-    > HoneyBeeKingdomGalaxy_Tico001 Two {1.1:} Three
-    > HoneyBeeKingdomGalaxy_Kinopio{000,001,003} A page {1.1:} and another
-    > HoneyBeeKingdomGalaxy_Kinopio002 Yes or no?
+  # For lists/scenes.txt. Kinopio says the first, and the next time the second, asks, and says the third
+  messages talks=HoneyBeeKingdomGalaxy_Tico000/HoneyBeeKingdomGalaxy_Kinopio000,HoneyBeeKingdomGalaxy_Kinopio001?,HoneyBeeKingdomGalaxy_Kinopio002
+    > HoneyBeeKingdomGalaxy_Tico000 One {1.1:} Two {1.1:} Three
+    > HoneyBeeKingdomGalaxy_Kinopio000 A page {1.1:} and another
+    > HoneyBeeKingdomGalaxy_Kinopio001 A page {1.1:} and yes or no?
+    > HoneyBeeKingdomGalaxy_Kinopio002 Fine
     > Common_Tico000 Hello
+    > Select_PenguinRace_{Yes,No}
     > System_FileSelect_Icon{000,001,002,003,004}
     > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}
     > System_FileSelect{001,005,007,013,014,016}_{Yes,No}
@@ -758,8 +777,9 @@ archives StageData DarkRoomGalaxy/DarkRoomGalaxyScenario FishTunnelGalaxy/FishTu
     | KoopaBattleVs3Galaxy
 # Where a new game begins. `planet.txt` puts there what it has in EggStarGalaxy.
 archives StageData PeachCastleGardenGalaxy/PeachCastleGardenGalaxyScenario
-  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
-    | 1 Test 1 - - 0 0 0
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i PeachCastleGardenGalaxy:i
+    # 2: with LayerB, where the prologue is
+    | 1 Test 1 - - 0 0 0 2
   table ZoneList.bcsv ZoneName:s
     | PeachCastleGardenGalaxy
 archives StageData KoopaJrShipLv1Galaxy/KoopaJrShipLv1GalaxyScenario PeachCastleFinalGalaxy/PeachCastleFinalGalaxyScenario SkullSharkGalaxy/SkullSharkGalaxyScenario SnowCapsuleGalaxy/SnowCapsuleGalaxyScenario

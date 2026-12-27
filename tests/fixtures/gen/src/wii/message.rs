@@ -7,7 +7,7 @@ const TAG: u16 = 0x1A;
 
 /// Texts in order. `{group.number:hex}` in a text is a tag with those parameter bytes: `{1.1:}` ends a page.
 /// With `flow` there is also a conversation: the first text, a question, and what comes after. `talks` are others, each a row of texts by number,
-/// one after the other. After one with `true` the player is asked yes or no, and both answers go on with the next.
+/// one after the other. After one with `true` the player is asked yes or no, and both answers go on with the next, which has to be there.
 pub fn messages<S: AsRef<str>>(texts: &[S], flow: bool, talks: &[Vec<(u16, bool)>]) -> Vec<u8> {
     let mut info = Big::new();
     info.u16s(&[short(texts.len()), 12]).u32(0);
