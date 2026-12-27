@@ -4,7 +4,7 @@
     python3 tools/make_art.py            write the files into assets/
     python3 tools/make_art.py --check    fail if the files there don't match this script
 
-    logo.png         1024x256, clear background, for loading art, the prep tool page and the README
+    logo.png         1024x256, clear background, for loading art and the prep tool page
     title_image.png  128x128, no alpha, the picture the dashboard shows for the game
     save_image.png   64x64, no alpha, the picture the dashboard shows for a save
     prompts.png      256x64, clear background, every button prompt; at most 256 colours, so it can be stored as P8
