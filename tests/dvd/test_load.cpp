@@ -409,16 +409,40 @@ struct Scene {
     u32 receive(const Archive& a) { return s.call("MR::receiveArchive(char const*)", {s.string("/" + a.path)}); }
     bool mounted(const Archive& a) { return s.call("MR::isMountedArchive(char const*)", {s.string("/" + a.path)}) & 0xFF; }
     void done() { s.call("FileLoader::clearRequestFileInfo(bool)", {1}, m.load<u32>(m.symbol("SingletonHolder<FileLoader>::sInstance"))); }
+    u32 lies(u32 archive) { return s.call("JKRHeap::findFromRoot(void*)", {m.load<u32>(archive + 0x64)}); }
     // Every file as it should be, and the heap it says it is in is the one that it lies in.
     void lies_in(const Archive& a, u32 which) {
         const u32 archive = receive(a), out = s.room(8);
         Game(s).check(a, archive);
         s.call("MR::getMountedArchiveAndHeap(char const*, JKRArchive**, JKRHeap**)", {s.string("/" + a.path), out, out + 4});
-        const u32 real = s.call("JKRHeap::findFromRoot(void*)", {m.load<u32>(archive + 0x64)});
+        const u32 real = lies(archive);
         need(m.load<u32>(out) == archive && m.load<u32>(out + 4) == real && real == heap(which),
              a.path + text(" is in heap %08x and said to be in %08x; it should be %08x", real, m.load<u32>(out + 4), heap(which)));
     }
 };
+
+// The pictures of an archive in the pack that others may have too: their numbers and sizes.
+std::map<u64, u32> pictures_in(const Archive& a) {
+    std::map<u64, u32> ids;
+    const u8* const p = pack.data() + a.at;
+    const auto half = [&](u32 at) { return static_cast<u32>(p[at] | p[at + 1] << 8); };
+    const auto word = [&](u32 at) { return half(at) | half(at + 2) << 16; };
+    const u32 end = 32 + 12 * half(6) + 20 * (half(8) + half(10)) + word(12);
+    for (u32 at = end + 16; end < a.size && at < a.size; at += 24) {
+        const u64 id = word(at) | static_cast<u64>(word(at + 4)) << 32;
+        if (id) ids[id] = word(at + 8);
+    }
+    return ids;
+}
+
+// How many bytes of an archive's pictures are in these too. With them loaded, it takes that much less than alone.
+u32 shared_with(const Archive& a, const std::set<const Archive*>& others) {
+    u32 bytes = 0;
+    for (const auto& [id, size] : pictures_in(a)) {
+        bytes += std::any_of(others.begin(), others.end(), [&, number = id](const Archive* one) { return pictures_in(*one).count(number) != 0; }) ? size : 0;
+    }
+    return bytes;
+}
 
 u32 test_rooms(Script& s) {
     const auto run = [&](std::function<void(Scene&)> what) {  // what it puts on the stack goes away with it
@@ -432,25 +456,31 @@ u32 test_rooms(Script& s) {
         });
         s.call(body);
     };
-    // What each takes, with what the game keeps beside it. The two largest are used below.
+    // What each takes alone, with what the game keeps beside it: next to others it may borrow their pictures.
     std::map<const Archive*, u32> takes;
     std::vector<const Archive*> by_size;
-    for (size_t from = 0; from < archives.size(); from += 12) {
+    for (const Archive& a : archives) {
         run([&](Scene& scene) {
             scene.open(Scene::kFiles, 6 * 1024 * 1024);
             scene.start(4096);
-            for (size_t i = from; i < std::min(from + 12, archives.size()); ++i) {
-                const u32 before = scene.room(scene.heap(Scene::kFiles));
-                scene.request(archives[i]);
-                need(scene.receive(archives[i]), "it isn't there");
-                takes[&archives[i]] = before - scene.room(scene.heap(Scene::kFiles)) + 256;  // more than any alignment
-                by_size.push_back(&archives[i]);
-            }
+            const u32 before = scene.room(scene.heap(Scene::kFiles));
+            scene.request(a);
+            need(scene.receive(a), "it isn't there");
+            takes[&a] = before - scene.room(scene.heap(Scene::kFiles)) + 256;  // more than any alignment
+            by_size.push_back(&a);
             scene.end(false);
         });
     }
     std::sort(by_size.begin(), by_size.end(), [&](const Archive* a, const Archive* b) { return takes[a] > takes[b]; });
-    const Archive &one = *by_size[0], &two = *by_size[1], &small = *by_size.back();
+    // A large one, the next in size and a small one. None borrows from the others, so below each takes what it takes alone
+    const auto first_of = [&](auto from, auto to, const std::set<const Archive*>& others) -> const Archive& {
+        const auto at = std::find_if(from, to, [&](const Archive* a) { return !others.count(a) && !shared_with(*a, others); });
+        need(at != to, "the made-up pack has no three archives without common pictures");
+        return **at;
+    };
+    const Archive& one = *by_size[0];
+    const Archive& two = first_of(by_size.begin(), by_size.end(), {&one});
+    const Archive& small = first_of(by_size.rbegin(), by_size.rend(), {&one, &two});
     const u32 large = takes[&one];
     need(takes[&small] * 4 < takes[&two], "the made-up pack has no small archive");
 
@@ -490,30 +520,40 @@ u32 test_rooms(Script& s) {
     // that would have gone there come to the first, and 12 KB for each stay free.
     u32 sum = 0;
     const size_t many = std::min<size_t>(24, by_size.size());
-    for (size_t i = 0; i < many; ++i) sum += takes[by_size[i]];
+    std::set<const Archive*> largest;
+    for (size_t i = 0; i < many; ++i) sum += takes[by_size[i]] - shared_with(*by_size[i], largest), largest.insert(by_size[i]);
     for (const bool tight : {false, true}) {
         run([&](Scene& scene) {
             const u32 size = sum / 10 * 7, ninth = size / 9, unsure = 1024;  // the room for an archive isn't only its own
             scene.open(Scene::kFiles, size);
             scene.start(tight ? sum / 10 * 4 : 2 * sum);
-            u32 first = 0, other = 0, more = 0;
+            u32 first = 0, other = 0, more = 0, borrowers = 0;
+            std::set<const Archive*> in_files, in_both;
             for (size_t i = 0; i < many; ++i) {
                 const Archive& a = *by_size[i];
-                const u32 before = scene.room(scene.heap(Scene::kFiles));
+                const u32 before = scene.room(scene.heap(Scene::kFiles)), before_other = scene.room(scene.heap(Scene::kGddr));
                 scene.request(a);
-                need(scene.receive(a), "it isn't there");
-                const u32 after = scene.room(scene.heap(Scene::kFiles));
-                const bool here = before - after > takes[&a] / 2;
+                const u32 archive = scene.receive(a);
+                need(archive, "it isn't there");
+                const u32 after = scene.room(scene.heap(Scene::kFiles)), after_other = scene.room(scene.heap(Scene::kGddr));
+                const bool here = scene.lies(archive) == scene.heap(Scene::kFiles);
                 scene.lies_in(a, here ? Scene::kFiles : Scene::kGddr);
+                // What it takes with the others there: in the first heap it borrows only from that one, in the other from both
+                const u32 needs = takes[&a] - shared_with(a, in_files), needs_other = takes[&a] - shared_with(a, in_both);
+                const u32 took = before + before_other - after - after_other, should = here ? needs : needs_other;
+                need(took <= should + unsure && should <= took + unsure, a.path + text(" took %u bytes, not %u", took, should));
+                borrowers += should != takes[&a];
+                in_both.insert(&a);
+                if (here) in_files.insert(&a);
                 ++(here ? first : other);
                 if (here && after + unsure < ninth) {
                     ++more;
                     need(after + unsure >= first * 12 * 1024, text("%u bytes are left for %u files", after, first));
                 }
-                if (!here && !tight) need(before < takes[&a] + ninth + unsure, a.path + " should be in the first heap, which had room");
+                if (!here && !tight) need(before < needs + ninth + unsure, a.path + " should be in the first heap, which had room");
             }
             need(first && other && (more != 0) == tight, text("%u files in the first heap, %u of them by the 12 KB, %u in the other", first, more, other));
-            printf("rooms: a stage %s: %u files in scene.files, %u of them in what is kept free otherwise, %u in scene.gddr\n", tight ? "that is tight" : "with room", first, more, other);
+            printf("rooms: a stage %s: %u files in scene.files, %u of them in what is kept free otherwise, %u in scene.gddr; %u borrow pictures\n", tight ? "that is tight" : "with room", first, more, other, borrowers);
             scene.end(false);
         });
     }
@@ -608,18 +648,7 @@ struct Pair {
 Pair find_pair() {
     Pair pair;
     std::vector<std::map<u64, u32>> all;
-    for (const Archive& a : archives) {
-        std::map<u64, u32> ids;
-        const u8* const p = pack.data() + a.at;
-        const auto half = [&](u32 at) { return static_cast<u32>(p[at] | p[at + 1] << 8); };
-        const auto word = [&](u32 at) { return half(at) | half(at + 2) << 16; };
-        const u32 end = 32 + 12 * half(6) + 20 * (half(8) + half(10)) + word(12);
-        for (u32 at = end + 16; end < a.size && at < a.size; at += 24) {
-            const u64 id = word(at) | static_cast<u64>(word(at + 4)) << 32;
-            if (id) ids[id] = word(at + 8);
-        }
-        all.push_back(ids);
-    }
+    for (const Archive& a : archives) all.push_back(pictures_in(a));
     for (size_t i = 0; i < all.size(); ++i) {
         for (size_t j = 0; j < all.size(); ++j) {
             u32 bytes = 0;
