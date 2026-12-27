@@ -151,12 +151,13 @@ int light(uint32_t v) { return static_cast<int>(std::max(std::max(v >> 16 & 255,
 void test() {
     constexpr double kNever = 1e9;
     constexpr double kMost[3] = {0.75, 0.75, 0.2};  // a little above what the flash, the fading and the disc as it comes near do
+    constexpr double kBurst = 0.7;  // so long after the cube has burst, once in a start, the flash and its ring change everything
     // Seconds of the check, and when B is pressed: under the closed cube, while the words change, in the burst, later
     const double starts[][2] = {{0, kNever}, {0, 0.1}, {0, 1.05}, {0, 1.5}, {0.4, kNever}, {1.5, kNever}, {5, kNever}, {5, 0.5}, {5, 3.1}, {5, 3.6}, {12, 5.6}};
     static const char* const kWhat[3] = {"the words", "the scene", "the disc's outer half"};
     double worst[3] = {}, brightest[3] = {};
     for (const auto& [check, press] : starts) {
-        double before[3] = {}, most_words = 0, brightest_here = 0, first = 0;
+        double before[3] = {}, most_words = 0, brightest_here = 0, first = 0, burst = kNever;
         int count = 0, last = 0;
         shown = [&, check = check, press = press](const uint32_t* pixels, double at) {
             double now[3] = {};
@@ -171,11 +172,13 @@ void test() {
             }
             now[0] /= 700000, now[1] /= 4000000, now[2] /= 6000;  // the words alone are about 1, the scene up to 2.2, the outer half about 1
             if (!count) first = at;
+            if (count >= 2 && burst == kNever && now[1] - before[1] > kMost[1]) burst = at;
+            const bool bursting = at >= burst && at < burst + kBurst;
             for (int i = 0; i < 3; ++i) {
                 const double change = std::abs(now[i] - before[i]);
                 // Not in a short start, where the disc unfolds in half a second, nor when the camera is on its way in and all of it gets large
                 if (i == 2 && (check < 2 || brightest_here > 1)) continue;
-                if (count >= 2) {
+                if (count >= 2 && !bursting) {
                     worst[i] = std::max(worst[i], change);
                     if (change > kMost[i]) {
                         printf("FAILED: a check of %.1f s, B at %.2f: at %.2f s %s: from %.2f to %.2f in one picture\n", check, press, at - first, kWhat[i], before[i], now[i]);
@@ -189,6 +192,7 @@ void test() {
         };
         start(check, press);
         if (last > 90) printf("FAILED: a check of %.1f s, B at %.2f: the last picture has light of %d\n", check, press, last), ++failed;
+        if (check == 0 && press == kNever && burst == kNever) printf("FAILED: a quick start without a burst\n"), ++failed;
         if (most_words < 0.05) printf("FAILED: a check of %.1f s, B at %.2f: no words at all\n", check, press), ++failed;
     }
     printf("the whole screen: %zu starts, change in one picture at most", std::size(starts));

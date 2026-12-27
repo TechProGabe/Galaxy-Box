@@ -24,21 +24,30 @@ pub enum Size {
     Stage,
     /// The same, with the sound files of `Tiny`.
     Loud,
+    /// `Loud`, but the planet has a material for each way in which GX's colors don't fit in 0 to 255.
+    Colors,
 }
 
+/// The planet's model in lists/planet.txt, and what it is for `Size::Colors`.
+const PLANET: [&str; 2] = [
+    "  model $ size=4000 bends=wave\n",
+    "  model $ size=4000 bends=wave materials=Plain_v,Above_v,Below_v,Added_v,Beyond_v,Stage_v,Between_v,Past_v tev=plain,above,below,added,beyond,stage,between,past\n",
+];
+
 impl Size {
-    pub const ALL: [Size; 3] = [Size::Tiny, Size::Stage, Size::Loud];
+    pub const ALL: [Size; 4] = [Size::Tiny, Size::Stage, Size::Loud, Size::Colors];
 
     pub fn name(self) -> &'static str {
         match self {
             Size::Tiny => "tiny",
             Size::Stage => "stage",
             Size::Loud => "loud",
+            Size::Colors => "colors",
         }
     }
 
-    pub fn list(self) -> &'static str {
-        match self {
+    pub fn list(self) -> String {
+        let text = match self {
             Size::Tiny => concat!(
                 include_str!("../lists/tiny.txt"),
                 include_str!("../lists/sound.txt")
@@ -48,13 +57,18 @@ impl Size {
                 include_str!("../lists/planet.txt"),
                 include_str!("../lists/observatory.txt")
             ),
-            Size::Loud => concat!(
+            Size::Loud | Size::Colors => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
                 include_str!("../lists/observatory.txt"),
                 include_str!("../lists/sound.txt")
             ),
+        };
+        if self != Size::Colors {
+            return text.into();
         }
+        assert_eq!(text.matches(PLANET[0]).count(), 1);
+        text.replace(PLANET[0], PLANET[1])
     }
 }
 
@@ -151,13 +165,13 @@ impl Converter for Witness<'_> {
 
 /// The disc image alone.
 pub fn disc_image(size: Size) -> Result<Vec<u8>, String> {
-    let source = list::read(size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
+    let source = list::read(&size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
     Ok(wii::disc::rvz(&source.files, &source.dol))
 }
 
 /// Writes the pack to `sink`.
 pub fn make<S: PartSink>(size: Size, sink: S) -> Result<(Made, S), String> {
-    let source = list::read(size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
+    let source = list::read(&size.list()).map_err(|e| format!("lists/{}.txt, {e}", size.name()))?;
     let image = wii::disc::rvz(&source.files, &source.dol);
     pack(&source, image, sink)
 }

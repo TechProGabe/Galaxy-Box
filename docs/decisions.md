@@ -12,7 +12,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-06 | The prep tool is one web page that runs locally, on Mac and PC | Gabe asked for easy, no security workarounds; plan chose the form | Nothing to install or sign, so nothing to unblock. See [prep-tool.md](prep-tool.md) |
 | D-07 | 480i and 480p only, 4:3 and 16:9 widescreen like the Wii | Gabe | |
 | D-08 | Locked 30 drawn over 60 Hz logic first; 60 later | Gabe | |
-| D-09 | Right stick is the pointer by default; right stick as camera is an option | Gabe | |
+| D-09 | Right stick is the pointer by default; right stick as camera is an option | Gabe | Replaced by D-29 |
 | D-10 | Always run in 64 MB, even on 128 MB consoles, with no setting | Gabe | One memory layout to test |
 | D-11 | Overclocked and upgraded CPUs must run at correct speed | Gabe | Mechanism from Prime-X |
 | D-12 | Release builds use ThinLTO, PGO and every safe compiler gain | Gabe | [performance.md](performance.md) |
@@ -31,6 +31,9 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-25 | The project as a whole is GPL-3.0-**only**, so that Nebula's code can be used, with its notice and credit kept | Gabe: "whatever licence gets us the most code and ahead the fastest" | Nebula already solved many of the same problems. Rules in [sources.md](sources.md#other-galaxy-ports) |
 | D-26 | The Wii's thread scheduler runs in software on kernel threads; the Xbox kernel never chooses which game thread runs | lead | The game relies on the Wii's exact rules. Checked step by step against Petari's scheduler. Details in [threads.md](threads.md) |
 | D-27 | The game runs 59.94 steps a second (1001/60000 s each) by the clock, on 50 Hz consoles too: normally 2 steps per picture, at most 4. Below 15 pictures a second it slows down instead of catching up | lead | 59.94 is the Wii's own rate. A cap keeps one slow moment from causing the next. Details in [performance.md](performance.md), "Pacing" |
+| D-28 | The program never changes the light on the front, also not after a crash or a hang | Gabe | Many modchips use the light themselves, and the two got in each other's way |
+| D-29 | Right stick is the camera and star bits near Mario come by themselves, both by default. The pointer all the time, and sweeping up every star bit with it, are options. A `settings.ini` that has them already stays as it is | Replaced by D-30 |
+| D-30 | Right stick is the star pointer by default, and star bits near Mario come by themselves, from 1,250 units instead of 500. The right stick as the camera, and sweeping up every star bit with the pointer, are options. A `settings.ini` that has them already stays as it is | Gabe, 2026-12-27, after playing with D-29 | |
 
 ## Note on D-02: using RXDK
 

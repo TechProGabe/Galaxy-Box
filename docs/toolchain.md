@@ -387,6 +387,7 @@ Tests: `python3 -m unittest discover -s tools/checks/tests`. A ledger over 64.0 
 | `files` | names and modes | shell scripts, makefiles, CRLF, symlinks, names Windows can't hold or that differ by case, paths over 120 |
 | `linkflags` | build files | flags that let missing functions through |
 | `cpu` | the EXE, with the pinned `llvm-objdump` | any instruction a Pentium III lacks, ours or a library's |
+| `forever` | the EXE | a loop that nothing can end: it reads no memory, calls nothing and counts nothing |
 | `clock` | EXE and map | cycle counters; RXDK's `QueryPerformanceCounter` or `Frequency` linked |
 | `unwind` | EXE, XBE, map | `.eh_frame` |
 | `size` | XBE | over 7,864,320 bytes (7.5 MB) in memory: the header and all preloaded sections, in whole pages |

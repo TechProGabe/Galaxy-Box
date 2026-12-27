@@ -22,8 +22,8 @@
 
 Controller 2 works as the co-star pointer: right stick to aim, A and right trigger to act.
 
-**Option: right stick is the camera.** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
-it. Star bits near Mario are collected by themselves. [Below](#the-right-stick-as-the-camera-i05).
+**Option: the right stick is the camera (D-30).** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
+it. Star bits near Mario are collected by themselves in either way, unless "Auto-grab bits" is off. [Below](#the-right-stick-as-the-camera-i05).
 
 ## The pads
 
@@ -37,14 +37,11 @@ everyone sees that snapshot. Only gamepads are asked for, so memory units and he
 | Pressure buttons | down from 48 of 255, up below 32. Triggers 64 and 40 |
 | Dead zone | 24% (7,849 of 32,767), round. The speed starts at zero at its edge |
 | A stick's full push | learned from the pad: 95% of the furthest it went in each of the four directions, at first 22,000. So the first push after plugging in runs a little early, and a worn stick still reaches full speed. Forgotten when unplugged |
-| Rumble | both motors alike, times the strength setting. Sent only when it changes and the last send is done, sent again if it failed. By the interrupt pipe first; after 100 ms without an answer or ten failures by the control pipe, and after ten more once a second |
+| Rumble | both motors alike, at most at 75% of their power (Gabe's choice), times the strength setting. Sent only when it changes and the last send is done, sent again if it failed, after ten failures once a second. The way is the library's own (`XInputOpen` without parameters), as in other RXDK programs. Seen on the console with a Microsoft pad (045e:0289); a Mad Catz (0738:4526) answers "ok" and lies still in every way that was tried |
 | Rumble stops | when the game says so (its pause does), when unplugged, when quitting, and after a crash or hang, by the watchdog |
 | L + R + Back + Black | on one pad, for a third of a second |
 
-Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late. The same goes for the one change to the control pipe.
-
-`GXB_PAD_TEST=1 python3 tools/build.py` makes a build whose first screen shows what became of the last send while **X** is held (`INT` or `CTL`: which pipe,
-then its number, the result, the error and the time). **Y** changes the pipe. `boot.log` then has every send, and what the pad says about itself.
+Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late.
 
 ## The Remote the game sees
 
@@ -131,7 +128,7 @@ rate, and one that doesn't touch the pointer the same as before I04.
 
 ### The right stick as the camera (I05)
 
-Row "Right stick" of the options, page Controls; the default is `pointer`, and then nothing here does anything, to the bit. `src/port/camera_mode.cpp` decides,
+Row "Right stick" of the options, page Controls; the default is `pointer` (D-30), and then nothing here does anything, to the bit. `src/port/camera_mode.cpp` decides,
 `src/sdk/wpad/pointer_game.cpp` asks the game, and **the numbers are in `CameraFeel` in `include/gxb/camera_mode.h`**. Nobody has felt it on a console.
 
 **The game's camera isn't free.** Each place has its own, which turns by an eighth of a circle at a push of the D-pad, where the place allows it, and there is
@@ -161,7 +158,7 @@ It begins in the middle, stays for half a second after the last need and until t
 **Why not the left trigger halfway**, as this file said before: Z crouches from the first quarter of the way and lets go of a pull star, so a finger that
 slips costs a jump; and who aims mostly wants to shoot next, which is the same finger here.
 
-**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him while the stick is the camera.
+**Star bits** within 1,250 units of Mario (he is about 160 tall), not through a floor or wall, come to him by themselves, unless "Auto-grab bits" is off.
 
 | try | if it isn't right (`CameraFeel`) |
 |---|---|
@@ -254,7 +251,7 @@ picture's corner. The number of pictures and their times stay, so the animations
 file's name (`gxb_prompts_name()`), because names from the disc stay out of the repository. The button's format can hold only gray; its record gets one with
 colors and as many bits.
 
-Not changed yet: the words around them, the strap screen, the battery and the Mii channel's picture (U08).
+The words around them: [below](#the-games-own-words-u08).
 
 - Memory: nothing is allocated. The program has about 9 KB of packed art and the code; unpacking takes 2 KB of the stack.
 - `python3 tests/layout2d/run.py --only prompts` draws a text with each control and all 17 pictures in 4:3 and 16:9, compares them with a
@@ -262,13 +259,57 @@ Not changed yet: the words around them, the strap screen, the battery and the Mi
 - `python3 tools/owner/prompts.py --pack FOLDER --out FOLDER` lists every picture of a control in a real pack: which text, line and layout. Its output has names
   and pictures from the disc: keep it out of the repository.
 
+- `python3 tools/owner/words.py --pack FOLDER --out FOLDER` lists every text that names the Wii, a part of it or a movement, in each language of the disc,
+  by name and shape and without its sentences (`--said` writes those too). For U08; the same goes for its output.
+
 **For the owner: what to look at.** The title ("Press"), the first signs in the garden, the bunnies' lesson about spinning, a talk (the A at the
 end of each page), then the ball's and the ray's first lesson. Is each control the one that does it? Is it readable from the sofa, and does it
 stand on the line? A picture that is still the Wii's: note where.
 
+## The game's own words (U08)
+
+Where a text speaks of a Remote or of what one does with it, it now speaks of the pad. The lines are ours, in `src/port/words/`, one file per
+language, by the message's name; none of the game's sentences are in this repository. `src/port/words.cpp` puts them into the messages in memory,
+once after each load; `src/sdk/layout/words.cpp` hands it the messages. The pack stays as it is.
+
+| what | how | messages |
+|---|---|---|
+| A line, or one page of a longer talk, about pointing, tilting or holding | ours instead. The other pages stay the game's to the last bit | 24 in 20 messages in English |
+| "Shake" before the picture of a Remote, which is X | that one word becomes "press" | 27 |
+| "- or +", both Start here | one of the two goes, with the word between them | 3 |
+
+- **Known by its pictures.** A page is only exchanged if it has the picture that we expect in it (nearly always a Remote's), a word only right before
+  one. Anything else stays the game's, with `words: NAME isn't as expected and stays` in the log. This comes before U07 changes the pictures.
+- **Room.** A line that isn't longer goes where the game's was. A longer one goes where a message is that can't come up on an Xbox (`kNeverShown`)
+  or into what others have left. If there is none, the game's line stays, and the log says so. Nothing is allocated. The program is about 13 KB larger,
+  and 3 KB of the stack are used for a moment.
+- Tags (pictures, colors, the end of a page) are written as `{3.15}`, `{c1}`. A pause or a number is only in lines that we leave alone.
+- **French and Spanish are in, but NO NATIVE SPEAKER HAS READ THEM.** The disc's other languages can't be chosen on an American disc and have only
+  the program's error messages.
+
+**What can't come up,** and so has no line of ours. The room of most of them is lent out, and they have no text any more. If one is asked for all the same, a
+developer build logs `words: NAME was asked for and is lent out`, and the console tests fail:
+
+| message | why |
+|---|---|
+| Wrist strap | the logo scene waits only until the system files are read. It doesn't ask for a button |
+| CONT_01 (Nunchuk), CONT_10_2 (battery) | never checked. CONT_10, no controller, does come up and has our line; the window closes as soon as a pad is there |
+| DISC_01 to 04 | `DVDGetDriveStatus()` never says that something is wrong with the disc |
+| WC24_*, WiiMessageSending, AllStarList_ConfirmCapture | nothing sends mail |
+| Toad's "couldn't be sent" (PeachCastleFinalGalaxy_Kinopio062) | the port answers that it could. So 061 follows, where Toad speaks of a letter: ours |
+| RFL_01, 02, System_FileSelect006, 009, 010, 011, 015 | Miis |
+| NAND_03, 05, 06, 08, 11, 11_2 | the port has two errors for all of these, in our words (`src/sdk/nand/text.cpp`) |
+
+- `python3 tests/words/run.py` tests the exchange with made-up messages. With `--pack FOLDER --out FOLDER [--said]` it shows what becomes of the real ones
+  and how wide our lines are. That output is partly from the disc: keep it out of the repository.
+
+**For the owner: what to look at.** The first bunny's lesson and any sign that says "shake": now "press" and X. The ball's and the ray's lessons, start
+to end: do you know what to do without having played it on a Wii? The file select's help for a second player. Pull the pad out for three seconds. Does
+every line fit its balloon?
+
 ## Port options
 
-Reached with **Back** from anywhere, and with an extra row in the pause menu. It has the game's own window, letters and sounds from the
+Reached with **Back** from anywhere, with "Port Options" on the title screen, and with a row of that name in the pause menu. It has the game's own window, letters and sounds from the
 player's pack, drawn by the game's own code ([the game's look](#the-games-look-u04)). Nothing of the game is stored in this repo. Where the
 game can't draw it, a plain built-in version appears ([below](#the-plain-version-u03)).
 
@@ -297,7 +338,10 @@ Code: `src/port/options/skin.cpp`, `include/gxb/skin.h`. Tests: the steps `optio
   what the scene costs. The game's own windows and speech balloons aren't in it: one that was fading would stand still beside ours. The game's sound goes on. Trails and blurs that mix in the picture before them fade out behind the window.
 - **Four pages**, Video, Controls, Sound and System. L and R turn them; up and down also go on to the next one. Opening, moving and changing
   have the game's sounds.
-- **The pause menu's row** "Options" is at 65% below the game's two buttons, which keep their places. The pointer and the D-pad choose it like the others. It
+- **The title screen's button** "Port Options" is below "Press A and B" and comes and goes with it. The game has no pointer there, so down (D-pad or left
+  stick) lights it up, A opens the options, and up or B leaves it. While it isn't lit, A and B start the game as ever. It is drawn with the file select's own
+  question window, which is idle until the title is over.
+- **The pause menu's row** "Port Options" is at 65% below the game's two buttons, which keep their places. The pointer and the D-pad choose it like the others. It
   is a button of the pause menu's own question window ("leave?"), so it isn't there while that question is asked. B goes back to the pause menu.
 - Panes are found by the names that the game's code uses, and below them by their kind. If something isn't there, the log says so, and the plain
   version opens.
@@ -326,10 +370,12 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Video output | 480p, 480i. 480p only if the cable and the dashboard allow it, else it is 480i | 480p | after a restart |
 | Widescreen | auto (the dashboard's), on, off | auto | after a restart |
 | Picture width, Picture height | 85% to 100%, auto (as on a Wii, [renderer.md](renderer.md)) | auto | at once |
+| FPS counter | on, off. Top left, twice a second; 30 is full speed | off | at once |
 | Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
-| Rumble | 0% to 100% in tens | 100% | at once |
+| Auto-grab bits | on, off. Those within 1,250 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | on | at once |
+| Rumble | 0% to 100% in tens. 100% is 75% of what the motors can do | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |
 | Effects | the same, for everything that isn't music | 100% | with the next picture |
@@ -360,8 +406,8 @@ above, also those whose feature isn't there yet. `src/port/settings.cpp`, `inclu
 ## Skipping (U10)
 
 **Start, held for a second**, ends a movie or a cutscene, also at the first time. The game reads Start only for its pause menu, and doesn't pause
-in any of these scenes. A press of any button shows "Hold START to skip" for two seconds at the bottom right, with a bar that fills, and only
-where skipping works. Who touches nothing sees nothing.
+in any of these scenes. A press of any button shows "Hold Start to skip" for two seconds at the bottom right, and only where skipping works. It is one of the game's
+buttons, dim, and it fills from the left while Start is held. Where the game can't draw it, a plain version with a bar appears. Who touches nothing sees nothing.
 
 Code: `src/port/skip.cpp`, `include/gxb/skip.h`. A scene asks `gxb_skip()` in every step in which it could end. While it asks, and until Start is
 let go afterwards, the game doesn't see Start: held on, it would open the pause menu. After a skip the next scene needs a new press.
@@ -432,7 +478,7 @@ there too. To go somewhere else, change that one function.
 
 **"Controller disconnected".** The game's own message and pause are kept, after two seconds without a controller. The way in is the
 callback the game gives to `WPADSetConnectCallback` (`WPad::connectCallback`): call it with `WPAD_ERR_NONE` or `WPAD_ERR_NO_CONTROLLER`.
-Until something does, the game believes that no controller is there and shows the message. The text is the disc's and speaks of a Remote.
+Until something does, the game believes that no controller is there and shows the message, in our words (U08).
 
 **System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the dashboard's language (English, French, Spanish),
 sound mode, and with the widescreen and 480p that `src/hw/video.cpp` really set, from the dashboard and the port's own settings.
@@ -459,12 +505,13 @@ found. Drawn by the CPU, no assets. This is the first thing that ever runs.
 
 | | At most | When loading is over sooner |
 |---|---|---|
-| Cube closed, first line | 3.0 s | until then, but 1.0 s |
-| Cube bursts, the hole opens | 2.0 s | 0.8 s |
-| Disc | as long as the check takes | full when the screen has been up for 2.0 s |
-| Dive | 1.5 s | the same |
+| Cube closed, first line | 3.4 s | until then, but 2.4 s |
+| Cube falls in and bursts, the hole opens | 3.0 s | 2.2 s |
+| Disc | as long as the check takes | full when the screen has been up for 5.6 s |
+| Dive | 1.9 s | the same |
 
-So a normal start shows it for 3.6 s, while the pack opens. The first version took 4.0 s for its steps, and opened the pack after that. Any
+So a normal start shows it for about 7.5 s, while the pack opens. It took 3.6 s until the owner found that too fast to read and to enjoy. The cube
+first draws the light and the sky in, gets small and trembles; then it bursts with a flash and a ring, and the hole opens. Any
 button skips to the dive. The full check runs only where `src/port/boot_check.cpp` says so: once for each set of files until it has passed,
 or when asked for.
 

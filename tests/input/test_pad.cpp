@@ -26,10 +26,9 @@ int pick(int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); }
 struct FakeUsb {
     struct Port {
         bool present = false, open = false, dead = false;
-        bool refuses[2] = {}, mute[2] = {};  // by the interrupt pipe, by the control pipe
+        bool refuses = false, mute = false;
         uint32_t says = 1117;                // the error of one that refuses
         int slow = 0;                        // polls that each answer takes longer
-        bool control = false;
         RawPad raw = {};
         int silent = 0;             // reads that get no answer
         int pending = 0;            // polls until the last send() is done
@@ -38,7 +37,6 @@ struct FakeUsb {
     } port[GXB_PADS];
     uint32_t clock = 5;
     int opens = 0, closes = 0, sends = 0, refuse_open = 0, news = 0;
-    bool full = false;  // no room for an interrupt pipe
     const char* said = "";
 
     bool steady = false;  // nothing fails by chance
@@ -51,8 +49,8 @@ struct FakeUsb {
     }
     void step() {
         for (Port& p : port) {
-            if (p.pending && !p.mute[p.control] && !--p.pending) {
-                p.failed = p.refuses[p.control] || (!steady && pick(20) == 0);
+            if (p.pending && !p.mute && !--p.pending) {
+                p.failed = p.refuses || (!steady && pick(20) == 0);
                 if (!p.failed) p.motor = p.next;
             }
         }
@@ -64,10 +62,8 @@ struct FakeUsb {
         for (int i = 0; i < GXB_PADS; ++i) mask |= static_cast<uint32_t>(port[i].present) << i;
         return mask;
     }
-    bool open(int i, bool control, bool) {
+    bool open(int i) {
         CHECK(!port[i].open);
-        if (full && !control) return false;
-        port[i].control = control;
         if (refuse_open && refuse_open--) return false;
         ++opens;
         port[i].open = true, port[i].dead = false, port[i].failed = false;
@@ -204,26 +200,26 @@ void rumble() {
     CHECK(r.usb.port[1].motor == 0 && r.usb.sends <= 3);  // told to be quiet, more than once only if that failed
     r.pads.rumble(1, 100);
     r.poll(20);
-    CHECK(r.usb.port[1].motor == 65535);
+    CHECK(r.usb.port[1].motor == kFullSpeed);
     r.pads.strength(50);
     r.poll(20);
-    CHECK(r.usb.port[1].motor == 65535 / 2);
+    CHECK(r.usb.port[1].motor == kFullSpeed / 2);
     int sends = r.usb.sends;
     r.poll(50);
     CHECK(r.usb.sends == sends);  // nothing is sent while nothing changes
     r.usb.pull(1), r.poll(), r.usb.plug(1), r.poll(20);
     CHECK(r.usb.port[1].motor == 0);  // a new pad doesn't start shaking
 
-    // It says no every time: asked ten times each way, then once a second
-    r.usb.port[1].refuses[0] = r.usb.port[1].refuses[1] = true;
+    // It says no every time: asked ten times, then once a second
+    r.usb.port[1].refuses = true;
     r.pads.rumble(1, 100);
     sends = r.usb.sends;
     r.poll(200);
-    CHECK(r.usb.sends - sends >= 2 * kFailedSends && r.usb.sends - sends <= 2 * kFailedSends + 4);
+    CHECK(r.usb.sends - sends >= kFailedSends && r.usb.sends - sends <= kFailedSends + 4);
 
-    r.usb.pull(1), r.poll(), r.usb.plug(1), r.usb.port[1].refuses[0] = r.usb.port[1].refuses[1] = false, r.poll();
+    r.usb.pull(1), r.poll(), r.usb.plug(1), r.usb.port[1].refuses = false, r.poll();
     r.pads.strength(100), r.pads.rumble(1, 100), r.poll(20);
-    CHECK(r.usb.port[1].motor == 65535);
+    CHECK(r.usb.port[1].motor == kFullSpeed);
     int tries = 0;
     while (!r.pads.stop_motors() && ++tries < 50) r.usb.step();
     CHECK(tries < 50 && r.usb.port[1].motor == 0);
@@ -240,85 +236,54 @@ void hard_motors() {
         r.pads.rumble(0, 100);
     };
     auto pad_is_there = [](Rig& r) { return r.pads.pad(0).connected && r.pads.pad(0).times == 1 && r.pads.pad(0).held == GXB_PAD_START; };
-    {   // never answers by the interrupt pipe
+    {   // never answers: one send, buttons go on, and leaving doesn't wait for ever
         Rig r;
-        r.usb.port[0].mute[0] = true;
-        rig(r);
-        r.poll(20);
-        CHECK(r.usb.port[0].control && r.usb.port[0].motor == 65535 && pad_is_there(r) && r.usb.opens == 2);
-    }
-    {   // never answers at all: one send each way and no more opening, buttons go on, and leaving doesn't wait for ever
-        Rig r;
-        r.usb.port[0].mute[0] = r.usb.port[0].mute[1] = true;
+        r.usb.port[0].mute = true;
         rig(r);
         r.poll(1000);
-        CHECK(r.usb.sends == 2 && r.usb.opens == 2 && pad_is_there(r) && r.pads.motors_of(0).late && r.usb.news <= 4);
-        CHECK(!r.pads.other_way(0) && r.usb.opens == 2 && !r.pads.stop_motors());
-        r.usb.port[0].mute[1] = false;  // it does after all
+        CHECK(r.usb.sends == 1 && r.usb.opens == 1 && pad_is_there(r) && r.pads.motors_of(0).late && r.usb.news <= 4);
+        CHECK(!r.pads.stop_motors());
+        r.usb.port[0].mute = false;  // it does after all
         r.poll(10);
         CHECK(!r.pads.motors_of(0).late && r.usb.port[0].motor == 0);
         r.usb.pull(0), r.poll();
-        CHECK(!r.pads.pad(0).connected);
+        CHECK(!r.pads.pad(0).connected && r.usb.opens == r.usb.closes);
     }
-    {   // says no by the interrupt pipe only
+    {   // says no while it starts, and works a little later
         Rig r;
-        r.usb.port[0].refuses[0] = true;
-        rig(r);
-        r.poll(60);
-        CHECK(r.usb.port[0].control && r.usb.port[0].motor == 65535 && pad_is_there(r));
-    }
-    {   // says no while it starts, both ways, and works a little later
-        Rig r;
-        r.usb.port[0].refuses[0] = r.usb.port[0].refuses[1] = true;
+        r.usb.port[0].refuses = true;
         rig(r);
         r.poll(300);
         CHECK(r.usb.port[0].motor == 0 && r.usb.news <= 8);
-        r.usb.port[0].refuses[1] = false;
+        r.usb.port[0].refuses = false;
         r.poll(70);
-        CHECK(r.usb.port[0].motor == 65535 && pad_is_there(r));
+        CHECK(r.usb.port[0].motor == kFullSpeed && pad_is_there(r));
         r.pads.rumble(0, 0), r.poll(8);
         CHECK(r.usb.port[0].motor == 0);
     }
-    {   // answers late, by both pipes, but does
+    {   // answers late, but does
         Rig r;
         r.usb.port[0].slow = 12;
         rig(r);
         r.poll(60);
-        CHECK(r.usb.port[0].control && r.usb.port[0].motor == 65535 && pad_is_there(r));
+        CHECK(r.usb.port[0].motor == kFullSpeed && pad_is_there(r));
         r.pads.rumble(0, 0), r.poll(40);
-        CHECK(r.usb.port[0].motor == 0 && r.usb.opens == 2);
+        CHECK(r.usb.port[0].motor == 0 && r.usb.opens == 1);
     }
     {   // has no motors: asked once
         Rig r;
-        r.usb.port[0].refuses[0] = r.usb.port[0].refuses[1] = true, r.usb.port[0].says = kNoMotors;
+        r.usb.port[0].refuses = true, r.usb.port[0].says = kNoMotors;
         rig(r);
         r.poll(300);
         CHECK(r.usb.sends == 1 && r.usb.opens == 1 && r.pads.motors_of(0).none && pad_is_there(r));
         CHECK(r.pads.stop_motors());
     }
-    {   // the interrupt pipe can't be opened
-        Rig r;
-        r.usb.full = true;
-        rig(r);
-        r.poll(10);
-        CHECK(r.usb.port[0].control && r.usb.port[0].motor == 65535 && pad_is_there(r));
-    }
     {   // after a crash nothing is opened or closed, also with a pad that hangs
         Rig r;
-        r.usb.port[0].mute[0] = true;
+        r.usb.port[0].mute = true;
         r.usb.plug(0), r.poll(1);
         for (int i = 0; i < 50; ++i) r.usb.step(), r.pads.stop_motors();
         CHECK(r.usb.opens == 1 && r.usb.closes == 0);
-    }
-    {   // pulled while it is opened the other way
-        Rig r;
-        r.usb.port[0].mute[0] = true;
-        rig(r);
-        r.usb.refuse_open = 1;
-        r.poll(10);
-        CHECK(r.usb.opens - r.usb.closes == 1);
-        r.usb.pull(0), r.poll(2);
-        CHECK(!r.pads.pad(0).connected && r.usb.opens == r.usb.closes);
     }
 }
 
@@ -397,7 +362,7 @@ void random_play() {
             CHECK(sqrtf(pad.lx * pad.lx + pad.ly * pad.ly) <= 1.0001f && sqrtf(pad.rx * pad.rx + pad.ry * pad.ry) <= 1.0001f);
             if (!m.live) CHECK(pad.lx == 0 && pad.ly == 0 && pad.rx == 0 && pad.ry == 0 && (port.present || port.motor == 0));
             // Within ten polls the motors do what was asked last.
-            const int speed = m.wanted * 65535 / 100;
+            const int speed = m.wanted * kFullSpeed / 100;
             m.wait = m.live && port.motor != speed ? m.wait + 1 : 0;
             CHECK(m.wait < 40);
             plugged += m.live;

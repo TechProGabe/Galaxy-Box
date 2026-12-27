@@ -42,16 +42,11 @@ int gxb_pad_quit(void);
 void gxb_pad_rumble(int port, int percent);
 
 // For the options menu (U03). Percent; the defaults are 100 and 24.
-void gxb_pad_set_rumble_strength(int percent);  // 0 turns it off
+void gxb_pad_set_rumble_strength(int percent);  // 100 is 75% of what the motors can do. 0 turns it off
 void gxb_pad_set_dead_zone(int percent);
 
 // All pads as text for a test screen: "1: A X  L 100 0  R 0 0", a line each. Returns how many pads there are.
 int gxb_pad_describe(char* out, unsigned int size);
-
-// For the rumble test (GXB_PAD_TEST). The first closes the pad and opens it again to send by its other pipe: 1 if that worked.
-// The second is the last send in at most 33 characters: "INT 12: OK E0 17MS".
-int gxb_pad_rumble_other_pipe(int port);
-void gxb_pad_rumble_text(int port, char* out, unsigned int size);
 
 // For gxb_watchdog_reset_buttons(): after a crash or a hang, stops the motors and says whether the quit buttons are held now.
 int gxb_pad_after_crash(void);

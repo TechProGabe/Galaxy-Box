@@ -153,8 +153,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -363,15 +363,17 @@ static void loop() {
 
     // The right stick, each of the three rows its own.
     const auto camera = [](int on, int x, int y) { return gxb::camera_feel.on == on && gxb::camera_feel.invert_x == x && gxb::camera_feel.invert_y == y; };
-    CHECK(camera(0, 0, 0));
+    CHECK(camera(0, 0, 0) && gxb::camera_feel.grab_bits);
     run_at(GXB_SET_RIGHT_STICK, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
-    CHECK(camera(1, 0, 0) && script.saves == 1);
+    CHECK(camera(1, 0, 0) && gxb::camera_feel.grab_bits && script.saves == 1);
+    run_at(GXB_SET_AUTO_STAR_BITS, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(camera(1, 0, 0) && !gxb::camera_feel.grab_bits);
     run_at(GXB_SET_INVERT_X, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
     CHECK(camera(1, 1, 0));
     run_at(GXB_SET_INVERT_Y, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
     CHECK(camera(1, 1, 1));
     gxb_settings_load(), gxb_settings_apply();
-    CHECK(camera(1, 1, 1));
+    CHECK(camera(1, 1, 1) && !gxb::camera_feel.grab_bits);
 
     // Music and effects: applied while the screen is open, and only their own.
     CHECK(music_set == 100 && effects_set == 100);

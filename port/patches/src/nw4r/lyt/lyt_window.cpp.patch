@@ -1,0 +1,77 @@
+diff --git a/src/nw4r/lyt/lyt_window.cpp b/src/nw4r/lyt/lyt_window.cpp
+--- a/src/nw4r/lyt/lyt_window.cpp
++++ b/src/nw4r/lyt/lyt_window.cpp
+@@ -1,11 +1,38 @@
+ #include "nw4r/lyt/layout.h"
+ #include "nw4r/lyt/material.h"
+ #include "nw4r/lyt/window.h"
++#ifdef GXB_PORT
++#include "gxb/texture.h"
++#endif
+ 
+ namespace nw4r {
+     namespace lyt {
+ 
+         namespace {
++#ifdef GXB_PORT
++            // The GPU can't mirror a texture whose sides aren't powers of two. The one window that needs it has the left half in the
++            // texture and coordinates of 0 to 2 for the whole: that can be drawn as two halves.
++            bool DrawsMirrored(Material& rMaterial, const detail::TexCoordAry& rCoords) {
++                if (rCoords.GetSize() != 1 || rMaterial.GetTextureNum() != 1 || rMaterial.GetTexSRTCap() != 1) {
++                    return false;
++                }
++                const TexMap& map = rMaterial.GetTexture(0);
++                const GxbTexture* const texture = static_cast<const GxbTexture*>(map.mImage);
++                if (map.GetWrapModeS() != GX_MIRROR || !texture || texture->magic != GXB_TEX_MAGIC || !(texture->flags & GXB_TEX_LINEAR)) {
++                    return false;
++                }
++                const TexSRT& srt = rMaterial.GetTexSRTAry()[0];
++                const math::VEC2* const at = rCoords.GetArray()[0];
++                return srt.rotate == 0.0f && srt.scale.x == 2.0f && srt.translate.x == 0.5f && at[0].x == 0.0f && at[2].x == 0.0f && at[1].x == 1.0f &&
++                       at[3].x == 1.0f;
++            }
++
++            ut::Color Middle(const ut::Color& a, const ut::Color& b) {
++                const GXColor middle = {u8((a.r + b.r) / 2), u8((a.g + b.g) / 2), u8((a.b + b.b) / 2), u8((a.a + b.a) / 2)};
++                return ut::Color(middle);
++            }
++#endif
++
+             struct TextureFlipInfo {
+                 u8 coords[4][2];
+                 u8 idx[2];
+@@ -288,10 +315,34 @@ namespace nw4r {
+         }
+ 
+         void Window::DrawContent(const math::VEC2& rBase, const WindowFrameSize& rFrameSize, u8 alpha) {
++#ifdef GXB_PORT
++            const bool mirrored = DrawsMirrored(*mpMaterial, mContent.texCoordAry);
++            if (mirrored) {
++                mpMaterial->GetTexturePtr(0)->SetWrapMode(GX_CLAMP, mpMaterial->GetTexture(0).GetWrapModeT());
++            }
++#endif
+             bool useVtxColor = mpMaterial->SetupGX(detail::IsModulateVertexColor(mContent.vtxColors, alpha), alpha);
+ 
+             detail::SetVertexFormat(useVtxColor, mContent.texCoordAry.GetSize());
+ 
++#ifdef GXB_PORT
++            if (mirrored) {
++                mpMaterial->GetTexturePtr(0)->SetWrapMode(GX_MIRROR, mpMaterial->GetTexture(0).GetWrapModeT());
++                const math::VEC2 base(rBase.x + rFrameSize.l - mContentInflation.l, rBase.y + rFrameSize.t - mContentInflation.t);
++                const Size half((mSize.width - rFrameSize.l + mContentInflation.l - rFrameSize.r + mContentInflation.r) * 0.5f,
++                                mSize.height - rFrameSize.t + mContentInflation.t - rFrameSize.b + mContentInflation.b);
++                const math::VEC2* const all = mContent.texCoordAry.GetArray()[0];
++                const math::VEC2 coords[2][1][4] = {{{all[0], math::VEC2(0.5f, all[1].y), all[2], math::VEC2(0.5f, all[3].y)}},
++                                                    {{math::VEC2(0.5f, all[0].y), math::VEC2(0.0f, all[1].y), math::VEC2(0.5f, all[2].y), math::VEC2(0.0f, all[3].y)}}};
++                const ut::Color* const c = mContent.vtxColors;
++                const ut::Color top = Middle(c[0], c[1]), bottom = Middle(c[2], c[3]);
++                const ut::Color colors[2][4] = {{c[0], top, c[2], bottom}, {top, c[1], bottom, c[3]}};
++                for (int i = 0; i < 2; i++) {
++                    detail::DrawQuad(math::VEC2(base.x + half.width * i, base.y), half, 1, coords[i], useVtxColor ? colors[i] : NULL, alpha);
++                }
++                return;
++            }
++#endif
+             detail::DrawQuad(math::VEC2(rBase.x + rFrameSize.l - mContentInflation.l, rBase.y + rFrameSize.t - mContentInflation.t),
+ 
+                              Size(mSize.width - rFrameSize.l + mContentInflation.l - rFrameSize.r + mContentInflation.r,

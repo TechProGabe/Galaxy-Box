@@ -11,6 +11,15 @@
 #include "gxb/gpu.h"
 #include "hw.h"
 #include "shader_list.h"
+#include "told.h"
+
+#ifdef GXB_DEVELOPER
+extern "C" {
+volatile uint32_t gxb_gx_tells = 0;
+GxbGxTold gxb_gx_draw;
+__attribute__((noinline)) void gxb_gx_told() { gxb_gx_tells = gxb_gx_tells; }      /* or the linker leaves the call out */
+}
+#endif
 
 int (*gxb_picture_shared)(uint32_t gpu);
 
@@ -403,17 +412,19 @@ void resolve_texture(unsigned m) {
     }
     if (r) {
         const uint32_t ws = mode0 & 3, wt = bits(mode0, 2, 2);
-        const bool odd = r->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
+        /* A padded side can't repeat, and in a linear one neither can */
+        const bool odd_s = r->flags & GXB_TEX_LINEAR || (r->flags & GXB_TEX_PADDED && r->src_width != r->width);
+        const bool odd_t = r->flags & GXB_TEX_LINEAR || (r->flags & GXB_TEX_PADDED && r->src_height != r->height);
         static const uint8_t wrap[4] = {3, 1, 2, 3};
         static const uint8_t min_gx[8] = {0, 2, 4, 0, 1, 3, 5, 1};      /* the register's code -> GXTexFilter */
-        if (odd && (ws || wt)) note(N_tex_repeat, ws, wt);
+        if ((odd_s && ws) || (odd_t && wt)) note(N_tex_repeat, ws, wt);
         if (bits(mode0, 19, 2) || bits(mode0, 21, 1)) note(N_tex_clamp, mode0);
         const unsigned f = min_gx[bits(mode0, 5, 3)];
         const unsigned min = r->levels == 1 && f >= 2 ? (f & 1) + 1 : r->flags & GXB_TEX_MIPS_MADE ? 4 : f + 1;
         const auto lod = [&](uint32_t v) { return v > r->dropped * 16u ? (v - r->dropped * 16u) * 16 : 0; };  /* 1/16 -> 1/256 */
         t.offset = r->rt_gpu_address;
         t.format = r->nv_format;
-        t.address = (odd ? 3u | 3u << 8 : wrap[ws] | (uint32_t)wrap[wt] << 8) | 3u << 16;
+        t.address = (uint32_t)wrap[odd_s ? 0 : ws] | (uint32_t)wrap[odd_t ? 0 : wt] << 8 | 3u << 16;
         t.filter = ((uint32_t)((int32_t)(int8_t)bits(mode0, 9, 8) * 8) & 0x1FFF) | 0x2000 | min << 16 | (bits(mode0, 4, 1) + 1) << 24;
         t.control0 = 1u << 30 | lod(mode1 & 0xFF) << 18 | (r->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(bits(mode1, 8, 8))) << 6;
         t.control1 = r->nv_control1;
@@ -1239,9 +1250,30 @@ void send_stencil() {
     if (turned) set<0x0354>(0x201);                         /* what isn't behind fails, instead of what is behind passing */
 }
 
+#ifdef GXB_DEVELOPER
+void tell_draw(unsigned index, const tev::Pass& p) {
+    GxbGxTold& told = gxb_gx_draw;
+    told.number++;
+    told.hash = made.state_hash;
+    memcpy(told.reg, hw.reg, sizeof told.reg), memcpy(told.konst, hw.konst, sizeof told.konst);
+    memcpy(told.channels, hw.xf + 9, sizeof told.channels);
+    memcpy(told.color_icw, p.color_icw, sizeof told.color_icw), memcpy(told.alpha_icw, p.alpha_icw, sizeof told.alpha_icw);
+    told.ncombiners = p.ncombiners, told.pass = (uint8_t)index, told.passes = program->npasses;
+    told.why = program->why, told.max_error = program->max_error, told.fog = p.fog;
+    memcpy(told.unit, p.unit, 4), memcpy(told.mode, p.mode, 4), memcpy(told.bend, p.bend, 4);
+    who_draws(told.name, sizeof told.name);
+    memcpy(told.state, &made.raw, sizeof told.state);
+    gxb_gx_told();
+    method(GXB_GX_TOLD_METHOD, told.number);
+}
+#endif
+
 void send_words(unsigned index) {
     using namespace tev;
     const Pass& p = pass_of(index);
+#ifdef GXB_DEVELOPER
+    if (gxb_gx_tells) tell_draw(index, p);
+#endif
 
     /* alpha compare, depth, blending */
     set<0x0300>(p.afunc != 7);
@@ -1347,6 +1379,9 @@ void send_words(unsigned index) {
 
 void send_pass(unsigned index) {
     const bool more = program->npasses > 1;
+#ifdef GXB_DEVELOPER
+    made.words_dirty |= gxb_gx_tells != 0;      /* the next draw can be another material's with the same words */
+#endif
     if (made.words_dirty || more) send_words(index);
     if (made.units_dirty || more) put_units(pass_of(index), made.vp[index]);
     send_program(made.vp[index]);
@@ -1870,6 +1905,19 @@ void clear(uint32_t what, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32
     if (what & 0xF0) method(0x1D90, argb);
     method(0x1D94, what);
     method(0x0110, 0);                          /* WAIT_FOR_IDLE: drawing over a clear still running loses pixels */
+    done();
+}
+
+extern "C" void gxb_fill(const GxbFill* list, unsigned count) {
+    if (!count || !hw.drv || hw.away || hw.inside) return;
+    draw_flush();
+    for (; count; --count, ++list) {
+        method(0x1D98, (uint32_t)list->x | (uint32_t)(list->x + list->w - 1) << 16);
+        method(0x1D9C, (uint32_t)list->y | (uint32_t)(list->y + list->h - 1) << 16);
+        method(0x1D90, list->rgb);
+        method(0x1D94, 0x70);
+    }
+    method(0x0110, 0);                          /* as in clear() */
     done();
 }
 

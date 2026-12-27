@@ -199,7 +199,7 @@ constexpr Rule kRules[] = {
     {"AstroDome_Butler012", kRemote, kPoint, kPoint},
     {"DiskGardenZone_Tico001", kRemote, kPoint, kPoint},
     {"PeachCastleGardenGalaxy_Kinopio013", kRemote, kPoint, kPoint},
-    {"Common_SurfingTutorial001", kRemote, kPoint, kPoint},
+    {"Common_SurfingTutorial001", kRemote, kTilt, kTilt},
     {"Layout_PointerGuidanceFrame1", kRemote, kPoint, kPoint},
     {"Layout_PointerGuidanceFrame2", kRemote, kPoint, kPoint},
     {"Common_SurfingTutorial003", kRemote, kTilt, kTilt},

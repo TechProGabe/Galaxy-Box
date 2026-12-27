@@ -694,6 +694,12 @@ static void test_boot(const Parts& good) {
     CHECK(boot(copied, 1, nothing) && pictures >= static_cast<int>((copied.back().data.size() >> 20)) && pictures > 1, "%d pictures", pictures);
     quick = 0;
     close_all();
+    // Seconds go by before anything is checked, as when a console opens its sound: no division by nothing
+    sim::mark.clear();
+    sim::slow = 4'000'000'000;
+    CHECK(boot(copied, 1, nothing) && pictures, "a slow start");
+    sim::slow = 0;
+    close_all();
     int asked = 0;
     CHECK(!boot(bad, 1, [&] { return ++asked < 60 ? GXB_BOOT_A : GXB_BOOT_QUIT; }) && asked == 60, "A held from before, %d", asked);
     close_all();

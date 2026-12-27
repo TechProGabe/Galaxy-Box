@@ -112,7 +112,7 @@ its folders, but don't give it to anyone.
 1. Build it with `python3 tools/build.py --crash-test` (Windows: `py tools/build.py --crash-test`). Keep `default.map` from `build-xbox`: the
    reports can't be read without exactly this one.
 2. Copy `default.xbe` over and start it. At **IT WORKS**, hold **White** and press one button from the table.
-3. Wait 15 seconds. The light on the front should blink red, or orange for **Up** and **Down**.
+3. Wait 15 seconds. The picture should stand still.
 4. Hold **L + R + Back + Black**. The console should go to its dashboard. If it doesn't, turn it off and on.
 5. Start the program once more and quit with the same four buttons. Then fetch the whole folder `E:\UDATA\47580001\`, before the next test
    overwrites it.
@@ -132,13 +132,13 @@ its folders, but don't give it to anyone.
 | Back | `RtlAssert` | `stopped at ...: assert` |
 | L | divides by 0 in the game's part; no crash | none: four lines `divide test` in `boot.log` |
 
-**L** is different: the program goes on, and the light stays as it is. Skip steps 3 and 4, quit with the four buttons and send `boot.log`. It should
+**L** is different: the program goes on. Skip steps 3 and 4, quit with the four buttons and send `boot.log`. It should
 say `numbers right, x87 and SSE kept` three times, then how long 1000 divisions took. If the program stops instead, send the folder as for the
 others. Let go of **L** before you quit.
 
 **A**, **Up** and **Y** matter most. **Y** is the least certain: if the console just freezes, that's an answer too.
 
-Send back one folder of files per button, `default.map`, and what the light did. To look yourself:
+Send back one folder of files per button and `default.map`, and say whether the console went back to its dashboard. To look yourself:
 
 `python3 tools/sym.py crash.log --map default.map`, or `hang.log` for **Up** and **Down**. It should name `test_inner`, `test_middle` and
 `test_outer`; for **Y**, `test_deep` again and again.
@@ -266,7 +266,7 @@ has nothing on it that you'd miss.
 
 1. Save, quit and start again: the progress is there. Send `boot.log`: its `[save]` lines have the times.
 2. Pull the power while "Saving" is on the screen, about ten times at different moments. Each time the last save or the new one must load.
-3. In the dashboard, Galaxy-Box shows up with its picture. Delete its save there: the game then starts fresh.
+3. In the dashboard, Galaxy-Box shows up with its picture, and so does the save. Delete its save there: the game then starts fresh.
 4. Fill E: until less than 384 KB is free and start without a save. A message says the drive is full, and both answers work.
 5. With the game off, change one byte past 4096 in the newest `GameData.bin` over FTP. On the next start a message says, once, that the
    newest save was damaged.

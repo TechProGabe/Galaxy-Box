@@ -57,14 +57,19 @@ function(gxb_link_xbe target)
 
   # imagebld's own file has the path of this folder in it and somebody's logo, so tools/xbe_header.py makes default.xbe from it and deletes it.
   # /LIMITMEM sets the 64 MB flag. /DONTMOUNTUD: we don't use the utility drive, and mounting it may format it.
+  # /TITLEIMAGE: our picture as a section of its own, which isn't in memory while the game runs. XAPI writes it beside the saves at start, and the
+  # dashboard shows it there. Some dashboards also read it from here for their list of games.
   add_custom_command(OUTPUT ${out}/default.xbe
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/src/sdk/nand/save_image.py --xbx ${out}/pictures
     COMMAND ${CMAKE_COMMAND} -E env DOTNET_ROOT=${GXB_DOTNET} ${GXB_RXDK}/tools/imagebld${GXB_EXE}
             /in:${out}/default.exe /out:${out}/imagebld.xbe /nologo /nolibwarn /LIMITMEM /DONTMOUNTUD
             /STACK:${arg_STACK} /TESTID:0x${arg_TITLE_ID} /TESTNAME:${arg_NAME}
+            /TITLEIMAGE:${out}/pictures/TitleImage.xbx
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/xbe_header.py ${out}/imagebld.xbe ${out}/default.xbe
     COMMAND ${CMAKE_COMMAND} -DXBE=${out}/default.xbe -DTITLE_ID=${arg_TITLE_ID} -DSTACK=${arg_STACK}
             -P ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake
     DEPENDS ${target} ${CMAKE_SOURCE_DIR}/cmake/check_xbe.cmake ${CMAKE_SOURCE_DIR}/tools/xbe_header.py
+            ${CMAKE_SOURCE_DIR}/src/sdk/nand/save_image.py ${CMAKE_SOURCE_DIR}/assets/title_image.png
             ${CMAKE_SOURCE_DIR}/src/port/splash_simple.cpp  # its letters are in the header's picture
     COMMENT "Making default.xbe" VERBATIM)
   add_custom_target(xbe ALL DEPENDS ${out}/default.xbe)

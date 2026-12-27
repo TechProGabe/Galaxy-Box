@@ -1,7 +1,7 @@
 // Notices when the game hangs, and keeps the black box. Works from C and C++, with built-in types only. src/hw/watchdog.cpp.
 //
 // No frame for 10 seconds, or 60 while loading and before the first frame, is a hang: boot.log and hang.log get the stack of
-// every thread, and the front LED blinks orange (red after a crash). If frames come back, that is logged and the LED too.
+// every thread. If frames come back, that is logged too. The light on the front is left alone (D-28).
 #pragma once
 
 #ifdef __cplusplus

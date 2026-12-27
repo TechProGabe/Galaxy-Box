@@ -28,6 +28,7 @@ void gxb_settings_apply(void) {
     // From the pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));
     gxb::pointer_feel.magnet = gxb_setting(GXB_SET_POINTER_MAGNET);
+    gxb::camera_feel.grab_bits = gxb_setting(GXB_SET_AUTO_STAR_BITS);
     gxb::camera_feel.on = gxb_setting(GXB_SET_RIGHT_STICK);
     gxb::camera_feel.invert_x = gxb_setting(GXB_SET_INVERT_X);
     gxb::camera_feel.invert_y = gxb_setting(GXB_SET_INVERT_Y);

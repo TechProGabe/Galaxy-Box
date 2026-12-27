@@ -35,7 +35,6 @@ program
       messages
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
-        > CONT_{01,10,10_2}
         # The window that src/sdk/nand/text.cpp writes its own words into.
         > NAND_07
         > NAND_07_{Yes,No}
@@ -618,7 +617,8 @@ archives UsEnglish/MessageData Message
     > System_Save{00,07}_{Yes,No}
     > System_Result{000,001,003,004,005,006,007,008,009}
     > RFL_{01,02}
-    > CONT_{01,10,10_2}
+    > CONT_{01,10_2}
+    > CONT_10 {3.3:} ..........................................................................................
     > 2PGuidance{000,002}
     > 2PGuidanceIcon
     > AllStarList_Page
@@ -642,7 +642,10 @@ archives UsEnglish/MessageData Message
     > PlayerLeft
     # {3.n:} is the picture font's character 48 + n: A, B, a Remote.
     > Layout_PressStartPressAB Press {3.0:} and {3.1:}
+    # Ours goes in place of this one (U08), into the room of WC24_01, which nothing asks for. CONT_10 has room enough itself
     > 2PGuidance001 {3.3:} {3.3:}
+    > WC24_01 ....................................................................................................................................................................................
+    > InformationObserverSpin Shake {3.3:}!
     > Left
     > Right
     > GetStar_{PowerStar,GrandStar}

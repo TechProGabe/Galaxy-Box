@@ -92,6 +92,10 @@ For the vertical blank that means:
 - `OSEnableInterrupts` inside a handler does nothing.
 - A thread that suspends and resumes itself with the scheduler off, then waits, leaves the ready list first. The Wii's lists
   break. The game doesn't do it.
+- **A loop that waits for an interrupt** needs a function of the system's in it, or a `volatile`. The game's own code has neither, because its compiler
+  called small functions again each time. Ours reads such a value once: `MainLoopFramework::exchangeXfb_triple()` waited so for the shown buffer to change,
+  and the game stood still for good when a picture followed another within one blank, as after the settings were written. It calls `VIWaitForRetrace()`
+  now, and `tools/checks/run.py forever` finds loops of this kind in the finished program.
 
 ## Time
 

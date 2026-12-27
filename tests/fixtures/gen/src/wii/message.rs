@@ -5,7 +5,7 @@ use super::{block, short, Big};
 const UTF_16: u8 = 2;
 const TAG: u16 = 0x1A;
 
-/// Texts in order. `{group.number:hex}` in a text is a tag with those parameter bytes: `{1.2:}` is a new page.
+/// Texts in order. `{group.number:hex}` in a text is a tag with those parameter bytes: `{1.1:}` ends a page.
 /// With `flow` there is also a conversation: the first text, a question, and what comes after.
 pub fn messages<S: AsRef<str>>(texts: &[S], flow: bool) -> Vec<u8> {
     let mut info = Big::new();

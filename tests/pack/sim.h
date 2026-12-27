@@ -90,10 +90,12 @@ inline void reset() {
     room_kb = 100000;
 }
 
+unsigned long long slow, late;  // each look at the clock comes `slow` ns later than it would
+
 }  // namespace sim
 
 unsigned long long gxb_time_ns() {
-    return static_cast<unsigned long long>(
+    return (sim::late += sim::slow) + static_cast<unsigned long long>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 

@@ -21,9 +21,12 @@ namespace {
 constexpr uint32_t kPiece = 480;  // words that Direct3D is asked room for at once; the driver's limit is 512
 // Seconds. The first line stands under the closed cube until it opens, and is gone by then. All of this is the most it takes: as soon as
 // loading is over, what is left of it moves up
-constexpr float kClosed = 3.0f, kFades = 0.3f, kBreaks = 2.0f, kDive = 1.6f;
+constexpr float kClosed = 3.4f, kFades = 0.3f, kBreaks = 3.0f, kDive = 1.9f;
 // Then the whole screen is up for `kLeast` before the dive, and the cube opens after kClosedLeast at the earliest
-constexpr float kLeast = 2.0f, kClosedLeast = 1.0f, kBreaksFast = 0.8f;
+// From one picture to the next, what moves goes on by this many of the display's pictures at most. Opening the sound takes most of a second,
+// and what should have moved meanwhile would jump
+constexpr uint32_t kPause = 10;
+constexpr float kLeast = 5.6f, kClosedLeast = 2.4f, kBreaksFast = 2.2f, kBreaksSkipped = 0.8f;
 // Of the dive. What is left is dim, and stays on the screen until the game's first picture: black would only make its own black longer
 constexpr float kLast = 0.93f;
 
@@ -38,7 +41,7 @@ struct State {
     const char* note;    // for when nothing else is to be said
     float opens;         // when the cube does
     float target;        // progress to get to
-    bool hurry;          // loading is over
+    float breaks;        // how long the cube takes to fall in and burst
     float bad[kMostBad];
     float before;        // when the last picture was made
     uint32_t first, blank, fence, pictures;  // blanks: of the first and the last picture
@@ -66,17 +69,19 @@ void draw() {
     if (!s.pictures) s.surface.pitch = video::begin().pitch;
     const uint64_t from = gxb_time_ns();
     if (!s.pictures) s.start = from, s.first = gxb_video_blanks();
+    const float passed = now() - s.before;  // for the sound, which doesn't wait
+    if (const uint32_t stood = s.pictures ? gxb_video_blanks() - s.blank : 0; stood > kPause) s.first += stood - kPause;
     const float time = now(), step = time - s.before;
     s.before = time;
     Look& l = s.look;
     if (!l.error) {
         l.seconds = time;
         l.first_light = (s.opens - l.seconds) / kFades;
-        if (l.seconds >= s.opens) l.open += step / (s.hurry ? kBreaksFast : kBreaks);
+        if (l.seconds >= s.opens) l.open += step / s.breaks;
         if (l.open > 1) l.open = 1;
     }
     // It never runs back, and a jump becomes a quick flow
-    if (l.open > (s.hurry ? 0.25f : 0.75f) && s.target > l.progress) {
+    if (l.open > (s.breaks < kBreaks ? 0.58f : 0.86f) && s.target > l.progress) {
         const float flow = (0.35f + 4 * (s.target - l.progress)) * step;
         l.progress = l.progress + flow < s.target ? l.progress + flow : s.target;
     }
@@ -96,7 +101,7 @@ void draw() {
     ++s.pictures;
     s.cpu += took;
     if (took > s.most) s.most = took;
-    music::work(step);  // the picture is on its way, so this may take a little
+    music::work(passed);  // the picture is on its way, so this may take a little
 }
 
 void draw_next() {
@@ -121,7 +126,7 @@ bool open(bool wide, const char* note) {
     D3DResource_Release(reinterpret_cast<D3DResource*>(depth));
     s.look.wide = wide, s.look.first = "TechProGabe Presents...", s.look.title = "GALAXY-BOX", s.look.bad = s.bad;
     s.look.step = s.note = note ? note : "STARTING";
-    s.opens = kClosed;
+    s.opens = kClosed, s.breaks = kBreaks;
     // Two at once: Direct3D shows its first picture only with the second, and until then whatever is in the memory
     draw();
     draw();
@@ -146,7 +151,7 @@ void finish(bool (*skip)()) {
     // The check's last words stay until they fade with the rest: a new line would only flash up
     if (s.look.error || now() < s.opens) s.look.step = s.note;
     s.look.error = nullptr;
-    s.hurry = true;
+    s.breaks = kBreaksFast;
     const float gone = now() + kFades;
     if (s.opens > gone) s.opens = gone > kClosedLeast ? gone : kClosedLeast;
     float until = s.opens + kBreaksFast > kLeast ? s.opens + kBreaksFast : kLeast;
@@ -157,7 +162,7 @@ void finish(bool (*skip)()) {
     bool skipped = false;
     while (s.look.seconds < until && !skipped) {
         // So that the last star is lit when the time is over
-        const float whole = (s.look.seconds + 0.1f - s.opens) / (until - s.opens);
+        const float whole = (s.look.seconds + 0.1f - s.opens - 0.58f * kBreaksFast) / (until - s.opens - 0.58f * kBreaksFast);
         if (whole > s.target) s.target = whole < 1 ? whole : 1;
         draw_next();
         skipped = skip();
@@ -166,6 +171,7 @@ void finish(bool (*skip)()) {
     s.target = 1;
     if (s.look.first_light > 0) s.look.title = s.look.step = nullptr;  // not begun: then not at all
     if (s.opens > now() + kFades) s.opens = now() + kFades;
+    if (skipped) s.breaks = kBreaksSkipped;
     const float from = s.look.seconds;
     while (s.look.dive < kLast) {
         s.look.dive = (now() - from) / kDive;

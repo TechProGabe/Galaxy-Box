@@ -48,7 +48,7 @@ The lead session hands these out and ticks them when they land on `dev` ([how](s
 
 | | ID | card | owns | needs | done when |
 |---|---|---|---|---|---|
-| ☐ | **S01** | Log, crash and hang handler, watchdog, one-sector black box, LED on a hang | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack. *Built; waiting for the owner: crashes and hangs in [first-boot.md](first-boot.md)* |
+| ☐ | **S01** | Log, crash and hang handler, watchdog, one-sector black box | `src/hw/{log,crash,watchdog}.cpp`, `tools/sym.py` | F02 | A forced crash gives a readable stack. *Built; waiting for the owner: crashes and hangs in [first-boot.md](first-boot.md)* |
 | ☐ | **S02** | Clock, display check, code repair, our own `QueryPerformanceCounter`, real CPU and bus speed ([how others do it](boot-safety.md)) | `src/hw/{clock,code_repair}.cpp` | F02 | 20% skew test passes; correct speed on an overclocked console (**OWNER**). *Built; waiting for the owner: [the clock](first-boot.md#later-the-clock-s02)* |
 | ☐ | **S03** | 64 MB hold, contiguous arena, cache-mode test, `JKRHeap` on top, memory report; settle the pointer top-bit assumptions in [nonmatching.md](nonmatching.md) | `src/hw/mem.cpp`, `include/gxb/mem.h` | F02 | 128 MB console reports 64; cache-mode results in `decisions.md`. *Built; waiting for the owner: memory tests in [first-boot.md](first-boot.md)* |
 | ☑ | **S04** | Threads, mutexes, message queues, alarms (`OS*`). Every thread starts in `gxb_crash_guard` and calls `gxb_float_mode_set()` first | `src/sdk/os/` | S02, D05 | Host stress test, priority order kept |
