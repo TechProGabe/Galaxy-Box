@@ -405,9 +405,14 @@ void gxbDspRest() {
 }
 
 float gxbMasterLevel = 1.0f;
+static float quiet = 1.0f;
 void gxbDspMixerLevel(float level) {
     gxbMasterLevel = level;
-    gxb_audio_master(static_cast<unsigned short>(level * 4096.0f));
+    gxb_audio_master(static_cast<unsigned short>(level * quiet * 4096.0f));
+}
+void gxbDspQuiet(float part) {
+    quiet = part;
+    gxbDspMixerLevel(gxbMasterLevel);
 }
 
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip) {

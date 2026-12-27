@@ -1,7 +1,7 @@
 diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
 --- a/src/Game/AudioLib/AudSystem.cpp
 +++ b/src/Game/AudioLib/AudSystem.cpp
-@@ -38,6 +38,9 @@
+@@ -38,7 +38,13 @@
  #include <JSystem/JKernel/JKRHeap.hpp>
  #include <JSystem/JKernel/JKRSolidHeap.hpp>
  #include <revolution/sc.h>
@@ -9,9 +9,13 @@ diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
 +#include <gxb/game_audio.h>
 +#endif
  #include <revolution/vi/vifuncs.h>
++#ifdef GXB_PORT
++#include "gxb/skip.h"
++#endif
  
  char sAudioResFile[] = "/AudioRes/SMR.szs";
-@@ -109,7 +112,7 @@ AudSystem* AudNewAudSystem(JKRSolidHeap* pHeap, void* pV, JKRArchive* pSeqArchiv
+ char sJaiSeqArc[] = "/AudioRes/Seqs/JaiSeq.arc";
+@@ -109,7 +115,7 @@ AudSystem* AudNewAudSystem(JKRSolidHeap* pHeap, void* pV, JKRArchive* pSeqArchiv
          newHeap->getHeap()->freeTail();
      }
  
@@ -20,7 +24,7 @@ diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
      if (pSeqArchive == nullptr) {
          if (DVDConvertPathToEntrynum(sJaiSeqArc) >= 0) {
              JKRArchive* seqArc = JKRArchive::mount(sJaiSeqArc, JKRArchive::MOUNT_MODE_DVD, newHeap->getHeap(), JKRArchive::MOUNT_DIRECTION_1);
-@@ -216,7 +219,14 @@ AudSystem::AudSystem(JAUSectionHeap* pSectionHeap, JKRArchive* pChordArchive, JK
+@@ -216,7 +222,14 @@ AudSystem::AudSystem(JAUSectionHeap* pSectionHeap, JKRArchive* pChordArchive, JK
      }
  
      if (pRemixArchive != nullptr) {
@@ -35,7 +39,43 @@ diff --git a/src/Game/AudioLib/AudSystem.cpp b/src/Game/AudioLib/AudSystem.cpp
      }
  
      mSystemMeObject = new (mSectionHeap->getHeap(), 0) AudMeObject(nullptr, 8, mSectionHeap->getHeap());
-@@ -741,6 +751,11 @@ void AudSystem::setMeResource(JKRArchive* pArchive, u16 a1, u16 a2) {
+@@ -276,6 +289,11 @@ void AudSystem::calc() {
+ }
+ 
+ bool AudSystem::startSound(JAISoundID soundID, JAISoundHandle* pHandle, const TVec3f* pPos) {
++#ifdef GXB_PORT
++    if (gxb_skip_fast()) {
++        return false;
++    }
++#endif
+     if (mIsResetReady && soundID.getGroupID() != 0xD) {  // HOMESE
+         return false;
+     }
+@@ -317,6 +335,11 @@ bool AudSystem::startSound(JAISoundID soundID, JAISoundHandle* pHandle, const TV
+ }
+ 
+ bool AudSystem::startLevelSound(JAISoundID soundID, JAISoundHandle* pHandle, const TVec3f* pPos) {
++#ifdef GXB_PORT
++    if (gxb_skip_fast()) {
++        return false;
++    }
++#endif
+     if (mIsResetReady && soundID.getGroupID() != 0xD) {  // HOMESE
+         return false;
+     }
+@@ -609,6 +632,11 @@ void AudSystem::screenSaverProcess() {
+ }
+ 
+ bool AudSystem::isEnableStartSound(JAISoundID soundID) {
++#ifdef GXB_PORT
++    if (gxb_skip_fast()) {
++        return false;
++    }
++#endif
+     if (mIsReset) {
+         return false;
+     }
+@@ -741,6 +769,11 @@ void AudSystem::setMeResource(JKRArchive* pArchive, u16 a1, u16 a2) {
  
      void* meTable = pArchive->getResource(a1);
      void* meSeq = pArchive->getResource(a2);

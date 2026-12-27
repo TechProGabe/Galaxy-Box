@@ -41,6 +41,9 @@ struct RemoteHooks {
     // (gxb/skip.h).
     unsigned (*taken)(unsigned held);
 
+    // Buttons that the first player's pad has in this step although nobody holds them (gxb/skip.h).
+    unsigned (*given)();
+
     // Before the pads are read, once per step. Only in developer builds: scripted input and the state hash (H03, H04).
     void (*step)();
 

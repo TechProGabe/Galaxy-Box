@@ -349,6 +349,7 @@ void draw_hint() {
     static int filled;     // of the last picture that had any, for while it goes
     const int part = gxb_skip_hint();
     if (gxb_frame_held()) return;
+    if (gxb_skip_fast()) MR::fillScreen(GXColor{0, 0, 0, 255});
     if (part >= 0) filled = part;
     const f32 change = 0.09f * static_cast<f32>(gxb_frame_due_steps());
     seen = part >= 0 ? (seen + change < 1.0f ? seen + change : 1.0f) : (seen > change ? seen - change : 0.0f);

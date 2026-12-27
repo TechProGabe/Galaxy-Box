@@ -6,8 +6,9 @@ const UTF_16: u8 = 2;
 const TAG: u16 = 0x1A;
 
 /// Texts in order. `{group.number:hex}` in a text is a tag with those parameter bytes: `{1.1:}` ends a page.
-/// With `flow` there is also a conversation: the first text, a question, and what comes after.
-pub fn messages<S: AsRef<str>>(texts: &[S], flow: bool) -> Vec<u8> {
+/// With `flow` there is also a conversation: the first text, a question, and what comes after. `talks` are others, each a row of texts by number,
+/// one after the other. After one with `true` the player is asked yes or no, and both answers go on with the next.
+pub fn messages<S: AsRef<str>>(texts: &[S], flow: bool, talks: &[Vec<(u16, bool)>]) -> Vec<u8> {
     let mut info = Big::new();
     info.u16s(&[short(texts.len()), 12]).u32(0);
     let mut data = Big::new();
@@ -39,6 +40,34 @@ pub fn messages<S: AsRef<str>>(texts: &[S], flow: bool) -> Vec<u8> {
         b.bytes(&[2, 0]).u16s(&[2, 0, 0]);
         b.bytes(&[3, 0]).u16(2).u32(0);
         b.u16s(&[2, 0xFFFF, 0xFFFF]).bytes(&[0, 0, 0]);
+        blocks.push(block("FLW1", &b));
+        blocks.push(block("FLI1", Big::new().u32s(&[0, 0])));
+    }
+    if !talks.is_empty() {
+        const NONE: u16 = 0xFFFF;
+        let mut nodes = Big::new();
+        let (mut count, mut ways) = (0, vec![]);
+        for talk in talks {
+            for (n, &(text, asks)) in talk.iter().enumerate() {
+                let next = if n + 1 < talk.len() || asks {
+                    count + 1
+                } else {
+                    NONE
+                };
+                nodes.bytes(&[1, 0]).u16s(&[text, next, 0]);
+                count += 1;
+                if asks {
+                    // Kind 0: a question, about race number 0. The two ways are the same.
+                    nodes.bytes(&[2, 0]).u16s(&[0, 0, short(ways.len())]);
+                    count += 1;
+                    let next = if n + 1 < talk.len() { count } else { NONE };
+                    ways.extend([next, next]);
+                }
+            }
+        }
+        let mut b = Big::new();
+        b.u16s(&[count, short(ways.len())]).u32(0);
+        b.bytes(&nodes.0).u16s(&ways).zeros(ways.len());
         blocks.push(block("FLW1", &b));
         blocks.push(block("FLI1", Big::new().u32s(&[0, 0])));
     }

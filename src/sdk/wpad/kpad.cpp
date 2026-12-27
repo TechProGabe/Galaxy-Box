@@ -180,7 +180,9 @@ u32 stretched(int& left, bool down, bool pressed) {
 
 u32 wii_buttons(Channel& ch, const GxbPad& pad) {
     ch.ignored &= pad.held;
-    unsigned held = pad.held & ~ch.ignored, pressed = held & ~ch.held;
+    unsigned held = pad.held & ~ch.ignored;
+    if (&ch == channels && gxb::remote_hooks.given) held |= gxb::remote_hooks.given();
+    unsigned pressed = held & ~ch.held;
     ch.held = held;
 
     if (pressed & GXB_PAD_B) ch.b_spins = gxb::remote_hooks.in_play && gxb::remote_hooks.in_play();
@@ -348,6 +350,7 @@ void KPADInit() {
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
     gxb::remote_hooks.taken = gxb_skip_pad;
+    gxb::remote_hooks.given = gxb_skip_given;
     gxb::remote_hooks.in_menu = gxbRemoteInMenu;
     gxb::remote_hooks.pointer = gxb::pointer_step;
     gxb::remote_hooks.tilt = gxb::tilt_step;
@@ -423,7 +426,7 @@ s32 WPADProbe(s32 chan, u32* type) {
 
 void WPADControlMotor(s32 chan, u32 command) {
     Channel* ch = player(chan);
-    if (ch && ch->port >= 0) gxb_pad_rumble(ch->port, command == WPAD_MOTOR_RUMBLE ? 100 : 0);
+    if (ch && ch->port >= 0) gxb_pad_rumble(ch->port, command == WPAD_MOTOR_RUMBLE && !gxb_skip_fast() ? 100 : 0);
 }
 
 // Nothing to do for these: a cable has no battery, no sleep and can't be sent away; the library needs no memory.

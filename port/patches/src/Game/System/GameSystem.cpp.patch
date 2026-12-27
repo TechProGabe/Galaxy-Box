@@ -41,7 +41,7 @@ diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
      draw();
      MainLoopFramework::sManager->endRender();
 +#ifdef GXB_PORT
-+    for (int steps = gxb_frame_steps(); steps > 0; steps--) {
++    for (int steps = gxb_frame_steps(); steps > 0; steps = gxb_frame_left(steps)) {
 +        gxb_frame_step(steps);
 +        update();
 +        calcAnim();
