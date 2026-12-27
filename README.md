@@ -6,12 +6,13 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-in%20development-ffb95e" alt="status: in development">
+  <img src="https://img.shields.io/badge/status-early%20version-ffb95e" alt="status: early version">
   <img src="https://img.shields.io/badge/platform-Original%20Xbox-107c10" alt="platform: Original Xbox">
   <img src="https://img.shields.io/badge/runs%20on-real%20hardware-2ea44f" alt="runs on real hardware">
   <img src="https://img.shields.io/badge/memory-64%20MB-8a2be2" alt="memory: 64 MB">
   <img src="https://img.shields.io/badge/video-480i%20%7C%20480p-1f6fe0" alt="video: 480i, 480p">
   <img src="https://img.shields.io/badge/disc-not%20included-lightgrey" alt="disc not included">
+  <a href="https://github.com/TechProGabe/Galaxy-Box/releases/latest"><img src="https://img.shields.io/github/v/release/TechProGabe/Galaxy-Box?label=release&color=52b043" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-555555" alt="license: GPL-3.0-only"></a>
 </p>
 
@@ -26,7 +27,7 @@ The Wii has 88 MB of memory and the Xbox has 64, so most of the work so far has 
 
 ## Current state
 
-I haven't put out a release yet, so for now you have to build it yourself.
+This is an early version. You can get it from the [website](https://techprogabe.github.io/Galaxy-Box/) or from [Releases](https://github.com/TechProGabe/Galaxy-Box/releases/latest).
 
 I play it on a stock 64 MB console. So far I've been through the title screen, the file select, the observatory, the first planet, Good Egg, Honeyhive and Gusty Garden there, plus bits of other galaxies. All 47 stages also load and run for a few seconds in the [test setup on my computer](docs/testing.md#pictures-without-a-console), but I haven't played every one of them on the console.
 
@@ -46,11 +47,20 @@ Ray surfing and ball rolling have controls, but I still need to try them on the 
 
 Please don't ask me for the game. I can't give it to you.
 
-## Make the game files
+## Install
 
-The Xbox can't read the disc's files as they are, so a program called `gxprep` converts them on your computer first. There's also a web page that does the same thing, which I'll put online with the first release.
+1. Open the [website](https://techprogabe.github.io/Galaxy-Box/) in Chrome or Edge on a computer. Safari and Firefox work too, but need more free disk space while they work.
+2. Drop your `.rvz` on it and choose where to save. It checks the disc and converts it in the browser, and your game isn't uploaded anywhere. You end up with a folder called `Galaxy-Box`.
+3. Copy that folder to where your dashboard looks for games, for example `E:\Apps` or `F:\Games`. If your FTP program asks for a transfer type, use binary.
+4. Start it from the dashboard. The first time, it checks all the game files, which takes a while.
 
-You need [Rust](https://rustup.rs) 1.85 or newer:
+If you'd rather have a copy of the page on your computer, download `Galaxy-Box-Prep` from Releases and open it. It works without internet.
+
+To update, use "I did this before" on the page and copy the new files over the old ones. Your saves and settings are in `E:\UDATA\47580001`, so they aren't affected. If the game files are too old for the new version, it tells you on screen.
+
+## Converting from the command line
+
+The page uses a program called `gxprep`, which you can also run yourself. You need [Rust](https://rustup.rs) 1.85 or newer:
 
 ```sh
 cd prep
@@ -61,16 +71,6 @@ cargo run --locked --release -p gxprep -- pack "your dump.rvz" "../../game files
 `check` tells you if it's the right disc and if the dump is damaged. `pack` does the same check and then writes `GALAXY.GXP`, plus `GALAXY.001` if it goes over 2 GB. Those files are made from your disc, so don't share them.
 
 You can also pack an `.iso` or `.wbfs` directly if you have your own Wii's common key. Add `--key FILE` for that. There's more in [docs/prep-tool.md](docs/prep-tool.md).
-
-## Install
-
-Until there's a release, [build](#build-it) `default.xbe` first.
-
-1. Make a folder called `Galaxy-Box` where your dashboard looks for games, for example `E:\Apps` or `F:\Games`.
-2. Copy `default.xbe` and the `GALAXY` files into it. If your FTP program asks for a transfer type, use binary.
-3. Start it from the dashboard. The first time, it checks all the game files, which takes a while.
-
-To update, copy the new `default.xbe` over the old one. Your saves and settings are in `E:\UDATA\47580001`, so they aren't affected. If the game files are too old for the new version, it tells you on screen.
 
 ## Controls
 

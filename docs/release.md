@@ -117,8 +117,7 @@ If a release turns out bad: mark it as a pre-release and say in its notes what i
 
 ## The website
 
-`https://techprogabe.github.io/galaxy-box/` will be the prep page for players who don't want to download it. It isn't on yet: with it everybody can get
-Galaxy-Box, so it starts with the first release and not before.
+`https://techprogabe.github.io/Galaxy-Box/` is the prep page for players who don't want to download it. It starts with the first release.
 
 - **The same page.** `prep/web/build.py --site` leaves Galaxy-Box itself out of the page and puts it beside it. So opening the page costs 0.7 MB.
   The rest, 13 MB, is loaded once a player's disc has passed the check, and compared with the hashes in the page. The disc never leaves the player's computer:
@@ -133,11 +132,10 @@ Try it on your own computer, with a folder that holds `default.xbe` and what els
     python3 prep/web/build.py --own <folder> --site build-prep/site
     python3 -m http.server --bind 127.0.0.1 --directory build-prep/site 8000
 
-and open `http://127.0.0.1:8000`. Turning it on, once, by the owner, when the repository is public and before the first release is published:
+and open `http://127.0.0.1:8000`.
 
-1. On GitHub: **Settings**, **Pages**, and under **Source** choose **GitHub Actions**.
-2. **Settings**, **Environments**, **github-pages**: under **Deployment branches and tags** add the tag rule `v*`. Without it GitHub refuses, because a
-   release belongs to a tag.
+Turned on, December 27, 2026: **Settings**, **Pages**, **Source** is **GitHub Actions**, and the environment **github-pages** has the tag rule `v*`. Without that
+GitHub refuses, because a release belongs to a tag.
 
 To go back to an older version: **Actions**, **Website**, **Run workflow**, with its tag.
 
@@ -146,13 +144,3 @@ To go back to an older version: **Actions**, **Website**, **Run workflow**, with
 [`release.yml`](release.yml) lies here until the lead puts it into `.github/workflows`. It runs for tags that begin with `v`, and only for commits on `main`.
 The job that builds may only read. The job that makes the draft may write, and runs nothing from the repository. Actions are pinned to commits, and tools come
 only from our own mirror. It uses no caches, so it takes longer than CI.
-
-## Badges for the README
-
-They work once the repository is public and has a release. Then add them to the row under the logo:
-
-```html
-<a href="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml"><img src="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml/badge.svg" alt="build"></a>
-<a href="https://github.com/TechProGabe/galaxy-box/releases/latest"><img src="https://img.shields.io/github/v/release/TechProGabe/galaxy-box?label=release&color=52b043" alt="latest release"></a>
-<a href="https://github.com/TechProGabe/galaxy-box/releases"><img src="https://img.shields.io/github/downloads/TechProGabe/galaxy-box/total?color=ffb95e" alt="downloads"></a>
-```
