@@ -27,6 +27,8 @@ namespace {
 
 constexpr int kLeast = 2;  // D-08: 30 pictures a second
 constexpr uint64_t kReport = 10000000000ull;
+constexpr uint64_t kFast = 200000000;  // ns of steps for each picture while the game runs fast. Long beside a picture, which is only black then
+constexpr int kMostFast = 60;  // steps in it. No console gets much further, and what the game notes for the next picture stays short everywhere
 constexpr long long kRest = GXB_OS_TICKS_PER_SECOND / 2000;
 
 struct Report {
@@ -45,10 +47,13 @@ struct Frames {
     bool running, shown, marked;  // marked: the GPU has a mark after the last picture
     bool rested;                  // since this picture started, the other threads had the CPU
     bool held;
+    bool fast, burst;       // the game runs fast; this picture's steps do, or did until one of them ended it
+    uint64_t steps_from;
+    int burst_steps;
 };
 Frames frames;
 uint32_t pictures;  // all of them
-void (*between)();
+void (*between)(), (*after_step)();
 void (*before_show[GXB_SHOW_PLACES])();
 
 uint32_t blanks() { return static_cast<uint32_t>(VIGetRetraceCount()); }
@@ -101,10 +106,32 @@ int gxb_frame_steps(void) {
         f.steps = f.pacer.least();
     }
     f.last_steps = f.held ? 0 : f.steps;
+    f.burst = false;
+    f.burst_steps = f.last_steps;
+    if (f.fast) {
+        if (f.last_steps == 1) f.last_steps = 2;  // the last step is a drawn one, and then the picture follows
+        f.steps_from = gxb_time_ns();
+    }
     f.report.steps += static_cast<uint32_t>(f.last_steps);
     if (f.last_steps > f.pacer.least()) ++f.report.many;
     return f.last_steps;
 }
+
+int gxb_frame_left(int left) {
+    Frames& f = frames;
+    if (after_step) after_step();
+    if (left == 1 || !(f.fast || f.burst)) return left - 1;
+    // `left` counts nothing here: 2 is an undrawn step, 1 the drawn one before the picture
+    if (f.burst) ++f.report.steps;
+    f.burst = true;
+    return f.fast && ++f.burst_steps < kMostFast && gxb_time_ns() - f.steps_from < kFast ? 2 : 1;
+}
+
+void gxb_frame_fast(int on) {
+    frames.fast = on != 0;
+    if (on) frames.steps_from = gxb_time_ns();
+}
+void gxb_frame_after_step(void (*fn)(void)) { after_step = fn; }
 
 int gxb_frame_last_steps(void) { return frames.last_steps; }
 int gxb_frame_due_steps(void) { return frames.steps; }

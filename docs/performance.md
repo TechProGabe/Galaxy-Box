@@ -34,6 +34,8 @@ These are targets, not measurements. Prime-X, for scale, draws 39 to 51 fps at 4
   `gxb_frame_set_least_steps(1)` draws 60 a second: the seam for O11.
 - **At most four.** Below 15 pictures a second the game slows down, because catching up would make each picture later than the last.
 - **A gap of more than 250 ms is a load or a pause.** The game goes on where it was, without a burst.
+- **While a scene is skipped** (U10, `gxb_frame_fast`) a picture gets as many steps as fit in 200 ms, 60 at most. It is black but for the hint. The watchdog
+  counts pictures, and needs one in ten seconds.
 - Only the clock decides, read once for each picture, so a 50 Hz console gets the same 59.94 steps. A picture starts on a vertical
   blank, or at once when it is late. It is handed over one blank after its start at the earliest, which keeps quick pictures from
   following slow ones too soon.

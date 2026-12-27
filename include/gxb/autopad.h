@@ -27,6 +27,7 @@ void gxb_autopad_place(const char* name);             // the game is there. The 
 void gxb_autopad_again(const char* name);             // the same for what comes again: name1, name2 and so on
 int gxb_autopad_stage(const char* name, int scenario);  // 1: asked for. 0: not now. -1: there is no such stage
 void gxb_autopad_miss(void);                          // Mario loses a life, as if he had fallen out of the stage
+void gxb_autopad_star(void);                          // the star that the stage is played for is won, and the stage left for it
 int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
 
 // Plays by itself from here on (Q03, src/port/roam.cpp)

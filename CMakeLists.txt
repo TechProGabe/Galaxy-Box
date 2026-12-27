@@ -65,8 +65,8 @@ include(cmake/xbe.cmake)
 
 # These read Petari's headers, so they are built like the game.
 set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|scenes_game|stage_list_game|roam|statehash)\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|scenes_game|stage_list_game|roam|statehash)\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
@@ -144,7 +144,7 @@ endif()
 # The only other files that differ in a developer build
 if(GXB_DEVELOPER)
   set_property(SOURCE src/hw/pad.cpp src/hw/prof.cpp src/hw/shot.cpp src/sdk/nand/disk_xbox.cpp src/sdk/nand/nand.cpp src/port/autopad.cpp src/port/autopad_game.cpp
-    src/port/settings.cpp src/port/options/game.cpp src/port/stage_list.cpp src/port/stage_list_draw.cpp src/port/stage_list_game.cpp src/port/statehash.cpp src/port/roam.cpp
+    src/port/scenes_game.cpp src/port/settings.cpp src/port/options/game.cpp src/port/stage_list.cpp src/port/stage_list_draw.cpp src/port/stage_list_game.cpp src/port/statehash.cpp src/port/roam.cpp
     src/sdk/dvd/shared.cpp src/sdk/gx/draw.cpp src/sdk/gx/hw.cpp src/sdk/layout/prompts.cpp src/sdk/layout/words.cpp
     third_party/petari/src/Game/LiveActor/LiveActor.cpp third_party/petari/src/Game/LiveActor/Binder.cpp
     third_party/petari/src/Game/System/FileLoader.cpp third_party/petari/src/Game/System/GameSequenceProgress.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_DEVELOPER=1)

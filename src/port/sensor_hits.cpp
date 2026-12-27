@@ -4,6 +4,7 @@
 // pairs, and nearly all are far apart. Here one side is laid out in fours, 64 sensors at a time, so a pair costs neither a jump nor a look at the
 // sensor's and the actor's own memory. The sums and their order are the game's, and so is the order in which a sensor hears of the others, which
 // decides who still fits in its list. Nothing that this reads changes meanwhile: a hit is only written down.
+#ifndef GXB_HOST
 #include <Game/LiveActor/HitSensor.hpp>
 #include <Game/LiveActor/SensorHitChecker.hpp>
 #include <Game/Util/ActorSensorUtil.hpp>
@@ -97,3 +98,4 @@ void gxb_sensor_hits_inside(const SensorGroup* group) {
         }
     }
 }
+#endif

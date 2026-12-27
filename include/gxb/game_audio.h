@@ -53,6 +53,7 @@ void gxbDspRender(unsigned group); // JASDsp::releaseHalt: channels group * 16 t
 void gxbDspSetWave(JASDsp::TChannel* channel, const JASWaveInfo& wave, unsigned address, unsigned skip);
 void gxbDspRest();                 // after gxb_audio_work(): voices that are off let go of their waves
 void gxbDspMixerLevel(float level);
+void gxbDspQuiet(float part);  // of that level, 0 to 1: all of the game's sound together, music too (gxb/skip.h)
 extern float gxbMasterLevel;       // the last one: what the sum of all voices is multiplied by
 void gxbDspStream(JASDsp::TChannel* channel);  // it belongs to a stream. Said anew before each step
 // Corrects the place of a stream's channels, all by the same number of samples, to where the chip really is. False: it didn't tell.

@@ -25,6 +25,12 @@ archives StageData EggStarGalaxy PeachCastleGardenGalaxy
     | PowerStar 7 4 -1 -1 -1 -1 -1 -1 -1 2000 200 -1500 0 0 0 1 1 1 -1 ..
     # 240 steps along path 0
     | ScenarioStarter 6 240 -1 -1 -1 -1 -1 -1 -1 0 3000 6000 0 0 0 1 1 1 0 -1 ..
+  # Only PeachCastleGardenGalaxy has it: what a new game begins with
+  table jmp/Placement/LayerB/ObjInfo @object
+    | PrologueDirector 8 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+  # Far away: the prologue switches off the blur and the bloom of a stage, and expects that it has some
+  table jmp/Placement/LayerB/AreaObjInfo @object
+    | DepthOfFieldCube 9 -1 -1 -1 -1 -1 -1 -1 -1 0 0 9000 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
     | LensFlareArea 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 8 8 8 -1 ..
     # The game makes this one's collision by itself, without a file (`DynamicCollisionObj`). On its side, so that the wall it

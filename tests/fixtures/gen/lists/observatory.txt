@@ -42,15 +42,22 @@ archives StageData AstroGalaxy
     | Butterfly 27 -1 -1 -1 -1 -1 -1 -1 -1 -2500 3000 -7000 0 0 0 1 1 1 -1 ..
     | Koura 28 -1 -1 -1 -1 -1 -1 -1 -1 -2000 3000 -7000 0 0 0 1 1 1 -1 ..
     | GrandStar 29 0 -1 -1 -1 -1 -1 -1 -1 -1500 3000 -7000 0 0 0 1 1 1 -1 ..
+    # Mario comes back with a star that he won, along the path
+    | StarReturnDemoStarter 31 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 0 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 -1 ..
     | VROrbit 30 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -7000 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object
     | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
     | TestPlanet 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -4000 0 0 0 0 1 1 1 -1 ..
-  table jmp/Placement/Common/DemoObjInfo @object
+  table jmp/Placement/Common/DemoObjInfo DemoName:s TimeSheetName:s @object
+    | sjis:8370838f815b8358835e815b8b418ad2 StarReturn DemoGroup 1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
   table jmp/List/ChangeSceneListInfo @object
   table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+    | Flight Linear OPEN 2 0 -1 -1 -1 -1 -1 -1 -1 -1 General 0 -1
+  table jmp/Path/CommonPathPointInfo.0 point_arg{0,1,2,3,4,5,6,7}:i id:i pnt{0,1,2}_{x,y,z}:f
+    | -1 -1 -1 -1 -1 -1 -1 -1 0 0 3000 6000 0 3000 6000 0 3000 6000
+    | -1 -1 -1 -1 -1 -1 -1 -1 1 0 500 300 0 500 300 0 500 300
   table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
     | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -

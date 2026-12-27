@@ -1,0 +1,51 @@
+
+# ---- Scenes that the game plays itself, one kind after the other, for skipping them (U10): scene Game, stage HoneyBeeKingdomGalaxy, on the
+# planet of planet.txt. Nothing has to be walked to ----
+
+scene 3
+archives StageData/HoneyBeeKingdomGalaxy HoneyBeeKingdomGalaxyScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i HoneyBeeKingdomGalaxy:i
+    # 1: with LayerA, 2: LayerB, 4: LayerC
+    | 1 Test 1 ExterminationCheckerKuribo - 0 0 0 1
+    | 2 Test 2 - - 0 0 0 2
+    | 3 Test 4 - - 0 0 0 4
+  table ZoneList.bcsv ZoneName:s
+    | HoneyBeeKingdomGalaxy
+archives StageData HoneyBeeKingdomGalaxy
+  folder arc
+  folder jmp/{MapParts,GeneralPos,ChildObj}/Common
+  table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f
+    | Mario 0 0 0 200 0 0 0 0 1 1 1
+  table jmp/Placement/Common/ObjInfo @object
+    | PowerStar 2 1 -1 -1 -1 -1 -1 -1 -1 0 200 -1500 0 0 0 1 1 1 -1 ..
+    | PowerStar 3 2 -1 -1 -1 -1 -1 -1 -1 -1000 200 -1500 0 0 0 1 1 1 -1 ..
+    | PowerStar 4 3 -1 -1 -1 -1 -1 -1 -1 1000 200 -1500 0 0 0 1 1 1 -1 ..
+  # The first: a scene with a table, whose end (switch 2) starts the next one, some coins with a camera of their own, and then the
+  # last two: "that was all of them", and after it a star comes out
+  table jmp/Placement/LayerA/AreaObjInfo @object
+    | SwitchCube 10 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 1 -1 ..
+  table jmp/Placement/LayerA/DemoObjInfo DemoName:s TimeSheetName:s @object
+    | SkipScene SkipScene DemoGroup 1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 1 2 -1 ..
+  table jmp/Placement/LayerA/ObjInfo @object
+    | CircleCoinGroup 11 3 -1 200 -1 -1 -1 -1 -1 -600 100 -600 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 -1 ..
+    | CircleCoinGroup 12 3 -1 200 -1 -1 -1 -1 -1 600 100 -600 0 0 0 1 1 1 -1 -1 -1 2 -1 -1 0 -1 ..
+    | ExterminationCheckerKuribo 13 -1 -1 -1 -1 -1 -1 -1 -1 0 200 -900 0 0 0 1 1 1 -1 -1 -1 2 -1 ..
+  # The second: a scene in which somebody talks, and it waits for that
+  table jmp/Placement/LayerB/DemoObjInfo DemoName:s TimeSheetName:s @object
+    | sjis:90d482a28358835e815b SkipTalk DemoGroup 1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/LayerB/ObjInfo @object
+    | Tico 11 -1 -1 -1 -1 -1 -1 -1 -1 300 200 -600 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -1 1 -1 ..
+  # The third: somebody to talk to, who asks something
+  table jmp/Placement/LayerC/ObjInfo @object
+    | Kinopio 11 -1 -1 -1 -1 -1 -1 -1 -1 0 0 -170 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -1 ..
+  table jmp/Placement/Common/AreaObjInfo @object
+  table jmp/Placement/Common/CameraCubeInfo @object
+  table jmp/Placement/Common/PlanetObjInfo @object
+    | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+    | TestPlanet 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -4000 0 0 0 0 1 1 1 -1 ..
+  table jmp/Placement/Common/DemoObjInfo @object
+  table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
+  table jmp/List/ChangeSceneListInfo @object
+  table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+  table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -

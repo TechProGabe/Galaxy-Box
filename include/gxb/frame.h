@@ -34,6 +34,16 @@ unsigned gxb_frame_pictures(void);
 /* At the start of each of these steps, with how many are left, this one too. src/port/frame_skip.cpp has it and the next two (O07). */
 void gxb_frame_step(int left);
 
+/* After each of these steps: how many are left. That is one less, but while the game runs fast. */
+int gxb_frame_left(int left);
+
+/* From the next step on the game runs as fast as it can: many steps for each picture (gxb/skip.h). Turned off by a step, only one more follows
+ * before the picture, a drawn one. */
+void gxb_frame_fast(int on);
+
+/* Called after each step, on the game's main thread. One function; null is none. */
+void gxb_frame_after_step(void (*fn)(void));
+
 /* In a step that another one follows before the next picture: nobody sees what it looks like. 0 on all threads but the game's main one. */
 int gxb_frame_undrawn(void);
 

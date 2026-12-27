@@ -116,7 +116,7 @@ void between() {
     gxb_stage_list_between(&kGame);
 #endif
     wanted = gxb_options_wanted() || wanted;
-    if (!wanted || gxb_save_busy()) return;  // during a save it opens when the save has ended
+    if (!wanted || gxb_save_busy() || gxb_skip_fast()) return;  // during a save, or while a scene is skipped, it opens afterwards
     wanted = false;
     const bool skin = gxb_skin_open();
     gxb_options_hold(skin ? &kSkin : &kGame);

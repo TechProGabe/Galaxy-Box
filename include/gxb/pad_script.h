@@ -50,7 +50,7 @@ struct When {
 };
 
 struct Line {
-    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE, WHOLE, MISS, ROAM, FAULT } what;
+    enum What { PRESS, RELEASE, TAP, STICK, STAGE, STATE, WHOLE, MISS, SLOW, STAR, ROAM, FAULT } what;
     When when;
     uint32_t buttons;
     int which;                  // stick, scenario, or seed
@@ -101,12 +101,12 @@ struct Script {
     // The pad at the read with the number `now`; they have to come in order. reached(place): the number of the read at which the
     // game got there, or less than 0. stage(name, scenario): a line that asks for a stage; false: not now, ask again.
     // state(): a line that asks for all of the state (H04). whole(): from here on, steps that aren't drawn do all of their work too (O07)
-    // miss(): a line that loses a life (H08). roam(seed, ways): from here on the program plays by itself, fault(what): something goes
-    // wrong on purpose (Q03)
+    // miss(): a line that loses a life (H08). slow(): from here on, scenes that are skipped run no faster (U10). star(): the stage's star is won (U10)
+    // roam(seed, ways): from here on the program plays by itself, fault(what): something goes wrong on purpose (Q03)
     static void no_roam(int, int) {}
     static void no_fault(const char*) {}
-    template <typename Reached, typename Stage, typename State, typename Whole, typename Miss>
-    Pad at(int now, Reached reached, Stage stage, State state, Whole whole, Miss miss, void (*roam)(int, int) = no_roam,
+    template <typename Reached, typename Stage, typename State, typename Whole, typename Miss, typename Slow, typename Star>
+    Pad at(int now, Reached reached, Stage stage, State state, Whole whole, Miss miss, Slow slow, Star star, void (*roam)(int, int) = no_roam,
            void (*fault)(const char*) = no_fault) {
         for (;;) {  // in the order of time; lines of the same time in the script's order
             int next = -1, soonest = 0;
@@ -122,6 +122,8 @@ struct Script {
             if (l.what == Line::STATE) state();
             if (l.what == Line::WHOLE) whole();
             if (l.what == Line::MISS) miss();
+            if (l.what == Line::SLOW) slow();
+            if (l.what == Line::STAR) star();
             if (l.what == Line::ROAM) roam(l.which, static_cast<int>(l.x));
             if (l.what == Line::FAULT) fault(l.stage);
             if (l.what == Line::PRESS) pad_.buttons |= l.buttons;
@@ -175,6 +177,14 @@ struct Script {
         }
         if (!strcmp(words[1], "miss")) {
             to.what = Line::MISS;
+            return n == 2;
+        }
+        if (!strcmp(words[1], "slow")) {
+            to.what = Line::SLOW;
+            return n == 2;
+        }
+        if (!strcmp(words[1], "star")) {
+            to.what = Line::STAR;
             return n == 2;
         }
         if (!strcmp(words[1], "luigi")) {  // from here on the save is his. Before a line `stage`

@@ -38,12 +38,13 @@ const PLANET: [&str; 2] = [
 ];
 
 /// What `Size::Dome` has in place of lines of `Size::Stage`.
-const DOME: [[&str; 2]; 4] = [
+const DOME: [[&str; 2]; 5] = [
     // One star is enough for a galaxy, and the first grand star is in the last of them
     [
         "    | EggStarGalaxy 7 1 Galaxy1\n",
         "    | EggStarGalaxy 1 1 Galaxy1\n    | OceanFloaterLandGalaxy 1 1 Galaxy3\n    | HeavensDoorGalaxy 0 1 Galaxy4\n",
     ],
+    ["    | HeavensDoorGalaxy 3 0 -\n", ""],
     [
         "    | 1 Test 0 - - 0 0 0\n  table ZoneList.bcsv ZoneName:s\n    | AstroGalaxy\n",
         "    | {1,2,3,4,5} Test 0 - - 0 0 0\n  table ZoneList.bcsv ZoneName:s\n    | AstroGalaxy\n",
@@ -88,17 +89,20 @@ impl Size {
             Size::Stage => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/scenes.txt"),
                 include_str!("../lists/observatory.txt")
             ),
             Size::Dome => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/scenes.txt"),
                 include_str!("../lists/observatory.txt"),
                 include_str!("../lists/dome.txt")
             ),
             Size::Loud | Size::Colors => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/scenes.txt"),
                 include_str!("../lists/observatory.txt"),
                 include_str!("../lists/sound.txt")
             ),

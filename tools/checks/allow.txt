@@ -26,4 +26,5 @@ forever ours:gxb::hw::*::on_exception* # a second crash in a deferred call, wher
 forever ours:gxb::hw::*::crash() # a crash in a deferred call: nothing can be written then
 # Mario::delTask() never gets past the first task of its list when it looks for one behind the second. Nothing in the game ever puts one in.
 forever ours:Mario::callExtraTasks* # an empty list
+forever ours:Mario::delTask* # the same, when the compiler puts it elsewhere
 forever ours:gxb::vp::optimize* # it ends in the second round: the register that it looks at first is 0 then

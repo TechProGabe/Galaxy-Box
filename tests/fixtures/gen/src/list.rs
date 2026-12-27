@@ -119,7 +119,7 @@ fn stem(path: &str) -> &str {
 
 /// Whether an animation starts over at its end. Nothing that game code waits for may, or it waits forever.
 fn is_loop(name: &str) -> bool {
-    ["Wait", "Loop"].iter().any(|w| name.contains(w))
+    ["Wait", "Loop"].iter().any(|w| name.contains(w)) && !name.ends_with("Start")
 }
 
 /// One archive, or the files directly on the disc.
@@ -599,6 +599,12 @@ impl Folder {
 
     fn messages(&mut self, i: &mut Item) -> Result<(), String> {
         let flow = i.flag("flow");
+        let talks: Vec<String> = i
+            .take("talks")
+            .iter()
+            .flat_map(|t| t.split('/'))
+            .map(String::from)
+            .collect();
         let mut sorted = BTreeMap::new();
         for row in &i.rows {
             let (id, text) = row.split_once(' ').unwrap_or((row, ""));
@@ -611,6 +617,18 @@ impl Folder {
             }
         }
         let texts: Vec<&String> = sorted.values().collect();
+        let number = |id: &str| {
+            let (id, asks) = id.strip_suffix('?').map_or((id, false), |id| (id, true));
+            let at = sorted.keys().position(|k| k == id);
+            Ok((
+                at.ok_or(format!("no message {id} to talk about"))? as u16,
+                asks,
+            ))
+        };
+        let talks = talks
+            .iter()
+            .map(|t| t.split(',').map(number).collect::<Result<Vec<_>, String>>())
+            .collect::<Result<Vec<_>, String>>()?;
         // The game looks through the names by halves.
         let ids: Vec<Vec<String>> = sorted
             .keys()
@@ -620,9 +638,17 @@ impl Folder {
         let about = format!(
             "{} messages{}",
             texts.len(),
-            if flow { " and a conversation" } else { "" }
+            if flow || !talks.is_empty() {
+                " and a conversation"
+            } else {
+                ""
+            }
         );
-        self.add("Message.bmg", message::messages(&texts, flow), about);
+        self.add(
+            "Message.bmg",
+            message::messages(&texts, flow, &talks),
+            about,
+        );
         let columns = ["MessageId:s".to_string(), "Index:i".to_string()];
         self.add(
             "MessageId.tbl",
