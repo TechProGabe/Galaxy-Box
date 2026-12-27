@@ -138,11 +138,11 @@ TESTS = (
 
     Test("crashes", "Later: crashes and hangs (S01)", "Does the console write down why it crashed? This build crashes on purpose. Don't give it to anyone.",
          ("Start it. At IT WORKS hold White and press ONE of these buttons: A, B, X, Y, Black, Start, Up, Down, Left, Right, Back, L. A, Up and Y matter most.",
-          "Wait 15 seconds. The light on the front should blink red, or orange for Up and Down. (For L nothing happens to the light.)",
+          "Wait 15 seconds. The picture should stand still. (For L the program goes on.)",
           "Hold L + R + Back + Black. If the console doesn't go to its dashboard, turn it off and on.",
           "Start the program once more and quit with the same four buttons. (Not for L.)",
           "Then come back here before the next button, because the next one overwrites the logs."),
-         ("For each button: what did the light do, and did the console go back to its dashboard?",), CRASHES,
+         ("For each button: did the picture stand still, and did the console go back to its dashboard?",), CRASHES,
          options=("--crash-test",), runs=("A", "Up", "Y", "B", "X", "Black", "Start", "Down", "Left", "Right", "Back", "L"), ends=False),
 
     Test("memory", "Later: memory (S03)", "Does the program keep to 64 MB?",
