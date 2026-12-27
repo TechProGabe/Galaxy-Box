@@ -295,6 +295,9 @@ class Step:
             raise RuntimeError("the game stopped: " + "\n".join(result.failed.splitlines()[:30]))
         for words, times in result.notes.items():
             self.fail(f"{words} ({times} times)")
+        for line in result.log:
+            if "is lent out" in line:  # src/port/words.cpp took its room, because nothing should ever show it. Said in a developer build
+                self.fail(line)
         return result, images, time.monotonic() - started
 
     def start(self):
@@ -473,10 +476,14 @@ def the_start(s):
         s.compare(name, images[looked[name]])
     # Xbox controls in the game's prompts (U07): the font has 10 of them, the title's archive two pictures with names made up for this
     ours = [line for line in result.log if "prompts: " in line]
-    for words, times in (("10 characters of the picture font are ours", 1), ("3 pictures in the messages became others", 1), ("a layout's picture is ours", 2)):
+    for words, times in (("10 characters of the picture font are ours", 1), ("1 pictures in the messages became others", 1), ("a layout's picture is ours", 2)):
         if s.suite.developer or "layout" not in words:
             if sum(words in line for line in ours) != times:
                 s.fail(f"not {times} x \"{words}\" in the log: {ours}")
+    # And our own lines in its messages (U08)
+    ours = [line for line in result.log if "words: " in line]
+    if len(ours) != 1 or "3 messages speak of the pad" not in ours[0]:
+        s.fail(f"not one line with 3 changed messages: {ours}")
     width, height, data = images[count]
     if any(data[:width * 3 * 12]) or any(data[width * 3 * (height - 12):]):
         s.fail("the strips above and below the picture aren't black")
@@ -617,6 +624,18 @@ def options_screen(s):
     s.compare("options", screen)
     s.save("options", screen)
     s.say(f"the options, drawn by the game: {back - first} pictures of them, and {count + 1 - other} of the game after it, in {took:.1f} s")
+
+
+@step("options-saved")
+def options_saved(s):
+    """The settings really written, with a controller in the hand: a script's run in a developer build writes nothing, and so takes no time there.
+    The game once stood still for good after that (MainLoopFramework::exchangeXfb_triple())."""
+    result, _, took = s.run(0, "hand=1", until="file-select+5", script=OPTIONS)
+    s.fail(options_log(result, ["[options] drawn"]))
+    after = result.points["file-select"] + 5 - result.pictures[-1][1]
+    if after > 0.5:
+        s.fail(f"no picture in the last {after:.1f} s")
+    s.say(f"the options closed and saved, and the game goes on: {len(result.pictures)} pictures, in {took:.1f} s")
 
 
 @step("options-pause", developer=True)

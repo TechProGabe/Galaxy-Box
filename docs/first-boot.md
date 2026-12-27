@@ -266,7 +266,7 @@ has nothing on it that you'd miss.
 
 1. Save, quit and start again: the progress is there. Send `boot.log`: its `[save]` lines have the times.
 2. Pull the power while "Saving" is on the screen, about ten times at different moments. Each time the last save or the new one must load.
-3. In the dashboard, Galaxy-Box shows up with its picture. Delete its save there: the game then starts fresh.
+3. In the dashboard, Galaxy-Box shows up with its picture, and so does the save. Delete its save there: the game then starts fresh.
 4. Fill E: until less than 384 KB is free and start without a save. A message says the drive is full, and both answers work.
 5. With the game off, change one byte past 4096 in the newest `GameData.bin` over FTP. On the next start a message says, once, that the
    newest save was damaged.

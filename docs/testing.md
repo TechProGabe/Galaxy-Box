@@ -143,7 +143,7 @@ When several people test on one computer, its steps can be shared out that way. 
 - the title, the file select or the options screen doesn't look like the small pictures in `tests/console/pictures/` (the average color of every
   16x16 pixels). After a change that is meant to be seen, look at the pictures with `--out DIR`, then `--update`;
 - the title can't be heard, or the sound chip refused a voice;
-- the options, in the game's look or the plain one, draw outside of the safe borders or don't save, or the game's pictures after them aren't those of a
+- the options, in the game's look or the plain one, draw outside of the safe borders or don't save (also with the settings really written, as a script's run in a developer build doesn't), or the game's pictures after them aren't those of a
   run without them, to the byte;
 - in a developer build: the pause menu's row doesn't open the options, by pointer or by D-pad, or the pause menu or one of the game's questions looks
   different after them; or a question that is fading is seen behind them;

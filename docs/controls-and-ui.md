@@ -254,7 +254,7 @@ picture's corner. The number of pictures and their times stay, so the animations
 file's name (`gxb_prompts_name()`), because names from the disc stay out of the repository. The button's format can hold only gray; its record gets one with
 colors and as many bits.
 
-Not changed yet: the words around them, the strap screen, the battery and the Mii channel's picture (U08).
+The words around them: [below](#the-games-own-words-u08).
 
 - Memory: nothing is allocated. The program has about 9 KB of packed art and the code; unpacking takes 2 KB of the stack.
 - `python3 tests/layout2d/run.py --only prompts` draws a text with each control and all 17 pictures in 4:3 and 16:9, compares them with a
@@ -262,9 +262,53 @@ Not changed yet: the words around them, the strap screen, the battery and the Mi
 - `python3 tools/owner/prompts.py --pack FOLDER --out FOLDER` lists every picture of a control in a real pack: which text, line and layout. Its output has names
   and pictures from the disc: keep it out of the repository.
 
+- `python3 tools/owner/words.py --pack FOLDER --out FOLDER` lists every text that names the Wii, a part of it or a movement, in each language of the disc,
+  by name and shape and without its sentences (`--said` writes those too). For U08; the same goes for its output.
+
 **For the owner: what to look at.** The title ("Press"), the first signs in the garden, the bunnies' lesson about spinning, a talk (the A at the
 end of each page), then the ball's and the ray's first lesson. Is each control the one that does it? Is it readable from the sofa, and does it
 stand on the line? A picture that is still the Wii's: note where.
+
+## The game's own words (U08)
+
+Where a text speaks of a Remote or of what one does with it, it now speaks of the pad. The lines are ours, in `src/port/words/`, one file per
+language, by the message's name; none of the game's sentences are in this repository. `src/port/words.cpp` puts them into the messages in memory,
+once after each load; `src/sdk/layout/words.cpp` hands it the messages. The pack stays as it is.
+
+| what | how | messages |
+|---|---|---|
+| A line, or one page of a longer talk, about pointing, tilting or holding | ours instead. The other pages stay the game's to the last bit | 24 in 20 messages in English |
+| "Shake" before the picture of a Remote, which is X | that one word becomes "press" | 27 |
+| "- or +", both Start here | one of the two goes, with the word between them | 3 |
+
+- **Known by its pictures.** A page is only exchanged if it has the picture that we expect in it (nearly always a Remote's), a word only right before
+  one. Anything else stays the game's, with `words: NAME isn't as expected and stays` in the log. This comes before U07 changes the pictures.
+- **Room.** A line that isn't longer goes where the game's was. A longer one goes where a message is that can't come up on an Xbox (`kNeverShown`)
+  or into what others have left. If there is none, the game's line stays, and the log says so. Nothing is allocated. The program is about 13 KB larger,
+  and 3 KB of the stack are used for a moment.
+- Tags (pictures, colors, the end of a page) are written as `{3.15}`, `{c1}`. A pause or a number is only in lines that we leave alone.
+- **French and Spanish are in, but NO NATIVE SPEAKER HAS READ THEM.** The disc's other languages can't be chosen on an American disc and have only
+  the program's error messages.
+
+**What can't come up,** and so has no line of ours. The room of most of them is lent out, and they have no text any more. If one is asked for all the same, a
+developer build logs `words: NAME was asked for and is lent out`, and the console tests fail:
+
+| message | why |
+|---|---|
+| Wrist strap | the logo scene waits only until the system files are read. It doesn't ask for a button |
+| CONT_01 (Nunchuk), CONT_10_2 (battery) | never checked. CONT_10, no controller, does come up and has our line; the window closes as soon as a pad is there |
+| DISC_01 to 04 | `DVDGetDriveStatus()` never says that something is wrong with the disc |
+| WC24_*, WiiMessageSending, AllStarList_ConfirmCapture | nothing sends mail |
+| Toad's "couldn't be sent" (PeachCastleFinalGalaxy_Kinopio062) | the port answers that it could. So 061 follows, where Toad speaks of a letter: ours |
+| RFL_01, 02, System_FileSelect006, 009, 010, 011, 015 | Miis |
+| NAND_03, 05, 06, 08, 11, 11_2 | the port has two errors for all of these, in our words (`src/sdk/nand/text.cpp`) |
+
+- `python3 tests/words/run.py` tests the exchange with made-up messages. With `--pack FOLDER --out FOLDER [--said]` it shows what becomes of the real ones
+  and how wide our lines are. That output is partly from the disc: keep it out of the repository.
+
+**For the owner: what to look at.** The first bunny's lesson and any sign that says "shake": now "press" and X. The ball's and the ray's lessons, start
+to end: do you know what to do without having played it on a Wii? The file select's help for a second player. Pull the pad out for three seconds. Does
+every line fit its balloon?
 
 ## Port options
 
@@ -432,7 +476,7 @@ there too. To go somewhere else, change that one function.
 
 **"Controller disconnected".** The game's own message and pause are kept, after two seconds without a controller. The way in is the
 callback the game gives to `WPADSetConnectCallback` (`WPad::connectCallback`): call it with `WPAD_ERR_NONE` or `WPAD_ERR_NO_CONTROLLER`.
-Until something does, the game believes that no controller is there and shows the message. The text is the disc's and speaks of a Remote.
+Until something does, the game believes that no controller is there and shows the message, in our words (U08).
 
 **System settings.** `src/port/wii_stubs/system_settings.cpp` answers the game with the dashboard's language (English, French, Spanish),
 sound mode, and with the widescreen and 480p that `src/hw/video.cpp` really set, from the dashboard and the port's own settings.

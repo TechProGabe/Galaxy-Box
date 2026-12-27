@@ -11,3 +11,5 @@ namespace nw4r {
 void gxbPromptsFont(const nw4r::ut::ResFont* pictures);
 void gxbPromptsPicture(const char* file, void* data);  // any file of a layout's archive but the layouts and their animations
 void gxbPromptsMessages(const MessageData* messages);
+void gxbWordsMessages(const MessageData* messages);  // U08, src/sdk/layout/words.cpp. Before the pictures: it knows a text by them
+void gxbWordsAsked(const MessageData* messages, int number, const void* text);  // a developer build says if nobody should have
