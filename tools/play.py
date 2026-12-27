@@ -8,6 +8,7 @@
   play.py --out DIR --stage EggStarGalaxy:2   starts in a stage, 2 is the scenario. For ten seconds, or --until stage+30
   play.py --out DIR --every 1             every picture; 0 for none
   play.py --out DIR --quiet               a made-up pack without sound files
+  play.py --out DIR --language french     as chosen in the options: english, french or spanish. Without it it's English
   play.py --out DIR --costs 5             costs.txt: what each function did with the processor in the last 5 seconds, for tools/costs.py
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
@@ -41,6 +42,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "tests" / "console"
 TO_FILE_SELECT = "title press A B\ntitle-end release A B\n"  # the title wants both at once
 SKIP_CHECK = "0 press B\n1 release B\n"  # of a whole pack, which would take long here
+LANGUAGES = ["english", "french", "spanish"]
 COLUMNS = "number  seconds  steps  bytes pushed  draws  pixels drawn  copies of the screen  notes"
 
 
@@ -285,6 +287,7 @@ def main():
     parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, or nothing with --stage; and with --pack also B at the start")
     parser.add_argument("--prof", metavar="SECONDS", help="also prof.bin, for tools/prof.py. \"20 10\": 10 s of it, from second 20 on. A developer build")
     parser.add_argument("--costs", metavar="SECONDS", type=float, help="also costs.txt, of the last SECONDS")
+    parser.add_argument("--language", choices=LANGUAGES, help="the options' row \"Language\"")
     parser.add_argument("--every", type=int, default=30, metavar="N")
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     options = parser.parse_args()
@@ -310,7 +313,8 @@ def main():
             jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
-        result = play(exe, options.build, pack, until, options.every, script, image, [*([f"prof={options.prof}"] if options.prof else []), *([f"costs={options.costs}"] if options.costs else [])])
+        result = play(exe, options.build, pack, until, options.every, script, image, [*([f"prof={options.prof}"] if options.prof else []), *([f"costs={options.costs}"] if options.costs else []),
+                                                                                                  *([f"language={1 + LANGUAGES.index(options.language)}"] if options.language else [])])
         for job in jobs:
             job.result()
         took = time.monotonic() - started

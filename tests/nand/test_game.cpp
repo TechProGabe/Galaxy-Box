@@ -378,7 +378,7 @@ void words() {
                 for (; *words; ++words) {
                     if (*words == '\n') ++lines, width = 0;
                     else widest = std::max(widest, ++width);
-                    CHECK(*words < 0x100);  // the disc's fonts have these
+                    CHECK(*words < 0x100 && *words != 0xA0);  // the disc's fonts have these, and nobody knows that of a space that doesn't break
                 }
                 CHECK(lines <= 4 && widest <= (*end ? 20u : 42u));
             }

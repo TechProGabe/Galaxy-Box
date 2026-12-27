@@ -103,6 +103,10 @@ void verbs() {
     CHECK(after(1, u"en " + color(1) + u"secouant" + color(0) + u" " + color(1) + u"la" + color(0) + u" " + remote) ==
           u"en " + color(1) + u"appuyant sur" + color(0) + u" " + color(1) + color(0) + u" " + remote);
     CHECK(after(2, u"\u00A1" + color(1) + u"Agita " + color(0) + remote) == u"\u00A1" + color(1) + u"Pulsa " + color(0) + remote);
+    // One message has no room for the usual words in French
+    File narrow;
+    narrow.add("PuffballZone_Rabbit000", u"Et " + color(1) + u"secoue" + color(0) + u" la " + remote + u" ! Agiter ta " + remote);
+    CHECK(narrow.change(1) == 1 && notes.empty() && narrow.of("PuffballZone_Rabbit000") == u"Et " + color(1) + u"presse" + color(0) + u" " + remote + u" ! Presser " + remote);
     // Nothing that only looks like it
     for (const auto& text : {u"Shake it, " + remote, u"Shake" + tag(3, 0) + remote, u"Reshake " + remote, u"shaker " + remote, u"Shake " + tag(3, 5), u"Shake now " + remote, remote, std::u16string()})
         CHECK(after(0, text) == text);

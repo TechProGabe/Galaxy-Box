@@ -33,6 +33,7 @@ enum GxbSetting {
     GXB_SET_MUSIC,
     GXB_SET_EFFECTS,
     GXB_SET_REMOTE_SOUNDS,
+    GXB_SET_LANGUAGE,  // 0: the dashboard's, else one more than its GxbLanguage (gxb/language.h)
     GXB_SET_LOG_FILE,
     GXB_SETTINGS
 };
@@ -47,11 +48,11 @@ struct SettingInfo {
     SettingKind kind;
     int min, max, step, preset;  // preset: the default. A choice is 0 to max
     const char* unit;            // after a range's number on the screen
-    const char* choices[3];      // the words of a choice, in the file and, in capitals, on the screen. A range may have one: for its max
+    const char* choices[4];      // the words of a choice, in the file and, in capitals, on the screen. A range may have one: for its max
     SettingPage page;
     bool restart;                // takes effect after a restart, not at once
     bool ready;                  // the port has the feature. Without it the screen leaves the row out; the file keeps it
-    const char* label;           // the row's text, 18 characters at most
+    const char* label;           // the row's text in English, 18 characters at most. The other languages' are in options/words.cpp
     const char* help;            // one line for the screen and the file, 66 characters at most
 };
 

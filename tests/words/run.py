@@ -11,6 +11,7 @@ The second writes ours.txt there: for each message that changes, its shape and t
 """
 import argparse
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -22,6 +23,28 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LANGUAGES = {"english": 0, "french": 1, "spanish": 2}
 PICTURE, WIDE = 34, 455
+
+
+def check_lines():
+    """What is wrong with our lines as they are written: a message that a language leaves out, and marks that don't follow the language's rules."""
+    names, wrong = {}, []
+    for language in LANGUAGES:
+        source = (ROOT / "src/port/words" / f"{language}.h").read_text(encoding="utf-8")
+        names[language] = set(re.findall(r'^    \{"(\w+)", ', source, re.M))
+        code = re.sub(r"//.*", "", source)
+        code = re.sub(r'"\s*[A-Z][A-Z_0-9]*\s*"', "", code)  # a picture in the middle of a line
+        for words in re.findall(r'"((?:[^"\\]|\\.)*)"', code):
+            words = re.sub(r"\{[^}]*\}", "", words.replace("\\n", "\n"))
+            words = re.sub(r"\\u([0-9A-F]{4})", lambda m: chr(int(m[1], 16)), words)
+            if language == "french" and re.search(r"[^\s][!?:;]", words):
+                wrong.append(f"french: no space before a mark: {words!r}")
+            if language == "spanish" and (words.count("!"), words.count("?")) != (words.count("\u00a1"), words.count("\u00bf")):
+                wrong.append(f"spanish: a mark that isn't opened or closed: {words!r}")
+            if any(ord(c) > 0xFF for c in words):
+                wrong.append(f"{language}: a letter beyond U+00FF: {words!r}")
+    for language, there in names.items():
+        wrong += [f"{language}: nothing for {name}" for name in sorted(names["english"] ^ there)]
+    return wrong
 
 
 def build(folder):
@@ -86,6 +109,10 @@ def main():
         folder = Path(temporary)
         program = build(folder)
         if not options.pack:
+            wrong = check_lines()
+            print("\n".join(wrong) or "lines: every message in each language, and the marks as each has them: OK")
+            if wrong:
+                return 1
             return subprocess.run([program], env={**os.environ, "ASAN_OPTIONS": "symbolize=0"}).returncode
         sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "owner")]
         import prompts

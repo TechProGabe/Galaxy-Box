@@ -43,6 +43,8 @@ struct Language {
     unsigned verb_count;
     const char* const* articles;  // the ones that can stand between the verb and the picture. They go
     unsigned article_count;
+    const Pair* short_verbs = nullptr;  // as many as `verbs`, for the message `tight`
+    const char* tight = nullptr;
 };
 
 #include "words/english.h"
@@ -51,8 +53,9 @@ struct Language {
 
 template <typename T, unsigned N>
 constexpr unsigned count_of(const T (&)[N]) { return N; }
-#define LANGUAGE(name) {name::kLines, count_of(name::kLines), name::kVerbs, count_of(name::kVerbs), name::kArticles, count_of(name::kArticles)}
-constexpr Language kLanguages[] = {LANGUAGE(english), LANGUAGE(french), LANGUAGE(spanish)};
+#define LANGUAGE(name) name::kLines, count_of(name::kLines), name::kVerbs, count_of(name::kVerbs), name::kArticles, count_of(name::kArticles)
+constexpr Language kLanguages[] = {{LANGUAGE(english)}, {LANGUAGE(french), french::kShortVerbs, french::kTight}, {LANGUAGE(spanish)}};
+static_assert(count_of(french::kShortVerbs) == count_of(french::kVerbs), "the same verbs");
 
 // "Shake" with the picture of a Remote behind it, which is X by now. The rest of these talks is right.
 constexpr const char* kShaken[] = {
@@ -172,7 +175,8 @@ bool same(const Out& out, Word word, const char* as) {  // `as` in small letters
     return !*as && word.length;
 }
 
-bool shake_in(const uint16_t* text, const Language& language, Out* out) {
+bool shake_in(const uint16_t* text, const Language& language, bool tight, Out* out) {
+    const Pair* const verbs = tight ? language.short_verbs : language.verbs;
     Word last, before;  // the two words before this place, with nothing but spaces, new lines and colors between
     bool open = false, done = false;
     for (unsigned units; (units = step(text)); text += units) {
@@ -185,9 +189,9 @@ bool shake_in(const uint16_t* text, const Language& language, Out* out) {
                 break;
             }
             for (unsigned i = 0; i < language.verb_count; ++i) {
-                if (!same(*out, last, language.verbs[i].from)) continue;
+                if (!same(*out, last, verbs[i].from)) continue;
                 const uint16_t capital = static_cast<uint16_t>(out->text[last.at] & 32);
-                out->exchange(last.at, last.length, language.verbs[i].to);
+                out->exchange(last.at, last.length, verbs[i].to);
                 out->text[last.at] = static_cast<uint16_t>((out->text[last.at] & ~32) | capital);
                 done = true;
                 break;
@@ -222,6 +226,11 @@ bool either_in(const uint16_t* text, Out* out) {
         out->put(text, units);
     }
     return done;
+}
+
+bool same_name(const char* a, const char* b) {
+    while (*a && *a == *b) ++a, ++b;
+    return *a == *b;
 }
 
 // --- where they go ---
@@ -335,7 +344,8 @@ extern "C" unsigned gxb_words(const GxbMessages* messages, int language) {
         }
         if (!name) break;
         done |= 1u << which;
-        change(name, [&](const uint16_t* text, Out* out) { return shake_in(text, ours, out); });
+        const bool tight = ours.tight && same_name(name, ours.tight);
+        change(name, [&](const uint16_t* text, Out* out) { return shake_in(text, ours, tight, out); });
     }
     for (const char* name : kEither) change(name, [](const uint16_t* text, Out* out) { return either_in(text, out); });
     return changed;

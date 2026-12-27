@@ -31,7 +31,7 @@ program
     | HoneyBeeKingdomGalaxy 6 1 Galaxy2
   # What `GameSystemErrorWatcher` can show before anything is loaded.
   archive ErrorMessageArchive.arc
-    archive UsEnglish/MessageData/System.arc
+    archive Us{English,French,Spanish}/MessageData/System.arc
       messages
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
@@ -606,7 +606,7 @@ archives StageData ObjNameTable
     | Mario Mario
     | ScenarioStarter sjis:83568369838a83498358835e815b835e815b
     | StarPiece StarPiece
-archives UsEnglish/MessageData Message
+archives UsEnglish/MessageData Message also=Us{French,Spanish}/MessageData
   messages
     > System_FileSelect_Icon{000,001,002,003,004}
     > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}

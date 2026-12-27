@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Included by ../words.cpp, which explains the notation. Our own words. NO NATIVE SPEAKER HAS READ THEM YET.
+// Included by ../words.cpp, which explains the notation. Our own words, a careful best effort: no native speaker has read them.
+// Spanish for Latin America. Everybody is familiar with the player but the butler, who says "usted".
 // The pages aren't cut as in English, so some lines hold more or less than theirs.
 namespace spanish {
 constexpr Pair kVerbs[] = {{"agita", "pulsa"}, {"agitar", "pulsar"}, {"agitando", "pulsando"}, {"agitas", "pulsas"}, {"agites", "pulses"}, {"agite", "pulse"},
@@ -8,15 +9,15 @@ constexpr Pair kVerbs[] = {{"agita", "pulsa"}, {"agitar", "pulsar"}, {"agitando"
 constexpr const char* kArticles[] = {"el", "tu", "su"};
 
 #define BALL_REST "Para pasar hace falta una {c3}bola{c0}.\nCuando est\u00E9s encima, empieza\npor {c1}no tocar{c0} " LEFT_STICK "."
-#define BALL_ROLL "Empuja " LEFT_STICK " y la {c3}bola{c0} te {c1}sigue{c0}.\nCon " A " das un {c1}salto{c0}. \u00A1Cuidado\ncon los agujeros, son muy hondos!"
-#define BALL_BOTH "Al principio, {c1}no toques{c0} " LEFT_STICK ".\nLuego emp\u00FAjalo, y la {c3}bola{c0} te {c1}sigue{c0}.\nCon " A " das un {c1}salto{c0}."
+#define BALL_ROLL "Empuja " LEFT_STICK " y la {c3}bola{c0} ir\u00E1 {c1}hacia all\u00E1{c0}.\nCon " A " das un {c1}salto{c0}. \u00A1Cuidado\ncon los agujeros, son muy hondos!"
+#define BALL_BOTH "Al principio, {c1}no toques{c0} " LEFT_STICK ".\nLuego emp\u00FAjalo y la {c3}bola{c0} ir\u00E1 {c1}hacia all\u00E1{c0}.\nCon " A " das un {c1}salto{c0}."
 #define POINT "Mueve el puntero con " RIGHT_STICK "."
 
 constexpr Line kLines[] = {
     {"2PGuidance001", kWhole, kRemote,
      "Para jugar con un amigo, conecta otro\ncontrol " PAD ". Cuando veas " POINTER_2 ",\nmu\u00E9velo con " RIGHT_STICK "."},
     {"2PGuidance003", kWhole, kCoin,
-     "Pon " POINTER_2 " en un enemigo y mant\u00E9n " A "\npara pararlo o apartarlo. P\u00E1salo as\u00ED\npor un arbusto: a veces cae " STAR_BIT " o " COIN "."},
+     "Pon " POINTER_2 " sobre un enemigo y mant\u00E9n " A "\npara detenerlo o apartarlo. P\u00E1salo as\u00ED\npor un arbusto: a veces cae " STAR_BIT " o " COIN "."},
     {"AstroDome_Butler012", 1, kRemote, "Gu\u00EDe " POINTER " con " RIGHT_STICK ", por favor.\nTodo lo que {c1}toque{c0} ser\u00E1 suyo."},
     {"DiskGardenZone_Tico001", 1, kRemote,
      "\u00A1Con {c1}50{c0} te dan otra {c2}vida{c0}!\n" RIGHT_STICK " mueve " POINTER ": recoge {c1}todos{c0}\nlos que puedas."},

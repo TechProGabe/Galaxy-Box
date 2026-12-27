@@ -39,6 +39,7 @@
 #include <nw4r/ut/TextWriterBase.h>
 
 #include "gxb/frame.h"
+#include "gxb/language.h"
 #include "gxb/log.h"
 #include "gxb/options.h"
 #include "gxb/prompts.h"
@@ -95,6 +96,17 @@ void move(Pane* tree, f32 sx, f32 sy, f32 dx, f32 dy) {
     });
 }
 
+// Returns how many. The last place of `to` is for the 0
+u16 letters_of(wchar_t* to, int room, const char* words, int bytes) {
+    int n = 0;
+    for (const char* const end = words + bytes; words < end && n + 1 < room && *words; ++n) {
+        const unsigned char letter = gxb::options_letter(words);
+        to[n] = letter == 0xA0 ? L' ' : letter;  // the one at which no line breaks, which the game's font need not have
+    }
+    to[n] = 0;
+    return static_cast<u16>(n);
+}
+
 // Our words in one of the game's text panes, which gets its own back at the end.
 class Words {
 public:
@@ -106,12 +118,10 @@ public:
         box_->mTextColors[0] = color_[0], box_->mTextColors[1] = color_[1];
         box_->mTextPosition = at_, box_->mCharSpace = gap_, box_->mBitsu8 = alignment_;
     }
-    // Only what these can show: letters, digits and signs of ASCII
+    // `length` in bytes of UTF-8
     void set(const char* words, int length) {
-        int n = 0;
-        for (; n < length && n + 1 < kMost && words[n]; ++n) buffer_[n] = static_cast<wchar_t>(static_cast<unsigned char>(words[n]));
-        buffer_[n] = 0;
-        box_->mTextBuf = buffer_, box_->mTextLen = static_cast<u16>(n);
+        box_->mTextLen = letters_of(buffer_, kMost, words, length);
+        box_->mTextBuf = buffer_;
     }
 
 protected:
@@ -253,6 +263,11 @@ public:
         put(box_, {window_.xx, window_.x0 + px * window_.xx, window_.yy, window_.y0 + py * window_.yy});
         box_->DrawSelf(info_);
     }
+    // The same, made narrower if it is wider than `room`
+    void within(f32 room, f32 x, f32 middle, int side, const Letters& letters, u32 rgba, const char* words) {
+        const f32 wide = width(letters, words);
+        line(x, middle, side, {wide > room ? letters.wide * room / wide : letters.wide, letters.high}, rgba, words);
+    }
     f32 width(const Letters& letters, const char* words, int length = kMost) {
         set(words, length);
         nw4r::ut::TextWriterBase<wchar_t> writer;
@@ -291,34 +306,34 @@ void picture_edge() {
 }
 
 void draw_page(Page& page, const gxb::Options& options, int first, int count, f32 step) {
-    static const char* const kPages[] = {"Video", "Controls", "Sound", "System"};
+    const gxb::OptionsWords& words = gxb::options_words(gxb_language());
     const int chosen = options.row(options.cursor()), here = gxb::options_page(chosen);
-    page.line(-kEdge - 8.0f, kTitleY, 0, kTitle, kWhite, "Port Options");
+    page.line(-kEdge - 8.0f, kTitleY, 0, kTitle, kWhite, words.title);
     // The pages' names have what the title leaves, in any font
     constexpr f32 kGap = 14.0f;
     f32 x = kEdge + 8.0f, wanted = 0.0f;
-    for (const char* name : kPages) wanted += page.width(kSmall, name);
-    const f32 room = 2.0f * x - page.width(kTitle, "Port Options") - 4.0f * kGap;
+    for (const char* name : words.pages) wanted += page.width(kSmall, name);
+    const f32 room = 2.0f * x - page.width(kTitle, words.title) - 4.0f * kGap;
     const Letters letters = {wanted > room ? kSmall.wide * room / wanted : kSmall.wide, kSmall.high};
     for (int i = 3; i >= 0; --i) {
-        page.line(x, kTitleY - 2.0f, 2, letters, i == here ? kWhite : kGrey & 0xFFFFFF80u, kPages[i]);
-        x -= page.width(letters, kPages[i]) + kGap;
+        page.line(x, kTitleY - 2.0f, 2, letters, i == here ? kWhite : kGrey & 0xFFFFFF80u, words.pages[i]);
+        x -= page.width(letters, words.pages[i]) + kGap;
     }
 
     for (int i = 0; i < count; ++i) {
         const int row = options.row(first + i);
         const f32 y = kFirstY - static_cast<f32>(i) * step;
         const bool selected = first + i == options.cursor();
-        char value[16], shown[24];
+        char value[24], shown[32];
         gxb::options_value(value, sizeof value, options, row);
         snprintf(shown, sizeof shown, selected && row < GXB_SETTINGS ? "< %s >" : "%s", value);
-        page.line(-kEdge, y, 0, kRow, kWhite, gxb::options_label(row));
         page.line(kEdge, y, 2, kRow, kWhite, shown);
+        page.within(2.0f * kEdge - page.width(kRow, shown) - kGap, -kEdge, y, 0, kRow, kWhite, gxb::options_label(row));
     }
 
     if (here == static_cast<int>(gxb::SettingPage::kSystem)) {
         const f32 y = kFirstY - static_cast<f32>(count) * step - 4.0f;
-        for (int i = 0; i < 3; ++i) page.line(0.0f, y - static_cast<f32>(i) * kLine, 1, kSmall, kGrey, gxb::kOptionsThanks[i]);
+        for (int i = 0; i < 3; ++i) page.line(0.0f, y - static_cast<f32>(i) * kLine, 1, kSmall, kGrey, words.thanks[i]);
     }
 
     const char* when = "";
@@ -331,10 +346,8 @@ void draw_page(Page& page, const gxb::Options& options, int first, int count, f3
         help += length;
         while (*help == ' ') ++help;
     }
-    page.line(-kEdge, y, 0, kSmall, kGrey, gxb_settings_problems() ? "settings.ini repaired: see the log" : when);
-    const char* const hint = options.is_saving() ? "Saving" : "L R  page     A  change     B  back";
-    const f32 wide = page.width(kSmall, hint);
-    page.line(kEdge, kHintY, 2, {wide > 2.0f * kEdge ? kSmall.wide * 2.0f * kEdge / wide : kSmall.wide, kSmall.high}, kGrey, hint);
+    page.within(2.0f * kEdge, -kEdge, y, 0, kSmall, kGrey, gxb_settings_problems() ? words.repaired : when);
+    page.within(2.0f * kEdge, kEdge, kHintY, 2, kSmall, kGrey, options.is_saving() ? words.saving : words.keys);
 }
 
 // --- "Hold Start to skip" ----------------------------------------------------------------------------------------------------
@@ -375,14 +388,18 @@ void draw_hint() {
     MR::setupDrawForNW4RLayout(1.0f, true);
     {
         Page page(box, {narrow, kRight, 1.0f, kMiddle}, info);
-        const f32 last = page.width(kHint, "to skip"), first = page.width(kHint, "Hold");
+        const gxb::OptionsWords& words = gxb::options_words(gxb_language_of_game());
         box->mpFont = symbols;
         const f32 symbol = page.width(kSymbol, kStart);
         box->mpFont = letters;
+        // Narrower if it would come nearer to the left edge than to the right one: French needs twice as many letters as English
+        const f32 room = 2.0f * kRight - symbol - 2.0f * kGap, needs = page.width(kHint, words.hold) + page.width(kHint, words.to_skip);
+        const Letters hint = {needs > room ? kHint.wide * room / needs : kHint.wide, kHint.high};
+        const f32 last = page.width(hint, words.to_skip), first = page.width(hint, words.hold);
         const f32 wide = first + symbol + last + 2.0f * kGap;
         const auto write = [&](f32 x, f32 y, u32 color, bool shadow) {
-            page.line(x, y, 2, kHint, color, "to skip");
-            page.line(x - wide, y, 0, kHint, color, "Hold");
+            page.line(x, y, 2, hint, color, words.to_skip);
+            page.line(x - wide, y, 0, hint, color, words.hold);
             if (shadow) return;
             box->mpFont = symbols;
             page.line(x - last - kGap, y, 2, kSymbol, kWhite, kStart);
@@ -559,8 +576,6 @@ void gxb_skin_draw() {
 
 namespace {
 
-constexpr wchar_t kName[] = L"Port Options";
-
 // A button of a question window that the scene has anyway, while the window itself is away.
 struct Row {
     SysInfoWindow* window;
@@ -630,7 +645,9 @@ bool pressed(Row& row) {
 void draw(Row& row, f32 y) {
     if (!row.window || !MR::isDead(row.window) || row.away || row.button->isHidden()) return;
     row.window->getLayoutManager()->calcAnim();
-    draw_button({row.window, row.pane, row.box, row.rest}, kName, sizeof kName / sizeof kName[0] - 1, 0.0f, y, kRowWide, kRowHigh);
+    wchar_t name[24];
+    const u16 length = letters_of(name, 24, gxb::options_words(gxb_language_of_game()).title, 48);
+    draw_button({row.window, row.pane, row.box, row.rest}, name, length, 0.0f, y, kRowWide, kRowHigh);
 }
 
 }  // namespace
