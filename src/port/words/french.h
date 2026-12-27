@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Included by ../words.cpp, which explains the notation. Our own words. NO NATIVE SPEAKER HAS READ THEM YET.
+// Included by ../words.cpp, which explains the notation. Our own words, a careful best effort: no native speaker has read them.
+// Characters and signs say "tu", the system, its guides and the butler "vous".
 // The pages aren't cut as in English, so some lines hold more or less than theirs.
 namespace french {
 constexpr Pair kVerbs[] = {{"secoue", "appuie sur"}, {"secouez", "appuyez sur"}, {"secouer", "appuyer sur"}, {"secouant", "appuyant sur"}, {"secoues", "appuies sur"},
                            {"agite", "appuie sur"}, {"agitez", "appuyez sur"}, {"agiter", "appuyer sur"}, {"agitant", "appuyant sur"}};
+// No wider than the game's own, for the one message whose line has no room for the usual ones
+constexpr Pair kShortVerbs[] = {{"secoue", "presse"}, {"secouez", "pressez"}, {"secouer", "presser"}, {"secouant", "pressant"}, {"secoues", "presses"},
+                                {"agite", "presse"}, {"agitez", "pressez"}, {"agiter", "presser"}, {"agitant", "pressant"}};
+constexpr char kTight[] = "PuffballZone_Rabbit000";
 constexpr const char* kArticles[] = {"la", "ta", "votre", "le", "ton"};
 
 #define BALL_REST "Une fois dessus, commence par\nne {c1}pas toucher{c0} " LEFT_STICK "."
-#define BALL_ROLL "Pousse " LEFT_STICK " : la {c3}boule{c0} te {c1}suit{c0}.\n" A " la fait {c1}sauter{c0}."
+#define BALL_ROLL "Pousse " LEFT_STICK " et la {c3}boule{c0} {c1}suit{c0}.\n{c1}Saute{c0} avec " A "."
 #define POINT "Pointez avec " RIGHT_STICK "."
 
 constexpr Line kLines[] = {
@@ -27,7 +32,7 @@ constexpr Line kLines[] = {
     {"HellBallZone_SignBoard002", 1, kRemote, BALL_REST},
     {"HellBallZone_SignBoard002", 2, kRemote, BALL_ROLL " Attention\naux trous, ils sont profonds !"},
     {"TamakoroExBZone_SignBoard001", 2, kRemote,
-     "Ne touche d'abord {c1}pas{c0} " LEFT_STICK ".\nEnsuite, pousse-le : la {c3}boule{c0} te {c1}suit{c0}.\n" A " la fait {c1}sauter{c0}."},
+     "D'abord, ne touche {c1}pas{c0} " LEFT_STICK ".\nEnsuite, pousse-le et la {c3}boule{c0} {c1}suit{c0}.\n{c1}Saute{c0} avec " A "."},
     {"TamakoroExBZone_SignBoard002", 0, kRemote, "Pour passer, il faut une {c3}boule{c0}.\n" BALL_REST},
     {"TamakoroExBZone_SignBoard002", 1, kRemote, BALL_ROLL},
     {"Common_TamakoroTutorial004", kWhole, kRemote, "Te voil\u00E0 debout ! Maintenant, {c1}attends{c0}\n{c1}sans toucher{c0} " LEFT_STICK "."},

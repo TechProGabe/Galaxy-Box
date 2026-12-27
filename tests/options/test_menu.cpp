@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gxb/camera_mode.h"
+#include "gxb/language.h"
 #include "gxb/options.h"
 #include "gxb/video.h"
 #include "gxb/video_core.h"
@@ -27,6 +28,8 @@
     } while (0)
 
 extern "C" void gxb_log(const char*, ...) {}
+static int dashboard = GXB_ENGLISH;
+extern "C" int gxb_language_of_dashboard(void) { return dashboard; }
 
 // The pads, the settings' drive and what apply.cpp calls.
 static int rumble_set = -1, dead_set = -1, music_set = -1, effects_set = -1, remote_set = -1;
@@ -153,8 +156,8 @@ static void rows_and_values(bool can_check) {
     CHECK(o.rows() == GXB_SETTINGS + 2 + can_check);
 #else
     const std::set<int> want = can_check
-        ? std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
-        : std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, gxb::kRowDefaults, gxb::kRowQuit};
+        ? std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, GXB_SET_LANGUAGE, gxb::kRowCheckFiles, gxb::kRowDefaults, gxb::kRowQuit}
+        : std::set<int>{GXB_SET_OUTPUT, GXB_SET_WIDESCREEN, GXB_SET_PICTURE_WIDTH, GXB_SET_PICTURE_HEIGHT, GXB_SET_PICTURE_ACROSS, GXB_SET_PICTURE_DOWN, GXB_SET_BLOOM, GXB_SET_FPS_COUNTER, GXB_SET_RIGHT_STICK, GXB_SET_POINTER_SPEED, GXB_SET_POINTER_MAGNET, GXB_SET_AUTO_STAR_BITS, GXB_SET_INVERT_X, GXB_SET_INVERT_Y, GXB_SET_RUMBLE, GXB_SET_DEAD_ZONE, GXB_SET_TILT_STRENGTH, GXB_SET_MUSIC, GXB_SET_EFFECTS, GXB_SET_REMOTE_SOUNDS, GXB_SET_LANGUAGE, gxb::kRowDefaults, gxb::kRowQuit};
     CHECK(rows == want);
 #endif
 
@@ -421,18 +424,202 @@ static void opening() {
     pads[2] = GxbPad(), pads[0] = GxbPad();
 }
 
-int main(int argc, char** argv) {
-    gxb_settings_load();
-    if (argc > 1) {  // a picture to look at
-        ppm = argv[1];
+// --- the words -------------------------------------------------------------------------------------------------------------
+
+static int letters(const char* words) {
+    int n = 0;
+    while (*words) {
+        const unsigned char first = static_cast<unsigned char>(*words);
+        CHECK((first >= 0x20 && first < 0x7F) || first == 0xC2 || first == 0xC3);  // the disc's fonts and ours go to U+00FF
+        const unsigned char letter = gxb::options_letter(words);
+        CHECK(letter < 0x7F || letter == 0xA0 || letter == 0xA1 || letter == 0xBF || letter >= 0xC0);  // which are all that the plain look draws
+        ++n;
+    }
+    return n;
+}
+// Lines of the plain look, broken as options_draw() does it
+static int lines(const char* words) {
+    int count = 1, on_line = 0;
+    for (const char* at = words; *at;) {
+        const char* end = at;
+        while (*end && *end != ' ') ++end;
+        const int word = letters(std::string(at, end).c_str());
+        CHECK(word <= 33);
+        if (on_line && on_line + 1 + word > 33) ++count, on_line = 0;
+        on_line += (on_line ? 1 : 0) + word;
+        at = *end ? end + 1 : end;
+    }
+    return count;
+}
+
+// Nothing is missing in a language, and everything has its place in the plain look: 33 letters on a line, a label 18 and with its value 30.
+static void words() {
+    gxb_settings_defaults();
+    std::set<std::string> help[GXB_LANGUAGES];
+    for (int language = 0; language < GXB_LANGUAGES; ++language) {
+        dashboard = language;
+        CHECK(gxb_language() == language);
         Options o;
         o.open(true, 0);
         frame(o, 0);
-        tap(o, GXB_PAD_DOWN);
-        draw_and_check(o);
+        char value[24];
+        const auto fits = [&](int row) {
+            gxb::options_value(value, sizeof value, o, row);
+            CHECK(*value && std::strlen(value) + 1 < sizeof value && letters(gxb::options_label(row)) + letters(value) <= (row < GXB_SETTINGS ? 26 : 28));
+        };
+        for (int row = 0; row < gxb::kRowsMost; ++row) {
+            const char* when = nullptr;
+            const char* const does = gxb::options_help(row, when);
+            CHECK(letters(gxb::options_label(row)) > 0 && letters(gxb::options_label(row)) <= 18);
+            CHECK(letters(does) > 0 && letters(does) <= 66 && lines(does) <= 2);
+            CHECK(letters(when) > 0 && letters(when) <= 33);
+            CHECK(help[language].insert(does).second);
+            if (row >= GXB_SETTINGS) continue;
+            const auto& s = gxb::setting_info(row);
+            std::set<std::string> values;
+            for (int v = s.min; v <= s.max; v += s.step) {
+                gxb_setting_set(row, v);
+                dashboard = language;
+                if (row == GXB_SET_LANGUAGE && v) continue;  // speaks another one: below
+                fits(row);
+                values.insert(value);
+                if (s.choices[0] && v == s.max && s.kind == gxb::SettingKind::kRange) CHECK(std::string(value) == "auto");
+            }
+            CHECK(row == GXB_SET_LANGUAGE || static_cast<int>(values.size()) == (s.max - s.min) / s.step + 1);  // no two alike
+            gxb_setting_set(row, s.preset);
+        }
+        for (const int row : {static_cast<int>(gxb::kRowCheckFiles), static_cast<int>(gxb::kRowDefaults), static_cast<int>(gxb::kRowQuit)}) {
+            go_to(o, row);
+            tap(o, GXB_PAD_A);
+            fits(row);
+        }
+        const gxb::OptionsWords& w = gxb::options_words(language);
+        for (const char* page : w.pages) CHECK(letters(page) > 0 && letters(page) <= 10);
+        for (const char* thanks : w.thanks) CHECK(letters(thanks) > 0 && letters(thanks) <= 33);
+        CHECK(letters(w.title) > 0 && letters(w.title) <= 13 && letters(w.plain_title) > 0 && letters(w.plain_title) <= 8);
+        CHECK(letters(w.saving) > 0 && letters(w.saving) <= 14 && letters(w.repaired) > 0 && letters(w.repaired) <= 33);
+        CHECK(letters(w.keys) > 0 && letters(w.keys) <= 40 && letters(w.plain_keys) > 0 && letters(w.plain_keys) <= 33);
+        CHECK(letters(w.hold) > 0 && letters(w.to_skip) > 0 && letters(w.hold) + letters(w.to_skip) <= 26);  // with " START " 33
+        char place[16];
+        CHECK(std::snprintf(place, sizeof place, w.place, 24, 26) < static_cast<int>(sizeof place));
     }
-    rows_and_values(false);
-    rows_and_values(true);
+    for (const auto& each : help[GXB_ENGLISH]) CHECK(!help[GXB_FRENCH].count(each) && !help[GXB_SPANISH].count(each));
+    for (const auto& each : help[GXB_FRENCH]) CHECK(!help[GXB_SPANISH].count(each));
+    dashboard = GXB_ENGLISH;
+}
+
+// The row "Language": first on its page, one L away from the top. It says "Language" and each language's own name in every language, the screen
+// speaks the chosen one at once, and the game stays with the one it began with.
+static void language() {
+    CHECK(gxb_language_of_game() == GXB_ENGLISH);
+    for (dashboard = 0; dashboard < GXB_LANGUAGES; ++dashboard) {
+        gxb_settings_defaults();
+        CHECK(gxb_language() == dashboard);
+        Options o;
+        o.open(true, 0);
+        frame(o, 0);
+        tap(o, GXB_PAD_L);
+        CHECK(o.row(o.cursor()) == GXB_SET_LANGUAGE);
+        static const char* const kNames[] = {"English", "Français", "Español"};
+        static const char* const kSaving[] = {"Saving", "Sauvegarde", "Guardando"};
+        for (int chosen = 0; chosen < GXB_LANGUAGES; ++chosen) {
+            CHECK(tap(o, GXB_PAD_RIGHT) == OptionsEvent::kChanged && gxb_language() == chosen);
+            char value[24];
+            gxb::options_value(value, sizeof value, o, GXB_SET_LANGUAGE);
+            CHECK(!std::strcmp(value, kNames[chosen]) && std::strstr(gxb::options_label(GXB_SET_LANGUAGE), "Language"));
+            CHECK(!std::strcmp(gxb::options_words(gxb_language()).saving, kSaving[chosen]) && gxb_language_of_game() == GXB_ENGLISH);
+            draw_and_check(o);
+        }
+        CHECK(tap(o, GXB_PAD_A) == OptionsEvent::kChanged && !gxb_setting(GXB_SET_LANGUAGE) && gxb_language() == dashboard);
+    }
+    dashboard = GXB_ENGLISH;
+
+    // In the file by its English name; anything else is the dashboard's, and counts as repaired
+    gxb::settings_io::files[2] = "language = Spanish\n";
+    gxb_settings_load();
+    CHECK(!gxb_settings_problems() && gxb_language() == GXB_SPANISH);
+    gxb_setting_set(GXB_SET_LANGUAGE, 1 + GXB_FRENCH);
+    CHECK(gxb_settings_save() && std::strstr(gxb::settings_io::files[2].c_str(), "language = french"));
+    gxb::settings_io::files[2] = "language = klingon\n";
+    gxb_settings_load();
+    CHECK(gxb_settings_problems() == 1 && !gxb_setting(GXB_SET_LANGUAGE) && std::strstr(gxb::settings_io::files[2].c_str(), "language = xbox "));
+    for (std::string& file : gxb::settings_io::files) file.clear();
+    gxb_settings_load();
+}
+
+// The hint in the plain look, whole and inside the safe borders
+static void hint() {
+    for (uint32_t& p : screen) p = 0;
+    gxb::skip_hint_draw(screen + 10 * 660, 660 * 4, 50);
+    int seen = 0;
+    for (int y = 0; y < 480; ++y) {
+        for (int x = 0; x < 660; ++x) {
+            if (!screen[(10 + y) * 660 + x]) continue;
+            CHECK(x >= 52 && x < 588 && y >= 39 && y < 441);
+            ++seen;
+        }
+    }
+    CHECK(seen > 1000);
+}
+
+int main(int argc, char** argv) {
+    gxb_settings_load();
+    if (argc > 1 && !std::strcmp(argv[1], "words")) {  // for run.py --pack: language, place, words
+        for (dashboard = 0; dashboard < GXB_LANGUAGES; ++dashboard) {
+            const gxb::OptionsWords& w = gxb::options_words(dashboard);
+            const auto say = [](const char* place, const char* words) { std::printf("%d\t%s\t%s\n", dashboard, place, words); };
+            say("title", w.title), say("keys", w.keys), say("keys", w.saving), say("line", w.repaired), say("hold", w.hold), say("to_skip", w.to_skip);
+            for (const char* page : w.pages) say("page", page);
+            for (const char* thanks : w.thanks) say("line", thanks);
+            Options o;
+            o.open(true, 0);
+            frame(o, 0);
+            for (int row = 0; row < gxb::kRowsMost; ++row) {
+                const char* when = nullptr;
+                say("help", gxb::options_help(row, when));
+                say("line", when);
+                char value[24];
+                if (row < GXB_SETTINGS) {
+                    const auto& s = gxb::setting_info(row);
+                    for (int v = s.min; v <= s.max; v += s.step) {
+                        if (row == GXB_SET_LANGUAGE && v) break;
+                        gxb_setting_set(row, v);
+                        gxb::options_value(value, sizeof value, o, row);
+                        std::printf("%d\trow\t%s\t< %s >\n", dashboard, gxb::options_label(row), value);
+                    }
+                    gxb_setting_set(row, s.preset);
+                } else {
+                    go_to(o, row);
+                    tap(o, GXB_PAD_A);
+                    gxb::options_value(value, sizeof value, o, row);
+                    std::printf("%d\trow\t%s\t%s\n", dashboard, gxb::options_label(row), value);
+                }
+            }
+        }
+        return 0;
+    }
+    if (argc > 1) {  // pictures to look at: argv[1] and 0.ppm, 1.ppm and so on. Three rows and the language's own in each language
+        for (int i = 0; i < 4 * GXB_LANGUAGES; ++i) {
+            static const int kRows[] = {GXB_SET_WIDESCREEN, GXB_SET_RIGHT_STICK, GXB_SET_DEAD_ZONE, GXB_SET_LANGUAGE};
+            dashboard = i / 4;
+            Options o;
+            o.open(true, 0);
+            frame(o, 0);
+            go_to(o, kRows[i % 4]);
+            ppm = argv[1] + std::to_string(i) + ".ppm";
+            draw_and_check(o);
+        }
+        dashboard = GXB_ENGLISH;
+    }
+    words();
+    language();
+    hint();
+    for (dashboard = 0; dashboard < GXB_LANGUAGES; ++dashboard) {
+        rows_and_values(false);
+        rows_and_values(true);
+    }
+    dashboard = GXB_ENGLISH;
+    gxb_settings_defaults();
     pages();
     held_at_the_start();
     repeats_and_stick();
@@ -440,6 +627,6 @@ int main(int argc, char** argv) {
     loop();
 #endif
     opening();
-    std::printf("menu: every row and value, repeats, the stick, asking again, opening and closing, %ld screens inside the safe borders: fine\n",
+    std::printf("menu: every row and value in three languages, repeats, the stick, asking again, opening and closing, %ld screens inside the safe borders: fine\n",
                 drawn);
 }

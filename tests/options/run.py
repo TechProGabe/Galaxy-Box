@@ -40,7 +40,7 @@ def run(command):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--quick", action="store_true")
-    parser.add_argument("--screens", type=Path, help="a folder for a picture of the screen (PPM) from each build of the menu")
+    parser.add_argument("--screens", type=Path, help="a folder for pictures of the screen (PPM) from each build of the menu, in each language")
     args = parser.parse_args()
     cxx = os.environ.get("CXX") or shutil.which("clang++") or sys.exit("clang++ is missing: set CXX")
     with tempfile.TemporaryDirectory() as temporary:
@@ -55,9 +55,9 @@ def main():
         run([cxx, *FLAGS, "-DGXB_DEVELOPER=1", "-DGXB_HOST=1", HERE / "test_stages.cpp", *stages, "-o", folder / "stages"])
         print(run([folder / "stages"]), end="")
         for name, extra in (("menu", []), ("menu_all", ["-DGXB_OPTIONS_ALL_ROWS"])):
-            sources = [HERE / "test_menu.cpp", settings, *(ROOT / "src" / "port" / "options" / f"{n}.cpp" for n in OPTIONS)]
+            sources = [HERE / "test_menu.cpp", settings, ROOT / "src" / "port" / "language.cpp", *(ROOT / "src" / "port" / "options" / f"{n}.cpp" for n in OPTIONS)]
             run([cxx, *FLAGS, *extra, *sources, "-o", folder / name])
-            picture = [args.screens.resolve() / f"{name}.ppm"] if args.screens else []
+            picture = [args.screens.resolve() / name] if args.screens else []
             if args.screens:
                 args.screens.mkdir(parents=True, exist_ok=True)
             print(run([folder / name, *picture]), end="")
