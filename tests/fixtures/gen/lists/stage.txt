@@ -27,8 +27,10 @@ program
     | 9 sjis:834e8362837082698292838d837b837683898393836794ad8ca9 0
     | 10 sjis:834e836283708358835e815b837683898393836794ad8ca9 0
   table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i MapPaneName:s
-    | EggStarGalaxy 7 1 Galaxy1
+    | EggStarGalaxy 1 1 Galaxy1
     | HoneyBeeKingdomGalaxy 6 1 Galaxy2
+    | OceanFloaterLandGalaxy 1 1 Galaxy3
+    | HeavensDoorGalaxy 0 1 Galaxy4
   # What `GameSystemErrorWatcher` can show before anything is loaded.
   archive ErrorMessageArchive.arc
     archive UsEnglish/MessageData/System.arc
@@ -209,6 +211,13 @@ archives ObjectData WarpPod
   model $
   bck Wait Active
   brk Wait Active
+archives ObjectData MiniatureGalaxyUnknown
+  model $ size=900
+  btk $
+  brk Unknown New Open Appear Disappear
+archives ObjectData MiniatureGalaxyShadow
+  model $ size=900
+  btk $
 archives ObjectData MiniatureGalaxySelect
   model $
   btk $
@@ -224,7 +233,7 @@ archives ObjectData StarPointerBlur
 archives ObjectData GCaptureRibbon
   texture $
 archives ObjectData GalaxyInfoTexture
-  texture EggStarGalaxy HoneyBeeKingdomGalaxy
+  texture EggStarGalaxy HoneyBeeKingdomGalaxy OceanFloaterLandGalaxy GalaxyInfoTextureUnknown
 archives ObjectData ErrorMessageImage
   texture FreeStyleUnplagged
 archives ObjectData SaveIconBanner
@@ -254,8 +263,11 @@ archives ObjectData DemoSheet
   table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
   table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
 # The rest: only a model with the archive's name.
-archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
+archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy
   model $
+archives ObjectData ScenarioSelectSky
+  model $
+  btk $
 archives ObjectData LensFlare
   model $
   bck $
@@ -278,13 +290,13 @@ archives LayoutData BackButton
   layout $ buttons=Back:BoxButton
   move @button panes=Back
 archives LayoutData ScenarioSelect
-  layout $ panes=ScenarioFrame,StarTop,StarDown,BestScore,BestTime,Mario,CometAppear pictures=New,NewStarGreen texts=Scenario,Galaxy,ShaCoinNum,ShaTime,ShaMario,ShaMarioNum,TextComet
+  layout $ panes=ScenarioFrame,StarTop,StarDown,BestScore,BestTime,Mario,MarioPosition01,MarioPosition10,CometAppear,Star{1,2,3,4,5,6,7} pictures=New,NewStarGreen,NewStar{1,2} texts=Scenario,Galaxy,ShaCoinNum,ShaTime,ShaMario,ShaMarioNum,TextComet
   move Appear Wait StarPositionTop StarPositionDown SelectIn SelectOut End CometAppear CometWait CometEnd New NewStarGreen NewWait
 archives LayoutData MapTicoIcon
   layout $ pictures=PicTico
   move Appear Wait TicoMeter SelectIn Blink
 archives LayoutData GalaxyNamePlate
-  layout $ pictures=PicBeak,PicBeakU,ShaBeak,ShaBeakU texts=GalaxyName,GalaxyNameU,TxtGalaxyName,TxtGalaxyNameU
+  layout $ panes=GalaxyNamePlate,GalaxyNamePlateU pictures=PicBeak,PicBeakU,ShaBeak,ShaBeakU texts=GalaxyName,GalaxyNameU,TxtGalaxyName,TxtGalaxyNameU,TxtGaxyName,TxtGaxyNameU
   move OneLine Unknown Appear Wait
 archives LayoutData IconComet
   layout $ pictures=PicComet
@@ -326,8 +338,8 @@ archives LayoutData StarPieceTargetMeter
   layout $ panes=TargetMeter pictures=PicFrameShine texts=NumberMax,Number
   move Count Shine Flash End Appear
 archives LayoutData GalaxyInfo
-  layout $ pictures=PicGalaxy
-  move Appear
+  layout $ panes=CometPosition,Complete pictures=PicDummy texts=Unknown,GalaxyName,StarIcon,TxtStarBase,CometName
+  move Appear CometWindow
 archives LayoutData GalaxySelect
   layout $ buttons=StartButton:BoxStartButton
   move @button panes=StartButton
@@ -518,10 +530,12 @@ archives ParticleData Effect
     | FileSelectData{Mario,Luigi,Yoshi,Kinopio,Peach,Planet} {Open,Vanish,Copy,Complete} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarPieceCounter StarPieceCounterLight - - StarPieceCounter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | GalaxyNamePlate GalaxyNamePlateNew - - GalaxyNamePlate StarPieceLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | ScenarioStar {ClearStarLight,Light,Select} - - - PowerStarLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | GCapture {LightGrow,Light,LightBreak,LightSplash,RibbonPoint,RibbonBreak} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
-    | GCaptureTarget {TargetLight,Touch,TouchAble,Active} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | GCaptureTarget {Target,TargetLight,Touch,TouchAble,Active,Wait} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario SlipUp - - - SlipUp - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario WallSpark - - - WallSpark - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
@@ -593,7 +607,7 @@ archives ParticleData Effect
     | Mario HipDropBlurLuigi - - - HipDropBlurLuigi - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | TooBad TooBad - - TooBad TooBad - 0 0 0 0 -1 T T 1 1 - - 0 2D
-    | PowerStar Light - - - PowerStarLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | {PowerStar,GrandStar} Light - - - PowerStarLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared WaterColumnS - - - WaterColumnS - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouch - - - PointerTouch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouchManual - - - PointerTouchManual - 0 0 0 0 -1 T TRS 1 1 - - 0 3D

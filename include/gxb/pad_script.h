@@ -101,7 +101,7 @@ struct Script {
     // The pad at the read with the number `now`; they have to come in order. reached(place): the number of the read at which the
     // game got there, or less than 0. stage(name, scenario): a line that asks for a stage; false: not now, ask again.
     // state(): a line that asks for all of the state (H04). whole(): from here on, steps that aren't drawn do all of their work too (O07)
-    // miss(): a line that loses a life (H08). roam(seed, warps): from here on the program plays by itself, fault(what): something goes
+    // miss(): a line that loses a life (H08). roam(seed, ways): from here on the program plays by itself, fault(what): something goes
     // wrong on purpose (Q03)
     static void no_roam(int, int) {}
     static void no_fault(const char*) {}
@@ -181,8 +181,14 @@ struct Script {
         if (!strcmp(words[1], "roam")) {
             to.what = Line::ROAM;
             to.which = atoi(words[2]);
-            to.x = n == 4 ? 1.0f : 0.0f;
-            return n == 3 || (n == 4 && !strcmp(words[3], "warps"));
+            int ways = 0;  // GXB_ROAM_ in gxb/autopad.h
+            for (int i = 3; i < n; ++i) {
+                const int way = !strcmp(words[i], "warps") ? 1 : !strcmp(words[i], "home") ? 2 : 0;
+                if (!way) return false;
+                ways |= way;
+            }
+            to.x = static_cast<float>(ways);
+            return true;
         }
         if (!strcmp(words[1], "fault")) {
             to.what = Line::FAULT;
