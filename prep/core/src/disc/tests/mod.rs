@@ -337,9 +337,9 @@ fn says_what_the_key_is_for() {
     let t = target(&made);
     let advice = &[
         "encrypted",
-        "Open it in Dolphin, right-click it",
+        "your own Wii's common key",
+        "do without one: open it in Dolphin, right-click it",
         CONVERT,
-        "own console's key file",
     ];
     has(fails(image(made.iso()), None, &t), advice);
     has(fails(image(made.wbfs(&|_| false)), None, &t), advice);
@@ -358,13 +358,30 @@ fn says_what_the_key_is_for() {
         .iter()
         .map(|b| format!("{b:02X}"))
         .collect();
-    let text = Key::from_file(format!("{digits}\r\n").as_bytes()).unwrap();
-    check(image(made.iso()), Some(&text), &t).unwrap();
-    assert_eq!(format!("{text:?}"), "Key(not shown)");
-    for bad in [&[][..], &[0; 15], &[0; 1024], &[b'g'; 32], &[b'0'; 33]] {
+    let grouped = |by: usize, before: &str, between: &str| {
+        let groups = digits.as_bytes().chunks(by);
+        let groups = groups.map(|g| format!("{before}{}", String::from_utf8_lossy(g)));
+        groups.collect::<Vec<_>>().join(between).into_bytes()
+    };
+    // The backup of a console: the key is in the copy of its one-time memory.
+    let mut backup = noise("a console", 1024);
+    backup[0x114..0x124].copy_from_slice(&noise("outer", 16));
+    for given in [
+        format!("{digits}\r\n").into_bytes(),
+        format!("\u{feff}{}", digits.to_lowercase()).into_bytes(),
+        grouped(2, "", " "),
+        grouped(2, "0x", ", "),
+        grouped(8, "", "-"),
+        backup,
+    ] {
+        let key = Key::from_file(&given).unwrap();
+        check(image(made.iso()), Some(&key), &t).unwrap();
+        assert_eq!(format!("{key:?}"), "Key(not shown)");
+    }
+    for bad in [&[][..], &[0; 15], &[0; 1023], &[b'g'; 32], &[b'0'; 33]] {
         has(
             Key::from_file(bad).unwrap_err().to_string(),
-            &["16 bytes, or 32 hex digits"],
+            &["32 characters", "keys.bin"],
         );
     }
 }

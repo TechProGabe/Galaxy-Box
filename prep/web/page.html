@@ -45,18 +45,19 @@
     </p>
   </div>
   <p>It has to be the <strong>USA version</strong> of Super Mario Galaxy, from your own disc. An <strong>.rvz</strong> file is the
-    easiest: it needs nothing else.</p>
-  <details id="convert">
+    easiest: it needs nothing else. An .iso or .wbfs needs your own Wii's common key.</p>
+  <details>
     <summary>I have an .iso or .wbfs file</summary>
-    <p>Turn it into an .rvz first, with Dolphin. That is free, and takes a few minutes:</p>
-    <ol>
+    <p>Drop it above like any other. It is encrypted, so this page then asks for your own Wii's common key. You can paste it or choose a
+      key file.</p>
+    <p><strong>No key?</strong> Then turn your file into an .rvz with Dolphin. That is free, and takes a few minutes:</p>
+    <ol id="dolphin">
       <li>Get Dolphin from <strong>dolphin-emu.org</strong> and open it.</li>
       <li>Drag your file's folder into Dolphin's window, or add it under Config, Paths. The game appears in the list.</li>
       <li>Right-click the game and choose <strong>Convert File</strong>.</li>
       <li>Set the format to <strong>RVZ</strong>, leave the rest as it is, and press Convert.</li>
       <li>Drop the new file here.</li>
     </ol>
-    <p>If you have your own console's key file, you don't need Dolphin: drop in your file and the key file together.</p>
   </details>
   <details>
     <summary>I have a folder with the disc's files</summary>
@@ -139,9 +140,23 @@
   <h2 id="problem-title" tabindex="-1">That can't be used</h2>
   <p id="problem-text" class="alert" role="alert"></p>
   <p id="problem-next"></p>
-  <div id="problem-convert"></div>
+  <div id="give-key" hidden>
+    <p class="tip"><strong>Do you have an .rvz file of the game?</strong> Then skip this: drop it here instead. It needs no key.</p>
+    <label id="key-label" for="key-text">Paste your own Wii's common key here</label>
+    <p class="buttons">
+      <input type="text" id="key-text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32 characters: 0 to 9, A to F">
+      <button type="button" id="use-key">Use this key</button>
+      <button type="button" id="add-key" class="quiet">Choose a key file</button>
+    </p>
+    <p id="key-problem" class="alert" role="alert"></p>
+    <p>A key file is often called common-key.bin, or keys.bin in a backup of your console. The key is used once, on this computer, and not kept. Galaxy-Box has no keys in it and can't give you one.</p>
+    <details>
+      <summary>I don't have a key</summary>
+      <p>Then turn your file into an .rvz with Dolphin. That is free, and takes a few minutes:</p>
+      <ol id="dolphin-again"></ol>
+    </details>
+  </div>
   <p class="buttons">
-    <button type="button" id="add-key">Choose your key file</button>
     <button type="button" id="another">Choose another file</button>
     <button type="button" id="again" class="quiet">Try again</button>
   </p>

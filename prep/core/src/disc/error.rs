@@ -116,15 +116,18 @@ impl fmt::Display for DiscError {
             ),
             Self::NeedsKey(format) => write!(
                 f,
-                "This {format} file is encrypted, and no key file was given. {CONVERT} Or add your own console's key file."
+                "This {format} file is encrypted, and no key was given. Add your own Wii's common key, or do without one: {}{}",
+                CONVERT[..1].to_ascii_lowercase(),
+                &CONVERT[1..]
             ),
             Self::BadKeyFile => write!(
                 f,
-                "The key file isn't usable. It must hold one key and nothing else: 16 bytes, or 32 hex digits as text."
+                "That isn't a key. A key is 32 characters, each from 0 to 9 or A to F. A key file holds those or the 16 bytes they stand for, \
+                 or it is the keys.bin of your own console's backup."
             ),
             Self::WrongKey => write!(
                 f,
-                "The key file doesn't open this disc. Use the right key file, or do without one: {}{}",
+                "That key doesn't open this disc. Use the right one, or do without one: {}{}",
                 CONVERT[..1].to_ascii_lowercase(),
                 &CONVERT[1..]
             ),

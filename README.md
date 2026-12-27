@@ -65,7 +65,7 @@ Nothing from Nintendo comes with this, so please don't ask me for the game.
 
 `gxprep` checks your dump and turns it into files that the Xbox can load. It runs on your computer and uploads nothing.
 
-The easiest dump is an `.rvz` made with [Dolphin](https://dolphin-emu.org). For an `.iso` or `.wbfs` you also need your own console's key file: add `--key FILE`.
+The easiest dump is an `.rvz` made with [Dolphin](https://dolphin-emu.org). For an `.iso` or `.wbfs` you also need your own Wii's common key: add `--key FILE`.
 
 With [Rust](https://rustup.rs) 1.85 or newer installed:
 

@@ -181,7 +181,7 @@ function finish({ files, root, folder, name, count, skipped }, forImage) {
   show("done");
 }
 
-const TITLES = { check: "This file can't be used", build: "Your files couldn't be made", key: "One more step for this file", pick: "That can't be used" };
+const TITLES = { check: "This file can't be used", build: "Your files couldn't be made", key: "This file needs a key", pick: "That can't be used" };
 
 function fail({ message, key, bug, saving }, during) {
   job?.stop();
@@ -189,18 +189,16 @@ function fail({ message, key, bug, saving }, during) {
   isKeyWanted = !!key;
   $("problem-title").textContent = TITLES[key ? "key" : during];
   $("problem-text").textContent = message;
-  // The same steps as on the first page, where the player needs them.
-  $("problem-convert").replaceChildren(...(key ? [...$("convert").children].slice(1).map((e) => e.cloneNode(true)) : []));
+  $("give-key").hidden = !key;
+  $("key-text").value = $("key-problem").textContent = "";
   // Messages about the dump already say what to do next.
   $("problem-next").textContent = bug
     ? "Your disc is most likely fine: this is a fault in the tool. Look for a newer Galaxy-Box, or report the message above."
     : saving
       ? "Nothing was left behind."
       : "";
-  $("add-key").hidden = !key;
-  $("add-key").classList.toggle("quiet", !!key);
   $("again").hidden = !!key || !dump;
-  $("another").classList.toggle("quiet", !key && !!dump);
+  $("another").classList.toggle("quiet", !!key || !!dump);
   show("problem", during === "build" ? 2 : during === "pick" ? 0 : 1);
 }
 
@@ -210,6 +208,23 @@ function choose(found) {
   } else {
     dump = found;
   }
+  check();
+}
+
+// A pasted key goes the same way as one from a file.
+function useKey() {
+  const text = $("key-text").value;
+  // The same as Key::from_file() in the core, so that a slip of the mouse is answered at once and the text stays to be corrected.
+  const digits = text.split(/[\s,;:\-\ufeff]+/).map((piece) => piece.replace(/^0x/i, "")).join("");
+  if (!/^[0-9a-f]{32}$/i.test(digits)) {
+    const strange = /[^0-9a-f]/i.test(digits);
+    $("key-problem").textContent = !digits ? "Paste the key into the field first."
+      : strange ? "That isn't a key: it has other characters in it than 0 to 9 and A to F."
+        : `That isn't a whole key: it has ${digits.length} characters instead of 32.`;
+    return;
+  }
+  dump = { ...dump, key: new Blob([digits]) };
+  $("key-text").value = "";
   check();
 }
 
@@ -243,6 +258,9 @@ function start() {
   $("pick-file").onclick = () => $("file").click();
   $("pick-folder").onclick = () => $("folder").click();
   $("add-key").onclick = () => $("key").click();
+  $("dolphin-again").append(...[...$("dolphin").children].map((step) => step.cloneNode(true)));
+  $("use-key").onclick = useKey;
+  $("key-text").onkeydown = (e) => e.key === "Enter" && useKey();
   $("file").onchange = $("folder").onchange = (e) => e.target.files.length && chosen((async () => fromInput(e.target))());
   $("key").onchange = (e) => {
     const [key] = e.target.files;

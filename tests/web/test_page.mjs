@@ -11,7 +11,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
@@ -398,16 +398,44 @@ onPage("a wrong disc is named before a key is asked for", { path: () => GXB_PAGE
   assert.match(await problem(page), /^This is the European version/);
 });
 
-onPage("an encrypted dump asks for the player's key", {}, async (page) => {
+onPage("an encrypted dump asks for the player's key: from a file", {}, async (page) => {
   await page.locator("#file").setInputFiles(disc("disc.iso"));
-  await heading(page, "One more step for this file");
-  assert.equal(await page.locator("#problem-convert li").count(), 5); // how to do without one
-  assert.match(await problem(page), /^This ISO file is encrypted, and no key file was given\. .* Or add your own console's key file\.$/);
+  await heading(page, "This file needs a key");
+  await page.getByText("Do you have an .rvz file of the game?").waitFor();
+  assert.equal(await page.locator("#dolphin-again li").count(), 5); // how to do without one
+  assert.match(await problem(page), /^This ISO file is encrypted, and no key was given\. Add your own Wii's common key, or do without one: open it in Dolphin/);
   await page.locator("#key").setInputFiles(disc("wrong.key"));
-  await page.getByText("The key file doesn't open this disc.").waitFor();
+  await page.getByText("That key doesn't open this disc.").waitFor();
   await page.locator("#key").setInputFiles(disc("dol.sha1"));
-  await page.getByText("The key file isn't usable.").waitFor();
+  await page.getByText("That isn't a key. A key is 32 characters").waitFor();
   await page.locator("#key").setInputFiles(disc("test.key"));
+  await good(page);
+});
+
+onPage("an encrypted dump asks for the player's key: pasted", {}, async (page) => {
+  const field = page.getByLabel("Paste your own Wii's common key here");
+  const use = page.getByRole("button", { name: "Use this key" });
+  const key = readFileSync(disc("test.key"));
+  const hex = key.length === 16 ? key.toString("hex") : key.toString("latin1").trim();
+  await page.locator("#file").setInputFiles(disc("disc.iso"));
+  await heading(page, "This file needs a key");
+  for (const [text, answer] of [
+    ["", "Paste the key into the field first."],
+    [hex.slice(1), "it has 31 characters instead of 32"],
+    [`key=${hex}`, "it has other characters in it"],
+  ]) {
+    await field.fill(text);
+    await use.click();
+    await page.getByText(answer).waitFor();
+    assert.equal(await field.inputValue(), text);
+  }
+  await field.fill("00".repeat(16));
+  await use.click();
+  await page.getByText("That key doesn't open this disc.").waitFor();
+  assert.equal(await field.inputValue(), "");
+  // As people copy it: in groups, in capitals, with a line end.
+  await field.fill(` ${hex.toUpperCase().match(/../g).join(" ")} `);
+  await field.press("Enter");
   await good(page);
 });
 
@@ -483,7 +511,8 @@ onPage("the page's own policy stops every request, also from a worker", { path: 
 
 // Real drops, made by the browser itself from paths on this computer.
 async function drop(page, paths) {
-  const { x, y, width, height } = await page.locator("#drop").boundingBox();
+  // The whole page takes files, also when the frame for them isn't on it.
+  const { x, y, width, height } = await page.locator("#drop").boundingBox() ?? await page.locator("main").boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const data = { items: [], files: paths, dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "drop"]) {
@@ -494,6 +523,32 @@ async function drop(page, paths) {
 onPage("dropping an image with its key", {}, async (page) => {
   await drop(page, [disc("disc.iso"), disc("test.key")]);
   await good(page);
+});
+
+onPage("dropping a file that needs no key, where a key is asked for", {}, async (page) => {
+  await page.locator("#file").setInputFiles(disc("disc.iso"));
+  await heading(page, "This file needs a key");
+  await drop(page, [disc("disc.rvz")]);
+  await good(page);
+});
+
+onPage("dropping the keys.bin of a console's backup", {}, async (page) => {
+  const key = readFileSync(disc("test.key"));
+  const backup = Buffer.alloc(1024, 7);
+  (key.length === 16 ? key : Buffer.from(key.toString("latin1").trim(), "hex")).copy(backup, 0x114);
+  const path = join(mkdtempSync(join(tmpdir(), "gxb-key-")), "keys.bin");
+  try {
+    writeFileSync(path, backup);
+    await drop(page, [disc("disc.iso"), path]); // together
+    await good(page);
+    await page.reload();
+    await page.locator("#file").setInputFiles(disc("disc.iso"));
+    await heading(page, "This file needs a key");
+    await drop(page, [path]); // afterwards
+    await good(page);
+  } finally {
+    rmSync(dirname(path), { recursive: true });
+  }
 });
 
 onPage("dropping a folder", {}, async (page) => {
@@ -752,7 +807,7 @@ for (const [look, options] of Object.entries({
     for (const line of await page.locator("#choose summary").all()) await line.click();
     await inspect("choose-open");
     await page.locator("#file").setInputFiles(disc("short.iso"));
-    await page.getByText("no key file was given").waitFor();
+    await page.getByText("no key was given").waitFor();
     await inspect("key");
     await page.locator("#key").setInputFiles(disc("test.key"));
     await page.getByText("cut short").waitFor();

@@ -5,8 +5,9 @@ Super Mario Galaxy on the original Xbox. An unofficial fan project, not made or 
 WHAT YOU NEED
 
 - An Xbox that runs homebrew. 64 MB, as it was sold, is enough.
-- Your own disc of the game, USA version (RMGE01, on the disc as RVL-RMGE-USA), dumped to your computer as an .rvz file. If you have an
-  .iso or a .wbfs, Dolphin turns it into one; the page shows how. Nobody here can give you a game.
+- Your own disc of the game, USA version (RMGE01, on the disc as RVL-RMGE-USA), dumped to your computer. An .rvz file needs nothing
+  else. For an .iso or a .wbfs, the page asks for your own Wii's common key; without one, Dolphin turns your file into an .rvz, and the page
+  shows how. Nobody here can give you a game or a key.
 - A computer with Chrome or Edge, and 4 GB free on it. Safari and Firefox work too, with 11 GB free.
 - 4 GB free on the Xbox.
 
@@ -16,7 +17,7 @@ There are no game files in this package.
 HOW TO DO IT
 
 1. Open "Galaxy-Box Prep.html" with a double click. Nothing gets installed, it works without internet, and it sends nothing anywhere.
-2. Drop your .rvz file on it. It checks the whole disc.
+2. Drop your file on it. It checks the whole disc.
 3. Press the button and say where to save. A few minutes later there is a folder "Galaxy-Box" with everything in it.
    (In Safari and Firefox you save one ZIP file. A double click makes the folder of it.)
 4. Copy that whole folder to the Xbox with an FTP program, to where your dashboard looks for games or apps, for example E:\Apps.

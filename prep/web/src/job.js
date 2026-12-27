@@ -69,7 +69,7 @@ class Job {
         // Far more than a key, so that a wrong file is refused instead of cut to fit.
         keyBytes = new Uint8Array(await key.slice(0, 4096).arrayBuffer());
       } catch {
-        throw { message: "Your computer couldn't read the key file. Choose it again.", key: true };
+        throw { message: "Your computer couldn't read the key file. Choose it again, or paste the key.", key: true };
       }
     }
     return this.run({ do: "check", module, chosen, copied, paths, key: keyBytes, testDol }, "checked");

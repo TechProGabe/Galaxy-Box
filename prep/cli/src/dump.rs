@@ -255,7 +255,7 @@ mod tests {
     fn key_files() {
         let root = extracted("key");
         let path = root.join("k");
-        fs::write(&path, [0; 1024]).unwrap();
+        fs::write(&path, [0; 1023]).unwrap();
         let options = Options {
             input: root.clone(),
             key: Some(path),

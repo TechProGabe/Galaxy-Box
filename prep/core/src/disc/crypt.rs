@@ -36,19 +36,32 @@ impl std::fmt::Debug for Key {
 }
 
 impl Key {
-    /// Reads a key file: 16 bytes, or 32 hex digits as text.
+    /// Reads what the player gave: 16 bytes; 32 hex digits as text, however they are grouped; or the `keys.bin` that BootMii puts beside a
+    /// backup of the player's own console.
     pub fn from_file(contents: &[u8]) -> Result<Self, DiscError> {
+        // 256 bytes about the console, then a copy of its one-time memory: 20 bytes of a hash, and the key.
+        const BACKUP_SIZE: usize = 0x400;
+        const BACKUP_KEY: usize = 0x100 + 20;
+        if contents.len() == BACKUP_SIZE {
+            return Self::from_file(&contents[BACKUP_KEY..][..16]);
+        }
         if let Ok(raw) = contents.try_into() {
             return Ok(Key(raw));
         }
-        let text = contents.trim_ascii();
-        let mut key = [0; 16];
-        if text.len() != 32 {
+        let text = std::str::from_utf8(contents).map_err(|_| DiscError::BadKeyFile)?;
+        let digits: Vec<u8> = text
+            .split(|c: char| c.is_whitespace() || ",;:-\u{feff}".contains(c))
+            .map(|piece| piece.trim_start_matches("0x").trim_start_matches("0X"))
+            .flat_map(str::chars)
+            .map(|c| c.to_digit(16).map(|d| d as u8))
+            .collect::<Option<_>>()
+            .ok_or(DiscError::BadKeyFile)?;
+        if digits.len() != 32 {
             return Err(DiscError::BadKeyFile);
         }
-        for (k, pair) in key.iter_mut().zip(text.chunks_exact(2)) {
-            let digit = |b: u8| (b as char).to_digit(16).ok_or(DiscError::BadKeyFile);
-            *k = (digit(pair[0])? << 4 | digit(pair[1])?) as u8;
+        let mut key = [0; 16];
+        for (k, pair) in key.iter_mut().zip(digits.chunks_exact(2)) {
+            *k = pair[0] << 4 | pair[1];
         }
         Ok(Key(key))
     }
