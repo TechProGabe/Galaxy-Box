@@ -45,7 +45,8 @@ import measure  # noqa: E402
 import play  # noqa: E402
 
 FORMAT = 1  # of result.json, as in measure.py
-# Where a player's way begins, by seed: the observatory and its domes, at each point of the story that the port can start
+# Where a player's way begins, by seed: the observatory and its domes, at each point of the story that the port can start: those in
+# SequenceUtil.cpp, requestChangeStageInGameWithSyncGameData()
 STARTS = ("AstroGalaxy:1", "AstroDome:1", "AstroGalaxy:2", "AstroDome:2", "AstroDome:3", "AstroGalaxy:3", "AstroDome:4", "AstroGalaxy:5", "AstroDome:5", "AstroDome:6")
 EVERY = 60          # pictures of the console: one is looked at in each second or two
 SAME, BLACK = 15, 8  # seconds of the console's time
@@ -161,7 +162,7 @@ def findings(result, watch):
 
 def way_of(log):
     """The stages and menus in the order of play."""
-    menus = {6: "stars", 7: "pause", 8: "question", 11: "map", 16: "galaxies", 17: "galaxies", 2: "saving"}
+    menus = {6: "stars", 7: "pause", 8: "question", 9: "book", 11: "scene", 16: "galaxies", 17: "galaxies", 2: "saving"}
     out = []
     for line in log:
         m = re.match(r"\[roam\] step \d+: (?:now in (\S+)|menu (\d+)|a (miss)|(set down))", line)
@@ -178,7 +179,7 @@ def way_of(log):
 
 class Runner(measure.Runner):
     def __init__(self, options, exe):
-        options.player = ["roam", str(options.seconds), str(options.warps), *options.line]
+        options.player = ["roam", str(options.seconds), str(options.still), str(options.warps), *options.line]
         super().__init__(options, exe)
         self.key["format"] = [measure.FORMAT, FORMAT]
         options.player = []
@@ -188,7 +189,7 @@ class Runner(measure.Runner):
             raise KeyboardInterrupt
         o = self.options
         result = play.play(self.exe, o.build, o.pack, until, every, piece.script, image,
-                           ["heaps=1", "held=0", "mute=1", f"patience={o.seconds + 60}", f"wall={o.minutes * 60}", f"threads={max(1, 8 // o.jobs)}", *more])
+                           ["heaps=1", "held=0", "mute=1", f"patience={o.still}", f"wall={o.minutes * 60}", f"threads={max(1, 8 // o.jobs)}", *more])
         if result.broken == -signal.SIGINT:
             self.stopped = True
             raise KeyboardInterrupt
@@ -221,8 +222,13 @@ class Runner(measure.Runner):
                  *(f"  {place}: {words}" for place, words, _ in found or [("-", "nothing", "")]), ""]
         if ending.kind != "plays":
             lines += [result.failed, ""]
-        lines += ["heaps, at the end:", *measure.heap_table(result, False), "", "asked of heaps that outlive the scenes, after the start:",
-                  *(f"  {size:>9,} bytes in {times} times, {heap}: {functions}" for heap, size, times, functions in result.late), "", "the last lines of the log:", *("  " + line for line in result.log[-25:])]
+        asked = {}
+        for heap, size, times, _ in result.late:
+            before = asked.get(heap, (0, 0))
+            asked[heap] = before[0] + size, before[1] + times
+        lines += ["heaps, at the end:", *measure.heap_table(result, False), "", "asked in all of heaps that outlive the scenes, after the start:",
+                  *(f"  {size:>9,} bytes in {times} times, {heap}" for heap, (size, times) in sorted(asked.items())),
+                  "", "the last lines of the log:", *("  " + line for line in result.log[-25:])]
         (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
         (out / "boot.log").write_text("\n".join(result.log + ([result.failed] if result.failed else [])) + "\n", encoding="utf-8", newline="\n")
         if not result.broken:
@@ -320,10 +326,11 @@ def main():
     parser.add_argument("--last", type=float, default=10, metavar="S", help="with --repeat: how many seconds of pictures")
     parser.add_argument("--every", type=int, default=10, metavar="N", help="with --repeat: one in N pictures")
     parser.add_argument("--minutes", type=int, default=30, help="of this computer's time, the most for one piece")
+    parser.add_argument("--still", type=int, default=60, metavar="S", help="of the console's time without a word of the game, after which it hangs")
     parser.add_argument("--line", action="append", default=[], help=argparse.SUPPRESS)  # one more line of the script, for tests
     options = parser.parse_args()
     options.out = play.outside(options.out)
-    options.patience = options.seconds + 60
+    options.patience = 60  # of the run that asks for the stages
     options.more_room = options.second = False
     if options.pack.is_dir():
         options.pack = options.pack / "GALAXY.GXP"

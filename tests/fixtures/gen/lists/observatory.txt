@@ -5,7 +5,7 @@
 scene 4
 archives StageData/AstroGalaxy AstroGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
-    | 1 Test 0 - - 0 0 0
+    | {1,2,3,4,5} Test 0 - - 0 0 0
   table ZoneList.bcsv ZoneName:s
     | AstroGalaxy
 archives StageData AstroGalaxy

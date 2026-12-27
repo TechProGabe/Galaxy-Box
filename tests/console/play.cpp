@@ -51,6 +51,7 @@
 //   near PATH, byte N      when it failed: a file that the running thread has the address of. At most three
 //   stage STARS NAME       every stage that the pack's tables have
 //   late BYTES TIMES HEAP FUNCTION < FUNCTION...    asked of a heap that outlives the scenes, after the start; the innermost function first
+//                                                    (HEAP/inner: of a heap that lies in it)
 //   pool SCENE size= peak= count= full_size= full_peak= name=WORDS    all of a kind together, how many there are, and the fullest of them
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
@@ -196,6 +197,8 @@ int main(int argc, char** argv) {
         if (!*name || std::any_of(std::begin(kPoints), std::end(kPoints), [&](const auto& p) { return !strcmp(p.name, name); })) return true;
         for (int i = 0; i < script.count; ++i) {
             if (script.lines[i].what == pad_script::Line::STAGE && (!strcmp(name, "stage") || !strcmp(name, script.lines[i].stage))) return plays;
+            // The game that plays by itself (src/port/roam.cpp) may get to any. Give such a run patience=
+            if (script.lines[i].what == pad_script::Line::ROAM && strstr(name, "Galaxy")) return plays;
         }
         // Of the list of stages (src/port/stage_list.cpp): the times it opened, and the stages that came from it
         for (const char* again : {"list", "visit"}) {
@@ -266,6 +269,7 @@ int main(int argc, char** argv) {
     k.logged = [&](const std::string& line) {
         if (!line.compare(0, 15, "[script] place ")) point(line.substr(15));
         if (!line.compare(0, 26, "[script] there is no stage")) no_stage = line.substr(9);
+        if (!line.compare(0, 7, "[roam] ")) last_point = seconds();  // it reports every 10 seconds as long as the game goes on
         if (plays || line.compare(0, 9, "[stages] ")) return;
         // Without a script the program tells no places
         if (line.find(" the list is open") != std::string::npos) point("list" + std::to_string(++lists));

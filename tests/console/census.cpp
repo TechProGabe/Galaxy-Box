@@ -188,7 +188,9 @@ void Census::took(const Asked& asked, u32 at) {
     }
     const Heap* const of = shrunk_ ? around(at) : nullptr;
     if (!of || !of->id.compare(0, 6, "scene.")) return;
-    Late& late = late_[{of->id, asked.chain}];
+    // A heap within it has its memory already, and gives back what it lends
+    const bool direct = heaps_.count(asked.heap);
+    Late& late = late_[{direct ? of->id : of->id + "/inner", asked.chain}];
     late.bytes += asked.bytes, ++late.blocks;
 }
 

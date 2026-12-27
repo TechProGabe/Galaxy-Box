@@ -308,7 +308,7 @@ archives LayoutData GalaxyDetail
   layout $ panes=GalaxyDetail texts=ShaCoinNum
   move Appear Wait End
 archives LayoutData ResultWindow
-  layout $ pictures=PicResult texts=Result
+  layout $ panes=TotalStar,BestScore,TotalPiece,Coin pictures=PicResult texts=Result,ShaStarNum,ShaTPieceLNum,ShaTPieceRNum,ShaCoinNum
   move Appear Line Flash End
 archives LayoutData MapGalaxyIcon
   layout $ pictures=GalaxyIcon
@@ -534,6 +534,8 @@ archives ParticleData Effect
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioStar {ClearStarLight,Light,Select} - - - PowerStarLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | GetStar GetStar - - - PowerStarLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | ResultWindow {ResultStarCounter,ResultPieceCounter} - - - PowerStarLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | GCapture {LightGrow,Light,LightBreak,LightSplash,RibbonPoint,RibbonBreak} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | GCaptureTarget {Target,TargetLight,Touch,TouchAble,Active,Wait} - - - StarPieceLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | StarDust Charge - - - Charge - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
