@@ -23,6 +23,9 @@ constexpr uint32_t kPiece = 480;  // words that Direct3D is asked room for at on
 // loading is over, what is left of it moves up
 constexpr float kClosed = 3.0f, kFades = 0.3f, kBreaks = 2.0f, kDive = 1.6f;
 // Then the whole screen is up for `kLeast` before the dive, and the cube opens after kClosedLeast at the earliest
+// From one picture to the next, what moves goes on by this many of the display's pictures at most. Opening the sound takes most of a second,
+// and what should have moved meanwhile would jump
+constexpr uint32_t kPause = 10;
 constexpr float kLeast = 2.0f, kClosedLeast = 1.0f, kBreaksFast = 0.8f;
 // Of the dive. What is left is dim, and stays on the screen until the game's first picture: black would only make its own black longer
 constexpr float kLast = 0.93f;
@@ -66,6 +69,8 @@ void draw() {
     if (!s.pictures) s.surface.pitch = video::begin().pitch;
     const uint64_t from = gxb_time_ns();
     if (!s.pictures) s.start = from, s.first = gxb_video_blanks();
+    const float passed = now() - s.before;  // for the sound, which doesn't wait
+    if (const uint32_t stood = s.pictures ? gxb_video_blanks() - s.blank : 0; stood > kPause) s.first += stood - kPause;
     const float time = now(), step = time - s.before;
     s.before = time;
     Look& l = s.look;
@@ -96,7 +101,7 @@ void draw() {
     ++s.pictures;
     s.cpu += took;
     if (took > s.most) s.most = took;
-    music::work(step);  // the picture is on its way, so this may take a little
+    music::work(passed);  // the picture is on its way, so this may take a little
 }
 
 void draw_next() {

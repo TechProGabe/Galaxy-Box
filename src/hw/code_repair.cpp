@@ -90,12 +90,13 @@ namespace {
 
 constexpr uint32_t kBase = 0x10000;   // where every XBE is loaded, header first
 constexpr uint32_t kKernel = 0x80000000u;
+constexpr uint32_t kInMemory = 2;     // a section's flag: loaded with the program, and stays
 
 // Places in the XBE header and in a section's entry.
 enum : uint32_t {
     kImageBase = 0x104, kHeaderSize = 0x108, kImageSize = 0x10C, kMadeAt = 0x114, kSectionCount = 0x11C, kSections = 0x120,
     kExeMadeAt = 0x150, kHeaderEnd = 0x178,
-    kEntrySize = 56, kAddress = 4, kFileAt = 12, kFileSize = 16, kName = 20, kHash = 36, kHashSize = 20,
+    kEntrySize = 56, kFlags = 0, kAddress = 4, kFileAt = 12, kFileSize = 16, kName = 20, kHash = 36, kHashSize = 20,
 };
 
 uint32_t word(const uint8_t* at) {
@@ -107,6 +108,7 @@ uint32_t word(const uint8_t* at) {
 struct Section {
     char name[9];
     uint32_t address, file_at, size;
+    bool in_memory;
 };
 
 // The same build: same sizes and times, and the same hash for every section.
@@ -127,7 +129,7 @@ bool same_build(const uint8_t* file, const uint8_t* memory, uint32_t header) {
 
 Section section(uint32_t index, uint32_t header) {
     const uint8_t* entry = hw_memory(word(hw_memory(kBase + kSections)) + index * kEntrySize);
-    Section s = {{}, word(entry + kAddress), word(entry + kFileAt), word(entry + kFileSize)};
+    Section s = {{}, word(entry + kAddress), word(entry + kFileAt), word(entry + kFileSize), (word(entry + kFlags) & kInMemory) != 0};
     uint32_t name = word(entry + kName);
     for (uint32_t i = 0; i < 8 && name + i - kBase < header; ++i) {
         s.name[i] = static_cast<char>(*hw_memory(name + i));
@@ -246,6 +248,7 @@ int check_sections(uint32_t header, Work* work, GxbLog log) {
     const uint32_t sections = word(hw_memory(kBase + kSectionCount));
     for (uint32_t i = 0; i < sections; ++i) {
         const Section s = section(i, header);
+        if (!s.in_memory) continue;  // the picture for the dashboard: reading there is a crash
         // .text is all code. Names that start otherwise are RXDK's libraries (D3D, XPP, DSOUND): code and variables.
         const bool text = !strcmp(s.name, ".text");
         if (!text && (s.name[0] == '.' || !s.name[0])) continue;

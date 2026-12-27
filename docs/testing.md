@@ -326,7 +326,7 @@ by looking on the stack for addresses that come right after a call instruction, 
 
 **In code** (`include/gxb/`):
 
-- `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()` each line is on the disk when it returns; after
+- `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()`, which comes just before the loading screen, each line is on the disk when it returns; after
   that a low-priority thread writes it within 50 ms. It has the highest priority while it writes, because it holds locks of the file system
   then: with a game thread that spins, nobody else could write any more, not even the watchdog. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
 - `gxb_log_fact()` for lines that every report should repeat: pack version, CPU speed, video mode. `GXB_LOG_ONCE("stub: DVDOpen")` for stubs.

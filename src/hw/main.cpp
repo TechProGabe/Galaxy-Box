@@ -324,7 +324,13 @@ static void run(void*) {
         gxb_float_mode_set();
     }
 
-    splash = GXB_START_GAME && !GXB_GFX_TEST && !GXB_SOUND_TEST && !GXB_CACHE_TEST && 
+    constexpr bool plays = GXB_START_GAME && !GXB_GFX_TEST && !GXB_SOUND_TEST && !GXB_CACHE_TEST;
+    if (plays) {
+        // From here on something moves on the screen, and a line that waits for the disk holds it up: 3 ms on some days, 50 ms on others
+        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
+        gxb_log_start_writer();
+    }
+    splash = plays &&
              // What the first screen shows step by step is in the log. On this one is only what the player should know
              gxb::splash::open(gxb_video()->wide, !logging                ? "NO LOG FILE: DISK NOT WRITABLE"
                                                   : gxb_settings_problems() ? "SETTINGS REPAIRED, SEE THE LOG" : nullptr);
@@ -354,8 +360,7 @@ static void run(void*) {
     gxb_log("boot steps done");
     if (GXB_START_GAME) {
         // Not in normal builds: most of the SDK is still stubs (src/sdk/stubs.cpp). See CMakeLists.txt.
-        // Lines go on waiting for the disk, so the last one before a freeze is there. 60 seconds after this without a picture
-        // the watchdog writes down where every thread is.
+        // 60 seconds after this without a picture the watchdog writes down where every thread is.
         gxb_log("starting the game");
         // Asked here and not when the game's sound begins, because from its first picture on the screen is the game's.
         const bool sound = gxbAudioStart();

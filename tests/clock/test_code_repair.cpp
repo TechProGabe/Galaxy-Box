@@ -51,6 +51,7 @@ void load() {
     uint32_t table = word(&file[kSections]) - kBase;
     for (uint32_t i = 0; i < word(&file[kSectionCount]); ++i) {
         const uint8_t* entry = &file[table + i * kEntrySize];
+        if (!(word(entry + kFlags) & kInMemory)) continue;  // the picture for the dashboard
         memcpy(hw_memory(word(entry + kAddress)), &file[word(entry + kFileAt)], word(entry + kFileSize));
         put(memory, table + i * kEntrySize + 24, 1);  // how often it is in use
     }
@@ -59,23 +60,25 @@ void load() {
     log_text.clear();
 }
 
-constexpr uint32_t kText = 0x11000, kTextSize = 0x25000, kD3d = 0x40000, kD3dSize = 0x3000, kData = 0x50000;
+constexpr uint32_t kText = 0x11000, kTextSize = 0x25000, kD3d = 0x40000, kD3dSize = 0x3000, kData = 0x50000, kPicture = 0x70000;
 
 void make_program() {
     file.assign(0x40000, 0);
     const struct {
         const char* name;
-        uint32_t address, at, size;
-    } sections[] = {{".text", kText, 0x1000, kTextSize}, {"D3D", kD3d, 0x30000, kD3dSize}, {".data", kData, 0x38000, 0x1000}};
+        uint32_t address, at, size, flags;
+    } sections[] = {{".text", kText, 0x1000, kTextSize, 6}, {"D3D", kD3d, 0x30000, kD3dSize, 7}, {".data", kData, 0x38000, 0x1000, 7},
+                  {"$$XTIMAGE", kPicture, 0x39000, 0x2800, 8}};  // not in memory: hw_memory() throws there
     put(file, kImageBase, kBase);
     put(file, kHeaderSize, 0x400);
     put(file, kImageSize, 0x50000);
     put(file, kMadeAt, 0x12345678);
-    put(file, kSectionCount, 3);
+    put(file, kSectionCount, 4);
     put(file, kSections, kBase + 0x200);
     uint32_t noise = 1;
-    for (uint32_t i = 0; i < 3; ++i) {
+    for (uint32_t i = 0; i < 4; ++i) {
         const uint32_t entry = 0x200 + i * kEntrySize, name = 0x300 + i * 16;
+        put(file, entry + kFlags, sections[i].flags);
         put(file, entry + kAddress, sections[i].address);
         put(file, entry + 8, sections[i].size);
         put(file, entry + kFileAt, sections[i].at);
