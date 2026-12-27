@@ -25,6 +25,7 @@ Second::Second(const uint8_t* memory) : model_(new Model) {
     Model* const m = model_.get();
     m->theirs = memory;
     m->chip.check_twice = false;
+    m->screen.sixteenths = true;
     m->chip.m.regions = {{0, m->memory.data(), kMemory}};
     m->chip.m.on_draw = [m](const rec::Nv& nv, const rec::DrawCall& d) { if (m->on) m->screen.draw(m->chip, nv, d); };
     m->chip.on_immediate = [m](chip::Chip& c) { if (m->on) m->screen.quad(c); };

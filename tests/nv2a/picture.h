@@ -26,6 +26,7 @@ enum { D0, D1, FOG, T0 };
 struct Texel { double c[4]; };
 
 struct Screen {
+    bool sixteenths = false;                          /* corners go to the nearest 1/16 of a pixel first, as in tests/console/painter.cpp */
     bool both_sides = false;                          /* a test's: nothing is culled, whatever the registers say */
     std::vector<uint8_t> color = std::vector<uint8_t>(640 * 480 * 8), depth = std::vector<uint8_t>(640 * 480 * 4);
     uint64_t pixels = 0;                       /* that a triangle covers */
@@ -412,7 +413,9 @@ struct Screen {
         }
         for (size_t i = 1; i + 1 < out.size(); i++) inside(d, out[0], out[i], out[i + 1]);
     }
-    void inside(const Draw& d, const Vertex& a, const Vertex& b, const Vertex& c) {
+    void inside(const Draw& d, Vertex a, Vertex b, Vertex c) {
+        if (sixteenths)
+            for (Vertex* v : {&a, &b, &c}) v->x = std::floor(v->x * 16 + 0.5) / 16, v->y = std::floor(v->y * 16 + 0.5) / 16;
         const double area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
         if (area == 0 || std::isnan(area)) return;
         const Nv& nv = d.nv;
