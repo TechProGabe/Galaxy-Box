@@ -35,7 +35,7 @@
 // from: no picture is sent or drawn before this second, but for what is copied. mute: no sound at the end, and none is kept, for long runs.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
-// volume: the settings' music volume, in percent. fps=1: with the FPS counter. language: the row "Language", 1 English, 2 French, 3 Spanish.
+// volume: the settings' music volume, in percent. fps=1: with the FPS counter. debug=1: with debug mode, which `hand` needs for the list of stages. language: the row "Language", 1 English, 2 French, 3 Spanish.
 // dashboard: its language as the kernel tells it, 1 English, 4 French, 5 Spanish; without it there is none.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
     unsigned judged = 0, judge_every = 1, judge_draws = 0;
     std::string poke, prof, music;
     u32 disk = 0, volume = 100;
-    bool counter = false;
+    bool counter = false, debug = false;
     int language = 0;
     u32 dashboard = 0;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
@@ -166,6 +166,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
         if (!strcmp(argv[i], "fps=1")) counter = true;
+        if (!strcmp(argv[i], "debug=1")) debug = true;
         if (!strncmp(argv[i], "language=", 9)) language = atoi(argv[i] + 9);
         if (!strncmp(argv[i], "dashboard=", 10)) dashboard = static_cast<u32>(atoi(argv[i] + 10));
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
@@ -244,6 +245,7 @@ int main(int argc, char** argv) {
     if (!music.empty() && !part(music, "LOADING.GXM")) return printf("failed there's no music at %s\n", music.c_str()), 2;
     k.music_volume = volume;
     k.counter = counter;
+    k.debug = debug;
     k.language = language;
     if (dashboard) k.settings[7] = dashboard;  // XC_LANGUAGE
     if (disk) k.bytes_per_second = disk * 1024ull;

@@ -332,7 +332,8 @@ void draw_page(Page& page, const gxb::Options& options, int first, int count, f3
     }
 
     if (here == static_cast<int>(gxb::SettingPage::kSystem)) {
-        const f32 y = kFirstY - static_cast<f32>(count) * step - 4.0f;
+        const f32 under = kFirstY - static_cast<f32>(count) * step - 4.0f, above = kHelpY + 3.25f * kLine;  // the help can have two lines
+        const f32 y = under > above ? under : above;
         for (int i = 0; i < 3; ++i) page.line(0.0f, y - static_cast<f32>(i) * kLine, 1, kSmall, kGrey, words.thanks[i]);
     }
 

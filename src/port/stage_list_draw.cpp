@@ -60,6 +60,7 @@ void stage_list_draw(uint32_t* pixels, uint32_t pitch, const StageList& list, co
         snprintf(line, sizeof line, "Needs more memory: %u KB", words.lacks_kb);
         put(s, kLeft, kWordsY + 2 * kLine, line, kColumns, kYellow);
     }
+    right(s, kWordsY + 2 * kLine, list.luigi() ? "Y Luigi" : "Y Mario", list.luigi() ? text::kGreen : text::kWhite);
     const uint32_t color = words.saves_off ? kYellow : text::kGrey;
     put(s, kLeft, kSavedY, words.saves_off ? "Saving is off" : "Starting a stage turns saving off", kColumns, color);
     put(s, kLeft, kSavedY + kLine, "until you restart the game.", kColumns, color);

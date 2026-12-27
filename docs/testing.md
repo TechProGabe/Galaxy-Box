@@ -106,7 +106,8 @@ too, with one line. `[bind] the most steps so far` shows how far real movements 
 
 #### The list of stages
 
-For trying levels on a real console. **X and Y together at the title** open it; a developer build says so there in small letters. It has every
+For trying levels on a real console. **X and Y together at the title** open it, once **Debug mode** is on: Back, then L, the second row. In `settings.ini` it is
+`debug_mode = on`. It is off by default, and then nothing at the title says that there is a list. With it on, small letters there do. A script needs no setting. It has every
 stage of the disc's own table, by name, with the disc's title and star names for the one under the cursor.
 
 | Button | does |
@@ -114,6 +115,7 @@ stage of the disc's own table, by name, with the disc's title and star names for
 | Up, Down, left stick | another stage. L and R: ten at a time |
 | Left, Right | another star |
 | A | starts the stage, as a script's `stage` line does |
+| Y | Mario or Luigi, for every stage from then on. Only in memory: the save stays as it is |
 | B | back: at first to the title as it was. After a stage, the title is loaded |
 
 - **In the stage** the controller works as in the game, with pause, the options and quitting.

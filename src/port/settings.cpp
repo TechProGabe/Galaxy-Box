@@ -72,6 +72,7 @@ const SettingInfo kTable[] = {
     {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, true, "Remote sounds", "The Remote's speaker, on the TV."},
     // First on its page, the last one: Back, then L leads to it, whatever the words around it say
     {GXB_CHOICE4("language", 0, "xbox", "english", "french", "spanish"), kSystem, true, true, "Language", "Xbox setting: the dashboard's language."},
+    {GXB_SWITCH("debug_mode", 0), kSystem, false, GXB_DEVELOPER != 0, "Debug mode", "X and Y together at the title: the list of stages."},
     {GXB_SWITCH("log_file", 1), kSystem, false, false, "Log file", "Writes boot.log."},
 };
 static_assert(sizeof kTable / sizeof kTable[0] == GXB_SETTINGS, "one line for each GxbSetting");
