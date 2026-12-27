@@ -70,7 +70,7 @@ const char* const kNever[] = {
 };
 
 constexpr int kMostSteps = 60 * 60 * 5;                 // the longest scene is far shorter. Something waits for what doesn't come
-constexpr unsigned long long kMostTime = 25000000000ull;  // ns
+constexpr unsigned long long kMostTime = 40000000000ull;  // ns
 constexpr float kLouder = 1.0f / 20;                    // a step, afterwards
 
 struct {
@@ -122,8 +122,8 @@ bool waits_for_a(const DemoDirector& demo) {
 
 void begin(const DemoDirector& demo, int how) {
     run = {how, demo._30, demo._2C, 0, gxb_time_ns()};
-    gxb_skip_run(how);
-    if (how != GXB_SKIP_FAST) return;
+    gxb_skip_run(gxb_scenes_slow ? GXB_SKIP_TALK : how);
+    if (!gxb_skip_fast()) return;
     gxb_frame_fast(1);
     loud = 0.0f;
     gxbDspQuiet(loud);
@@ -167,6 +167,8 @@ void watch(const DemoDirector* demo) {
 
 }  // namespace
 
+bool gxb_scenes_slow;
+
 extern "C" void gxb_scenes_step() {
     const DemoDirector* const demo = plays() ? MR::getSceneObj<DemoDirector>(SceneObj_DemoDirector) : nullptr;
 #if GXB_DEVELOPER
@@ -182,7 +184,7 @@ extern "C" void gxb_scenes_step() {
         // The next one with the same name, by the same actor, is the same scene going on: one part of it after the other
         if (how != run.how || demo->_30 != run.name || demo->_2C != run.starter) return end("the scene is over");
         if (taken()) return end("the scene waits for the player");
-        if (run.steps >= kMostSteps || gxb_time_ns() - run.since >= kMostTime) return end("the scene doesn't end");
+        if (run.steps >= kMostSteps || (!gxb_scenes_slow && gxb_time_ns() - run.since >= kMostTime)) return end("the scene doesn't end");
         return gxb_skip_press_a(waits_for_a(*demo));
     }
     if (how == GXB_SKIP_NOT || taken()) return;

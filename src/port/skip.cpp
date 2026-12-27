@@ -45,6 +45,7 @@ unsigned gxb_skip_pad(unsigned held) {
     const bool open = asked;
     asked = false;
     if (run) {
+        if (held & GXB_PAD_START) spent = true;  // held until the scene is over, it would open the pause menu
         a_at = press_a ? (a_at + 1) % kEveryA : 0;
         return ~0u;
     }

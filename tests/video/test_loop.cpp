@@ -296,6 +296,7 @@ public:
     ObjHolder* mObjHolder;
     Load load;
     unsigned draws, updates, calcs, since_draw, most_since_draw;
+    bool fast, last_undrawn;  // fast: how many steps a picture has isn't known before
 };
 #include "frame_loop.inc"
 
@@ -305,6 +306,7 @@ void ObjHolder::captureIfAllowForScreenPreserver() {
 }
 void GameSystem::draw() {
     ++draws;
+    check(!fast || !last_undrawn, "the last step before a picture is an undrawn one");
     since_draw = 0;
     pass(load.draw);
 }
@@ -319,7 +321,8 @@ void GameSystem::update() {
 }
 // Of the steps before a picture only the last is seen (src/port/frame_skip.cpp). A worker's work is never left out.
 void GameSystem::check_undrawn() {
-    check(gxb_frame_undrawn() == (since_draw < static_cast<unsigned>(gxb_frame_last_steps())), "step %u of %d", since_draw, gxb_frame_last_steps());
+    last_undrawn = gxb_frame_undrawn() != 0;
+    if (!fast) check(last_undrawn == (since_draw < static_cast<unsigned>(gxb_frame_last_steps())), "step %u of %d", since_draw, gxb_frame_last_steps());
     thread = &other_thread;
     check(!gxb_frame_undrawn(), "a worker leaves out work");
     thread = &main_thread;
@@ -522,6 +525,47 @@ void test_loop() {
         if (w.pictures == 0) holder.captures = 0;
         check(game.since_draw == 2 && gxb_frame_last_steps() == 2, "%u steps around a pause", game.since_draw);
     }
+
+    // A scene of the game runs fast to its end (U10): on and off between two steps. Many steps for each picture then, the last of them drawn, and
+    // both the picture and the watchdog get their turn. Afterwards all is as before, but for the one long picture
+    static unsigned hooked;
+    static const unsigned kFrom = 41, kTo = 3000;
+    gxb_frame_after_step([] {
+        ++hooked;
+        if (hooked == kFrom) game.fast = true, gxb_frame_fast(1);
+        if (hooked == kTo) gxb_frame_fast(0);
+    });
+    const Ns lengths[] = {1 * kMs, 7 * kMs, 90 * kMs};
+    for (const Ns step : lengths) {  // the last: slower than a picture's share
+        hooked = 0;
+        reset_world(ntsc);
+        w.gpu_work = 10 * kMs;
+        game = GameSystem();
+        game.mObjHolder = &holder;
+        holder.captures = 0;
+        game.load = {5 * kMs, step, 0, nullptr};
+        gxb_frame_start();
+        unsigned pictures = 0, after = 0;
+        while (after < 50) {
+            const unsigned before = game.updates;
+            const Ns from = w.now;
+            game.frameLoop();
+            if (w.pictures == 0) holder.captures = 0;
+            const unsigned steps = game.updates - before;
+            if (before >= kFrom && game.updates < kTo) {
+                ++pictures;
+                check(steps >= 2 && steps <= 60 && (steps - 2) * step <= 202 * kMs && w.now - from < 200 * kMs + 3 * step + 40 * kMs, "%u steps in %llu ns while fast", steps, w.now - from);
+            }
+            if (before >= kTo) {
+                game.fast = false;
+                ++after;
+                if (step < 10 * kMs) check(steps == 2 || (after == 1 && steps <= 4), "%u steps for picture %u after a fast scene", steps, after);
+            }
+        }
+        check(hooked == game.updates, "the hook ran %u times in %u steps", hooked, game.updates);
+        printf("  fast, a step of %2llu ms: %u steps in %u pictures\n", step / kMs, kTo - kFrom, pictures);
+    }
+    gxb_frame_after_step(nullptr);
 
     // The end of the game: the screen goes black, once, and nothing is left behind for the line to call.
     w.black_calls = 0;

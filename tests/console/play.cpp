@@ -380,7 +380,7 @@ int main(int argc, char** argv) {
         const pad_script::Pad pad = script.at(reads++, [&](const char* name) {
             const auto found = points.find(name);
             return found == points.end() ? -1 : found->second.second;
-        }, [](const char*, int) { return false; }, [] {}, [] {}, [] {});
+        }, [](const char*, int) { return false; }, [] {}, [] {}, [] {}, [] {});
         k.buttons = pad.buttons & 0xFFFF;
         for (int i = 0; i < 8; ++i) k.pressure[i] = pad.buttons >> (16 + i) & 1 ? 255 : 0;
         for (int i = 0; i < 4; ++i) k.sticks[i] = static_cast<int16_t>(pad.stick[i / 2][i % 2] * 32767);

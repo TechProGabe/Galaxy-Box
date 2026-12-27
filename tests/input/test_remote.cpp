@@ -630,6 +630,50 @@ static void skipping() {
     quiet();
 }
 
+// A scene of the game that is on its way to its end (src/port/scenes_game.cpp): the player's buttons are away, and ours turn its pages
+static void scenes() {
+    int asked = 0, hints = 0, triggers = 0, held = 0, others = 0;
+    const auto play = [&](unsigned pad, bool talk, int times) {
+        asked = hints = triggers = held = others = 0;
+        while (times--) {
+            pads[0].held = pad;
+            step();
+            asked += talk && gxb_skip_talk();
+            hints += gxb_skip_hint() >= 0;
+            triggers += MR::testCorePadTriggerA(0);
+            held += MR::testCorePadButtonA(0);
+            others += MR::testCorePadButtonB(0) || MR::testCorePadButtonPlus(0);
+        }
+    };
+    gxb::remote_hooks.taken = gxb_skip_pad;
+    gxb::remote_hooks.given = gxb_skip_given;
+    quiet();
+    // Who reads turns the pages with A, and isn't told of Start. Any other button does tell
+    play(GXB_PAD_A, true, 30); CHECK(!hints && triggers == 1 && held == 30);
+    play(GXB_PAD_A | GXB_PAD_B, true, 30); CHECK(hints == 30);
+    play(0, true, 200);
+    play(GXB_PAD_START, true, 60); CHECK(asked == 1 && !others);
+    // On its way: whatever the player does, the game sees only our A, and that only where it waits for one
+    const int ways[] = {GXB_SKIP_TALK, GXB_SKIP_FAST};
+    for (const int how : ways) {
+        gxb_skip_run(how);
+        CHECK(gxb_skip_fast() == (how == GXB_SKIP_FAST));
+        play(GXB_PAD_A | GXB_PAD_B | GXB_PAD_START, false, 100); CHECK(!triggers && !held && !others && hints == 100);
+        gxb_skip_press_a(1);
+        play(GXB_PAD_A | GXB_PAD_B, false, 160); CHECK(triggers == 10 && held >= 130 && held <= 140 && !others);
+        gxb_skip_press_a(0);
+        play(GXB_PAD_A, false, 40); CHECK(!triggers && !held);
+    }
+    // Over: what is still held then is the player's again, but for Start
+    play(GXB_PAD_START, false, 10);
+    gxb_skip_run(GXB_SKIP_NOT);
+    play(GXB_PAD_START, false, 30); CHECK(!others && !hints);
+    play(GXB_PAD_B, false, 10); CHECK(others == 10);
+    gxb::remote_hooks.taken = nullptr;
+    gxb::remote_hooks.given = nullptr;
+    quiet();
+}
+
 int main() {
     GameSystem* system = static_cast<GameSystem*>(calloc(1, sizeof(GameSystem)));
     system->mObjHolder = static_cast<GameSystemObjHolder*>(calloc(1, sizeof(GameSystemObjHolder)));
@@ -645,6 +689,7 @@ int main() {
     spins();
     pausing();
     skipping();
+    scenes();
     pointer();
     menu_stick();
     rumble();

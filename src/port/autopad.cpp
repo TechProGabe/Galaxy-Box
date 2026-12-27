@@ -19,6 +19,7 @@
 #include "gxb/log.h"
 #include "gxb/pad_script.h"
 #include "gxb/report.h"
+#include "gxb/skip.h"
 #include "sdk/wpad/remote.h"
 
 namespace {
@@ -94,6 +95,11 @@ void whole() {
     gxb_log("[script] from here every step does all of its work, drawn or not");
 }
 
+void slow() {
+    gxb_scenes_slow = true;
+    gxb_log("[script] from here a scene that is skipped runs no faster");
+}
+
 }  // namespace
 
 extern "C" {
@@ -117,7 +123,7 @@ void gxb_autopad_start() {
 int gxb_autopad_on() { return on; }
 
 const GxbScriptPad* gxb_autopad_read() {
-    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole, gxb_autopad_miss);
+    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole, gxb_autopad_miss, slow);
     pad.buttons = now.buttons;
     for (int i = 0; i < 4; ++i) pad.stick[i] = now.stick[i / 2][i % 2];
     return &pad;

@@ -40,6 +40,9 @@ int gxb_skip_hint(void);
 /* Draws the hint over the game's pictures from now on, and looks for scenes of the game after each step. */
 void gxb_skip_install(void);
 void gxb_scenes_step(void); /* src/port/scenes_game.cpp */
+/* For a script in developer builds: such a scene is seen and heard and runs at its usual speed, with the same presses of A. So it can be compared
+ * step by step. */
+extern bool gxb_scenes_slow;
 
 #ifdef __cplusplus
 }
