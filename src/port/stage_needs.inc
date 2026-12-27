@@ -1,15 +1,2 @@
 // Made by tools/owner/stage_needs.py from the numbers.csv of tools/owner/measure.py. Don't edit.
 // Stages that need more memory than a console has: name, scenario, KB beyond it.
-{"CosmosGardenGalaxy", 1, 2446},
-{"CubeBubbleExLv2Galaxy", 1, 664},
-{"EggStarGalaxy", 1, 564},
-{"FactoryGalaxy", 1, 536},
-{"HeavenlyBeachGalaxy", 1, 488},
-{"HellProminenceGalaxy", 1, 395},
-{"HoneyBeeKingdomGalaxy", 1, 1231},
-{"IceVolcanoGalaxy", 1, 484},
-{"KoopaBattleVs3Galaxy", 1, 1672},
-{"OceanPhantomCaveGalaxy", 1, 869},
-{"PhantomGalaxy", 1, 239},
-{"ReverseKingdomGalaxy", 1, 61},
-{"SurfingLv1Galaxy", 1, 480},
