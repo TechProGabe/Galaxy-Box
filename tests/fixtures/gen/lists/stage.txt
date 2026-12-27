@@ -27,10 +27,8 @@ program
     | 9 sjis:834e8362837082698292838d837b837683898393836794ad8ca9 0
     | 10 sjis:834e836283708358835e815b837683898393836794ad8ca9 0
   table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i MapPaneName:s
-    | EggStarGalaxy 1 1 Galaxy1
+    | EggStarGalaxy 7 1 Galaxy1
     | HoneyBeeKingdomGalaxy 6 1 Galaxy2
-    | OceanFloaterLandGalaxy 1 1 Galaxy3
-    | HeavensDoorGalaxy 0 1 Galaxy4
   # What `GameSystemErrorWatcher` can show before anything is loaded.
   archive ErrorMessageArchive.arc
     archive UsEnglish/MessageData/System.arc

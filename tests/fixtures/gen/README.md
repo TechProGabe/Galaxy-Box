@@ -15,7 +15,8 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 | Size | What for |
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
-| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, two galaxies with one planet each: `EggStarGalaxy`, and `HeavensDoorGalaxy` with a crowd of enemies and things, an observatory with everything that stands there, and one of its domes with the galaxies in it. About 5 MB. No sound files: the game starts silent. |
+| `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, two galaxies with one planet each: `EggStarGalaxy`, and `HeavensDoorGalaxy` with a crowd of enemies and things, and an observatory with everything that stands there. About 5 MB. No sound files: the game starts silent. |
+| `dome` | `stage` with one of the observatory's domes and the galaxies in it, for a player who has the first grand star (`DOME` in `src/lib.rs`). In `stage` nobody can have it, and there the game asks two questions when a galaxy is left. |
 | `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then

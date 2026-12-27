@@ -265,16 +265,15 @@ visit1+14 tap A
 visit1+17 tap A
 """
 VISITS = 10
-# Ten rows on or back in the list of the made-up pack. It opens at the first, AstroDome, so all scripts go down by one before, to AstroGalaxy
-EGG_STAR, ASTRO = "R", "L"
+EGG_STAR, ASTRO = "R", "L"  # ten rows on or back in the list of the made-up pack, from one end to the other
 # Five misses are the end of the lives, and then the game asks whether to save. Where the pointer has to be: as above, from the middle
-FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\n" + "".join(
+FROM_THE_LIST = "title+0.5 press X Y\nlist1+0.2 release X Y\n" + "".join(
     f"list{n}+0.4 tap {EGG_STAR if n % 2 else ASTRO}\nlist{n}+0.6 tap A\nvisit{n}+0.5 miss\n" for n in range(1, VISITS + 1)) + (
     "visit5+8 stick right -0.38 1\nvisit5+498f stick right 0 0\n" + "".join(f"visit5+{s} tap A\n" for s in (11, 13, 15, 17, 19)))
 
 
 # The list, a stage, out of it, the list, the title, the file select, and back to the dashboard
-THE_WHOLE_WAY = ("title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + LEAVE +
+THE_WHOLE_WAY = ("title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + LEAVE +
                  "list2+1 tap B\nlist2+9 press A B\nlist2+10 release A B\nfile-select+1 tap X Y\nlist2+16 press L R BACK BLACK\n")
 
 
@@ -658,7 +657,7 @@ def options_pause(s):
     """The row in the pause menu, and that the game's questions look as always after the options have used their window."""
     pause = LEAVE.splitlines()[:2]
     lines = [line.partition(" ")[::2] for line in LEAVE.splitlines()[2:]]
-    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + "\n".join(pause) + "\n"
+    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n" + "\n".join(pause) + "\n"
 
     def last(script, until):
         result, images, _ = s.run(1, until=until, script=script, pack="stage")
@@ -701,7 +700,7 @@ def options_pause(s):
 @step("options-question", developer=True)
 def options_question(s):
     """Back while the game's question whether to leave is there, or on its way out: nothing of it is in the picture behind the options."""
-    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\nlist1+0.4 tap R\nlist1+0.7 tap A\n"
+    start = "title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.4 tap R\nlist1+0.7 tap A\n"
     asked = start + "\n".join(LEAVE.splitlines()[:-1]) + "\n"  # up at 16.8, and not answered
 
     def opened(script, at):
@@ -952,7 +951,7 @@ def visits(s):
 def list_with_a_controller(s):
     """The list of stages without a script, and what is heard while it is open."""
     result, _, took = s.run(0, "hand=1", until="list3+0.5",
-                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
+                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
                           "list2+1 tap B\nlist2+9 press X Y\n")
     log = "\n".join(result.log)
     for words in ("EggStarGalaxy:1 over: title", "[save] left out", "[stages] the list is closed"):
@@ -1044,7 +1043,7 @@ def owners_save(s):
 def list_held(s):
     """Somebody opens the list and goes away. It still takes buttons after that."""
     result, _, took = s.run(0, "hand=1", "watch=1", until="visit1+0.2", pack="stage",
-                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+0.3 tap DOWN\nlist1+300 tap R\nlist1+301 tap A\n")
+                          script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+300 tap R\nlist1+301 tap A\n")
     if "visit1" not in result.points or result.points["visit1"] < 300:
         s.fail("after five minutes with the list open, no stage starts")
     s.say(f"the list open for five minutes, and the watchdog content, in {took:.1f} s")
@@ -1073,7 +1072,7 @@ def rounds(s):
 @step("way", developer=True)
 def to_a_galaxy(s):
     """From a dome through its galaxies and the list of stars to one of them, by the port's own player."""
-    result, _, took = s.run(0, "heaps=1", "held=0", "patience=40", until="EggStarGalaxy+4", script=WAY, pack="stage")
+    result, _, took = s.run(0, "heaps=1", "held=0", "patience=40", until="EggStarGalaxy+4", script=WAY, pack="dome")
     menus = [int(m[1]) for line in result.log for m in [re.match(r"\[roam\] step \d+: menu (\d+)", line)] if m]
     # The heaps that outlive the scenes have been made as small as what is in them (HeapMemoryWatcher::adjustStationedHeaps)
     late_ones = [f"{heap} has nothing left after the start, and was asked for {size} bytes in {times} times by {functions}"

@@ -22,7 +22,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select, two galaxies with one planet each, the second with a crowd of enemies, and an observatory with a dome. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, two galaxies with one planet each, the second with a crowd of enemies, and an observatory; `dome` is a second one with a dome and its galaxies. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
