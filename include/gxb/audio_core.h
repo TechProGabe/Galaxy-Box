@@ -67,11 +67,15 @@ constexpr int pitch_units(uint32_t pitch) {
 
 // The chip can only turn down. That is enough: the game's loudest voice is 12,000 at a master volume of 3.6, 0.66 of full scale.
 constexpr int kSilence = -6400;  // DSBVOLUME_HW_MIN
+// Everything is this much quieter than on the Wii, in 1/100 dB. Otherwise many voices together go over full scale, where the chip cuts them off:
+// docs/audio.md, "Loudness".
+constexpr int kRoom = 400;
 constexpr int volume_units(uint32_t volume, uint32_t master) {
     if (!volume || !master) return kSilence;
     const int32_t octaves = log2_q16(volume) + log2_q16(master) - (16 + 12) * 65536;      // amplitude
     const int hundredths = static_cast<int>((static_cast<int64_t>(octaves) * 60206 + 3276800) >> 16) / 100;
-    return hundredths < kSilence ? kSilence : hundredths > 0 ? 0 : hundredths;
+    const int with_room = (hundredths > 0 ? 0 : hundredths) - kRoom;
+    return with_room < kSilence ? kSilence : with_room;
 }
 
 // `hz` is where the sound is 3 dB down. The chip's filter has two poles and a Q of 1, so that is at 1.272 times its own

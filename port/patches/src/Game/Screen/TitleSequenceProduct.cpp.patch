@@ -1,0 +1,84 @@
+diff --git a/src/Game/Screen/TitleSequenceProduct.cpp b/src/Game/Screen/TitleSequenceProduct.cpp
+--- a/src/Game/Screen/TitleSequenceProduct.cpp
++++ b/src/Game/Screen/TitleSequenceProduct.cpp
+@@ -9,14 +9,33 @@
+ #include "Game/Util/SoundUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
+ #include "Game/Util/TriggerChecker.hpp"
++#ifdef GXB_PORT
++#include "gxb/skin.h"
++#include <nw4r/lyt/pane.h>
++#endif
+ 
+ namespace {
+     static const s32 sPressABAppearFrame = 25;
++#ifdef GXB_PORT
++    class PressStartLayout : public SimpleLayout {
++    public:
++        PressStartLayout() : SimpleLayout("Press[A][B]", "PressStart", 1, -1) {
++        }
++        virtual void draw() const {
++            SimpleLayout::draw();
++            gxb_title_row_draw();
++        }
++    };
++#endif
+ };  // namespace
+ 
+ namespace TitleSequenceProductSub {
+     LogoLayout::LogoLayout() : SimpleLayout("ロゴ", "TitleLogo", 2, -1) {
+         initEffectKeeper(1, "TitleLogo", nullptr);
++#ifdef GXB_PORT
++        // The notice of rights is off the title, as the owner asked
++        if (nw4r::lyt::Pane* const notice = MR::getRootPane(this)->FindPaneByName("PicNintendo", true)) notice->SetVisible(false);
++#endif
+         kill();
+     }
+ };  // namespace TitleSequenceProductSub
+@@ -41,7 +60,11 @@ TitleSequenceProduct::TitleSequenceProduct()
+     }
+ 
+     mLogoLayout = new TitleSequenceProductSub::LogoLayout();
++#ifdef GXB_PORT
++    mPressStartLayout = new PressStartLayout();
++#else
+     mPressStartLayout = new SimpleLayout("Press[A][B]", "PressStart", 1, -1);
++#endif
+     mPressStartLayout->initWithoutIter();
+     mAButtonChecker = new TriggerChecker();
+     mBButtonChecker = new TriggerChecker();
+@@ -122,11 +145,19 @@ void TitleSequenceProduct::exeLogoDisplay() {
+     if (MR::isFirstStep(this)) {
+         mPressStartLayout->appear();
+         MR::startAnim(mPressStartLayout, "Appear", 0);
++#ifdef GXB_PORT
++        gxb_title_row_appear();
++#endif
+     }
+ 
+     if (MR::isAnimStopped(mPressStartLayout, 0)) {
+         MR::startAnim(mPressStartLayout, "Wait", 0);
+     }
++#ifdef GXB_PORT
++    if (gxb_title_row_step()) {
++        return;
++    }
++#endif
+ 
+     mAButtonChecker->update(MR::testCorePadButtonA(WPAD_CHAN0));
+     mBButtonChecker->update(MR::testCorePadButtonB(WPAD_CHAN0));
+@@ -150,8 +181,14 @@ void TitleSequenceProduct::exeDecide() {
+         MR::deleteEffectAll(mLogoLayout);
+         MR::startAnim(mPressStartLayout, "End", 0);
+     }
++#ifdef GXB_PORT
++    gxb_title_row_leave(0);
++#endif
+ 
+     if (MR::isAnimStopped(mLogoLayout, 0) && MR::isAnimStopped(mPressStartLayout, 0)) {
++#ifdef GXB_PORT
++        gxb_title_row_leave(1);
++#endif
+         setNerve(GET_NERVE_ANON(TitleSequenceProductDead));
+     }
+ }

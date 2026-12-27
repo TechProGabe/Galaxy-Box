@@ -34,6 +34,7 @@ chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
 python3 tools/play.py --out ~/pictures                  # a made-up pack, to the file select, every 30th picture
 python3 tools/play.py --out ~/pictures --pack GALAXY.GXP --press pad.txt --until file-select+20 --every 60
+python3 tools/play.py --out ~/costs --stage EggStarGalaxy --until stage+30 --costs 5   # what each function costs: docs/performance.md
 GXB_DEVELOPER=1 python3 tools/build.py                  # a developer build: it starts the game, in any stage
 python3 tools/play.py --out ~/pictures --stage EggStarGalaxy:2 --press pad.txt --until stage+30
 ```
@@ -265,6 +266,25 @@ added for this, `tests/console/census.cpp` watches its heaps from outside.
   negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
 - A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
 
+### Colors beside the Wii's
+
+`python3 tools/owner/colors.py --pack <folder> --out <folder outside the repository> EggStarGalaxy HeavensDoorGalaxy:2` plays each stage on the made-up console and takes
+eight pictures, a second apart (`--pictures`, `--every`, `--after`). For every pixel that a material draws in them, it works out what the Wii's chip makes of the same texels, lit
+vertex colors and registers (`tests/tev/gx_model.h`, whole numbers), and compares that with what our combiners made, after fog, alpha test and blending.
+`<stage>/colors.txt` has the materials that differ, the worst for the whole picture first:
+
+- **average, largest**: of the most different of red, green and blue, in 1/255. **share**: the material's pixels in the picture, also those that something covers later, so
+  the shares can add up to more than 100%. **off>3, off>15**: how many of them are that far off. **ours**: brighter or darker, and by how much on average.
+- **cut by GX**: where a number didn't fit, in how many of the pixels that are off. `register`: a, b or c read a register outside 0 to 255, of which GX takes the low 8 bits.
+  `stage`: the same with what an earlier stage left. `result`: the last stage doesn't clamp. `big`: d is past 255, which GX adds as it is.
+- **Also off**: materials that are off by more than 3 on average on a few pixels only. They fill the screen when the camera is near.
+- **compiler**: the reasons that our own compiler gave ([renderer.md](renderer.md), "What isn't exact").
+
+`nameless.txt` is the same without the disc's names, `materials.csv` everything. `--beside` plays the stage once more and draws the Wii's result: `3-ours.png`, `3-wii.png`.
+In these pictures the combiners' registers hold steps of 1/255, about what the chip's nine bits do, and not what a float holds as in all other pictures; else a compare for equality never holds.
+What it can't say: textures, lights and texture coordinates are ours in both. Materials of more than one pass are only listed. It needs a developer build, which tells of each draw as soon as
+somebody asks (`src/sdk/gx/told.h`); the program does nothing of this on a console.
+
 **Before that, every file:** `python3 tools/owner/check_pack.py --pack <folder>` gives all files of the pack to the program's own checks, on the same made-up console without the
 game, and lists what they refuse: a real pack takes under a minute. The game itself stops at the first one. It needs
 `GXB_START_GAME=1 GXB_DEVELOPER=1 python3 tools/build.py --debug`. That a file passes doesn't mean that the game gets along with it.
@@ -307,8 +327,9 @@ by looking on the stack for addresses that come right after a call instruction, 
 
 **In code** (`include/gxb/`):
 
-- `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()` each line is on the disk when it returns; after
-  that a low-priority thread writes it within 50 ms. It has the highest priority while it writes, because it holds locks of the file system
+- `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()`, which comes just before the loading screen, each line is on the disk when it returns; after
+  that a low-priority thread writes it within two seconds, or sooner when half of the 8 KB is full, because each write costs a slow disk some seeks
+  ([performance.md](performance.md#the-hard-disk)). A crash, a hang and L + R write the rest at once. If the power goes, up to two seconds of lines are missing, and the black box has the last ones. The thread has the highest priority while it writes, because it holds locks of the file system
   then: with a game thread that spins, nobody else could write any more, not even the watchdog. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
 - `gxb_log_fact()` for lines that every report should repeat: pack version, CPU speed, video mode. `GXB_LOG_ONCE("stub: DVDOpen")` for stubs.
 - `gxb_fatal("pool scene: asked %u, free %u", ...)` stops with a full report.
@@ -317,7 +338,7 @@ by looking on the stack for addresses that come right after a call instruction, 
 - `gxb_watchdog_frame()` for each picture, `gxb_watchdog_loading(1)` and `(0)` around a load, `gxb_watchdog_progress()` for each step of a long
   job without pictures. No frame for 10 seconds, or 60 while loading and before the first frame, is a hang.
 
-After a hang the front LED blinks orange, after a crash red. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
+After a hang or a crash the picture stands still. The light on the front is left alone, because many modchips use it. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
 answers; the power button always works.
 
 **A softmod may reset the console by itself** on L + R + Back + Black (NKPatcher does; Start works like Black), at the moment the last button goes down
@@ -338,7 +359,7 @@ work, which nothing can report):
 
 **What leaves no report:** a crash inside another interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
 only the black box. A stack overflow is reported in crash-test builds only, until a console has shown that it works; otherwise it freezes, and
-the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written, but the LED is set first.
+the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written.
 
 `python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.

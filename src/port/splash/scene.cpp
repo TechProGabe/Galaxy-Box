@@ -354,7 +354,10 @@ struct Turn {  // around the upright axis, then across, then along the view
 // The farthest first. One falls into the hole with each eighth of the progress
 int Scene::pieces(Piece* to, const Look& look, float opened, float progress, const Camera& eye) {
     int n = 0;
-    const Turn home(0.72f + look.seconds * 0.6f, 0.50f, 0.08f);
+    // Falling in, it gets small and spins faster and faster, and trembles before it bursts
+    const float in = clamp01(look.open / kFallen), fall = in * in * in, small = 1 - 0.80f * fall, spin = look.seconds * 0.6f + 9 * fall;
+    const float shake = opened > 0 ? 0 : 0.035f * in * in * sinf(look.seconds * 71);
+    const Turn home(0.72f + spin, 0.50f + 2 * fall, 0.08f + shake);
     for (int i = 0; i < 8; ++i) {
         const float number = static_cast<float>(i), falls = 0.125f * (number + 1);
         const float gone = look.progress > 0 ? clamp01((progress - (falls - 0.115f)) / 0.115f) : 0;
@@ -362,7 +365,7 @@ int Scene::pieces(Piece* to, const Look& look, float opened, float progress, con
         const float left = gone > 0 ? powf(1 - gone, 0.55f) : 1, reach = (1.95f + 0.17f * static_cast<float>(i * 3 % 5)) * left + 0.55f * (1 - left);
         const float angle = 0.35f + number * 0.785f + look.seconds * 0.38f + gone * gone * 4.2f;
         const float around[3] = {reach * cosine(angle), -0.12f * static_cast<float>(i % 3 - 1) * (1 - gone), reach * sine(angle)};
-        const float corner[3] = {i & 1 ? 0.236f : -0.236f, i & 2 ? 0.236f : -0.236f, i & 4 ? 0.236f : -0.236f};
+        const float apart = 0.236f * small, corner[3] = {i & 1 ? apart : -apart, i & 2 ? apart : -apart, i & 4 ? apart : -apart};
         float a[3], b[3];
         // Flatter than the disc while they are far out, or the nearest ones would be in front of the title
         const Turn orbit(0, eye.pitch * (0.45f + 0.55f * gone), eye.roll);
@@ -370,10 +373,10 @@ int Scene::pieces(Piece* to, const Look& look, float opened, float progress, con
         const float out = smooth(opened * 1.12f - 0.04f * static_cast<float>(i % 4));
         Piece p;
         for (int k = 0; k < 3; ++k) p.middle[k] = mix(a[k], b[k], out);
-        p.half = mix(0.222f, (0.088f + 0.012f * static_cast<float>(i % 3)) * (1 - 0.75f * gone), out);
-        p.turned[0] = 0.72f + look.seconds * 0.6f + out * number, p.turned[1] = 0.50f + out * look.seconds * 0.35f, p.turned[2] = 0.08f + out * number * 0.7f;
+        p.half = mix(0.222f * small, (0.088f + 0.012f * static_cast<float>(i % 3)) * (1 - 0.75f * gone), out);
+        p.turned[0] = 0.72f + spin + out * number, p.turned[1] = 0.50f + 2 * fall + out * look.seconds * 0.35f, p.turned[2] = 0.08f + shake + out * number * 0.7f;
         const float burst = opened > 0 && opened < 0.4f ? 1 - fabsf(opened - 0.12f) / 0.28f : 0;
-        p.light = 1.0f + 0.35f * gone + 0.8f * (burst > 0 ? burst : 0);
+        p.light = 1.0f + 0.35f * gone + 0.8f * (burst > 0 ? burst : 0) + (opened > 0 ? 0 : 0.9f * fall);
         int at = n++;
         for (; at && to[at - 1].middle[2] < p.middle[2]; --at) to[at] = to[at - 1];
         to[at] = p;
@@ -499,8 +502,9 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     const auto point = [&](uint32_t size) { w.change(5, 0x043C, size * 8); };
 
     // --- where everything is
-    const float opened = clamp01(look.open), dive = clamp01(look.dive), full = clamp01(look.progress), wide = look.wide ? 0.75f : 1.0f;
+    const float fallen = clamp01(look.open / kFallen), fall = fallen * fallen * fallen, opened = clamp01((look.open - kFallen) / (1 - kFallen)), dive = clamp01(look.dive), full = clamp01(look.progress), wide = look.wide ? 0.75f : 1.0f;
     const float progress = 0.06f * smooth((opened - 0.7f) / 0.3f) + 0.94f * full, zoom = expf(2.7f * dive * dive);
+    const float struck = opened > 0 ? 1 - smooth(opened / 0.55f) : 0;  // what the burst does to everything else, 1 to 0
     const float dark = (look.error ? 0.30f : 1.0f) * (1 - smooth((dive - 0.72f) / 0.28f)), pull = (1 - 0.75f * dive) * dark;
     const float there = smooth((opened - 0.22f) / 0.78f), radius = kHole * kLens / kFar * zoom * there;
     const Camera eye = {kLens * zoom * wide, kLens * zoom, 320, mix(176, 240, smooth(dive * 1.6f)), 0.20f + 0.045f * sinf(look.seconds * 0.35f),
@@ -542,7 +546,9 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
     blend(kAdds);
 
     // The sky
-    paper(), reach(330 * (1 + 0.5f * dive * dive), 0), light((1 - 0.8f * dive) * dark);
+    // The sky is drawn in with the cube and let go by the burst
+    paper(), reach(330 * (1 + 0.5f * dive * dive) * (1 - 0.22f * (opened > 0 ? struck : fall)), 0);
+    light((1 - 0.8f * dive) * dark * (1 + 1.5f * (opened > 0 ? struck : fall)));
     stars(memory.sky), point(1), draw(kPoints, 0, kSky - kSky / 10), point(2), draw(kPoints, kSky - kSky / 10, kSky / 10);
 
     Piece all[8];
@@ -620,10 +626,27 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
         for (const auto& k : kCorners) *lines++ = {x + (k[0] < 0 ? -size : size), y + (k[1] < 0 ? -size : size), {k[0], k[1]}, color};
     };
     light(1);
-    const float flash = opened > 0 ? 1 - fabsf(opened - 0.30f) / 0.30f : 0;
+    // Light gathers in the cube while it falls in
+    if (fall > 0 && opened <= 0 && !look.error) {
+        const uint32_t first = static_cast<uint32_t>(lines - mine.lines);
+        const float v = fall * dark;
+        soft(eye.middle_x, eye.middle_y, 150 - 105 * fall, rgb(0.45f * v, 0.9f * v, 0.55f * v)), soft(eye.middle_x, eye.middle_y, 34, rgb(v, v, v));
+        flats(mine.lines), draw_flat(first, 8);
+    }
+    // And runs outward from the burst as a ring
+    const float ring = opened / 0.45f;
+    if (ring > 0 && ring < 1 && !look.error) {
+        const float out = 1 - (1 - ring) * (1 - ring), thick = 10 + 26 * ring;
+        rows[C_TURN][0] = 0, rows[C_LOOK][0] = rows[C_LOOK][1] = 0, rows[C_LOOK][2] = 1;
+        paper(), reach(2 * thick, 30 + 430 * out - 3 * thick), half(0, 1, 0), light(1.1f * (1 - ring) * dark);
+        glows(memory.ring), texture(memory.neon), blend(kAdds), draw(kQuads, 0, kAround * 4);
+        texture(memory.soft), light(1);
+    }
+    // At once at its brightest
+    const float flash = opened > 0 ? (opened < 0.05f ? opened / 0.05f : 1 - (opened - 0.05f) / 0.50f) : 0;
     if (flash > 0) {
         const uint32_t first = static_cast<uint32_t>(lines - mine.lines);
-        const float size = 90 + (opened > 0.30f ? 300 * (1 - flash) : 0), v = flash * dark;
+        const float size = 200 + (opened > 0.05f ? 420 * (1 - flash) : 0), v = flash * dark;
         soft(eye.middle_x, eye.middle_y, size, rgb(0.75f * v, v, 0.70f * v)), soft(eye.middle_x, eye.middle_y, size * 0.45f, rgb(v, v, v));
         flats(mine.lines), draw_flat(first, 8);
     }
@@ -671,6 +694,10 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
             const Flat* const begin = to;
             const uint32_t n = line_length(look.first);
             write(to, end, look.first, n, 320 - width_of(n, 15) / 2, 368, 15, 5.5f, rgb(0.70f, 0.95f, 0.76f), false);
+            if (look.first[n]) {
+                const uint32_t more = line_length(look.first + n + 1);
+                write(to, end, look.first + n + 1, more, 320 - width_of(more, 11) / 2, 424, 11, 4.2f, rgb(0.34f, 0.43f, 0.38f), false);
+            }
             said_counts_[0] = static_cast<uint32_t>(to - begin);
         }
         say();

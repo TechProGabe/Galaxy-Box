@@ -79,17 +79,23 @@ alpha. Copies cost nothing. A product feeding a sum joins it, and two lone produ
 | reason | hardware limit |
 |---|---|
 | rounding adds up | results are 8 bits plus a sign, rounded once more than GX does; about one step per multiplying stage, so 3 in a row can exceed 2 |
-| leaves -1..1 | combiner registers stop there, TEV's reach -4..4 |
-| 8-bit wrap | GX cuts signed inputs to 8 bits, combiners clamp them |
+| leaves -1..1 | combiner registers stop there, TEV's reach -4..4. The last stage's alpha is cut to 8 bits as in GX if it is only a sum that can pass 255 and is tested |
+| 8-bit wrap | GX takes the low 8 bits of what a stage reads as a, b or c. A register that the draw came with is exact (below); of what an earlier stage left, combiners clamp a negative value to 0 |
 | compare on computed | one step of rounding can flip it. Compares on textures, colors and constants are exact |
-| alpha test pair | the NV2A has one alpha test. Pairs that amount to one test are exact |
+| alpha test pair | the NV2A has one alpha test. Pairs that amount to one are exact. So are those that let a range through or all but a range: two selects, 3 stages, give every alpha outside it one value, and the test is for "not that one". Only where the stages for it are missing, or for stranger pairs, is it wrong |
 | clamp, fog across passes | the frame buffer clamps later than GX would; fog can't follow a multiplying pass exactly |
 | indirect | offsets times a matrix are drawn ("Bending"). Any other kind leaves the picture in place |
 
 The rounding reason is a worst-case bound, not a visible fault: don't paint those pink.
 
 **Constants have no sign**, so the state says for each TEV register whether its value is positive, negative or mixed
-(`State::reg`). Mixed costs one step of precision. The tracker must set this from the real values.
+(`State::reg`). Mixed costs one step of precision. The tracker must set this from the real values. That is for registers read as d, which keeps the sign.
+As a, b or c the processor takes the low 8 bits (`load_const()`: 300 is 44, -94 is 162), so they are exact, and a register that is only read so has no class in
+the canonical state. One that is read both ways needs two constants; if there is no room for both, one has to do (`loose`), as more passes would be worse.
+A d above 255 still counts as 255.
+
+**Beside the Wii's with the disc's materials** (`tools/owner/colors.py`, nine stages): this was what made some things too bright (a boss's shell, Lumas) and a room's walls
+nearly black: registers of -94 or 821 read as a, b or c. An unclamped color past 255 and a d past 255 are there too, but on 104 and 30 pixels of 72 pictures and 6 of 255 off at most, so nothing is done for them.
 
 **Fog** has its own final combiner words, from `fog_words()`, and expects FOG.a = 1 for no fog.
 
@@ -299,7 +305,7 @@ much at worst, the TEV registers, the constants, the channels with their colors,
 
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
-repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
+repeating a linear texture or the padded side of another, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
 
 `gx_set_census` writes each TEV state as a line for `python3 tests/tev/run.py --states FILE --list`.

@@ -145,10 +145,7 @@ unsigned boot_buttons() {
            ((held & check) == check ? GXB_BOOT_CHECK : 0) | (gxb_pad_quit() ? GXB_BOOT_QUIT : 0);
 }
 
-bool any_button() {
-    gxb_pad_poll();
-    return gxb_pad_any() != 0;
-}
+int may_ask() { return splash && gxb::splash::begins(); }
 
 }  // namespace
 
@@ -248,17 +245,6 @@ void test_show(const char* text, int progress) {
         } else if (!used) {
             snprintf(text, sizeof text, "PRESS ANY BUTTON. BACK: OPTIONS\nX RUMBLES, L+R+BACK+BLACK QUITS");
         }
-#if GXB_PAD_TEST
-        // Two lines: what is held, and what became of the last send.
-        for (int i = 0; i < GXB_PADS; ++i) {
-            if (!gxb_pad_get(i)->connected) continue;
-            if (pressed & gxb_pad_get(i)->held & GXB_PAD_Y) gxb_log("pad %d: Y, the other pipe: %s", i + 1, gxb_pad_rumble_other_pipe(i) ? "open" : "no");
-            char send[40];
-            gxb_pad_rumble_text(i, send, sizeof send);
-            snprintf(text, sizeof text, "%s\n%s", held & GXB_PAD_X ? "X HELD. DOES IT RUMBLE?" : "HOLD X: RUMBLE. Y: OTHER PIPE", send);
-            break;
-        }
-#endif
         uint32_t passed = time_ms() - start;
         screen.progress = static_cast<int32_t>(passed % 10000 / 10);
         uint32_t took = show_screen();
@@ -324,7 +310,13 @@ static void run(void*) {
         gxb_float_mode_set();
     }
 
-    splash = GXB_START_GAME && !GXB_GFX_TEST && !GXB_SOUND_TEST && !GXB_CACHE_TEST && 
+    constexpr bool plays = GXB_START_GAME && !GXB_GFX_TEST && !GXB_SOUND_TEST && !GXB_CACHE_TEST;
+    if (plays) {
+        // From here on something moves on the screen, and a line that waits for the disk holds it up: 3 ms on some days, 50 ms on others
+        gxb_mem_note("system.stack_log", "log writer", 16 * 1024);
+        gxb_log_start_writer();
+    }
+    splash = plays &&
              // What the first screen shows step by step is in the log. On this one is only what the player should know
              gxb::splash::open(gxb_video()->wide, !logging                ? "NO LOG FILE: DISK NOT WRITABLE"
                                                   : gxb_settings_problems() ? "SETTINGS REPAIRED, SEE THE LOG" : nullptr);
@@ -347,19 +339,18 @@ static void run(void*) {
         quit_to_dashboard("the sound test could not start");
     }
     if (!gxb_mem_arena_open()) gxb_log("the game's memory isn't there: it can't be started");
-    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME, splash, gxb::splash::damaged};
+    const GxbBootScreen boot = {show_boot, boot_buttons, GXB_START_GAME, splash, gxb::splash::damaged, may_ask};
     if (!gxb_boot_check(&boot)) quit_to_dashboard("the pack can't be used");
     screen.error = nullptr;
     gxb_mem_report();
     gxb_log("boot steps done");
     if (GXB_START_GAME) {
         // Not in normal builds: most of the SDK is still stubs (src/sdk/stubs.cpp). See CMakeLists.txt.
-        // Lines go on waiting for the disk, so the last one before a freeze is there. 60 seconds after this without a picture
-        // the watchdog writes down where every thread is.
+        // 60 seconds after this without a picture the watchdog writes down where every thread is.
         gxb_log("starting the game");
         // Asked here and not when the game's sound begins, because from its first picture on the screen is the game's.
         const bool sound = gxbAudioStart();
-        if (splash) gxb::splash::finish(any_button), splash = false;
+        if (splash) gxb::splash::finish(), splash = false;
         if (!sound) show_no_sound();
         gxb::nv2a::device_start(gxb::nv2a::kCopiesMost);
         gxb_os_init();

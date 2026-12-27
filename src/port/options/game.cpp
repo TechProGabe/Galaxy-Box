@@ -16,6 +16,7 @@
 #include "gxb/shaders.h"
 #include "gxb/shot.h"
 #include "gxb/skin.h"
+#include "gxb/fps.h"
 #include "gxb/skip.h"
 #include "gxb/video.h"
 #include "gxb/watchdog.h"
@@ -130,6 +131,7 @@ void between() {
 
 extern "C" void gxb_options_install_game() {
     gxb_skip_install();
+    gxb_fps_install();
     work = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     gxb_mem_note("system.stack_settings", "settings writer", 16 * 1024);
     const HANDLE thread = work ? CreateThread(nullptr, GXB_POOL("system.stack_settings", 16 * 1024), writer_start, nullptr, 0, nullptr) : nullptr;

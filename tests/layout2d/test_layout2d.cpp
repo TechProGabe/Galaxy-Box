@@ -310,7 +310,8 @@ void panes() {
 void windows() {
     Machine m;
     files::Layout l = start(m.art);
-    l.materials = {plain("content", {{GRAY}}), plain("corner", {{CORNER}}), plain("side", {{CORNER, REPEAT, REPEAT}}), plain("none")};
+    l.materials = {plain("content", {{GRAY}}), plain("corner", {{CORNER}}), plain("side", {{CORNER, REPEAT, REPEAT}}), plain("none"),
+                   plain("half", {{LINEAR, MIRROR, 0, false, 0.5f, 0, 0, 2, 1}})};
     l.materials[0].black = {20, 40, 90, 255}, l.materials[0].white = {180, 220, 255, 255};
     l.materials[2].white = {200, 255, 180, 255};
     l.materials[3].white = {40, 40, 40, 200};
@@ -329,7 +330,11 @@ void windows() {
     Pane f = window("bare", 0, -170, 400, 60, {{1, 0}, {1, 1}, {1, 2}, {1, 4}});
     f.material = 3;
     f.inside = {pane(files::PICTURE, "inside", 0, 0, 40, 40, 2)};
-    l.root.inside = {a, b, c, d, e, f};
+    /* A texture that the GPU can't mirror, with the left half of the picture: the one that closes over Mario is such */
+    Pane g = window("mirrored", -240, 40, 100, 60, {{2, 0}}), h = window("mirrored, in colors", -240, -110, 90, 50, {});
+    g.material = h.material = 4, g.inflation = {3, 2, 5, 1}, h.alpha = 150;
+    h.colors = {{{200, 40, 60, 200}, {100, 140, 60, 140}, {200, 40, 160, 100}, {100, 140, 160, 40}}};     /* even, so that two halves are the whole */
+    l.root.inside = {a, b, c, d, e, f, g, h};
     both(m, l, "windows");
     unknown_nothing();
     CHECK(b_blocks() == 0);

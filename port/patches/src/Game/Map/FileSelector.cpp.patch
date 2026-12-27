@@ -1,7 +1,17 @@
 diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
 --- a/src/Game/Map/FileSelector.cpp
 +++ b/src/Game/Map/FileSelector.cpp
-@@ -71,9 +71,11 @@ namespace {
+@@ -41,6 +41,9 @@
+ #include <nw4r/ut/ResFont.h>
+ 
+ #define USER_FILE_NUM 6
++#ifdef GXB_PORT
++#include "gxb/skin.h"
++#endif
+ 
+ namespace {
+     static const f32 sSlopeDegree = 20.0f;
+@@ -71,9 +74,11 @@ namespace {
          return -1;
      }
  
@@ -13,7 +23,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  };  // namespace
  
  namespace NrvFileSelector {
-@@ -290,7 +292,9 @@ void FileSelector::createFileItems() {
+@@ -290,7 +295,9 @@ void FileSelector::createFileItems() {
      _98 = new TVec3f[USER_FILE_NUM]();
  
      calcBasePos(0.0f);
@@ -23,7 +33,17 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  
      FileSelectItemDelegator< FileSelector >* pDelegator = new FileSelectItemDelegator< FileSelector >(this, &FileSelector::notifyItem);
  
-@@ -725,6 +729,7 @@ namespace {
+@@ -332,6 +339,9 @@ void FileSelector::createInfoMessage() {
+ void FileSelector::createSysInfoWindow() {
+     mSysInfoWindow = MR::createSysInfoWindow();
+     MR::connectToSceneLayout(mSysInfoWindow);
++#ifdef GXB_PORT
++    gxb_title_row_init(mSysInfoWindow);
++#endif
+ 
+     mSysInfoWindowMini = MR::createSysInfoWindowMiniExecuteWithChildren();
+     MR::connectToSceneLayout(mSysInfoWindowMini);
+@@ -725,6 +735,7 @@ namespace {
  
          if (pSelector->mUserFile[id - 1].getIconId(&tempIconId)) {
              iconId.setFellowID(pSelector->getUserFileFellowID(id));
@@ -31,7 +51,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
          } else if (pSelector->mUserFile[id - 1].getMiiId(&tempMiiId)) {
              if (::getMiiFacePartsHolder()->isError()) {
                  pItem->_146 = true;
-@@ -735,6 +740,7 @@ namespace {
+@@ -735,6 +746,7 @@ namespace {
              } else {
                  pItem->_146 = true;
              }
@@ -39,7 +59,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
          }
  
          pItem->forceChange(iconId, pSelector->_CC[id - 1]);
-@@ -769,6 +775,7 @@ FileSelectIconID::EFellowID FileSelector::getUserFileFellowID(s32 id) const {
+@@ -769,6 +781,7 @@ FileSelectIconID::EFellowID FileSelector::getUserFileFellowID(s32 id) const {
      return FileSelectIconID::Mario;
  }
  
@@ -47,7 +67,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  bool FileSelector::isUserFileMiiIdValid(s32 id) const {
      RFLCreateID createId;
      u16 index;
-@@ -795,6 +802,8 @@ u16 FileSelector::getUserFileMiiIndex(s32 id) const {
+@@ -795,6 +808,8 @@ u16 FileSelector::getUserFileMiiIndex(s32 id) const {
      return 0;
  }
  
@@ -56,7 +76,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  bool FileSelector::isUserFileCorrupted(s32 id) const {
      id--;
  
-@@ -830,14 +839,17 @@ void FileSelector::storeSetMiiIdUserFile(s32 id, const FileSelectIconID& rIconId
+@@ -830,14 +845,17 @@ void FileSelector::storeSetMiiIdUserFile(s32 id, const FileSelectIconID& rIconId
          u32 fellowId = rIconId.getFellowID() + 1;
  
          GameSequenceFunction::storeMiiOrIconIdUserFileSequence(id, nullptr, &fellowId);
@@ -74,7 +94,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  void FileSelector::getMiiId(RFLCreateID* pCreateId, const FileSelectIconID& rIconId) const {
      RFLAdditionalInfo additionalInfo;
      u16 index = rIconId.getMiiIndex();
-@@ -847,6 +859,8 @@ void FileSelector::getMiiId(RFLCreateID* pCreateId, const FileSelectIconID& rIco
+@@ -847,6 +865,8 @@ void FileSelector::getMiiId(RFLCreateID* pCreateId, const FileSelectIconID& rIco
      }
  }
  
@@ -83,7 +103,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  void FileSelector::getIconId(FileSelectIconID* pIconId, s32 id) const {
      u32 iconId;
      RFLCreateID miiId;
-@@ -855,10 +869,12 @@ void FileSelector::getIconId(FileSelectIconID* pIconId, s32 id) const {
+@@ -855,10 +875,12 @@ void FileSelector::getIconId(FileSelectIconID* pIconId, s32 id) const {
          FileSelectIconID::EFellowID fellowId = getUserFileFellowID(id);
  
          pIconId->setFellowID(fellowId);
@@ -96,7 +116,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
      } else {
          pIconId->setFellowID(FileSelectIconID::Mario);
      }
-@@ -942,6 +958,9 @@ void FileSelector::exeTitle() {
+@@ -942,6 +964,9 @@ void FileSelector::exeTitle() {
          return;
      }
  
@@ -106,7 +126,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
      if (::getMiiFacePartsHolder()->isInitEnd()) {
          if (::getMiiFacePartsHolder()->isError()) {
              setNerve(GET_NERVE(FileSelector, FileSelectorNrvRFLError));
-@@ -951,6 +970,7 @@ void FileSelector::exeTitle() {
+@@ -951,6 +976,7 @@ void FileSelector::exeTitle() {
      } else {
          setNerve(GET_NERVE(FileSelector, FileSelectorNrvRFLWait));
      }
@@ -114,7 +134,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  }
  
  void FileSelector::exeTitleEnd() {
-@@ -986,9 +1006,11 @@ void FileSelector::exeRFLWait() {
+@@ -986,9 +1012,11 @@ void FileSelector::exeRFLWait() {
          mSysInfoWindowMini->appear("RFL_01", SysInfoWindow::Type_Blocking, SysInfoWindow::TextPos_Center, SysInfoWindow::MessageType_System);
      }
  
@@ -126,7 +146,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  
      if (!mSysInfoWindowMini->isWait()) {
          return;
-@@ -1044,8 +1066,10 @@ void FileSelector::exeFileConfirmStart() {
+@@ -1044,8 +1072,10 @@ void FileSelector::exeFileConfirmStart() {
  
      if (isUserFileCorrupted(_B4->_140)) {
          setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileBroken));
@@ -137,7 +157,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
      } else {
          setNerve(GET_NERVE(FileSelector, FileSelectorNrvFileConfirm));
      }
-@@ -1357,7 +1381,11 @@ void FileSelector::exeCopySaveMii() {
+@@ -1357,7 +1387,11 @@ void FileSelector::exeCopySaveMii() {
      if (MR::isFirstStep(this)) {
          RFLCreateID createId;
  
@@ -149,7 +169,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
              GameSequenceFunction::storeMiiOrIconIdUserFileSequence(_B4->_140, &createId, nullptr);
              GameSequenceFunction::startSaveAllUserFileSequence();
          } else {
-@@ -1489,6 +1517,9 @@ void FileSelector::exeMiiSelect() {
+@@ -1489,6 +1523,9 @@ void FileSelector::exeMiiSelect() {
          }
      }
  
@@ -159,7 +179,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
      if (mMiiSelect->isDummySelected()) {
          MR::startSystemSE("SE_SY_FILE_SEL_MII_SELECTED");
          mMiiSelect->disappear();
-@@ -1499,6 +1530,7 @@ void FileSelector::exeMiiSelect() {
+@@ -1499,6 +1536,7 @@ void FileSelector::exeMiiSelect() {
  
          setNerve(GET_NERVE(FileSelector, FileSelectorNrvMiiInfoStart));
      } else if (mMiiSelect->isSelected()) {
@@ -167,7 +187,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
          MR::startSystemSE("SE_SY_FILE_SEL_MII_SELECTED");
          mMiiSelect->disappear();
  
-@@ -1613,11 +1645,15 @@ void FileSelector::exeMiiCreateDemo() {
+@@ -1613,11 +1651,15 @@ void FileSelector::exeMiiCreateDemo() {
  
      mMiiSelect->getSelectedID(&iconId);
  

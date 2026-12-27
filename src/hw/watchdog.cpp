@@ -1,4 +1,4 @@
-// The watchdog thread, the black box and the LED (S01). The interface is gxb/watchdog.h, when a hang is a hang is in
+// The watchdog thread and the black box (S01). The interface is gxb/watchdog.h, when a hang is a hang is in
 // gxb/watchdog_core.h. This thread also writes crash reports, on its own stack.
 //
 // Memory: 512 bytes for the sector, about 100 of state; a 16 KB stack (system.stack_watchdog).
@@ -12,7 +12,7 @@
 // Writing to a fixed place on the disk without the file system would also work after a crash inside the file system, but one
 // wrong number there would destroy somebody's saves, so we don't.
 //
-// The LED registers and patterns are from Prime-X, xbox/src/hw/xhw_led.c (429ece07, GPL-3.0-or-later).
+// The light on the front is left alone, also after a crash: many modchips use it themselves, and the two got in each other's way.
 #include "gxb/watchdog.h"
 
 #include "gxb/audio.h"
@@ -36,14 +36,6 @@ volatile uint32_t frames, progress;
 volatile LONG loading;
 int (*volatile buttons_held)();
 volatile bool triggers, triggers_new;
-
-// The system chip blinks the LED by itself: four steps, red in the high half and green in the low half, the first step on top.
-enum Led : uint8_t { kLedCrash = 0xA0 /* red, off */, kLedHang = 0xAA /* orange, off */ };
-void led(uint8_t steps) {
-    HalWriteSMBusValue(0x20, 8, FALSE, steps);
-    HalWriteSMBusValue(0x20, 7, FALSE, 1);
-}
-void led_back() { HalWriteSMBusValue(0x20, 7, FALSE, 0); }  // to the system chip
 
 uint32_t free_kb() {
     MM_STATISTICS stats = {};
@@ -104,7 +96,6 @@ void write_box(const char* state, bool with_crash) {
 }
 
 void report_hang(uint32_t seconds) {
-    led(kLedHang);  // first: the disk may be what hangs
     write_box("hung", false);
     say("[hang] no frame for %u s: frame %u, loading %ld, progress %u", seconds, frames, loading, progress);
     say_build();
@@ -116,7 +107,6 @@ void report_hang(uint32_t seconds) {
 
 // The graphics chip can't go on, so no picture will come any more. Nobody waits ten seconds for that.
 void report_chip() {
-    led(kLedHang);
     gxb_audio_rest();
     write_box("graphics chip stopped", false);
     say("[hang] the graphics chip is stopped: frame %u, loading %ld, progress %u", frames, loading, progress);
@@ -155,7 +145,7 @@ void watch(void*) {
             reported = true;
         }
         if (stopping && !stopped) {
-            if (!reported) led_back(), write_box("left", false);  // only this thread touches `sector`
+            if (!reported) write_box("left", false);  // only this thread touches `sector`
             stopped = true;
         }
         if (!reported && !stopping && check_chip()) {
@@ -173,6 +163,7 @@ void watch(void*) {
         if (triggers_new && !hung) {
             triggers_new = false;
             write_box(core::kBoxTriggers, false);  // first of all: there may be a tenth of a second left
+            if (log_behind()) log_write(true);
             continue;
         }
         if (hung && ++naps % 4) continue;
@@ -186,12 +177,11 @@ void watch(void*) {
             case core::HangCheck::kStillHung: break;
             case core::HangCheck::kBack:
                 hung = false;
-                led_back();
                 gxb_log("[hang] going again after %u s", check.stood_seconds);
                 break;
         }
         if (!hung) write_box(triggers ? core::kBoxTriggers : "running", false);  // else it keeps the moment of the hang
-        if (log_behind()) log_write(true);  // when the game never lets the log's own thread run
+        if (log_starved()) log_write(true);  // when the game never lets the log's own thread run
         check_stacks();
         check_divisions();
     }
@@ -213,7 +203,6 @@ bool wake_watchdog() {
 }
 
 void report_crash() {
-    led(kLedCrash);
     gxb_audio_rest();
     write_box("crashed", true);
     say_crash();

@@ -43,11 +43,6 @@ set(GXB_SOUND_TEST 0)
 if("$ENV{GXB_SOUND_TEST}")
   set(GXB_SOUND_TEST 1)
 endif()
-# And for the rumble test on the first screen (docs/controls-and-ui.md): GXB_PAD_TEST=1 python3 tools/build.py
-set(GXB_PAD_TEST 0)
-if("$ENV{GXB_PAD_TEST}")
-  set(GXB_PAD_TEST 1)
-endif()
 # And for scripted input, the stage select and the state hash (docs/testing.md, "Developer builds"). Starts the game too:
 #   GXB_DEVELOPER=1 python3 tools/build.py
 set(GXB_DEVELOPER 0)
@@ -70,8 +65,8 @@ include(cmake/xbe.cmake)
 
 # These read Petari's headers, so they are built like the game.
 set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|options/skin|stage_list_game|statehash)\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|options/skin|stage_list_game|statehash)\\.cpp$")
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|statehash)\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|statehash)\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
@@ -126,7 +121,6 @@ set_property(SOURCE src/hw/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_STAR
 set_property(SOURCE src/hw/chip_error.cpp src/hw/gpu_error.cpp src/hw/video.cpp src/hw/watchdog.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS GXB_GFX_TEST=${GXB_GFX_TEST})
 target_link_options(galaxybox PRIVATE "-Wl,--wrap=DbgPrint")  # src/hw/chip_error.cpp
-set_property(SOURCE src/hw/main.cpp src/hw/pad.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_PAD_TEST=${GXB_PAD_TEST})
 if(GXB_SOUND_TEST OR GXB_DEVELOPER)  # src/hw/audio_memory.h
   set_property(SOURCE src/hw/audio.cpp src/hw/audio_memory.nolto.cpp src/hw/audio_test.cpp APPEND PROPERTY COMPILE_DEFINITIONS GXB_AUDIO_TRACE=1)
 endif()

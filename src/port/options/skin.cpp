@@ -27,6 +27,7 @@
 #include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/SoundUtil.hpp"
+#include "Game/Util/SystemUtil.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <cstdio>
 #include <cstring>
@@ -40,7 +41,9 @@
 #include "gxb/frame.h"
 #include "gxb/log.h"
 #include "gxb/options.h"
+#include "gxb/prompts.h"
 #include "gxb/skin.h"
+#include "gxb/skip.h"
 
 namespace {
 
@@ -173,6 +176,39 @@ SysInfoWindow* idle_window() {
     return window;
 }
 
+// One of a window's buttons, alone and with other words, after calcAnim(). In units of a layout.
+struct Button {
+    SysInfoWindow* window;
+    Pane *pane, *box;
+    Place rest;
+};
+void draw_button(const Button& button, const wchar_t* words, u16 length, f32 x, f32 y, f32 wide, f32 high) {
+    f32 widths[kButtonPanes];
+    widths_of(button.pane, widths);
+    const Place whole = {button.rest.xx / button.rest.yy, 0.0f, 1.0f, 0.0f};  // on a wide picture the game makes its buttons narrower
+    stretch(button.pane, button.box, button.rest, whole, whole, x, y, wide, high);
+    MR::setupDrawForNW4RLayout(1.0f, true);
+    // The letters and their shadow
+    TextBox* texts[4];
+    int count = 0;
+    each(button.pane, [&](Pane* pane) {
+        if (TextBox* const box = nw4r::ut::DynamicCast<TextBox*>(pane)) {
+            if (count < 4) texts[count++] = box;
+        }
+    });
+    wchar_t* before[4];
+    u16 lengths[4];
+    for (int i = 0; i < count; ++i) {
+        before[i] = texts[i]->mTextBuf, lengths[i] = texts[i]->mTextLen;
+        texts[i]->mTextBuf = const_cast<wchar_t*>(words), texts[i]->mTextLen = length;
+        // Or longer words than the game's break into two lines. In the middle, it stays there; unstretch() gives it back
+        if (texts[i]->mBasePosition % 3 == 1) texts[i]->mSize.width *= 2.0f;
+    }
+    button.pane->Draw(button.window->getLayoutManager()->mDrawInfo);
+    for (int i = 0; i < count; ++i) texts[i]->mTextBuf = before[i], texts[i]->mTextLen = lengths[i];
+    unstretch(button.pane, widths);
+}
+
 // --- the options -------------------------------------------------------------------------------------------------------------
 
 struct Skin {
@@ -196,7 +232,7 @@ constexpr int kFit = 7;
 struct Letters {
     f32 wide, high;
 };
-constexpr Letters kTitle = {27.0f, 34.0f}, kRow = {19.0f, 25.0f}, kSmall = {15.0f, 20.0f};
+constexpr Letters kTitle = {22.0f, 32.0f}, kRow = {19.0f, 25.0f}, kSmall = {15.0f, 20.0f};
 constexpr u32 kWhite = 0xFFFFFFFFu, kGrey = 0xB4BED2FFu;
 
 class Page : Words {
@@ -257,12 +293,12 @@ void picture_edge() {
 void draw_page(Page& page, const gxb::Options& options, int first, int count, f32 step) {
     static const char* const kPages[] = {"Video", "Controls", "Sound", "System"};
     const int chosen = options.row(options.cursor()), here = gxb::options_page(chosen);
-    page.line(-kEdge - 8.0f, kTitleY, 0, kTitle, kWhite, "Options");
+    page.line(-kEdge - 8.0f, kTitleY, 0, kTitle, kWhite, "Port Options");
     // The pages' names have what the title leaves, in any font
     constexpr f32 kGap = 14.0f;
     f32 x = kEdge + 8.0f, wanted = 0.0f;
     for (const char* name : kPages) wanted += page.width(kSmall, name);
-    const f32 room = 2.0f * x - page.width(kTitle, "Options") - 4.0f * kGap;
+    const f32 room = 2.0f * x - page.width(kTitle, "Port Options") - 4.0f * kGap;
     const Letters letters = {wanted > room ? kSmall.wide * room / wanted : kSmall.wide, kSmall.high};
     for (int i = 3; i >= 0; --i) {
         page.line(x, kTitleY - 2.0f, 2, letters, i == here ? kWhite : kGrey & 0xFFFFFF80u, kPages[i]);
@@ -300,6 +336,78 @@ void draw_page(Page& page, const gxb::Options& options, int first, int count, f3
     const f32 wide = page.width(kSmall, hint);
     page.line(kEdge, kHintY, 2, {wide > 2.0f * kEdge ? kSmall.wide * 2.0f * kEdge / wide : kSmall.wide, kSmall.high}, kGrey, hint);
 }
+
+// --- "Hold Start to skip" ----------------------------------------------------------------------------------------------------
+
+// White words with a shadow, as the game writes a galaxy's name, and its picture of Start. They come and go softly at the bottom right, inside the
+// borders that a TV may hide. While Start is held they turn gold from the left. Written with the text pane of the window that asks about saving,
+// which is away and stays away: only its pane is drawn.
+bool hinted;
+
+void draw_hint() {
+    static f32 seen;       // 0 to 1
+    static int filled;     // of the last picture that had any, for while it goes
+    const int part = gxb_skip_hint();
+    if (gxb_frame_held()) return;
+    if (part >= 0) filled = part;
+    const f32 change = 0.09f * static_cast<f32>(gxb_frame_due_steps());
+    seen = part >= 0 ? (seen + change < 1.0f ? seen + change : 1.0f) : (seen > change ? seen - change : 0.0f);
+    SysInfoWindow* const window = seen > 0.0f ? idle_window() : nullptr;
+    if (!window) return;
+    LayoutManager* const layout = window->getLayoutManager();
+    Pane* const inside = layout->mLayout->mpRootPane->FindPaneByName(kInside, true);
+    TextBox* const box = inside ? last_of<TextBox>(inside) : nullptr;
+    nw4r::ut::Font* const symbols = MR::getPictureFontNW4R();
+    if (!box || !box->mpFont || !box->mpMaterial || !symbols) return;
+
+    constexpr Letters kHint = {17.0f, 23.0f}, kSymbol = {25.0f, 25.0f};
+    constexpr f32 kRight = 230.0f, kMiddle = -164.0f, kGap = 5.0f;
+    static constexpr char kStart[] = {GXB_PROMPT_CHAR_PLUS, 0};
+    const nw4r::lyt::DrawInfo& info = layout->mDrawInfo;
+    const f32 narrow = info.IsLocationAdjust() ? info.GetLocationAdjustScale().x : 1.0f;  // on a wide picture, as the game's own words
+    nw4r::ut::Font* const letters = const_cast<nw4r::ut::Font*>(box->mpFont);
+    const u8 alpha = box->mGlbAlpha;
+    // The window's words are dark: its material turns white into that
+    nw4r::lyt::Material* const material = box->mpMaterial;
+    const GXColorS10 darkest = material->GetTevColor(0), brightest = material->GetTevColor(1);
+    material->SetTevColor(0, GXColorS10{0, 0, 0, 0});
+    material->SetTevColor(1, GXColorS10{255, 255, 255, 255});
+    MR::setupDrawForNW4RLayout(1.0f, true);
+    {
+        Page page(box, {narrow, kRight, 1.0f, kMiddle}, info);
+        const f32 last = page.width(kHint, "to skip"), first = page.width(kHint, "Hold");
+        box->mpFont = symbols;
+        const f32 symbol = page.width(kSymbol, kStart);
+        box->mpFont = letters;
+        const f32 wide = first + symbol + last + 2.0f * kGap;
+        const auto write = [&](f32 x, f32 y, u32 color, bool shadow) {
+            page.line(x, y, 2, kHint, color, "to skip");
+            page.line(x - wide, y, 0, kHint, color, "Hold");
+            if (shadow) return;
+            box->mpFont = symbols;
+            page.line(x - last - kGap, y, 2, kSymbol, kWhite, kStart);
+            box->mpFont = letters;
+        };
+        box->mGlbAlpha = static_cast<u8>(200.0f * seen);
+        write(2.0f, -2.0f, 0x000000FFu, true);
+        box->mGlbAlpha = static_cast<u8>(255.0f * seen);
+        write(0.0f, 0.0f, kWhite, false);
+        if (filled) {
+            u32 x, y, across, high;
+            GXGetScissor(&x, &y, &across, &high);
+            const f32 to = kRight - wide * narrow * (1.0f - static_cast<f32>(filled) * 0.01f);
+            GXSetScissor(0, 0, static_cast<u32>((0.5f + to / 608.0f) * static_cast<f32>(MR::getFrameBufferWidth())), static_cast<u32>(MR::getScreenHeight()));
+            write(0.0f, 0.0f, 0xFFD23CFFu, false);
+            GXSetScissor(x, y, across, high);
+        }
+    }
+    material->SetTevColor(0, darkest);
+    material->SetTevColor(1, brightest);
+    box->mGlbAlpha = alpha;
+    hinted = true;
+}
+
+// --- what the options do ---------------------------------------------------------------------------------------------------
 
 void start(const char* animation) {
     static const char* const kPanes[] = {kFrame, kInside, kButton};
@@ -393,7 +501,14 @@ int gxb_skin_hides(const char* layout) {
     return 0;
 }
 
+int gxb_skin_hinted() {
+    const bool was = hinted;
+    hinted = false;
+    return was;
+}
+
 void gxb_skin_draw() {
+    draw_hint();
     if (!skin.open || !skin.options) return;
     const gxb::Options& options = *skin.options;
     LayoutManager* const layout = skin.layout;
@@ -440,34 +555,33 @@ void gxb_skin_draw() {
 
 }  // extern "C"
 
-// --- the row in the pause menu ---------------------------------------------------------------------------------------------
+// --- the button in the pause menu and at the title ------------------------------------------------------------------------
 
 namespace {
 
+constexpr wchar_t kName[] = L"Port Options";
+
+// A button of a question window that the scene has anyway, while the window itself is away.
 struct Row {
     SysInfoWindow* window;
     ButtonPaneController* button;
     Pane *pane, *box;
     Place rest;
     bool away, pressed;  // away: the game asks something with the window
+    bool chosen, moved;  // at the title, where the game has no pointer. moved: the stick or D-pad isn't back in the middle yet
 };
-Row row;
+Row pause, title;
 
-// Below the game's second button, between the counters
-constexpr f32 kRowY = -146.0f, kRowWide = 200.0f, kRowHigh = 46.0f;
+// The pause menu's is below the game's second button, between the counters; the title's below "Press"
+constexpr f32 kPauseY = -146.0f, kTitleRowY = -182.0f, kRowWide = 250.0f, kRowHigh = 46.0f;
 
-}  // namespace
-
-extern "C" {
-
-void gxb_pause_row_init(PauseMenu* menu) {
+void init(Row& row, SysInfoWindow* window, const char* where) {
     row = Row();
-    SysInfoWindow* const window = menu->_30;
     Pane* const root = window->getLayoutManager()->mLayout->mpRootPane;
     row.pane = root->FindPaneByName(kButton, true), row.box = root->FindPaneByName(kButtonBox, true);
     f32 widths[kButtonPanes];
     if (!row.pane || !row.box || !widths_of(row.pane, widths)) {
-        gxb_log("[options] no row in the pause menu: the game's window isn't as expected");
+        gxb_log("[options] no button %s: the game's window isn't as expected", where);
         return;
     }
     show_all(row.pane);
@@ -475,7 +589,7 @@ void gxb_pause_row_init(PauseMenu* menu) {
     window->getLayoutManager()->calcAnim();
     row.rest = place_of(row.box);
     if (!stands(row.rest) || row.box->mSize.width <= 0.0f || row.box->mSize.height <= 0.0f) {
-        gxb_log("[options] no row in the pause menu: the button has no size");
+        gxb_log("[options] no button %s: it has no size", where);
         return;
     }
     JKRHeap* const heap = JKRHeap::sCurrentHeap;
@@ -483,27 +597,58 @@ void gxb_pause_row_init(PauseMenu* menu) {
     row.button = new ButtonPaneController(window, kButton, kButtonBox, 0, true);
     row.button->_22 = false;
     row.window = window;
-    gxb_log("[options] the pause menu's row: %d bytes of the scene's heap", static_cast<int>(before - heap->getFreeSize()));
+    gxb_log("[options] the button %s: %d bytes of the scene's heap", where, static_cast<int>(before - heap->getFreeSize()));
 }
 
-void gxb_pause_row_appear() {
-    row.away = row.pressed = false;
+void appear(Row& row) {
+    row.away = row.pressed = row.chosen = false;
+    row.moved = true;
     if (!row.window) return;
     show_all(row.pane);
     row.button->appear();
 }
 
-void gxb_pause_row_disappear() {
-    if (row.window && !row.button->isHidden()) row.button->disappear();
+void disappear(Row& row) {
+    if (row.window && !row.button->isHidden() && !row.button->isDisappearing()) row.button->disappear();
 }
 
+// True while it is being pressed.
+bool pressed(Row& row) {
+    if (row.pressed) {
+        if (row.button->isTimingForSelectedSe()) MR::startSystemSE("SE_SY_TALK_SELECT_YES");
+        if (row.button->isDecidedWait()) {
+            gxb_options_ask();  // before the next picture
+            row.pressed = false;
+            row.button->forceToWait();
+        }
+        return true;
+    }
+    if (row.button->isPointingTrigger()) MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
+    return row.pressed = row.button->trySelect();
+}
+
+void draw(Row& row, f32 y) {
+    if (!row.window || !MR::isDead(row.window) || row.away || row.button->isHidden()) return;
+    row.window->getLayoutManager()->calcAnim();
+    draw_button({row.window, row.pane, row.box, row.rest}, kName, sizeof kName / sizeof kName[0] - 1, 0.0f, y, kRowWide, kRowHigh);
+}
+
+}  // namespace
+
+extern "C" {
+
+void gxb_pause_row_init(PauseMenu* menu) { init(pause, menu->_30, "in the pause menu"); }
+void gxb_pause_row_appear() { appear(pause); }
+void gxb_pause_row_disappear() { disappear(pause); }
+
 void gxb_pause_row_update() {
+    Row& row = pause;
     if (!row.window) return;
     if (!MR::isDead(row.window)) {
         row.away = true;
         return;
     }
-    if (row.away) gxb_pause_row_appear();
+    if (row.away) appear(row);
     // The D-pad's jumps leave out what stands in something hidden (gxb_pointer_ask), and the window around the button is away
     Pane* hidden[8];
     int count = 0;
@@ -515,46 +660,45 @@ void gxb_pause_row_update() {
     row.window->getLayoutManager()->movement();
 }
 
-int gxb_pause_row_selecting() {
-    if (!row.window || row.away) return 0;
-    if (row.pressed) {
-        if (row.button->isTimingForSelectedSe()) MR::startSystemSE("SE_SY_TALK_SELECT_YES");
-        if (row.button->isDecidedWait()) {
-            gxb_options_ask();  // before the next picture
-            row.pressed = false;
-            row.button->forceToWait();
-        }
-        return 1;
+int gxb_pause_row_selecting() { return pause.window && !pause.away && pressed(pause); }
+void gxb_pause_row_draw() { draw(pause, kPauseY); }
+
+void gxb_title_row_init(SysInfoWindow* window) {
+    init(title, window, "at the title");
+    if (title.button) title.button->_23 = true;  // lit up when we say so, not by the pointer
+}
+void gxb_title_row_appear() { appear(title); }
+
+int gxb_title_row_step() {
+    Row& row = title;
+    if (!row.window) return 0;
+    gxb::OptionsInput in;
+    gxb_options_read_pads(&in);
+    const bool down = (in.held & GXB_PAD_DOWN) || in.y < -0.5f, up = (in.held & (GXB_PAD_UP | GXB_PAD_B)) || in.y > 0.5f;
+    if (!row.moved && !row.pressed && (row.chosen ? up : down)) row.chosen = !row.chosen;
+    row.moved = down || up;
+    const bool busy = row.chosen;
+    if (row.chosen) {
+        if (!row.pressed) row.button->onPointing();
+        pressed(row);
     }
-    if (row.button->isPointingTrigger()) MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-    row.pressed = row.button->trySelect();
-    return row.pressed;
+    row.button->update();
+    row.window->getLayoutManager()->movement();
+    return busy;
 }
 
-void gxb_pause_row_draw() {
-    if (!row.window || !MR::isDead(row.window) || row.away || row.button->isHidden()) return;
-    LayoutManager* const layout = row.window->getLayoutManager();
-    layout->calcAnim();
-    f32 widths[kButtonPanes];
-    widths_of(row.pane, widths);
-    const Place whole = {row.rest.xx / row.rest.yy, 0.0f, 1.0f, 0.0f};  // on a wide picture the game makes its buttons narrower
-    stretch(row.pane, row.box, row.rest, whole, whole, 0.0f, kRowY, kRowWide, kRowHigh);
-    MR::setupDrawForNW4RLayout(1.0f, true);
-    // The letters and their shadow
-    TextBox* texts[4];
-    int count = 0;
-    each(row.pane, [&](Pane* pane) {
-        if (TextBox* const box = nw4r::ut::DynamicCast<TextBox*>(pane)) {
-            if (count < 4) texts[count++] = box;
-        }
-    });
-    static wchar_t words[] = L"Options";
-    wchar_t* before[4];
-    u16 lengths[4];
-    for (int i = 0; i < count; ++i) before[i] = texts[i]->mTextBuf, lengths[i] = texts[i]->mTextLen, texts[i]->mTextBuf = words, texts[i]->mTextLen = 7;
-    row.pane->Draw(layout->mDrawInfo);
-    for (int i = 0; i < count; ++i) texts[i]->mTextBuf = before[i], texts[i]->mTextLen = lengths[i];
-    unstretch(row.pane, widths);
+void gxb_title_row_leave(int gone) {
+    Row& row = title;
+    if (!row.window) return;
+    if (gone) row.button->forceToHide();  // the window is the game's again
+    else disappear(row);
+    row.button->update();
+    row.window->getLayoutManager()->movement();
+    if (gone) row.window = nullptr;
+}
+
+void gxb_title_row_draw() {
+    if (!gxb_frame_held()) draw(title, kTitleRowY);  // else the options are open: they come up in its place
 }
 
 }  // extern "C"

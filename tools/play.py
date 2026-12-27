@@ -8,6 +8,7 @@
   play.py --out DIR --stage EggStarGalaxy:2   starts in a stage, 2 is the scenario. For ten seconds, or --until stage+30
   play.py --out DIR --every 1             every picture; 0 for none
   play.py --out DIR --quiet               a made-up pack without sound files
+  play.py --out DIR --costs 5             costs.txt: what each function did with the processor in the last 5 seconds, for tools/costs.py
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
 DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py,
@@ -33,6 +34,9 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import costs
+import sym
+
 ROOT = Path(__file__).resolve().parents[1]
 CONSOLE = ROOT / "tests" / "console"
 TO_FILE_SELECT = "title press A B\ntitle-end release A B\n"  # the title wants both at once
@@ -45,7 +49,7 @@ def program(folder, sanitize=False):
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
-    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
+    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "judge.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
                CONSOLE / "second.cpp", ROOT / "tests" / "audio" / "chip.cpp",
                *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
     flags = [cxx, "-std=c++20", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
@@ -93,9 +97,12 @@ class Played:
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
+        self.judged, self.materials = {}, []  # what tests/console/judge.h counted, with the option judge=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
         self.stacks = []  # of each thread: its name, the most it used, its size
+        self.costs, self.under, self.counted = [], {}, None  # with the option costs=: tools/costs.py
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
+        self.loud = None  # samples over full scale, the loudest in dB beside it, the seconds
 
 
 def how_it_ended(code):
@@ -150,6 +157,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                 elif kind == "sound":
                     rate, frames = map(int, rest.split())
                     result.sound = rate, take(frames * 4)
+                elif kind == "loud":
+                    over, most, *when = rest.split()
+                    result.loud = int(over), float(most), when
                 elif kind == "states":
                     result.states = take(int(rest))
                 elif kind == "details":
@@ -177,6 +187,11 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.tables = max(result.tables, int(rest))
                 elif kind == "wrote":
                     result.wrote.append(rest)
+                elif kind == "judged":
+                    result.judged = {key: int(value) for key, value in (n.split("=") for n in rest.split())}
+                elif kind in ("material", "left"):
+                    numbers, _, name = rest.partition(" name=")
+                    result.materials.append({**dict(n.split("=") for n in numbers.split()), "name": name, "judged": kind == "material"})
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":
@@ -186,6 +201,14 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     numbers, _, name = rest.partition(" name=")
                     scene, *numbers = numbers.split()
                     result.pools.append((scene, name, {key: int(value) for key, value in (n.split("=") for n in numbers)}))
+                elif kind == "cost":
+                    at, *numbers = rest.split()
+                    result.costs.append((int(at, 16), *map(int, numbers)))
+                elif kind == "under":
+                    at, share = rest.split()
+                    result.under[int(at, 16)] = float(share)
+                elif kind == "counted":
+                    result.counted = tuple(map(int, rest.split()))
                 elif kind == "methods":
                     result.methods = int(rest)
                 elif kind == "end":
@@ -243,6 +266,7 @@ def main():
     parser.add_argument("--until", help="without: file-select+2, and with --stage stage+10")
     parser.add_argument("--press", type=Path, metavar="SCRIPT", help="without: A and B at the title, or nothing with --stage; and with --pack also B at the start")
     parser.add_argument("--prof", metavar="SECONDS", help="also prof.bin, for tools/prof.py. \"20 10\": 10 s of it, from second 20 on. A developer build")
+    parser.add_argument("--costs", metavar="SECONDS", type=float, help="also costs.txt, of the last SECONDS")
     parser.add_argument("--every", type=int, default=30, metavar="N")
     parser.add_argument("--build", type=Path, default=ROOT / "build-xbox", help="where default.xbe and default.map are")
     options = parser.parse_args()
@@ -268,7 +292,7 @@ def main():
             jobs.append(pool.submit(lambda: (out / file_name(number)).write_bytes(png(width, height, data))))
 
         started = time.monotonic()
-        result = play(exe, options.build, pack, until, options.every, script, image, [f"prof={options.prof}"] if options.prof else [])
+        result = play(exe, options.build, pack, until, options.every, script, image, [*([f"prof={options.prof}"] if options.prof else []), *([f"costs={options.costs}"] if options.costs else [])])
         for job in jobs:
             job.result()
         took = time.monotonic() - started
@@ -278,6 +302,8 @@ def main():
         (out / name).unlink(missing_ok=True)
         if data:
             (out / name).write_bytes(data)
+    if result.counted:
+        (out / "costs.txt").write_text(costs.by_function(result, sym.Map((options.build / "default.map").read_text(encoding="utf-8", errors="replace"))), encoding="utf-8", newline="\n")
     lines = ["# " + COLUMNS]
     for number, seconds, steps, size, draws, pixels, copies, drawn in result.pictures:
         notes = " ".join(([] if drawn else ["not-drawn"]) + ([f"sha256:{hashes[number]}"] if number in hashes else []))
@@ -291,6 +317,9 @@ def main():
     print(f"{count} pictures, {len(jobs)} saved in {out}; {took:.1f} s, {count / max(took, 0.01) * 60:.0f} pictures a minute")
     for words, times in result.notes.items():
         print(f"note, {times} times: {words}")
+    if result.loud:
+        over, most, when = result.loud
+        print(f"sound: the loudest {most:+.1f} dB from full scale" + (f", {over} samples cut off, in the seconds {' '.join(when)}" if over else ""))
     if result.failed:
         print("the game stopped: " + "\n".join(result.failed.splitlines()[:12]) + f"\nmore in {out / 'boot.log'}")
         return 1

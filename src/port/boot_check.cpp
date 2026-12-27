@@ -63,7 +63,8 @@ int show_progress(unsigned done, unsigned all) {
     if (now >= next_picture) {
         next_picture = now + 500000000u;
         unsigned seconds = static_cast<unsigned>((now - started) / 1000000000u);
-        unsigned left = seconds >= 3 ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
+        // Opening the sound takes 3 seconds on a console, so time can pass before anything is done
+        unsigned left = seconds >= 3 && done ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
         progress_text(left, text, sizeof text);
         if (!screen->quick) screen->show(text, progress, nullptr);
     }
@@ -196,7 +197,13 @@ extern "C" int gxb_boot_check(const GxbBootScreen* with) {
             gxb_log("[pack] this build has no list of roots, so any is accepted");
         }
     }
-    if (!error && strict && (asked || !gxb_pack_was_checked())) {
+    bool due = !error && strict && (asked || !gxb_pack_was_checked());
+    // Whoever wants the check has as long as the loading screen's first line stands. It takes that time anyway
+    while (!error && strict && !due && screen->may_ask && screen->may_ask()) {
+        screen->show(nullptr, 0, nullptr);
+        due = (screen->buttons() & GXB_BOOT_CHECK) != 0;
+    }
+    if (due) {
         started = gxb_time_ns();
         next_picture = 0;
         checking = &problem, bad_seen = problem.bad_chunks;

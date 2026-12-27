@@ -261,6 +261,41 @@ static void test_order(const Parts& parts) {
     close_all();
 }
 
+// The beginning of the next file comes by itself, and the load finds it there.
+static void test_soon(const Parts& parts) {
+    const Model m = understand(parts);
+    sim::reset();
+    open_good(parts);
+    Bytes memory(300000 + 64);
+    const uint32_t before = sim::reads;
+    gxb_pack_soon(50);
+    for (int i = 0; i < 5000 && sim::reads == before; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(sim::reads == before + 1, "%u reads", sim::reads - before);
+    gxb_pack_read_now(50, 7, aligned(memory), 1000);
+    CHECK(sim::reads == before + 1, "read again");
+    CHECK(!memcmp(aligned(memory), m.stream.data() + 50 * 2048 + 7, 1000), "wrong bytes");
+    gxb_pack_soon(50);           // there already
+    gxb_pack_soon(0xFFFFFFF0u);  // no such place
+    gxb_pack_read_now(900, 0, aligned(memory), 1000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK(sim::reads == before + 2, "%u reads", sim::reads - before);  // and none after a load that was quicker
+    // A bad place is only told when somebody wants it
+    sim::bad.push_back({0, 4096 + 200 * 2048, 4096 + 201 * 2048, 1});
+    gxb_pack_soon(200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    gxb_pack_read_now(200, 0, aligned(memory), 2048);
+    CHECK(!memcmp(aligned(memory), m.stream.data() + 200 * 2048, 2048), "wrong bytes");
+    sim::log.clear();
+    gxb_pack_report("a test");
+    CHECK(sim::log.find("[disk] a test: ") == 0, "no line about the disk");
+    sim::log.clear();
+    gxb_pack_report("nothing");
+    CHECK(sim::log.empty(), "a line about nothing");
+    close_all();
+    gxb_pack_soon(50);           // closed
+    printf("  the next file's first piece is there before it is asked for\n");
+}
+
 // --- many reads at once -------------------------------------------------------------------------------------------------
 
 struct Slot {
@@ -627,7 +662,7 @@ static void test_errors(const Parts& parts) {
 // --- the start of the program -------------------------------------------------------------------------------------------
 
 static std::string shown, last_step;
-static int pictures, quick;
+static int pictures, quick, time_to_ask;
 static std::vector<int> burning;
 static std::function<unsigned()> press;
 static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> buttons) {
@@ -636,13 +671,15 @@ static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> 
     press = buttons;
     sim::parts = parts;
     const GxbBootScreen screen = {[](const char* step, int progress, const char* error) {
+                                      if (!step && !error) return;  // while the player may ask
                                       CHECK(step && progress >= 0 && progress <= 1000, "%d", progress);
                                       CHECK(lines_of(step, 33) <= (error ? 1 : 2), "%s", step);
                                       CHECK(++pictures < 1000, "nobody answers: %s", error ? error : step);
                                       last_step = step;
                                       if (error) shown = error;
                                   },
-                                  [] { return press(); }, starts_game, quick, [](int progress) { burning.push_back(progress); }};
+                                  [] { return press(); }, starts_game, quick, [](int progress) { burning.push_back(progress); },
+                                  [] { return int(time_to_ask > 0 && time_to_ask--); }};
     return gxb_boot_check(&screen);
 }
 static bool logged(const char* text) { return sim::log.find(text) != std::string::npos; }
@@ -675,6 +712,14 @@ static void test_boot(const Parts& good) {
     close_all();
     CHECK(boot(good, 1, [n = 0]() mutable { return n++ ? 0u : unsigned(GXB_BOOT_CHECK); }) && pictures, "L + R + Y");
     close_all();
+    // Also a little later, while the loading screen's first line stands, but not after that
+    for (const int when : {20, 60}) {
+        time_to_ask = 40;
+        CHECK(boot(good, 1, [&, n = 0]() mutable { return ++n == when ? unsigned(GXB_BOOT_CHECK) : 0u; }) && !pictures == (when > 40) && !time_to_ask == (when > 40),
+              "L + R + Y after %d pictures: %d", when, pictures);
+        close_all();
+    }
+    time_to_ask = 0;
     Parts copied = good;
     copied.back().written = 2000;
     CHECK(boot(copied, 1, nothing) && pictures, "copied again");
@@ -693,6 +738,12 @@ static void test_boot(const Parts& good) {
     quick = 1;
     CHECK(boot(copied, 1, nothing) && pictures >= static_cast<int>((copied.back().data.size() >> 20)) && pictures > 1, "%d pictures", pictures);
     quick = 0;
+    close_all();
+    // Seconds go by before anything is checked, as when a console opens its sound: no division by nothing
+    sim::mark.clear();
+    sim::slow = 4'000'000'000;
+    CHECK(boot(copied, 1, nothing) && pictures, "a slow start");
+    sim::slow = 0;
     close_all();
     int asked = 0;
     CHECK(!boot(bad, 1, [&] { return ++asked < 60 ? GXB_BOOT_A : GXB_BOOT_QUIT; }) && asked == 60, "A held from before, %d", asked);
@@ -781,6 +832,7 @@ int main(int argc, char** argv) {
         test_order(parts);
         for (uint32_t seed = 1; seed <= 4; ++seed) test_random(parts, seed, 400, seed % 2 == 0);
         test_random(sample(), 9, 400, true);
+        test_soon(load(argv[2]));
         test_queue(sample());
     } else if (mode == "flips") {
         test_flips(load(one), 4999, 7, 1);

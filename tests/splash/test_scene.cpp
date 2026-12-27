@@ -209,8 +209,10 @@ void pictures(const std::string& folder) {
             Look l = at(seconds, (seconds - 1) / 2, (seconds - 0.5f) / 0.8f);
             l.wide = wide, l.step = kStep;
             c.draw(l);
+            // While the cube falls in and bursts, the stars flare up and a ring runs out behind the words
             const Console::Box b = c.brighter(kBright, kWords);
-            CHECK(b.left >= 60 && b.right <= 580 && b.bottom <= 440, "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
+            const bool bursts = l.open > 0.2f && l.open < 0.75f;
+            CHECK(bursts || (b.left >= 60 && b.right <= 580 && b.bottom <= 440), "%.2f s: %d to %d, %d to %d", seconds, b.left, b.right, b.top, b.bottom);
             if (wide) continue;
             if (i == 40) before = c.brighter(kBright).count;
         }

@@ -2,10 +2,12 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0] [costs=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
+// judge: from `until` on, N pictures, one in EVERY. They are sent, and each pixel of theirs is also worked out as GX would (judge.h). The run ends
+// after them. `judged`, `material` and `left` lines at the end. With ,1 those pictures show GX's result. A developer build only.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
@@ -22,6 +24,7 @@
 // fresh: HEX[,FROM,TO[,AT,END]]. What the game's heaps give out is full of this word, for those that take a member for set that no
 // constructor sets. Blocks are counted from 0; only those from FROM up to TO get it, and in these only the bytes from AT up to END. Everything
 // else is full of dd. With a single block the log says what it is. keep: numbers of blocks that stay dd. tools/owner/check_heap.py uses them.
+// costs: for the last S seconds, what each place in the program does with the processor (xbox/costs.h): `cost` and `under` lines, `counted`.
 // patience: seconds of the console's time without getting to a new place, after which the run ends as failed, with every thread.
 // wall: the same for this computer's time, of the whole run.
 // hand: in a developer build too, the script is what a hand does with a controller, and the program hears of none. So its saves are on the
@@ -31,7 +34,7 @@
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
-// volume: the settings' music volume, in percent.
+// volume: the settings' music volume, in percent. fps=1: with the FPS counter.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -42,6 +45,7 @@
 //   image WIDTH HEIGHT            followed by the bytes, R8G8B8 from the top
 //   sound RATE FRAMES             followed by 16-bit samples, left and right, from the start on; at the end, if the game opened the chip
 //   voices STARTED REFUSED STUCK
+//   loud SAMPLES DB SECONDS...   how many samples of the sound were over full scale, the loudest beside it, and when
 //   note COUNT WORDS              something that the model can't draw, or that Direct3D or the driver shouldn't do
 //   heap SCENE ID has= size= peak= peak_files= used= files= free= piece= blocks=
 //                                 since the change of scene before. has: what it has on a console, piece: the largest free one
@@ -74,6 +78,7 @@
 #include "../audio/on_console.h"
 #include "gxb/watchdog_core.h"
 #include "census.h"
+#include "judge.h"
 #include "console.h"
 #define GXB_DEVELOPER 1  // for the layout of a record
 #include "gxb/autopad.h"
@@ -131,12 +136,14 @@ int main(int argc, char** argv) {
     bool forgets = false;
     int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0;
     std::string drive;
-    double patience = 0, wall = 0;
+    double patience = 0, wall = 0, costs_for = 0;
     std::string less;
     int freed = -1;
     size_t held_most = 64;
+    unsigned judged = 0, judge_every = 1, judge_draws = 0;
     std::string poke, prof, music;
     u32 disk = 0, volume = 100;
+    bool counter = false;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
     bool fills = false;
     std::set<u32> keep;
@@ -147,8 +154,10 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "stack=", 6)) Machine::interrupted_stack = static_cast<u32>(strtoul(argv[i] + 6, nullptr, 16));
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
+        if (!strncmp(argv[i], "judge=", 6)) sscanf(argv[i] + 6, "%u,%u,%u", &judged, &judge_every, &judge_draws);
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
+        if (!strcmp(argv[i], "fps=1")) counter = true;
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
         if (!strncmp(argv[i], "disk=", 5)) disk = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
@@ -163,6 +172,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "patience=", 9)) patience = atof(argv[i] + 9);
         if (!strncmp(argv[i], "wall=", 5)) wall = atof(argv[i] + 5);
         if (!strcmp(argv[i], "wbinvd=0")) forgets = true;
+        if (!strncmp(argv[i], "costs=", 6)) costs_for = atof(argv[i] + 6);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "hand=", 5)) hand = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "watch=", 6)) watch = atoi(argv[i] + 6);
@@ -219,6 +229,7 @@ int main(int argc, char** argv) {
     }
     if (!music.empty() && !part(music, "LOADING.GXM")) return printf("failed there's no music at %s\n", music.c_str()), 2;
     k.music_volume = volume;
+    k.counter = counter;
     if (disk) k.bytes_per_second = disk * 1024ull;
     the_console = &k;
     if (!drive.empty()) {
@@ -235,6 +246,10 @@ int main(int argc, char** argv) {
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
     int reads = 0;
     double last_point = 0;
+    const auto is_time = [&] {
+        const double from = until.point[0] ? reached(until.point) : 0;
+        return from >= 0 && seconds() >= from + until.seconds;
+    };
     const auto point = [&](const std::string& name) {
         if (!points.emplace(name, std::pair(seconds(), reads)).second) return;
         last_point = seconds();
@@ -354,11 +369,11 @@ int main(int argc, char** argv) {
         });
     }
     // The game's own steps since the last picture
-    u32 steps = 0;
+    u32 steps = 0, all_steps = 0, costs_flips = 0, costs_steps = 0;
     std::set<u32> callers;
     k.observe("gxb_frame_steps", [&](Thread& t) {
         const u32 back = k.load<u32>(t.cpu.r[ESP]);
-        if (callers.insert(back).second) k.observe_at(back, [&steps](Thread& s) { steps += s.cpu.r[EAX]; });
+        if (callers.insert(back).second) k.observe_at(back, [&](Thread& s) { steps += s.cpu.r[EAX], all_steps += s.cpu.r[EAX]; });
     });
     k.pad_asked = [&] {
         if (plays) return;
@@ -373,6 +388,17 @@ int main(int argc, char** argv) {
 
     painter::Painter painter(k.memory + 0x80000000u, Machine::ram, threads);
     look_for_unwritten(k, painter);
+    painter::GxJudge judge;
+    u32 judge_from = 0;                 // the first picture for it
+    if (judged) {
+        if (!k.has("gxb_gx_told") || !judge_every) return printf("failed only a developer build tells about its draws\n"), 2;
+        painter.judge = &judge, judge.draws = judge_draws != 0;
+        k.observe("gxb_gx_told", [&, at = k.symbol("gxb_gx_draw")](Thread&) {
+            GxbGxTold draw;
+            memcpy(&draw, k.memory + at, sizeof draw);
+            judge.told(draw);
+        });
+    }
     k.cache.forgets = forgets;
     std::unique_ptr<Second> second;
     if (compare) second = std::make_unique<Second>(k.memory + 0x80000000u);
@@ -381,13 +407,19 @@ int main(int argc, char** argv) {
     u32 sent = 0;                       // words
     bool copies = false, drawn = true;  // of the picture so far
     size_t said = 0;
-    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare; };
+    const auto judges = [&](u32 number) { return judge_from && number >= judge_from && (number - judge_from) % judge_every == 0 && (number - judge_from) / judge_every < judged; };
+    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare || judges(number); };
     const auto log = [&] {
         for (; said < k.log.size(); ++said) printf("log %s\n", printable(k.log[said]).c_str());
     };
     gpu.work_begins = [&](const Gpu::Work& w) {
         // A picture that nobody asked for still matters where it copies the screen into a texture: later ones may use it. While it
         // isn't pushed to its end, nobody knows yet.
+        if (judged && !judge_from && is_time()) {
+            k.store<u32>(k.symbol("gxb_gx_tells"), 1);
+            judge_from = gpu.flips + 4;  // a picture or two are pushed already, and the first words after this may be late
+        }
+        painter.judging = judges(gpu.flips + 1);
         painter.drawing = wanted(gpu.flips + 1) || w.copies || !w.whole;
         painter.depths = w.counts;
         drawn = drawn && painter.drawing, copies = copies || w.copies;
@@ -453,14 +485,23 @@ int main(int argc, char** argv) {
 
     int code = 0;
     std::string failed;
+    std::unique_ptr<Costs> costs;
+    if (costs_for > 0) {
+        costs = std::make_unique<Costs>(16u << 20), Cpu::costs = costs.get();  // the program lies below that
+    }
     try {
         k.power_on();
         const auto started = std::chrono::steady_clock::now();
         k.run([&] {
             if (!no_stage.empty()) return true;
-            const double from = until.point[0] ? reached(until.point) : 0;
-            if (from >= 0) return seconds() >= from + until.seconds;
-            if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
+            if (costs && !costs->on) {
+                const double from = until.point[0] ? reached(until.point) : 0;
+                if (from >= 0 && seconds() >= from + until.seconds - costs_for) costs->on = true, costs_flips = gpu.flips, costs_steps = all_steps;
+            }
+            if (is_time()) {
+                if (!judged || (judge_from && gpu.flips >= judge_from + (judged - 1) * judge_every)) return true;
+                if (seconds() > last_point + until.seconds + 60 + judged * judge_every / 10.0) throw Fault("the pictures to judge don't come");
+            } else if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
             if (wall > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > wall) throw Fault("this computer's time is up");
             return false;
         }, patience > 0 ? 1ull << 62 : 600'000'000'000ull);
@@ -478,6 +519,16 @@ int main(int argc, char** argv) {
         }
     }
     log();
+    if (costs) {
+        Cpu::costs = nullptr;
+        for (u32 at = 0; at < costs->places.size(); ++at) {
+            const Costs::At& c = costs->places[at];
+            if (c.instructions) printf("cost %x %u %u %u %u\n", at, c.instructions, c.slow, c.near, c.far);
+        }
+        for (const auto& [function, looks] : costs->under) printf("under %x %.6f\n", function, static_cast<double>(looks) / static_cast<double>(costs->looks));
+        printf("counted %u %u\n", gpu.flips - costs_flips, all_steps - costs_steps);
+    }
+    if (judged) judge.print();
     if (census) census->print("now", false), census->print_stages();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
@@ -487,9 +538,20 @@ int main(int argc, char** argv) {
         const size_t whole = static_cast<size_t>(chip.frames) * ChipModel::kFrame, first = whole - chip.left.size();  // before: not open yet
         std::vector<int16_t> samples(whole * 2);
         const auto sample = [](float x) { return static_cast<int16_t>(std::lround(std::min(std::max(x, -1.0f), 1.0f) * 32767)); };
+        size_t over = 0, last_second = ~size_t{0};
+        float most = 0;
+        std::string when;
         for (size_t i = 0; i < chip.left.size(); ++i) {
+            const float loud = std::max(std::fabs(chip.left[i]), std::fabs(chip.right[i]));
+            most = std::max(most, loud);
+            if (loud > 1) {
+                const size_t second = (first + i) / 48000;
+                if (second != last_second && when.size() < 200) when += " " + std::to_string(second);
+                ++over, last_second = second;
+            }
             samples[(first + i) * 2] = sample(chip.left[i]), samples[(first + i) * 2 + 1] = sample(chip.right[i]);
         }
+        printf("loud %zu %.1f%s\n", over, 20 * std::log10(std::max(most, 1e-5f)), when.c_str());
         printf("sound 48000 %zu\n", whole);
         fwrite(samples.data(), 2, samples.size(), stdout);
         GxbAudioStats stats;

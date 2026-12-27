@@ -1,15 +1,19 @@
 diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderThread.cpp
 --- a/src/Game/System/FileLoaderThread.cpp
 +++ b/src/Game/System/FileLoaderThread.cpp
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,11 @@
  #include "Game/System/FileLoaderThread.hpp"
  #include "Game/System/FileRipper.hpp"
  #include "Game/Util/FileUtil.hpp"
 +#include <JSystem/JKernel/JKRHeap.hpp>
++
++#ifdef GXB_PORT
++RequestFileInfo* gxbNextRequest();  // src/sdk/dvd/scene_files.cpp
++#endif
  
  namespace {
      void* loadFileUsingRipper(RequestFileInfo* pInfo) {
-@@ -10,8 +11,12 @@ namespace {
+@@ -10,8 +15,12 @@ namespace {
              val = 1;
          }
  
@@ -24,17 +28,34 @@ diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderTh
      }
  };  // namespace
  
-@@ -33,6 +38,9 @@ void* FileLoaderThread::run() {
+@@ -24,7 +33,15 @@ void* FileLoaderThread::run() {
+     while (true) {
+         OSMessage msg;
+         OSReceiveMessage(&mQueue, &msg, OS_MESSAGE_BLOCK);
++#ifdef GXB_PORT
++        // As many messages as requests, but not always this one's: what somebody waits for goes first
++        RequestFileInfo* info = gxbNextRequest();
++        if (info == nullptr) {
++            continue;
++        }
++#else
+         RequestFileInfo* info = (RequestFileInfo*)msg;
++#endif
+ 
+         switch (info->_0) {
+         case 0:
+@@ -33,6 +50,10 @@ void* FileLoaderThread::run() {
          case 1:
              mountArchiveAndStartCreateResource(info);
              break;
 +        default:  // FileLoader::removeHolderIfIsEqualHeap
++            info->_88 = 2;
 +            info->mFileEntry->setContext(nullptr, info->mFileEntry->mHeap);
 +            break;
          }
      }
  }
-@@ -40,14 +48,16 @@ void* FileLoaderThread::run() {
+@@ -40,14 +61,16 @@ void* FileLoaderThread::run() {
  void FileLoaderThread::loadToMainRAM(RequestFileInfo* pInfo) {
      pInfo->_88 = 1;
      void* data = ::loadFileUsingRipper(pInfo);

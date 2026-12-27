@@ -58,7 +58,8 @@ license file, so take the idea and write our own code.
 ## Finding hangs
 
 Majoras-X keeps a one-sector "black box" on disk, rewritten in place every second without caching, with the last step and free memory.
-After a hard lock it still says where the game was. A watchdog flashes the front LED after 10 seconds without a frame. S01 does both.
+After a hard lock it still says where the game was. S01 does this too. Its watchdog also flashes the front LED after 10 seconds without a frame; ours
+did until December 2026, and no longer does, because that got in the way of modchips.
 
 ## Changing the frame rate smoothly
 

@@ -61,12 +61,12 @@ void units() {
         for (unsigned v = 60; v < 0x10000; v += 7) {
             const double amplitude = v / 65536.0 * master / 4096.0;
             if (amplitude > 1.0) break;
-            const double off = fabs(volume_units(v, master) / 100.0 - 20.0 * log10(amplitude));
+            const double off = fabs((volume_units(v, master) + kRoom) / 100.0 - 20.0 * log10(amplitude));
             if (off > worst_db && volume_units(v, master) > kSilence) worst_db = off;
         }
     }
     CHECK(worst_db < 0.03, "the worst volume is %.3f dB off", worst_db);
-    CHECK(volume_units(0, 0x3999) == kSilence && abs(volume_units(12000, 0x3999) + 362) <= 1 && volume_units(0x7FFF, 0x3999) == 0, "%d", volume_units(12000, 0x3999));
+    CHECK(volume_units(0, 0x3999) == kSilence && abs(volume_units(12000, 0x3999) + 362 + kRoom) <= 1 && volume_units(0x7FFF, 0x3999) == -kRoom, "%d", volume_units(12000, 0x3999));
     // The filter's -3 dB point, from the chip's own formula: f = 2 sin(pi F / 48000) as the chip's coefficient, Q of 1.
     CHECK(filter_units(0) == kNoFilter && filter_units(kFilterTop) == kNoFilter && filter_units(kFilterTop - 1) <= 0, "the filter's top");
     for (unsigned hz : {200u, 1000u, 4000u, 9000u}) {
@@ -96,7 +96,7 @@ void heard() {
             loud_right = fmaxf(loud_right, chip.right[i]);
         }
         CHECK(most < top * turn * turn * 1.1 + top * 0.03, "pitch %x: a jump of %f in a tone of %f", pitch, static_cast<double>(most), top);
-        CHECK(fabs(loud / top - 1.0) < 0.02 && fabsf(loud_right / loud - 0.5f) < 0.01f, "%f %f %f", static_cast<double>(loud), static_cast<double>(loud_right), top);
+        CHECK(fabs(loud / top / pow(10.0, -gxb::core::kRoom / 2000.0) - 1.0) < 0.02 && fabsf(loud_right / loud - 0.5f) < 0.01f, "%f %f %f", static_cast<double>(loud), static_cast<double>(loud_right), top);
     }
     CHECK(worst < 0.3, "%.3f cents", worst);
     printf("a tone heard at six pitches: within %.3f cents, no click at its loop\n", worst);

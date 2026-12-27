@@ -57,7 +57,7 @@ void gxb_frame_between(void (*fn)(void));
 
 /* When a picture is drawn, as far as the CPU goes, and not shown yet: for what is written over it. One function for each place, called
  * in this order; null is none. */
-enum { GXB_SHOW_SKIP_HINT, GXB_SHOW_STAGE_LIST, GXB_SHOW_PLACES };
+enum { GXB_SHOW_FPS, GXB_SHOW_SKIP_HINT, GXB_SHOW_STAGE_LIST, GXB_SHOW_PLACES };
 void gxb_frame_before_show(int place, void (*fn)(void));
 
 #ifdef __cplusplus

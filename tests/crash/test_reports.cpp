@@ -135,7 +135,7 @@ void starved(const std::string& build) {
     check(has(m.file("hang.log"), "[hang] no frame for 10 s"), "no report of a hang that began while the log was written");
     check(has(m.file("hang.log"), "\"main\", state 1") && has(m.file("hang.log"), text("running at %08x", spin)), "the report doesn't say where the thread spins");
     check(has(m.file("boot.log"), "[hang] end"), "the hang isn't in boot.log");
-    check(!m.lights.empty() && m.lights[0] == 0x8AA, "the light doesn't blink");
+    check(m.lights.empty(), "the light on the front was changed, which modchips use");
     check(has(m.file("blackbox.txt"), "hung after"), "the black box says: " + m.file("blackbox.txt").substr(0, 60));
 }
 
@@ -364,7 +364,7 @@ void no_command(const std::string& build) {
           "the word isn't in hang.log: " + log);
     check(has(log, "[hang] the graphics chip is stopped") && has(log, "\"main\""), "no report of the stop: " + log);
     check(has(box(m), "graphics chip stopped after"), "the box says: " + box(m));
-    check(m.lights.size() == 2 && m.lights[0] == 0x8AA, "the light doesn't blink");
+    check(m.lights.empty(), "the light on the front was changed, which modchips use");
     bool left = false;                                          // the quit buttons
     m.import(49, 1, [&](Thread& t) { return left = true, t.state = Thread::kWaiting, 0; });
     m.replace_simple("gxb_pad_after_crash", [](Thread&) { return 1; });

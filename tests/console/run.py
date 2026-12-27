@@ -17,6 +17,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - the FPS counter: it reads 30, and beside it no pixel of any picture changes
   - the loading screen's music, made here with tools/loading_music.py: only while the files are checked, over the end of the song and on
     from its start, each side where it belongs, silent before the game begins; and nothing without the file, with a broken one, or at volume 0
   - in the file select, the left stick moves the pointer as the right one does: the same pictures to the byte
@@ -30,8 +31,9 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     while a scene runs, and there is room in the list of files that a scene asks for
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
-  - the right stick as the camera: chosen in the options, it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
-    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer" the same thumb does none of that
+  - the right stick as the camera, chosen in the options: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
+    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer", the default, the same thumb does none of that,
+    but the near star bits come all the same, until auto-grab is off
   - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
@@ -62,7 +64,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "owner")]
+import colors  # noqa: E402
 import loading_music  # noqa: E402
 import menus  # noqa: E402
 import movie  # noqa: E402
@@ -86,12 +89,18 @@ LATE = {}
 # Begins with a camera that flies around, and then Mario flies in, 9 s together. SKIP holds Start in both of them
 WATCH = play.stage_line("EggStarGalaxy:4") + "stage+13 state\n"
 SKIP = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
-# The right stick as the camera (I05). It is chosen in the options. Then into Mario's eyes, where the left stick doesn't walk, out again, and
+# The right stick as the camera (I05), chosen in the options, before any star bit is in reach. Then into Mario's eyes, where the left stick doesn't walk, out again, and
 # round to a pull star that was behind the camera. There the stick is the pointer, and A holds on
-CAMERA = play.stage_line("OceanFloaterLandGalaxy") + "".join(f"stage+{line}\n" for line in (
-    "1 stick left 0 1", "2.4 stick left 0 0", "2.8 tap BACK", "3.1 tap R", "3.4 tap RIGHT", "3.7 tap B", "4.7 stick right 0 1", "5.1 stick right 0 0",
-    "5.8 stick left 0 1", "6.4 stick left 0 0", "6.6 tap RSTICK", "7.6 stick right 1 0", "8.6 stick right 0 0", "9.3 stick right 0.35 0.7",
-    "9.55 stick right 0 0", "9.9 press A", "12 state"))
+def right_stick_is(*rows):
+    return play.stage_line("OceanFloaterLandGalaxy") + "".join(f"stage+{line}\n" for line in (
+        "0.6 tap BACK", "0.8 tap R", *rows, "2.2 tap B", "2.6 stick left 0 1", "4 stick left 0 0", "4.7 stick right 0 1", "5.1 stick right 0 0",
+        "5.8 stick left 0 1", "6.4 stick left 0 0", "6.6 tap RSTICK", "7.6 stick right 1 0", "8.6 stick right 0 0", "9.3 stick right 0.35 0.7",
+        "9.55 stick right 0 0", "9.9 press A", "12 state"))
+
+
+CAMERA = right_stick_is("1 tap RIGHT")
+# As the pointer, the default. And then with the row "Auto-grab bits", three below, off
+GRAB, POINTER = right_stick_is(), right_stick_is("1.2 tap DOWN", "1.4 tap DOWN", "1.6 tap DOWN", "1.9 tap LEFT")
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
@@ -535,7 +544,7 @@ def the_loading_music(s):
     played, said = boot(f"music={song}")
     checked = next((int(m[1]) / 1000 for line in played.log if (m := re.search(r"checked \d+ MiB in (\d+) ms", line))), 0)
     logo = played.points["logo"]
-    level = 12000 * 0.32
+    level = 12000 * 0.32 * 10 ** (-4 / 20)  # kRoom of gxb/audio_core.h
     s.say(f"the loading screen's music: {said}, a check of {checked:.1f} s, the logo after {logo:.1f} s")
     if said != ["loading music: 3 pieces"] or checked < 18.5:
         s.fail("the music didn't play, or not long enough to begin anew")
@@ -719,6 +728,39 @@ def menu_stick(s):
         s.fail("the left stick does nothing in the file select")
 
 
+@step("fps")
+def fps_counter(s):
+    """The FPS counter: 30 in its corner, nothing else of any picture changes, and the game goes on as without it."""
+    plain, before, _ = s.start()
+    counted, after, _ = s.run(1, "fps=1")
+    left, top, right, bottom = 52, 40, 89, 70  # src/port/fps.cpp: 29 x 22 pixels of digits and 4 around them
+
+    def corner(image):
+        width, _, data = image
+        return [["#" if sum(data[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 700 else "." for x in range(left, right)] for y in range(top, bottom)]
+
+    if len(plain.pictures) != len(counted.pictures) or any(a[0] != b[0] or abs(a[1] - b[1]) > 0.002 for a, b in zip(plain.pictures, counted.pictures)):
+        s.fail("the game's pictures come at other times")
+    outside = 0
+    for number in before.keys() & after.keys():
+        width, height, one = before[number]
+        two = after[number][2]
+        for y in range(0, height, 1):
+            a, b = y * width * 3, (y + 1) * width * 3
+            if top <= y < bottom:
+                outside += one[a:a + left * 3] != two[a:a + left * 3] or one[a + right * 3:b] != two[a + right * 3:b]
+            else:
+                outside += one[a:b] != two[a:b]
+    last = corner(after[max(after)])
+    s.say("the counter in the last picture:\n" + "\n".join("".join(row) for row in last[4:26:3]))
+    if outside:
+        s.fail(f"{outside} rows of pixels beside the counter differ")
+    three, zero = ([row[4 + place * 17:16 + place * 17] for row in last[4:26]] for place in range(2))
+    lit = [[rows[y][x] == "#" for y, x in ((1, 6), (5, 1), (5, 10), (10, 6), (16, 1), (16, 10), (20, 6))] for rows in (three, zero)]
+    if lit != [[True, False, True, True, False, True, True], [True, True, True, False, True, True, True]]:
+        s.fail("it isn't 30")
+
+
 @step("silent")
 def silent(s):
     """Without sound data."""
@@ -814,6 +856,24 @@ def state_hash(s):
                 s.fail(f"with a word in all new memory the heaps have other numbers: {other}")
 
 
+@step("colors", developer=True)
+def beside_gx(s):
+    """tools/owner/colors.py, with a planet that has a material for each way in which GX's numbers don't fit in 0 to 255 (tests/fixtures/gen, `Tev`)."""
+    count = 2
+    result, _, _ = s.run(0, f"judge={count},20", pack="colors", until="stage+1", script=play.stage_line("EggStarGalaxy"))
+    found = {m.name.removeprefix("TestPlanet, material "): m for m in (colors.Material(line, count) for line in result.materials)}
+    worth = {name: ("brighter" if m.brighter > 0 else "darker", *(key for key, _ in colors.CUTS if getattr(m, key))) for name, m in found.items() if m.worth}
+    s.say(f"{result.judged['draws']} draws beside GX's result, {len(found)} materials; with a difference: {worth}")
+    s.say(f"  the others are {max(m.most for m in found.values() if m.judged and not m.worth)} of 255 off at most")
+    # What stays different, and why: docs/renderer.md, "What isn't exact"
+    if worth != {"Beyond_v": ("darker", "big"), "Stage_v": ("brighter", "stage")}:
+        s.fail("these aren't the planted ones")
+    if not {"Plain_v", "Added_v", "Above_v", "Below_v"} <= set(found) or result.judged["draws"] < 40:
+        s.fail("not everything that was drawn was compared")
+    if {"Between_v", "Past_v"} & set(found):
+        s.fail("what the Wii's alpha test leaves out was drawn")
+
+
 @step("beside", developer=True)
 def scene_heaps(s):
     """scene.napa and scene.gddr, each much too small in turn: the other takes the rest, the game is the same, and nothing stays behind."""
@@ -835,8 +895,8 @@ def scene_heaps(s):
 
 @step("sampled", developer=True)
 def sampled_stage(s):
-    """The profiler in the stage."""
-    sampled, difference = s.state("prof=0 60", "cpu=24")
+    """The profiler in the stage, and the counts of play.py --costs."""
+    sampled, difference = s.state("prof=0 60", "cpu=24", "costs=0.5")
     profile = prof.Profile(sampled.profile)
     symbols = sym.Map((s.suite.options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
     names = {prof.function_of(symbols, sample)[0] for sample in profile.samples if sample[1] == prof.GAME}
@@ -853,6 +913,11 @@ def sampled_stage(s):
     s.say(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
     if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
         s.fail("that is more than such jumps can take, or something else is behind the last function")
+    pictures, steps = sampled.counted or (0, 0)
+    counted = {symbols.find(at)[1] for at, *_ in sampled.costs if symbols.find(at)}
+    s.say(f"  in the last {pictures} pictures {sum(cost[1] for cost in sampled.costs):,} instructions of {len(counted)} functions")
+    if not 10 <= pictures <= steps or len(counted) < 500 or "PSMTXConcat" not in counted or max(sampled.under.values(), default=0) < 0.5:
+        s.fail("--costs counts too little")
 
 
 @step("visits", developer=True)
@@ -910,11 +975,19 @@ def skip(s):
     if times != [0, 2]:
         s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
     start = skipped.points["stage"]
-    hints = [number for number, at, *_ in skipped.pictures if number in images and images[number][2][(418 * 640 + 295) * 3:][:9] == bytes(9) and start + 1.1 < at < start + 1.9]
-    if not hints:
-        s.fail("no picture has the hint in it")
+    # "Hold Start to skip", at the bottom right. While Start is held its words turn gold from the left. They
+    # come with that press here, and are too faint in the first fifth of a second
+    fills = []
+    for number, at, *_ in skipped.pictures:
+        if number in images and start + 1.25 < at < start + 1.95:
+            rows = [images[number][2][y * 640 * 3:(y + 1) * 640 * 3] for y in range(390, 425)]
+            last = number
+            gold = [x for line in rows for x in range(280, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
+            fills.append(max(gold, default=0))
+    if len(fills) < 4 or 0 in fills or fills != sorted(set(fills)):
+        s.fail(f"the hint isn't there or doesn't fill: gold up to {fills}")
     else:
-        s.save("skip", images[hints[-1]])
+        s.save("skip", images[last])
     a, b = actors(watched.details), actors(skipped.details)
     if [one[:2] for one in a] != [one[:2] for one in b]:
         s.fail(f"after skipping, other actors are there, or they are otherwise: {set(x[:2] for x in a) ^ set(x[:2] for x in b)}")
@@ -935,8 +1008,10 @@ def owners_save(s):
         def drive():
             return {path.name: path.read_bytes() for path in Path(folder).iterdir()}
         # The save comes from the game itself, on its way out of the stage, because this run's list doesn't switch the saves off. So it is
-        # also the proof that a save written there gets noticed
-        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+3", script=THE_WHOLE_WAY, pack="stage")
+        # also the proof that a save written there gets noticed. It closes the list and stays in the title until the list of shaders is saved too,
+        # 300 pictures after the last change of scene (src/port/shaders.cpp): the second run would do that otherwise
+        stay = THE_WHOLE_WAY[:THE_WHOLE_WAY.index("list2+9 ")]
+        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+14", script=stay, pack="stage")
         before = drive()
         if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
             s.fail("without the guard the game writes no save, so the test of the guard says nothing")
@@ -1033,11 +1108,15 @@ def right_stick(s):
     far, near_bits, far_bits, took = ends(CAMERA)
     if far > 300 or (near_bits, far_bits) != (0, 3):
         s.fail(f"with the stick as the camera, Mario is {far:.0f} from the pull star, and {near_bits} near and {far_bits} far star bits are left, not 0 and 3")
-    was, near_left, far_left, more = ends(CAMERA.replace("stage+3.4 tap RIGHT\n", ""))
+    was, near_left, far_left, more = ends(POINTER)
     if was < 1000 or (near_left, far_left) != (3, 3):
         s.fail(f"with the stick as the pointer, Mario is {was:.0f} from the pull star, and {near_left} near and {far_left} far star bits are left, not 3 and 3")
+    alone, near_kept, far_kept, last = ends(GRAB)
+    if alone < 1000 or (near_kept, far_kept) != (0, 3):
+        s.fail(f"with the stick as the pointer and star bits grabbed by themselves, Mario is {alone:.0f} from the pull star, and {near_kept} near and "
+               f"{far_kept} far star bits are left, not 0 and 3")
     s.say(f"the right stick as the camera: round to a pull star and held by it, {far:.0f} away, near star bits collected; as the pointer {was:.0f} away "
-          f"and none; in {took + more:.1f} s")
+          f"and none, or the near ones with auto-grab; in {took + more + last:.1f} s")
 
 
 @step("shot", developer=True)

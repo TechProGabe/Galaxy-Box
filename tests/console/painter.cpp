@@ -3,9 +3,12 @@
 // Names and fields are nv2a_regs.h's (tests/nv2a/methods.inc); what they do is what tests/nv2a/picture.h, tests/vp and tests/tev say.
 #include "painter.h"
 
+#include "sdk/gx/told.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <numeric>
 
 #include "../nv2a/chip.h"
 
@@ -160,6 +163,7 @@ bool Painter::is_library(u32 at) {
 }
 
 void Painter::method(u32 at, u32 v, bool library) {
+    if (judge && at == GXB_GX_TOLD_METHOD) return judge->reached(v);  // a developer build's, not in the list
     ++methods[at];
     const chip::Method* const known = chip::methods().by_offset[at / 4];
     char words[120];
@@ -590,6 +594,7 @@ struct Pipe {
     u8 *color, *depth;
     u32 color_pitch, depth_pitch, format;
     u32 across, down;        // of a swizzled surface, else 0
+    const Judge* judge;
 };
 
 namespace {
@@ -699,7 +704,13 @@ f4 scaled(u32 op, f4 x) {
     return pick(x, -1, 1);
 }
 
-void run_stage(const Stage& s, f4* r) {
+f4 in_steps(f4 v) {
+    for (int i = 0; i < 4; ++i) v[i] = std::floor(v[i] * 255 + 0.5f) / 255;
+    return v;
+}
+
+// steps: registers hold steps of 1/255, about what the chip's nine bits do (tests/tev/nv2a_model.h), and not whatever a float holds.
+void run_stage(const Stage& s, f4* r, bool steps) {
     r[1] = s.c0, r[2] = s.c1;
     const bool take_cd = r[12][3] >= 0.5f;
     f4 ab = color_of(r, s.color[0]) * color_of(r, s.color[1]), cd = color_of(r, s.color[2]) * color_of(r, s.color[3]);
@@ -720,6 +731,9 @@ void run_stage(const Stage& s, f4* r) {
     if (ao >> 8 & 15) r[ao >> 8 & 15][3] = alphas[2];
     if (co >> 19 & 1) r[co >> 4 & 15][3] = ab[2];
     if (co >> 18 & 1) r[co & 15][3] = cd[2];
+    if (steps) {
+        for (const u32 to : {co >> 4 & 15, co & 15, co >> 8 & 15, ao >> 4 & 15, ao & 15, ao >> 8 & 15}) r[to] = in_steps(r[to]);
+    }
     r[0] = all(0);
 }
 
@@ -1056,8 +1070,34 @@ void place(const Pipe& p, int u, const f4 at[7], const f4 by[7], float step, flo
     }
 }
 
+// A color as it lands on the surface: blended, by the logic operation, and only the channels that are written.
+u32 mixed(const Pipe& p, const int color[4], u32 have) {
+    int bytes[4] = {color[0], color[1], color[2], color[3]};
+    if (p.blend) {
+        const f4 s = f4{static_cast<float>(bytes[0]), static_cast<float>(bytes[1]), static_cast<float>(bytes[2]), static_cast<float>(bytes[3])} / 255.0f;
+        const f4 d = unpack(have);
+        f4 fs, fd, v;
+        factor(p.source, s, d, p.blend_color, fs), factor(p.target, s, d, p.blend_color, fd);
+        switch (p.equation) {
+            case 0x8007: for (int i = 0; i < 4; ++i) v[i] = std::min(s[i], d[i]); break;
+            case 0x8008: for (int i = 0; i < 4; ++i) v[i] = std::max(s[i], d[i]); break;
+            case 0x800A: v = s * fs - d * fd; break;
+            case 0x800B: v = d * fd - s * fs; break;
+            default: v = s * fs + d * fd;
+        }
+        for (int i = 0; i < 4; ++i) bytes[i] = static_cast<int>((v[i] > 0 ? (v[i] < 1 ? v[i] : 1) : 0) * 255 + 0.5f);
+    }
+    u32 v = argb(static_cast<u32>(bytes[3]), static_cast<u32>(bytes[0]), static_cast<u32>(bytes[1]), static_cast<u32>(bytes[2]));
+    if (p.logic) {
+        const u32 s = v, e = have;
+        const u32 results[16] = {0, s & e, s & ~e, s, ~s & e, e, s ^ e, s | e, ~(s | e), ~(s ^ e), ~e, s | ~e, ~s, ~s | e, ~(s & e), ~0u};
+        v = results[p.logic_op];
+    }
+    return (v & ~p.keep) | (have & p.keep);
+}
+
 // One pixel that is inside. False: nothing changed.
-bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[7], float over_w, u32 depth, u8* color, u8* depth_at) {
+bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[7], float over_w, u32 depth, u8* color, u8* depth_at, Judge::Count* count) {
     const u32 have_depth = depth_at ? load(depth_at) : 0;
     if (p.stencil && !passes(p.stencil_func, p.stencil_ref & p.stencil_look, have_depth & p.stencil_look)) return false;
     const bool hidden = p.depth_test && !passes(p.depth_func, depth, have_depth >> 8);
@@ -1092,7 +1132,16 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
         r[8 + u] = sample(unit, s * sx, t * sy, (dx[0] - s * dx[3]) * q * sx, (dx[1] - t * dx[3]) * q * sy,
                           (dy[0] - s * dy[3]) * q * sx, (dy[1] - t * dy[3]) * q * sy);
     }
-    for (int i = 0; i < p.stages; ++i) run_stage(p.stage[i], r);
+    Judge::Pixel gx = {};
+    if (count) {
+        // Else a compare for equality would hardly ever hold here, and GX's would
+        for (const int i : {4, 5, 8, 9, 10, 11}) r[i] = in_steps(r[i]);
+        gx = p.judge->pixel(r + 8, r + 4);
+        if (p.fog) {
+            for (int i = 0; i < 3; ++i) gx.color[i] = static_cast<int>(static_cast<float>(gx.color[i]) * r[3][3] + r[3][i] * 255 * (1 - r[3][3]) + 0.5f);
+        }
+    }
+    for (int i = 0; i < p.stages; ++i) run_stage(p.stage[i], r, count);
     r[1] = p.fc0, r[2] = p.fc1;
     r[15] = color_of(r, p.last[4]) * color_of(r, p.last[5]);
     r[15][3] = 0;
@@ -1101,7 +1150,15 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
     out[3] = alpha_of(r, p.last[6]);
     int bytes[4];
     for (int i = 0; i < 4; ++i) bytes[i] = static_cast<int>((out[i] > 0 ? (out[i] < 1 ? out[i] : 1) : 0) * 255 + 0.5f);
-    if (p.alpha_test && !passes(p.alpha_func, static_cast<u32>(bytes[3]), p.alpha_ref)) return false;
+    bool shown = !p.alpha_test || passes(p.alpha_func, static_cast<u32>(bytes[3]), p.alpha_ref);
+    if (count && !hidden && (shown || gx.pass)) {
+        const u32 have = from_surface(p.format, color), ours = shown ? mixed(p, bytes, have) : have, theirs = gx.pass ? mixed(p, gx.color, have) : have;
+        const u8 a[4] = {static_cast<u8>(ours >> 16), static_cast<u8>(ours >> 8), static_cast<u8>(ours)};
+        const u8 b[4] = {static_cast<u8>(theirs >> 16), static_cast<u8>(theirs >> 8), static_cast<u8>(theirs)};
+        p.judge->count(*count, a, b, gx, shown != gx.pass);
+    }
+    if (count && p.judge->draws) shown = gx.pass, std::copy(gx.color, gx.color + 4, bytes);
+    if (!shown) return false;
     if (hidden) {
         change_stencil(p, p.stencil_hidden, depth_at);
         return false;
@@ -1112,30 +1169,7 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
     }
     if (p.stencil) change_stencil(p, p.stencil_seen, depth_at);
     if (p.keep == ~0u) return true;
-    u32 have = 0;
-    if (p.blend || p.logic || p.keep) have = from_surface(p.format, color);
-    if (p.blend) {
-        const f4 s = f4{static_cast<float>(bytes[0]), static_cast<float>(bytes[1]), static_cast<float>(bytes[2]), static_cast<float>(bytes[3])} / 255.0f;
-        const f4 d = unpack(have);
-        f4 fs, fd, v;
-        factor(p.source, s, d, p.blend_color, fs), factor(p.target, s, d, p.blend_color, fd);
-        switch (p.equation) {
-            case 0x8007: for (int i = 0; i < 4; ++i) v[i] = std::min(s[i], d[i]); break;
-            case 0x8008: for (int i = 0; i < 4; ++i) v[i] = std::max(s[i], d[i]); break;
-            case 0x800A: v = s * fs - d * fd; break;
-            case 0x800B: v = d * fd - s * fs; break;
-            default: v = s * fs + d * fd;
-        }
-        for (int i = 0; i < 4; ++i) bytes[i] = static_cast<int>((v[i] > 0 ? (v[i] < 1 ? v[i] : 1) : 0) * 255 + 0.5f);
-    }
-    u32 v = argb(static_cast<u32>(bytes[3]), static_cast<u32>(bytes[0]), static_cast<u32>(bytes[1]), static_cast<u32>(bytes[2]));
-    if (p.logic) {
-        const u32 s = v, e = have;
-        const u32 results[16] = {0, s & e, s & ~e, s, ~s & e, e, s ^ e, s | e, ~(s | e), ~(s ^ e), ~e, s | ~e, ~s, ~s | e, ~(s & e), ~0u};
-        v = results[p.logic_op];
-    }
-    v = (v & ~p.keep) | (have & p.keep);
-    to_surface(p.format, color, v);
+    to_surface(p.format, color, mixed(p, bytes, p.blend || p.logic || p.keep ? from_surface(p.format, color) : 0));
     return true;
 }
 
@@ -1191,6 +1225,8 @@ void Painter::draw(u32 primitive) {
     int first = bottom_, last = top_;
     for (const Triangle& t : triangles_) first = std::min(first, t.top), last = std::max(last, t.bottom);
     const unsigned bands = static_cast<unsigned>((last - 1) / kBand - first / kBand + 1);
+    p.judge = judge && judging && drawing && judge->begin(reg_) ? judge : nullptr;
+    std::vector<Judge::Count> judged(p.judge ? bands : 0);
     std::vector<u64> done(bands);
     const auto band = [&](unsigned which) {
         const int from = (first / kBand + static_cast<int>(which)) * kBand, to = from + kBand;
@@ -1233,7 +1269,8 @@ void Painter::draw(u32 primitive) {
                     for (int i = 0; i < 7; ++i) {
                         if (p.used >> i & 1) at[i] = t.base[i] + t.right_by[i] * dx + t.down_by[i] * dy;
                     }
-                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + (p.across ? swizzled(static_cast<u32>(x), static_cast<u32>(y), p.across, p.down) : static_cast<u32>(x)) * bytes_of(p.format), depth ? depth + x * 4 : nullptr);
+                    count += shade_pixel(p, at, t.right_by, t.down_by, t.w + t.wx * dx + t.wy * dy, deep, color + (p.across ? swizzled(static_cast<u32>(x), static_cast<u32>(y), p.across, p.down) : static_cast<u32>(x)) * bytes_of(p.format), depth ? depth + x * 4 : nullptr,
+                                         p.judge ? &judged[which] : nullptr);
                 }
             }
         }
@@ -1244,6 +1281,7 @@ void Painter::draw(u32 primitive) {
     } else {
         workers_.each(bands, band);
     }
+    if (judge && judging && drawing) judge->end(judged, std::accumulate(done.begin(), done.end(), u64{0}));
     for (const u64 n_pixels : done) pixels += n_pixels, counted += counting ? n_pixels : 0;
 }
 

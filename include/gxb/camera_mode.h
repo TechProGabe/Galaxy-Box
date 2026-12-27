@@ -22,7 +22,7 @@ namespace gxb {
 
 // The numbers to tune, as in PointerFeel. The first three are the rows of the options.
 struct CameraFeel {
-    int on = 0;                  // "Right stick": 1 is the camera.
+    int on = 0;                  // "Right stick": 1 is the camera. The default is the pointer (D-30).
     int invert_x = 0;            // "Invert camera X"
     int invert_y = 0;            // "Invert camera Y"
 
@@ -43,7 +43,8 @@ struct CameraFeel {
     int shoot_off = 96;
 
     float keep_seconds = 0.5f;   // For so long after the last need of it the pointer stays, and until the stick is let go.
-    float bits_near = 500.0f;    // Star bits as close to Mario as this come by themselves, as nobody sweeps them up. He is about 160 tall. 0: none
+    float bits_near = 800.0f;    // Star bits as close to Mario as this come by themselves, as nobody sweeps them up. He is about 160 tall. 0: none
+    bool grab_bits = true;       // The settings' auto_star_bits. false: only the pointer gets them, whatever the stick is
 };
 extern CameraFeel camera_feel;
 

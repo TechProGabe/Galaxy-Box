@@ -20,7 +20,6 @@ KINDS = {
     "GXB_DEVELOPER": "GALAXY.GXP is missing",
     "GXB_GFX_TEST": "test: page 1",
     "GXB_SOUND_TEST": "audio.aram, sound test",
-    "GXB_PAD_TEST": "boot steps done",
     "": "boot steps done",
 }
 PICTURES = 60

@@ -45,7 +45,7 @@ void test_log(const char* line) { log_lines.push_back(line); }
 namespace {
 
 constexpr double kRate = 3202847.0 / 100.0, kStep = 80.0 / kRate;  // a step in seconds
-constexpr double kLoudest = 12000.0 / 65536.0 * 0x3999 / 4096.0;    // the game's loudest voice, of full scale
+constexpr double kLoudest = 12000.0 / 65536.0 * 0x3999 / 4096.0 * 0.63096;    // the game's loudest voice, of full scale, with kRoom, 4 dB, taken off
 constexpr int kLevel = 14000;                                       // of the made-up waves
 constexpr double kPi = 3.14159265358979;
 

@@ -66,6 +66,9 @@ typedef struct GxbPackInfo {
     char tool[17];
 } GxbPackInfo;
 void gxb_pack_info(GxbPackInfo* info);
+/* A line in the log about the disk since the last one: how much, how fast, the longest read. The model of a stock
+ * disk in tests/disk/ has 10 to 14 ms a read, that of a newer one 5 to 6. The time is that of the whole request, so what others wanted from the disk meanwhile is in it. */
+void gxb_pack_report(const char* what);
 
 /* --- files ------------------------------------------------------------------------------------------------------------- */
 
@@ -129,6 +132,10 @@ int gxb_pack_wait(GxbPackRead* read);
  * read that was just finishing may still end as DONE. */
 void gxb_pack_cancel(GxbPackRead* read);
 
+/* The file at this sector will be loaded next. When nobody wants anything, its first 128 KB are read into the reader's own buffer, so the
+ * disk works while the CPU finishes the last load. Only a hint: the last one counts, and nothing has to follow. */
+void gxb_pack_soon(unsigned sector);
+
 /* The simple way: reads and waits. A disk error ends the program with the file's name. */
 void gxb_pack_read_now(unsigned sector, unsigned offset, void* to, unsigned size);
 
@@ -160,6 +167,7 @@ typedef struct GxbBootScreen {
     int starts_game;            /* 0: a program that can do without a pack. Problems then are only lines in the log */
     int quick;                  /* show() never waits, but with an error. So it is called after every read of the check, else twice a second */
     void (*damaged)(int progress);  /* the check has found something, 0 to 1000 of its way. May be null */
+    int (*may_ask)(void);      /* 1 while the player still has time to ask for a check, with show(null, 0, null) meanwhile. May be null */
 } GxbBootScreen;
 
 /* Opens the pack, runs the full check when it is due or asked for, looks at the room for saves, and says on the screen what is wrong
