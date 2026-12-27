@@ -17,6 +17,7 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the sound chip (tests/audio) got voices, refused none, and the title is heard. The same from run to run, and all of it without sound data
   - the options screen, opened with Back over the file select: it looks as it should, inside the safe borders, and what was changed is
     saved. Afterwards the game's pictures go on to the byte as if nobody had opened it
+  - the FPS counter: it reads 30, and beside it no pixel of any picture changes
   - the loading screen's music, made here with tools/loading_music.py: only while the files are checked, over the end of the song and on
     from its start, each side where it belongs, silent before the game begins; and nothing without the file, with a broken one, or at volume 0
   - in the file select, the left stick moves the pointer as the right one does: the same pictures to the byte
@@ -718,6 +719,39 @@ def menu_stick(s):
         s.fail("the left stick doesn't do in the file select what the right one does")
     if not other:
         s.fail("the left stick does nothing in the file select")
+
+
+@step("fps")
+def fps_counter(s):
+    """The FPS counter: 30 in its corner, nothing else of any picture changes, and the game goes on as without it."""
+    plain, before, _ = s.start()
+    counted, after, _ = s.run(1, "fps=1")
+    left, top, right, bottom = 52, 40, 89, 70  # src/port/fps.cpp: 29 x 22 pixels of digits and 4 around them
+
+    def corner(image):
+        width, _, data = image
+        return [["#" if sum(data[(y * width + x) * 3:(y * width + x) * 3 + 3]) > 700 else "." for x in range(left, right)] for y in range(top, bottom)]
+
+    if len(plain.pictures) != len(counted.pictures) or any(a[0] != b[0] or abs(a[1] - b[1]) > 0.002 for a, b in zip(plain.pictures, counted.pictures)):
+        s.fail("the game's pictures come at other times")
+    outside = 0
+    for number in before.keys() & after.keys():
+        width, height, one = before[number]
+        two = after[number][2]
+        for y in range(0, height, 1):
+            a, b = y * width * 3, (y + 1) * width * 3
+            if top <= y < bottom:
+                outside += one[a:a + left * 3] != two[a:a + left * 3] or one[a + right * 3:b] != two[a + right * 3:b]
+            else:
+                outside += one[a:b] != two[a:b]
+    last = corner(after[max(after)])
+    s.say("the counter in the last picture:\n" + "\n".join("".join(row) for row in last[4:26:3]))
+    if outside:
+        s.fail(f"{outside} rows of pixels beside the counter differ")
+    three, zero = ([row[4 + place * 17:16 + place * 17] for row in last[4:26]] for place in range(2))
+    lit = [[rows[y][x] == "#" for y, x in ((1, 6), (5, 1), (5, 10), (10, 6), (16, 1), (16, 10), (20, 6))] for rows in (three, zero)]
+    if lit != [[True, False, True, True, False, True, True], [True, True, True, False, True, True, True]]:
+        s.fail("it isn't 30")
 
 
 @step("silent")

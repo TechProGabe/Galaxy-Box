@@ -33,7 +33,7 @@
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
-// volume: the settings' music volume, in percent.
+// volume: the settings' music volume, in percent. fps=1: with the FPS counter.
 // poke: at the Nth call of method F, changes the word at AT in its object by XOR with X. For the test of the state hash.
 //
 // Standard output is lines of text and pictures:
@@ -141,6 +141,7 @@ int main(int argc, char** argv) {
     unsigned judged = 0, judge_every = 1, judge_draws = 0;
     std::string poke, prof, music;
     u32 disk = 0, volume = 100;
+    bool counter = false;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
     bool fills = false;
     std::set<u32> keep;
@@ -154,6 +155,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "judge=", 6)) sscanf(argv[i] + 6, "%u,%u,%u", &judged, &judge_every, &judge_draws);
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
+        if (!strcmp(argv[i], "fps=1")) counter = true;
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
         if (!strncmp(argv[i], "disk=", 5)) disk = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "heaps=", 6)) heaps = atoi(argv[i] + 6);
@@ -224,6 +226,7 @@ int main(int argc, char** argv) {
     }
     if (!music.empty() && !part(music, "LOADING.GXM")) return printf("failed there's no music at %s\n", music.c_str()), 2;
     k.music_volume = volume;
+    k.counter = counter;
     if (disk) k.bytes_per_second = disk * 1024ull;
     the_console = &k;
     if (!drive.empty()) {

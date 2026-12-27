@@ -1906,6 +1906,19 @@ void clear(uint32_t what, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32
     done();
 }
 
+extern "C" void gxb_fill(const GxbFill* list, unsigned count) {
+    if (!count || !hw.drv || hw.away || hw.inside) return;
+    draw_flush();
+    for (; count; --count, ++list) {
+        method(0x1D98, (uint32_t)list->x | (uint32_t)(list->x + list->w - 1) << 16);
+        method(0x1D9C, (uint32_t)list->y | (uint32_t)(list->y + list->h - 1) << 16);
+        method(0x1D90, list->rgb);
+        method(0x1D94, 0x70);
+    }
+    method(0x0110, 0);                          /* as in clear() */
+    done();
+}
+
 void draw_clear_alpha(uint8_t value) {
     if (!value && plane.zero) return;
     plane.zero = !value;
