@@ -389,14 +389,17 @@ void draw_hint() {
     {
         Page page(box, {narrow, kRight, 1.0f, kMiddle}, info);
         const gxb::OptionsWords& words = gxb::options_words(gxb_language_of_game());
-        const f32 last = page.width(kHint, words.to_skip), first = page.width(kHint, words.hold);
         box->mpFont = symbols;
         const f32 symbol = page.width(kSymbol, kStart);
         box->mpFont = letters;
+        // Narrower if it would come nearer to the left edge than to the right one: French needs twice as many letters as English
+        const f32 room = 2.0f * kRight - symbol - 2.0f * kGap, needs = page.width(kHint, words.hold) + page.width(kHint, words.to_skip);
+        const Letters hint = {needs > room ? kHint.wide * room / needs : kHint.wide, kHint.high};
+        const f32 last = page.width(hint, words.to_skip), first = page.width(hint, words.hold);
         const f32 wide = first + symbol + last + 2.0f * kGap;
         const auto write = [&](f32 x, f32 y, u32 color, bool shadow) {
-            page.line(x, y, 2, kHint, color, words.to_skip);
-            page.line(x - wide, y, 0, kHint, color, words.hold);
+            page.line(x, y, 2, hint, color, words.to_skip);
+            page.line(x - wide, y, 0, hint, color, words.hold);
             if (shadow) return;
             box->mpFont = symbols;
             page.line(x - last - kGap, y, 2, kSymbol, kWhite, kStart);

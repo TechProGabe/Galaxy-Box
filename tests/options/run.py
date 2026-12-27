@@ -48,7 +48,8 @@ def menu(cxx, folder, name="menu", extra=()):
 
 
 # As in src/port/options/skin.cpp, in units of a layout: how wide a letter is set, and the room
-EDGE, GAP, TITLE, ROW, SMALL, HINT, START = 222, 14, 22, 19, 15, 17, 25
+EDGE, GAP, TITLE, ROW, SMALL = 222, 14, 22, 19, 15
+HINT, START, HINT_GAPS, HINT_ROOM = 25.5, 37.5, 14, 472
 NARROWEST = 0.85  # what is too wide is drawn narrower. Below this it looks squeezed
 
 
@@ -94,7 +95,7 @@ def check_font(cxx, folder, pack):
                 parts.append((place, wide(text[0], SMALL), 2 * EDGE, text[0]))
             elif place in ("hold", "to_skip"):
                 hint += wide(text[0], HINT)
-        parts.append(("skip hint", hint + START + 10, 2 * EDGE, ""))
+        parts.append(("skip hint", hint + START + HINT_GAPS, HINT_ROOM, ""))
         for place, width, room, text in parts:
             most[place] = max(most.get(place, 0), width / room)
             if room <= 0 or width * NARROWEST > room:
