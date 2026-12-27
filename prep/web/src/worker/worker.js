@@ -178,11 +178,15 @@ function flush() {
 let wake = () => {};
 const something = () => new Promise((resolve) => (wake = resolve));
 
-async function build({ partBytes, program, ports }) {
+async function build({ partBytes, own, ports }) {
   const plan = core.must(-1, "gx_plan");
   const count = plan.result, skipped = plan.said.skipped ?? [];
-  if (program) files = [...files, program];
-  core.must(0, "gx_pack_start", partBytes, program ? files.length - 1 : -1);
+  // For an Xbox ISO: Galaxy-Box's own files, which go in front of the pack.
+  if (own) {
+    core.input(PATHS, new TextEncoder().encode(own.map(({ name }) => name).join("\0")));
+    files = [...files, ...own.map(({ bytes }) => bytes)];
+  }
+  core.must(0, "gx_pack_start", partBytes, own ? files.length - own.length : -1);
 
   const finished = new Map();
   const idle = [...ports];

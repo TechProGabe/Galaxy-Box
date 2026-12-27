@@ -480,9 +480,14 @@ fn a_pack_written_into_an_image() {
     for (files, program) in [(0, 5000), (1, 4096), (3, 1), (7, 70_000)] {
         let alone = fill(MemoryParts::default(), files).finish().unwrap().1;
         let xbe = content("xbe", program);
-        let mut image = PackImage::new(Once::default(), program, 1 << 20).unwrap();
-        for (i, piece) in xbe.chunks(3000).enumerate() {
-            image.program(i as u64 * 3000, piece).unwrap();
+        let song = content("song", 2 * program + 1);
+        let own = [("default.xbe", &xbe), ("LOADING.GXM", &song)];
+        let sizes = own.map(|(name, data)| (name.to_string(), data.len() as u64));
+        let mut image = PackImage::new(Once::default(), sizes.to_vec(), 1 << 20).unwrap();
+        for (n, (_, data)) in own.iter().enumerate() {
+            for (i, piece) in data.chunks(3000).enumerate() {
+                image.own(n, i as u64 * 3000, piece).unwrap();
+            }
         }
         let image = fill(image, files).finish().unwrap().1;
         // Without its directory, this is no disc yet.
@@ -491,7 +496,9 @@ fn a_pack_written_into_an_image() {
         // The headers of the pack's parts and the directory are written last.
         assert_eq!(out.back, alone.0.len() + 1);
         let disc = Image::open(&out.image.0[0]);
-        assert_eq!(disc.data(disc.find("default.xbe").unwrap()), xbe);
+        for (name, data) in own {
+            assert_eq!(disc.data(disc.find(name).unwrap()), data);
+        }
         for (part, bytes) in alone.0.iter().enumerate() {
             let name = match part {
                 0 => "GALAXY.GXP".into(),
@@ -500,6 +507,6 @@ fn a_pack_written_into_an_image() {
             let found = disc.find(&name).unwrap();
             assert!(disc.data(found) == &bytes[..], "{name}");
         }
-        assert_eq!(disc.list(disc.root()).0.len(), alone.0.len() + 1);
+        assert_eq!(disc.list(disc.root()).0.len(), alone.0.len() + 2);
     }
 }

@@ -82,8 +82,8 @@ class Job {
     await place?.close();
   }
 
-  // program: what is in the player's default.xbe, for an Xbox ISO. Without, the pack's own files.
-  async build(save, program) {
+  // own: Galaxy-Box's own files, for an Xbox ISO that starts with them. Without, only the pack.
+  async build(save, own) {
     this.save = save;
     const module = await compiled();
     if (this.stopped) return new Promise(() => {});
@@ -96,7 +96,7 @@ class Job {
     // One write after another, however fast they come.
     let writes = Promise.resolve();
     const failure = (e) => ({
-      message: `Saving the pack failed (${e.message}). Check that there is enough free space, then try again.`,
+      message: `Saving failed (${e.message}). Check that there is enough free space, then try again.`,
       saving: true,
     });
     const write = ({ part, offset, bytes }) => {
@@ -110,7 +110,7 @@ class Job {
       });
       writes.catch((e) => this.fail(failure(e)));
     };
-    const built = await this.run({ do: "build", partBytes: PART_BYTES, program, ports }, "built", write, ports);
+    const built = await this.run({ do: "build", partBytes: PART_BYTES, own, ports }, "built", write, ports);
     try {
       await writes;
       if (this.stopped) return new Promise(() => {});
@@ -119,7 +119,7 @@ class Job {
       await this.letGo();
       const result = { ...built, ...(await save.finish()) };
       // Files in a folder are the player's now. Others go when the player is done with them.
-      if (result.folder !== undefined) this.save = null;
+      if (!result.files) this.save = null;
       return result;
     } catch (e) {
       throw failure(e);

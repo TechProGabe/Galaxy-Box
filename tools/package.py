@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Makes the files of a release from a clean checkout, and looks through them. Python 3.10+, no packages.
 
-    python3 tools/package.py                   dist/Galaxy-Box-<version>.zip and what goes with it (on Windows: py tools/package.py)
+    python3 tools/package.py                   dist/Galaxy-Box-Prep-<version>.html, the one file that players need, and what goes with it
+                                               (on Windows: py tools/package.py)
     python3 tools/package.py --tag v0.2.0      the same, if the tag fits the version in CMakeLists.txt. v0.2.0-rc1 fits too
     python3 tools/package.py --cargo PATH      a cargo that isn't on the PATH; rustc has to be beside it
     python3 tools/package.py --check ZIP       only looks through a finished package of this commit
@@ -38,6 +39,8 @@ PAGE = "Galaxy-Box Prep.html"
 XBE, MUSIC, ICON = "Galaxy-Box/default.xbe", "Galaxy-Box/LOADING.GXM", "Galaxy-Box/default.tbn"
 # All that may be in a package, in its order. The folder is what goes to the Xbox.
 FILES = ("README.txt", PAGE, XBE, MUSIC, ICON, "LICENSE.txt", "NOTICE.txt", "LICENSES.txt")
+# What the page carries, by the name that it has in the folder which the page makes: all of the above but the page itself.
+OWN = {name.removeprefix("Galaxy-Box/") if name.startswith("Galaxy-Box/") else f"about/{name}": name for name in FILES if name != PAGE}
 DATE = (1980, 1, 1, 0, 0, 0)
 
 
@@ -90,12 +93,12 @@ def source_address(pins, name, tagged):
     return f"https://github.com/{pins['mirror']['repo']}/tree/" + (f"v{name}" if tagged else git("rev-parse", "HEAD"))
 
 
-def make_files(pins, name, tagged, page, texts):
+def make_files(pins, name, tagged, texts):
+    """All but the page."""
     fill = {"VERSION": name, "SOURCE": source_address(pins, name, tagged)}
     readme = re.sub(r"\{\{(\w+)\}\}", lambda m: fill[m[1]], notices.read(REPO / "tools" / "player_readme.txt"))
     return {
         "README.txt": readme.encode("utf-8"),
-        PAGE: page,
         XBE: (BUILD / "default.xbe").read_bytes(),
         MUSIC: (BUILD / pins["music"]["file"]).read_bytes(),
         ICON: (REPO / "assets" / "title_image.png").read_bytes(),  # the name that dashboards look for, whatever kind of picture it is
@@ -118,11 +121,25 @@ def make_zip(files):
     return out.getvalue()
 
 
+def make_page(files, cargo):
+    """The page with everything else of the package inside, so that it is all a player needs."""
+    folder = setup.temp_folder("own")
+    try:
+        for name, source_name in OWN.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(files[source_name])
+        out = REPO / "build-prep" / PAGE
+        run(sys.executable, REPO / "prep" / "web" / "build.py", "--cargo", cargo, "--own", folder, "--out", out)
+        return out.read_bytes()
+    finally:
+        setup.remove_tree(folder)
+
+
 # --- looking through it ---------------------------------------------------------------------------------------------
 
 HOME = re.compile(rb"(?:/Users/|/home/|[A-Za-z]:[\\/]+Users[\\/]+)[A-Za-z0-9_.-]+")
 LONG_TEXT = re.compile(rb"[A-Za-z0-9+/]{200,}={0,2}")
-TITLE_AT = 8  # in the certificate
+TITLE_AT, TITLE_ID = 8, 0x47580001  # in the certificate, and the one in CMakeLists.txt
 
 
 def personal_words():
@@ -154,7 +171,12 @@ def personal(data, words):
     return None
 
 
-def program_problems(xbe, page, number, commit, made_at):
+def carried(page):
+    """The files that a page carries, by name."""
+    return {match[1].decode(): base64.b64decode(match[2]) for match in re.finditer(rb'<script type="text/plain" data-own="([^"]+)">([A-Za-z0-9+/=]*)</script>', page)}
+
+
+def program_problems(xbe, number, commit, made_at):
     try:
         program = binary.Xbe(xbe)
     except ValueError as error:
@@ -169,12 +191,10 @@ def program_problems(xbe, page, number, commit, made_at):
     marks = [m for m in ("script.txt", "prof.txt", "prof.bin") if m.encode() in xbe]
     if marks:
         problems.append(f"is a developer build: it has {', '.join(marks)}")
-    # The same test as pickProgram() in prep/web/src/page.js makes before it puts the program into an ISO.
     title = struct.unpack_from("<I", xbe, struct.unpack_from("<I", xbe, 0x118)[0] - program.base + TITLE_AT)[0]
     problems += [f"isn't fit to be given away: {fault}" for fault in xbe_header.faults(xbe, made_at)]
-    known = re.search(rb"TITLE_ID = 0x([0-9a-f]{8});", page)
-    if not known or int(known[1], 16) != title:
-        problems.append(f"has the title ID {title:08x}, and the page takes only {known[1].decode() if known else 'nothing'}")
+    if title != TITLE_ID:
+        problems.append(f"has the title ID {title:08x} instead of {TITLE_ID:08x}")
     return problems
 
 
@@ -201,7 +221,11 @@ def problems_of(data, number, commit, made_at, music_sha256, words, names):
         problems.append(f"{MUSIC} isn't the song in tools/pins.json")
     if b'id="test-dol">null<' not in files[PAGE]:
         problems.append(f"{PAGE} is one for tests, which takes a made-up disc")
-    problems += [f"{XBE} {problem}" for problem in program_problems(files[XBE], files[PAGE], number, commit, made_at)]
+    problems += [f"{XBE} {problem}" for problem in program_problems(files[XBE], number, commit, made_at)]
+    inside = carried(files[PAGE])
+    if list(inside) != ["default.xbe"] + sorted(set(OWN) - {"default.xbe"}):
+        problems.append(f"{PAGE} should carry {', '.join(OWN)}, and carries {', '.join(inside) or 'nothing'}")
+    problems += [f"{PAGE} carries another {name} than the package" for name in inside if name in OWN and inside[name] != files[OWN[name]]]
     problems += [f"LICENSES.txt has nothing for {name}" for name in notices.missing(files["LICENSES.txt"].decode("utf-8"), names)]
     return problems
 
@@ -237,8 +261,6 @@ def main(argv=None):
         # Also stops if somebody works on the game's code here and hasn't exported it.
         run(sys.executable, REPO / "tools" / "petari.py", "sync")
         run(sys.executable, REPO / "tools" / "build.py", "--music", env=env)
-        page = REPO / "build-prep" / PAGE
-        run(sys.executable, REPO / "prep" / "web" / "build.py", "--cargo", cargo, "--out", page)
         # In CI mode, where a check that can't run is a failure.
         run(sys.executable, REPO / "tools" / "checks" / "run.py", env={**env, "CI": "true"})
 
@@ -247,7 +269,9 @@ def main(argv=None):
     if args.check:
         data = args.check.read_bytes()
     else:
-        data = make_zip(make_files(pins, name, args.tag is not None, page.read_bytes(), notices.write(parts)))
+        files = make_files(pins, name, args.tag is not None, notices.write(parts))
+        files[PAGE] = make_page(files, cargo)
+        data = make_zip(files)
     problems = problems_of(data, number, commit, xbe_header.commit_time(), pins["music"]["sha256"], personal_words(), [part.name for part in parts])
     symbols = (BUILD / "default.map").read_bytes()
     found = personal(symbols, personal_words())
@@ -260,9 +284,12 @@ def main(argv=None):
         return
     args.out.mkdir(parents=True, exist_ok=True)
     for old in args.out.iterdir():  # only what this script wrote: the folder may be anybody's
-        if re.fullmatch(r"Galaxy-Box-[\w.-]+\.(zip|map)|SHA256SUMS\.txt", old.name) and old.is_file():
+        if re.fullmatch(r"Galaxy-Box-[\w.-]+\.(html|zip|map)|SHA256SUMS\.txt", old.name) and old.is_file():
             old.unlink()
-    results = {f"Galaxy-Box-{name}.zip": data,
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        page = z.read(PAGE)
+    results = {f"Galaxy-Box-Prep-{name}.html": page,  # all that a player has to download
+               f"Galaxy-Box-{name}.zip": data,  # the same page, and what it carries as files
                f"Galaxy-Box-{name}.map": symbols}  # tools/sym.py needs it for players' crash reports
     results["SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(content).hexdigest()}  {file}\n" for file, content in results.items()).encode()
     for file, content in results.items():

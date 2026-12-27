@@ -1,4 +1,4 @@
-//! An image of the program and a pack that is still being written.
+//! An image of Galaxy-Box's own files and a pack that is still being written.
 
 use std::io;
 
@@ -13,7 +13,8 @@ use crate::pack::PartSink;
 /// was interrupted has no directory, and nothing takes it for a disc.
 pub struct PackImage<S: PartSink> {
     pub(super) out: S,
-    program: u64,
+    /// Galaxy-Box's own files: names and sizes.
+    own: Vec<(String, u64)>,
     /// Bytes of a full part, header included.
     full: u64,
     /// Of each part so far.
@@ -24,30 +25,41 @@ pub struct PackImage<S: PartSink> {
 const START: u64 = (layout::DESCRIPTOR_SECTOR + 2) * SECTOR;
 
 impl<S: PartSink> PackImage<S> {
-    /// `program`: the size of `default.xbe`. Its data has to come before the pack's, through [`program`](Self::program).
-    pub fn new(mut out: S, program: u64, part_data_bytes: u64) -> io::Result<Self> {
+    /// `own`: names and sizes of the files that go in front of the pack, `default.xbe` first. Their data has to come before the
+    /// pack's, through [`own`](Self::own).
+    pub fn new(mut out: S, own: Vec<(String, u64)>, part_data_bytes: u64) -> io::Result<Self> {
         out.write_at(0, 0, &[0; START as usize])?;
         Ok(PackImage {
             out,
-            program,
+            own,
             full: HEADER_SIZE as u64 + part_data_bytes,
             sizes: Vec::new(),
         })
     }
 
-    pub fn program(&mut self, offset: u64, data: &[u8]) -> io::Result<()> {
-        self.out.write_at(0, START + offset, data)?;
+    /// Writes a piece of file `n` of the own ones.
+    pub fn own(&mut self, n: usize, offset: u64, data: &[u8]) -> io::Result<()> {
+        let start = self.own_start(n);
+        self.out.write_at(0, start + offset, data)?;
         let end = offset + data.len() as u64;
-        if end == self.program {
+        if end == self.own[n].1 {
             let filled = end.next_multiple_of(SECTOR) - end;
             self.out
-                .write_at(0, START + end, &[0; SECTOR as usize][..filled as usize])?;
+                .write_at(0, start + end, &[0; SECTOR as usize][..filled as usize])?;
         }
         Ok(())
     }
 
+    fn own_start(&self, n: usize) -> u64 {
+        let before = self.own[..n].iter();
+        START
+            + before
+                .map(|(_, size)| size.next_multiple_of(SECTOR))
+                .sum::<u64>()
+    }
+
     fn start(&self, part: u32) -> u64 {
-        START + self.program.next_multiple_of(SECTOR) + part as u64 * self.full
+        self.own_start(self.own.len()) + part as u64 * self.full
     }
 
     /// Writes the end and the directory, once the pack is finished.
@@ -55,7 +67,8 @@ impl<S: PartSink> PackImage<S> {
         let names: Vec<String> = (0..self.sizes.len() as u32)
             .map(|part| format!("GALAXY.{}", part_extension(part)))
             .collect();
-        let mut entries = vec![Entry::file("default.xbe", self.program)];
+        let own = self.own.iter();
+        let mut entries: Vec<_> = own.map(|(name, size)| Entry::file(name, *size)).collect();
         entries.extend(
             names
                 .iter()
@@ -63,9 +76,10 @@ impl<S: PartSink> PackImage<S> {
                 .map(|(n, size)| Entry::file(n, *size)),
         );
         let layout = Layout::in_order(&entries, 0)?;
-        let starts = (0..self.sizes.len() as u32).map(|part| self.start(part));
+        let starts = (0..self.own.len()).map(|n| self.own_start(n));
+        let starts = starts.chain((0..self.sizes.len() as u32).map(|part| self.start(part)));
         let placed = layout.files.iter().map(|f| f.sector as u64 * SECTOR);
-        if !placed.eq([START].into_iter().chain(starts)) {
+        if !placed.eq(starts) {
             // More parts than one sector of names holds, or a part that isn't full before the last.
             return Err(XisoError::FolderFull(String::new()));
         }

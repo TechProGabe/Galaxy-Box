@@ -28,6 +28,17 @@ def run(*command, **more):
     subprocess.run([str(c) for c in command], check=True, **more)
 
 
+def make_own(folder):
+    """A made-up Galaxy-Box, as big a program as the page has to handle and small enough to be quick."""
+    program = bytearray(b"made up " * 40_000 + b"!")  # not a whole sector, and not a multiple of three bytes
+    program[:4] = b"XBEH"
+    (folder / "licenses").mkdir(parents=True)
+    (folder / "default.xbe").write_bytes(program)
+    (folder / "LOADING.GXM").write_bytes(b"a made-up song" * 700)
+    (folder / "default.tbn").write_bytes(b"a picture")
+    (folder / "licenses" / "LICENSE.txt").write_bytes(b"")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--big", type=int, metavar="MB")
@@ -39,7 +50,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gxb-web-") as temp:
         temp = Path(temp)
         page, again, discs = temp / "Galaxy-Box Prep.html", temp / "again.html", temp / "discs"
-        build = [sys.executable, ROOT / "prep" / "web" / "build.py", "--out"]
+        own = temp / "own"
+        make_own(own)
+        build = [sys.executable, ROOT / "prep" / "web" / "build.py", "--own", own, "--out"]
         run(*build, page)
         env = {**os.environ, "GXB_WEB_DISCS": str(discs)}
         if args.big:
@@ -48,7 +61,7 @@ def main():
         run("cargo", "build", "--quiet", "--locked", "--release", "-p", "gxprep", cwd=PREP)
         run("cargo", "test", "--quiet", "--locked", "--release", "-p", "gxprep-web", "--test", "discs", cwd=PREP, env=env,
             stdout=subprocess.DEVNULL)
-        env = {**os.environ, "GXB_PAGE": str(page), "GXB_DISCS": str(discs),
+        env = {**os.environ, "GXB_PAGE": str(page), "GXB_DISCS": str(discs), "GXB_OWN": str(own),
                "GXB_PREP": str(PREP / "target" / "release" / f"gxprep{EXE}")}
         if args.shots:
             args.shots.mkdir(parents=True, exist_ok=True)
@@ -61,7 +74,7 @@ def main():
         copy = temp / "a copy"
         for name in ["prep", "assets", "tests/fixtures/gen"]:  # the last is in the workspace
             shutil.copytree(ROOT / name, copy / name, ignore=shutil.ignore_patterns("target"))
-        run(sys.executable, copy / "prep" / "web" / "build.py", "--out", again)
+        run(sys.executable, copy / "prep" / "web" / "build.py", "--own", own, "--out", again)
         if page.read_bytes() != again.read_bytes():
             sys.exit("run.py: two builds of the page differ")
         print("Two builds in different folders gave the same page.", flush=True)

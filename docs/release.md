@@ -9,16 +9,17 @@ There is no release yet.
 
 | file | what |
 |---|---|
-| `Galaxy-Box-<version>.zip` | for players |
+| `Galaxy-Box-Prep-<version>.html` | for players, and all they need: the prep page with Galaxy-Box itself inside |
+| `Galaxy-Box-<version>.zip` | the same page, a text with the steps, and the program as files, for updates and for looking at |
 | `Galaxy-Box-<version>.map` | for us: `tools/sym.py` needs it to read a player's crash report |
-| `SHA256SUMS.txt` | the hashes of both |
+| `SHA256SUMS.txt` | the hashes of all three |
 
 The zip:
 
 | file | from |
 |---|---|
 | `README.txt` | `tools/player_readme.txt`: what players need, making the pack, copying, updating, going back |
-| `Galaxy-Box Prep.html` | `prep/web/build.py`. Works from the disk, without internet |
+| `Galaxy-Box Prep.html` | `prep/web/build.py --own`, with all the other files of the zip inside. Works from the disk, without internet |
 | `Galaxy-Box/default.xbe` | `tools/build.py`, built to start the game |
 | `Galaxy-Box/LOADING.GXM` | our private release `music-1`, by its hash in `tools/pins.json` |
 | `Galaxy-Box/default.tbn` | `assets/title_image.png` under the name that XBMC4Gamers and its relatives look for |
@@ -26,7 +27,7 @@ The zip:
 | `LICENSES.txt` | the license texts of everything made by others, put together by `tools/notices.py` |
 
 **There is no ISO in it and no make-xiso.** An ISO of the program alone has no use, and one with the game can only be made by the player. The prep page
-makes it, from the player's dump and the release's `default.xbe` as it is. `LOADING.GXM` isn't in that ISO, so its loading screen is silent.
+makes it, from the player's dump and the files that the page carries.
 
 ## Making one on your own computer
 
@@ -62,7 +63,7 @@ checked out and built.
 - No game data, by the first bytes of each file, and no keys: the same rules as for the repo.
 - No home folder, no path of this checkout, no name or address from git's settings and no login name. In the page's encoded program too, and in the map.
 - The XBE is of this version and commit without changes, is a release build, starts the game, and has no developer parts.
-- The page takes this XBE for its ISO, and isn't the page for tests.
+- The page carries the same files as the zip, and isn't the page for tests.
 - `LOADING.GXM` is the pinned song.
 - `LICENSES.txt` has an entry and a text for every part.
 
@@ -105,10 +106,10 @@ The lead:
 
 The owner:
 
-6. Under **Releases** on GitHub, open the draft and download the zip. Do what its `README.txt` says, as a player would: from the zip, not from the repo. Start
+6. Under **Releases** on GitHub, open the draft and download `Galaxy-Box-Prep-<version>.html`. Do what it says, as a player would. Start
    the game, save, load, and update from the version before.
 7. If all is well, the lead tags the same commit as `v0.2.0`, and there is a second draft. Its `default.xbe` is the one that you tested, byte
-   for byte: only `README.txt` has another version in it. The hash of `default.xbe` shows it.
+   for byte: only `README.txt`, and with it the page that carries it, has another version in it. The hash of `default.xbe` shows it.
 8. Write into the notes what is new, what doesn't work yet, and whether the pack has to be made again. Click **Publish release**. Delete the draft of the test.
 
 If a release turns out bad: mark it as a pre-release and say in its notes what is wrong. Don't replace its files. Make a new version.

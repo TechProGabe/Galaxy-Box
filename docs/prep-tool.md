@@ -6,10 +6,14 @@ Turns the player's own dump into a pack the Xbox can load. Works on Mac and Wind
 
 1. Open the page (web link, or double-click `Galaxy-Box Prep.html` from the release zip).
 2. Drop in the dump.
-3. Pick **Hard drive folder** or **Xbox ISO**, and where to save it.
-4. Wait for the progress bar. Copy the result to the Xbox.
+3. Press the button and say where to save. (An **Xbox ISO** instead of the folder is one click more.)
+4. Wait for the progress bar. Copy the folder `Galaxy-Box` to the Xbox.
 
 One screen, large text, plain errors that say what to do next. It says clearly that nothing is uploaded.
+
+The page carries Galaxy-Box itself (`build.py --own`, called by `tools/package.py`): `default.xbe`, the loading screen's song, the icon, the licenses and
+the notices. So the folder it makes is complete, and players download this one file and nothing else. It is about 27 MB for that. "I did this before" on the
+first screen gives the new version alone, as a small ZIP file. A page built without `--own` says so, makes only the pack, and is for developers.
 
 ## Why a web page
 
@@ -38,7 +42,7 @@ each file at the end. The owner tests a downloaded copy on a real Mac and a real
 
 ## The page
 
-`python3 prep/web/build.py` makes `build-prep/Galaxy-Box Prep.html`, 2.0 MB. The same sources, `Cargo.lock` and Rust version give the same bytes,
+`python3 prep/web/build.py` makes `build-prep/Galaxy-Box Prep.html`, 2.0 MB without Galaxy-Box in it. The same sources, `Cargo.lock` and Rust version give the same bytes,
 wherever the repo is; `tests/web/run.py` builds it in two folders and compares. Mac, Linux and Windows haven't been compared with each other. Nothing in it comes from npm, and the interface to the
 WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
 
@@ -66,27 +70,35 @@ WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
   | | WebKit | 177 MB | 266 MB | 671 MB | 194 MB |
 
   An RVZ of a full disc wasn't measured. The time of a real disc depends on its files: these hold mostly movies, which are quick.
+- **Measured with the owner's disc** (RVZ, 3.6 GB, December 2026, a Mac with ten cores): the released Chrome 82 seconds from the drop to the finished folder,
+  WebKit 82 seconds to the saved ZIP file. Both packs had gxprep's root hash, and it is the pack that runs on the owner's console.
 - **Saving** is behind `openSave()` in `src/save/save.js`. Every part holds 1,936 MiB of data, whatever the browser, so the pack is `GALAXY.GXP` and, over 2 GB,
   `GALAXY.001`. Nothing has to be put together: the console reads the parts as they are.
-  - *Chrome and Edge* (`folder.js`): into the folder that the player picks. The browser writes to a file of its own and puts it in place when it is closed.
-    `GALAXY.GXP` is closed last, so it has something in it only if the pack is whole. A folder with a pack in it, or with part of an unfinished one, is refused
-    with the names; empty files from a killed browser are written over.
-  - *Safari and Firefox* (`kept.js`, `place.js`): into the page's own place on the disk (OPFS), then a button for each file. That is a copy from disk to disk.
-    It needs room for the pack twice. A worker writes with `createSyncAccessHandle()`. `createWritable()` won't do: WebKit writes a second file for it and never
+  - *Chrome and Edge* (`folder.js`): into a new folder `Galaxy-Box` in the one that the player picks, or `Galaxy-Box 2` if there is one with something in it, so
+    nothing is ever refused or written over. The window opens in Videos (Movies on a Mac): [these browsers let no page into Desktop, Documents or Downloads
+    themselves](https://github.com/chromium/chromium/blob/main/chrome/browser/file_system_access/chrome_file_system_access_permission_context.cc), and everybody
+    would press the button there. The browser writes to a file of its own and puts it in place when it is closed. `GALAXY.GXP` is closed last, so it has something in
+    it only if everything is whole. An ISO is one file, so there the browser asks with its window for saving a file.
+  - *Safari and Firefox* (`kept.js`, `zip.js`, `place.js`): into the page's own place on the disk (OPFS) as one ZIP file with that folder in it, nothing compressed,
+    then a button to save it. That is a copy from disk to disk, so it needs room for the pack twice, and once more to unpack. The checksums that a ZIP file needs are worked
+    out while it is written; the header of a pack's part comes last, so its share is put in by arithmetic (`crcTogether()`).
+    A worker writes with `createSyncAccessHandle()`. `createWritable()` won't do: WebKit writes a second file for it and never
     deletes that one, which left 12 GB on the Mac after two measurements. The place is cleared at the start, after "Start again", after a failure, and at the next visit if the browser was
     killed. A lock keeps a second tab out. Without such a place (a private window in Safari) the page says to use a normal window, or Chrome or Edge.
   - *Safari's workers can't read files*, so there the page copies the dump into that place first, and removes the copy before the player saves. The page tries
     whether a worker can read; it doesn't go by the browser's name.
   - A part's header, and an image's directory, are written at the very end. Until then there are zeros, which nothing takes for a pack or a disc.
-- **Messages** from the core are shown whole and unchanged. A key file can be added after the message that asks for one; it is read once and not kept.
+- **Messages** from the core are shown whole and unchanged. For a dump that needs a key, the steps to an RVZ with Dolphin stand under the message. A key file can be
+  added there too; it is read once and not kept.
+- **Staying awake**: while it works, the page asks the browser to keep the screen on, where the browser can do that.
 - **Tests**: `tests/web/test_page.mjs` opens the built page from `file://` and fails on any request or console message: everything in Chromium, and making,
   saving, cancelling and clearing up in Firefox and WebKit too. Those say NOT RUN if they aren't installed. A test can't click the browser's folder window, nor let
   Chromium write into a player's folder, so there the page gets a folder of Chromium's own, which it writes the same way. One test kills Chromium when
   everything but `GALAXY.GXP` is in place. The only
   difference from the page players get is one line that holds the SHA-1 of the made-up disc's program; players' pages have `null` there.
-- **Xbox ISO**: the page asks for the player's `default.xbe` too, knows it by its title ID, and saves one `Galaxy-Box.iso`. See "Xbox ISO" below.
+- **Xbox ISO**: one `Galaxy-Box.iso` with the program, the song and the pack. See "Xbox ISO" below.
 
-Not tried yet: the released Chrome, Edge, Safari and Firefox, Windows, and a real folder with the browser's own question for it.
+Not tried yet: the released Edge, Safari and Firefox, Windows, and the browser's own windows and questions, which no test can click.
 
 ## Input
 
@@ -342,7 +354,7 @@ developers: `gxprep xiso <folder> <out.iso>`; the folder must hold `default.xbe`
   and can drain the output after every call, so a browser can write more than 4 GB. Memory holds the names and directory tables, never file data.
 - Volume descriptor at sector 32, directory tables (balanced search trees, names compared in capitals), files on sector boundaries, size padded
   to 64 KiB. Fixed timestamp 0 from the command line: the same folder gives the same image.
-- The page doesn't know the sizes of the parts before the end. `PackImage` takes the pack while it is written and puts `default.xbe` first and the parts behind it
+- The page doesn't know the sizes of the parts before the end. `PackImage` takes the pack while it is written and puts Galaxy-Box's own files first and the parts behind them
   in their order: all parts but the last are full, so each one's place is known. The directory comes last. The console hasn't started such an image yet.
 - Names: up to 42 letters, digits, spaces or ``!#$%&'()-.@[]^_`{}~``. Paths up to 255. A file must be under 4 GB. Anything else is an error that
   names the file.

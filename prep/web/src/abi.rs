@@ -112,19 +112,22 @@ impl PartSink for Parts {
     }
 }
 
-/// An image that has the program already, which is one of the chosen files.
-fn image(program: u32, part_bytes: u64) -> io::Result<Parts> {
-    let size = Chosen.size(program);
-    let mut image = PackImage::new(Saved, size, part_bytes)?;
+/// An image that has Galaxy-Box's own files already. They are the last of the chosen files, from `first` on.
+fn image(first: u32, names: &str, part_bytes: u64) -> io::Result<Parts> {
+    let own: Vec<_> = (first..)
+        .zip(names.split('\0'))
+        .map(|(file, name)| (name.to_string(), Chosen.size(file)))
+        .collect();
+    let mut image = PackImage::new(Saved, own.clone(), part_bytes)?;
     let mut piece = vec![0; 1 << 20];
-    let mut at = 0;
-    while at < size {
-        let n = (size - at).min(piece.len() as u64) as usize;
-        Chosen.read(program, at, &mut piece[..n]).map_err(|e| {
-            io::Error::other(format!("default.xbe can't be read ({e}). Choose it again"))
-        })?;
-        image.program(at, &piece[..n])?;
-        at += n as u64;
+    for (n, (_, size)) in own.iter().enumerate() {
+        let mut at = 0;
+        while at < *size {
+            let length = (size - at).min(piece.len() as u64) as usize;
+            Chosen.read(first + n as u32, at, &mut piece[..length])?;
+            image.own(n, at, &piece[..length])?;
+            at += length as u64;
+        }
     }
     Ok(Parts::Image(image))
 }
@@ -321,15 +324,16 @@ pub extern "C" fn gx_convert(companion: bool) -> bool {
     ))
 }
 
-/// `program`: which of the chosen files is the `default.xbe` for an Xbox ISO. Negative: no image, the parts themselves.
+/// `own`: for an Xbox ISO, the first of Galaxy-Box's own files, which are the last of the chosen files; their names are in input 0,
+/// with zeros between them. Negative: no image, the parts themselves.
 #[no_mangle]
-pub extern "C" fn gx_pack_start(part_bytes: f64, program: i32) -> bool {
+pub extern "C" fn gx_pack_start(part_bytes: f64, own: i32) -> bool {
     let options = WriterOptions {
         part_data_bytes: part_bytes as u64,
         ..WriterOptions::default()
     };
-    let out = match u32::try_from(program) {
-        Ok(n) => image(n, options.part_data_bytes),
+    let out = match u32::try_from(own) {
+        Ok(first) => image(first, &take_text(PATHS), options.part_data_bytes),
         Err(_) => Ok(Parts::Files(Saved)),
     };
     let writer = out

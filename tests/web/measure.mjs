@@ -4,8 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -34,18 +33,6 @@ async function memory(kind) {
   return sum;
 }
 
-async function sha1(path) {
-  const hash = createHash("sha1");
-  for await (const piece of createReadStream(path, { highWaterMark: 1 << 20 })) hash.update(piece);
-  return hash.digest("hex");
-}
-
-const program = Buffer.alloc(8_000_000, "made up ");
-program.write("XBEH");
-program.writeUInt32LE(0x10000, 0x104);
-program.writeUInt32LE(0x10178, 0x118);
-program.writeUInt32LE(0x47580001, 0x180);
-
 try {
   const said = execFileSync(GXB_PREP, ["pack", disc("files"), join(work, "pack")], { encoding: "utf8" });
   rmSync(disc("files"), { recursive: true });
@@ -53,7 +40,7 @@ try {
   const parts = {};
   for (const name of readdirSync(join(work, "pack"))) {
     const path = join(work, "pack", name);
-    parts[name] = { size: statSync(path).size, sha1: await sha1(path) };
+    parts[name] = { size: statSync(path).size };
   }
   rmSync(join(work, "pack"), { recursive: true });
   console.log(`The pack: ${Object.entries(parts).map(([name, { size }]) => `${name} ${mb(size)}`).join(", ")}`);
@@ -83,7 +70,8 @@ try {
         address = "https://galaxy-box.invalid/";
         await tab.route(address, (route) => route.fulfill({ contentType: "text/html", body: html }));
         await tab.addInitScript(() => {
-          window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("My pack", { create: true });
+          window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Movies", { create: true });
+          window.showSaveFilePicker = async (o) => (await navigator.storage.getDirectory()).getFileHandle(o.suggestedName, { create: true });
         });
       }
       await tab.goto(address);
@@ -109,23 +97,19 @@ try {
       const line = [`${name}, ${image} (${mb(statSync(disc(image)).size)}) to ${forImage ? "an Xbox ISO" : "a pack"}: idle ${mb(idle)}`];
       line.push("check " + await step(async () => {
         await tab.locator("#file").setInputFiles(image === "disc.iso" ? [disc(image), disc("test.key")] : [disc(image)]);
-        await heading("Your dump is good");
+        await heading("Your copy is good");
       }));
       if (forImage) {
-        await tab.getByLabel("Xbox ISO").check();
-        const xbe = join(work, "default.xbe");
-        writeFileSync(xbe, program);
-        await tab.locator("#program").setInputFiles(xbe);
-        await tab.getByText("Good, that is Galaxy-Box.").waitFor();
+        await tab.getByLabel("One Xbox ISO file").check();
       }
       line.push("build " + await step(async () => {
         await tab.locator("#build").click();
-        await heading(/^Your .* is ready$/);
+        await heading(/^Your .* ready$/);
       }));
       assert.equal(await tab.locator("#root").textContent(), root, "the pack differs from gxprep's");
       if (name !== "chromium") {
         const links = await tab.locator("#downloads a").all();
-        assert.equal(links.length, forImage ? 1 : Object.keys(parts).length);
+        assert.equal(links.length, 1);
         const saved = [];
         line.push("saving " + await step(async () => {
           for (const link of links) {
@@ -134,14 +118,12 @@ try {
             const download = await waiting;
             assert.equal(await download.failure(), null);
             const path = await download.path();
-            saved.push([download.suggestedFilename(), statSync(path).size, await sha1(path)]);
+            saved.push([download.suggestedFilename(), statSync(path).size]);
             await download.delete();
           }
         }));
-        for (const [its, size, hash] of saved) {
-          if (forImage) assert.ok(size > Object.values(parts).reduce((sum, part) => sum + part.size, 0));
-          else assert.deepEqual({ size, sha1: hash }, parts[its], its);
-        }
+        // What is in it is compared by test_page.mjs, on a smaller disc.
+        assert.ok(saved[0][1] > Object.values(parts).reduce((sum, part) => sum + part.size, 0));
         // Takes the files off the disk before the next one.
         await tab.getByRole("button", { name: "Start again" }).click();
         await tab.waitForFunction(async () => {

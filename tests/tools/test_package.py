@@ -25,9 +25,10 @@ def xbe(**what):
     return xbe_header.plain(built(**what), WHEN)
 
 
-def page(test_dol=b"null", wasm=b"\0asm" + bytes(400)):
-    return (b'<!DOCTYPE html><script id="test-dol">' + test_dol + b'</script><script id="wasm">' + base64.b64encode(wasm)
-            + b"</script><script>const TITLE_ID = 0x47580001;</script>")
+def page(carries, test_dol=b"null", wasm=b"\0asm" + bytes(400)):
+    names = ["default.xbe"] + sorted(set(package.OWN) - {"default.xbe"})
+    own = b"".join(b'<script type="text/plain" data-own="%s">%s</script>\n' % (n.encode(), base64.b64encode(carries[package.OWN[n]])) for n in names)
+    return b'<!DOCTYPE html><script id="test-dol">' + test_dol + b"</script>" + own + b'<script id="wasm">' + base64.b64encode(wasm) + b"</script>"
 
 
 def texts():
@@ -35,10 +36,11 @@ def texts():
                           notices.Part("LLVM", "Apache-2.0", "libc.lib", [("LICENSE.TXT", LONG + "B")])])
 
 
-def files(**changes):
-    made = {"README.txt": b"read me", package.PAGE: page(), package.XBE: xbe(), package.MUSIC: b"a made-up song",
+def files(test_page={}, **changes):
+    made = {"README.txt": b"read me", package.PAGE: b"", package.XBE: xbe(), package.MUSIC: b"a made-up song",
             package.ICON: b"\x89PNG\r\n\x1a\n", "LICENSE.txt": b"the license", "NOTICE.txt": b"the notice", "LICENSES.txt": texts().encode()}
-    return {**made, **changes}
+    made.update(changes)
+    return {**made, package.PAGE: changes.get(package.PAGE) or page(made, **test_page)}
 
 
 def problems(data, names=("alpha 1.0.0", "LLVM")):
@@ -48,6 +50,8 @@ def problems(data, names=("alpha 1.0.0", "LLVM")):
 class Looking(unittest.TestCase):
     def one(self, words, **changes):
         found = problems(package.make_zip(files(**changes)))
+        # What is wrong with a file is wrong with the page that carries it.
+        found = [line for line in found if not (line.startswith(package.PAGE + " has a name or a folder") and len(found) == 2)] or found
         self.assertEqual(len(found), 1, found)
         self.assertIn(words, found[0])
 
@@ -88,7 +92,7 @@ class Looking(unittest.TestCase):
                 self.one("a name or a folder of this computer", **{"README.txt": b"it was " + text})
                 self.one("a name or a folder of this computer", **{package.XBE: xbe(more=b"starting the game\0" + text)})
                 # In the page's WebAssembly, which is written in base64 there.
-                self.one("a name or a folder of this computer", **{package.PAGE: page(wasm=b"\0asm" + bytes(301) + text)})
+                self.one("a name or a folder of this computer", test_page={"wasm": b"\0asm" + bytes(301) + text})
         self.assertEqual(problems(package.make_zip(files(**{"README.txt": b"somebodyelse, Users/ and /home/ alone"}))), [])
 
     def test_other_programs(self):
@@ -105,7 +109,13 @@ class Looking(unittest.TestCase):
 
     def test_the_song_and_the_page(self):
         self.one("isn't the song", **{package.MUSIC: b"another song"})
-        self.one("one for tests", **{package.PAGE: page(test_dol=b'"00"')})
+        self.one("one for tests", test_page={"test_dol": b'"00"'})
+
+    def test_what_the_page_carries(self):
+        good = files()
+        self.assertEqual(list(package.OWN), ["about/README.txt", "default.xbe", "LOADING.GXM", "default.tbn", "about/LICENSE.txt", "about/NOTICE.txt", "about/LICENSES.txt"])
+        self.one("carries another default.xbe than the package", **{package.PAGE: page({**good, package.XBE: xbe() + b"x"})})
+        self.one("and carries nothing", **{package.PAGE: b'<script id="test-dol">null</script>'})
 
     def test_a_license_is_missing(self):
         data = package.make_zip(files())

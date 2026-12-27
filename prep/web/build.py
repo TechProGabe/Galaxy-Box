@@ -4,6 +4,8 @@
     python3 prep/web/build.py                 build-prep/Galaxy-Box Prep.html
     python3 prep/web/build.py --out x.html    somewhere else
     python3 prep/web/build.py --cargo PATH    a cargo that isn't on the PATH
+    python3 prep/web/build.py --own FOLDER    with Galaxy-Box itself inside: all files of that folder, which holds default.xbe. The page
+                                              then makes a folder that is ready for the Xbox. Players get only such a page
 
 Needs Rust with the wasm32-unknown-unknown target. On one kind of computer, the same sources, Cargo.lock and Rust version always give the
 same bytes, wherever the repo and cargo's folders are: no dates, no paths, no compression that depends on a library's version.
@@ -26,7 +28,7 @@ TARGET = "wasm32-unknown-unknown"
 
 # In order: later files use what earlier ones define.
 WORKER = ["discard.js", "worker/core.js", "worker/worker.js"]
-SCRIPT = ["discard.js", "save/save.js", "save/folder.js", "save/place.js", "save/kept.js", "pick.js", "job.js", "page.js"]
+SCRIPT = ["discard.js", "save/own.js", "save/zip.js", "save/save.js", "save/folder.js", "save/place.js", "save/kept.js", "pick.js", "job.js", "page.js"]
 
 # Anything not listed is forbidden, and nothing listed reaches the network. Workers get the same policy from the page.
 CSP = ("default-src 'none'; script-src '{script}' 'wasm-unsafe-eval'; worker-src blob:; style-src '{style}'; img-src data:; "
@@ -71,7 +73,21 @@ def build_wasm(cargo):
     return folder / TARGET / "release" / "gxprep_web.wasm"
 
 
-def build(cargo):
+def own_files(folder):
+    """The scripts that carry Galaxy-Box itself, default.xbe first."""
+    if not folder:
+        return ""
+    paths = sorted((p for p in folder.rglob("*") if p.is_file()), key=lambda p: (p.name != "default.xbe", p.relative_to(folder).as_posix()))
+    names = [p.relative_to(folder).as_posix() for p in paths]
+    if names[:1] != ["default.xbe"]:
+        sys.exit(f"build.py: there is no default.xbe in {folder}")
+    for name in names:
+        if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*", name):
+            sys.exit(f"build.py: {name} isn't a name for a file of Galaxy-Box")
+    return "".join(f'<script type="text/plain" data-own="{name}">{encoded(path)}</script>\n' for name, path in zip(names, paths))
+
+
+def build(cargo, own=None):
     version = re.search(r'^version = "([^"]+)"', text(PREP / "Cargo.toml"), re.M)[1]
     style, main = text(WEB / "page.css"), script(SCRIPT)
     parts = {
@@ -80,6 +96,7 @@ def build(cargo):
         "icon": encoded(ROOT / "assets" / "save_image.png"),
         "logo": encoded(ROOT / "assets" / "logo.png"),
         "style": style,
+        "own": own_files(own),
         "wasm": encoded(build_wasm(cargo)),
         "worker": script(WORKER),
         "script": main,
@@ -92,9 +109,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--cargo", default="cargo")
+    parser.add_argument("--own", type=Path, metavar="FOLDER")
     args = parser.parse_args()
     try:
-        page = build(args.cargo)
+        page = build(args.cargo, args.own)
     except (OSError, subprocess.CalledProcessError) as e:
         sys.exit(f"build.py: {e}\nbuild.py: this needs Rust 1.96.0 with the target {TARGET}; see .github/workflows/ci.yml")
     args.out.parent.mkdir(parents=True, exist_ok=True)

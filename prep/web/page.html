@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<title>Galaxy-Box Prep</title>
+<title>Galaxy-Box: make your Xbox files</title>
 <!-- Galaxy-Box, GPL-3.0-only. Built by prep/web/build.py; version {{version}}. -->
 <link rel="icon" href="data:image/png;base64,{{icon}}">
 <style>{{style}}</style>
@@ -14,10 +14,9 @@
 <body>
 <header>
   <img src="data:image/png;base64,{{logo}}" width="1024" height="256" alt="Galaxy-Box">
-  <h1>Prep: make the game pack</h1>
-  <p>Galaxy-Box plays the game from your own disc. This page checks your copy of the disc (the "dump") and turns it into
-    files that the Xbox can load.</p>
-  <p class="promise"><strong>Nothing is uploaded.</strong> All the work happens on this computer, and it works without
+  <h1>Make your Xbox files</h1>
+  <p>Drop in your copy of the disc, wait a few minutes, and get one folder to copy to your Xbox.</p>
+  <p class="promise"><strong>Nothing is uploaded or installed.</strong> All the work happens on this computer, and it works without
     internet.</p>
 </header>
 
@@ -26,6 +25,7 @@
 
 <div id="tool" hidden>
 <p id="test-page" hidden>This is a test version. It accepts a made-up disc.</p>
+<p id="pack-only" hidden>This page was built without Galaxy-Box itself. It makes only the game's files, for developers.</p>
 
 <ol id="steps" aria-label="Steps">
   <li aria-current="step">Choose</li>
@@ -35,28 +35,45 @@
 </ol>
 
 <section id="choose" aria-labelledby="choose-title">
-  <h2 id="choose-title" tabindex="-1">Choose your dump</h2>
+  <h2 id="choose-title" tabindex="-1">Choose your copy of the disc</h2>
   <p id="choose-note" role="status"></p>
   <div id="drop">
-    <p class="big">Drop your dump here</p>
+    <p class="big">Drop the file here</p>
     <p>or</p>
     <p class="buttons">
       <button type="button" id="pick-file">Choose a file</button>
-      <button type="button" id="pick-folder" class="quiet">Choose a folder</button>
     </p>
   </div>
-  <p>You need the <strong>USA version</strong> of the disc, <strong>RMGE01</strong>. These work:</p>
-  <ul>
-    <li><strong>.rvz</strong> or <strong>.wia</strong>, made with Dolphin. This is the easiest.</li>
-    <li>The <strong>folder</strong> that Dolphin's "Extract Entire Disc" makes. Your browser may call choosing a folder an
-      "upload". It isn't: nothing leaves this computer.</li>
-    <li><strong>.iso</strong> or <strong>.wbfs</strong>, if you also have your own console's key file. Drop in both together.
-      Without a key file, open the dump in Dolphin, right-click it, choose Convert File and pick RVZ.</li>
-  </ul>
+  <p>It has to be the <strong>USA version</strong> of Super Mario Galaxy, from your own disc. An <strong>.rvz</strong> file is the
+    easiest: it needs nothing else.</p>
+  <details id="convert">
+    <summary>I have an .iso or .wbfs file</summary>
+    <p>Turn it into an .rvz first, with Dolphin. That is free, and takes a few minutes:</p>
+    <ol>
+      <li>Get Dolphin from <strong>dolphin-emu.org</strong> and open it.</li>
+      <li>Drag your file's folder into Dolphin's window, or add it under Config, Paths. The game appears in the list.</li>
+      <li>Right-click the game and choose <strong>Convert File</strong>.</li>
+      <li>Set the format to <strong>RVZ</strong>, leave the rest as it is, and press Convert.</li>
+      <li>Drop the new file here.</li>
+    </ol>
+    <p>If you have your own console's key file, you don't need Dolphin: drop in your file and the key file together.</p>
+  </details>
+  <details>
+    <summary>I have a folder with the disc's files</summary>
+    <p>The folder that Dolphin's "Extract Entire Disc" makes works too. Drop it above, or choose it here. Your browser may call that an
+      "upload". It isn't: nothing leaves this computer.</p>
+    <p class="buttons"><button type="button" id="pick-folder" class="quiet">Choose a folder</button></p>
+  </details>
+  <details id="update">
+    <summary>I did this before and only want the new version of Galaxy-Box</summary>
+    <p>Keep the GALAXY files that are on your Xbox. This gives you a small ZIP file with the rest: open it with a double click, and copy
+      what is inside over the old files.</p>
+    <p class="buttons"><button type="button" id="get-update" class="quiet">Save the new version</button></p>
+  </details>
 </section>
 
 <section id="working" aria-labelledby="working-title" hidden>
-  <h2 id="working-title" tabindex="-1">Checking your dump</h2>
+  <h2 id="working-title" tabindex="-1">Checking your copy</h2>
   <p id="working-text"></p>
   <progress id="bar" max="1" aria-labelledby="working-title"></progress>
   <p id="amount"></p>
@@ -65,47 +82,55 @@
 </section>
 
 <section id="ready" aria-labelledby="ready-title" hidden>
-  <h2 id="ready-title" tabindex="-1">Your dump is good</h2>
+  <h2 id="ready-title" tabindex="-1">Your copy is good</h2>
   <p id="disc"></p>
   <ul id="notes"></ul>
-  <fieldset>
-    <legend>What do you want to make?</legend>
-    <label><input type="radio" name="kind" id="as-files" checked> <span><strong>Hard drive folder</strong><br>Files to copy to the Xbox
-      with FTP.</span></label>
-    <label><input type="radio" name="kind" id="as-image"> <span><strong>Xbox ISO</strong><br>One file with Galaxy-Box and
-      the game's data, to start as a disc.</span></label>
+  <fieldset id="kinds">
+    <legend>What do you want?</legend>
+    <label><input type="radio" name="kind" id="as-files" checked> <span><strong>A folder for the Xbox's hard drive</strong><br>Copy it over
+      with FTP. Take this one if you aren't sure.</span></label>
+    <label><input type="radio" name="kind" id="as-image"> <span><strong>One Xbox ISO file</strong><br>For consoles that start games from
+      an ISO.</span></label>
   </fieldset>
-  <div id="program-row" hidden>
-    <p>The ISO needs Galaxy-Box itself too: the file <code>default.xbe</code> from the folder that you got with this page.</p>
-    <p class="buttons"><button type="button" id="pick-program" class="quiet">Choose default.xbe</button></p>
-    <p id="program-name" role="status"></p>
+  <div class="if-folder">
+    <p id="where-folder"><strong>Your browser now asks where to save.</strong> It needs 4 GB of free space. The folder it opens is fine: just press
+      the button in that window, and say yes if it asks whether this page may save changes. (It doesn't allow Desktop, Documents and Downloads
+      themselves, only a folder inside them.)</p>
+    <p id="where-image" hidden><strong>Your browser now asks where to save.</strong> It needs 4 GB of free space. Press Save.</p>
   </div>
-  <p class="if-folder">Next, your browser asks for a folder to save in. Pick an empty one on a drive with 5 GB free, and allow
-    this page to save there.</p>
-  <p class="if-downloads">This browser can't save straight into a folder. It keeps the files on your disk until they are done, and
-    then you save each one: two for the pack, the bigger one 2 GB, or one for an ISO. You need 10 GB free for that. In Chrome or
-    Edge they go straight into a folder.</p>
+  <p class="if-downloads">This browser needs 11 GB of free space while it works, and at the end you save one file. In Chrome or Edge it
+    is quicker and needs 4 GB.</p>
   <p id="ready-problem" class="alert" role="alert"></p>
   <p class="buttons">
-    <button type="button" id="build"><span class="if-folder">Pick a folder and build</span><span class="if-downloads">Build
-      it</span></button>
-    <button type="button" id="not-this" class="quiet">Choose another dump</button>
+    <button type="button" id="build"><span class="if-folder">Choose where to save, and start</span><span class="if-downloads">Start</span></button>
+    <button type="button" id="not-this" class="quiet">Choose another file</button>
   </p>
 </section>
 
 <section id="done" aria-labelledby="done-title" hidden>
-  <h2 id="done-title" tabindex="-1">Your game pack is ready</h2>
+  <h2 id="done-title" tabindex="-1">Your files are ready</h2>
   <p id="done-text"></p>
-  <p id="skipped" hidden></p>
   <ul id="downloads" class="plain"></ul>
-  <p id="copy-files"><strong>Now copy it to the Xbox:</strong> put all the GALAXY files into the folder that holds Galaxy-Box's
-    <code>default.xbe</code>. If your FTP program has a transfer type, choose <strong>binary</strong>.</p>
+  <div id="copy-files">
+    <h3>Now copy it to the Xbox</h3>
+    <ol>
+      <li class="if-downloads">Open <strong>Galaxy-Box.zip</strong> with a double click. You get the folder <strong>Galaxy-Box</strong>. (Safari may have
+        done that already.)</li>
+      <li>Turn on the Xbox and leave it at its dashboard.</li>
+      <li>Connect to it with an FTP program, such as FileZilla. The dashboard shows the address. The name and the password are usually both
+        <strong>xbox</strong>. If the program has a transfer type, choose <strong>binary</strong>.</li>
+      <li>Copy the whole folder to where your other apps or games are, for example <strong>E:\Apps</strong> or
+        <strong>F:\Applications</strong>. It is 3 GB, so it takes a while.</li>
+      <li>Start Galaxy-Box from the dashboard. The first time, it checks all the files.</li>
+    </ol>
+  </div>
   <p id="copy-image" hidden><strong>Now start it</strong> the way your Xbox starts ISO files, or write it to a disc. It holds everything:
     nothing else has to be copied. If your FTP program has a transfer type, choose <strong>binary</strong>.</p>
   <details>
     <summary>Details, for reporting a problem</summary>
     <p>Files in the pack: <span id="count"></span></p>
     <p>Pack hash: <code id="root"></code></p>
+    <p id="skipped" hidden></p>
   </details>
   <p class="buttons"><button type="button" id="restart" class="quiet">Start again</button></p>
 </section>
@@ -114,9 +139,10 @@
   <h2 id="problem-title" tabindex="-1">That can't be used</h2>
   <p id="problem-text" class="alert" role="alert"></p>
   <p id="problem-next"></p>
+  <div id="problem-convert"></div>
   <p class="buttons">
     <button type="button" id="add-key">Choose your key file</button>
-    <button type="button" id="another">Choose another dump</button>
+    <button type="button" id="another">Choose another file</button>
     <button type="button" id="again" class="quiet">Try again</button>
   </p>
 </section>
@@ -124,17 +150,16 @@
 <input type="file" id="file" aria-label="Disc image, and key file if it needs one" multiple hidden>
 <input type="file" id="folder" aria-label="Folder of an extracted disc" webkitdirectory hidden>
 <input type="file" id="key" aria-label="Key file" hidden>
-<input type="file" id="program" aria-label="Galaxy-Box's default.xbe" accept=".xbe" hidden>
 </div>
 </main>
 
 <footer>
-  <p>Galaxy-Box prep tool {{version}}. Free software under the GNU GPL, version 3 only. It isn't made or approved by Nintendo or
-    Microsoft.</p>
+  <p>Galaxy-Box prep tool {{version}}. Free software under the GNU GPL, version 3 only: the license and the notices are in the folder it
+    makes. It isn't made or approved by Nintendo or Microsoft.</p>
 </footer>
 
 <script type="application/json" id="test-dol">null</script>
-<script type="text/plain" id="wasm">{{wasm}}</script>
+{{own}}<script type="text/plain" id="wasm">{{wasm}}</script>
 <script type="text/plain" id="worker">{{worker}}</script>
 <script>{{script}}</script>
 </body>
