@@ -1082,8 +1082,8 @@ def to_a_galaxy(s):
 @step("roam", developer=True)
 def finds_faults(s):
     """tools/owner/roam.py finds what went wrong on purpose (src/port/roam.cpp, a script's line `fault`), and can repeat it."""
-    faults = {"crash": (["fault crash"], 1, "crash: a null pointer, 12 bytes behind it, in _gxb_roam_fault"), "hang": (["fault hang"], 1, "stands still: nothing new for too long"),
-              "leak": (["fault leak", "fault speed"], 37, "scene.napa gets fuller and fuller")}
+    faults = {"crash": (["fault crash"], 1, "crash: a null pointer, 12 bytes behind it, in gxb_roam_fault"), "hang": (["fault hang"], 1, "stands still: nothing new for too long"),
+              "leak": (["fault leak", "fault speed"], 3, "scene.napa gets fuller and fuller")}
     started = time.monotonic()
     for name, (lines, at, words) in faults.items():
         out = s.suite.temp / f"roam-{name}"

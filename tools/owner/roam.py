@@ -57,7 +57,7 @@ NOTES = re.compile(r"\bind_|^gx: |^words: |^audio: |^\[load\] .* isn't in the pa
 # In every run, or measured and fine. Numbers are N
 KNOWN = [re.compile(p) for p in (
     r"^\[bind\] the most steps so far", r"^words: N messages speak of the pad", r"^words: \S+ was asked for and is lent out", r"^gx: copy_filter: the copy filter is ignored",
-    r"^\[late\]",
+    r"^\[late\]", r"^\[bind\] (its velocity when|in \S+, step)",  # these two belong to the line before
 )]
 
 

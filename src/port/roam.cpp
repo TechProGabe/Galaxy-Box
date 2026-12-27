@@ -13,7 +13,7 @@
 //
 // What he does depends on the seed and on the game's state, which is the same in every run. So a seed repeats a run to the step.
 //
-// Memory: 6 KB of statics (`xbe`), in developer builds only.
+// Memory: 15 KB of the image (`xbe`), 2 KB of that variables, in developer builds only.
 #include "gxb/autopad.h"
 
 #if GXB_DEVELOPER
@@ -564,7 +564,10 @@ void gxb_roam_fault(const char* what) {
         }
     }
     if (!strcmp(what, "leak")) self.leaks = true;  // 64 bytes in every step
-    if (!strcmp(what, "speed")) MR::getMarioHolder()->getMarioActor()->mVelocity.set(0.0f, 5.0e6f, 0.0f);
+    if (!strcmp(what, "speed")) {  // of all, since most of them set their own again. Mario always does. Not the ground
+        for (int i = 0; i < kMost; ++i)
+            if (LiveActor* const a = const_cast<LiveActor*>(actor(i)); a && !a->mFlag.mIsDead && !a->mCollisionParts) a->mVelocity.set(0.0f, 5.0e6f, 0.0f);
+    }
 }
 
 }  // extern "C"
