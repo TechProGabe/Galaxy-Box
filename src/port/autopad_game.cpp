@@ -22,6 +22,7 @@
 #include "Game/System/GameSystem.hpp"
 #include "Game/System/GameSystemSceneController.hpp"
 #include "Game/System/ScenarioDataParser.hpp"
+#include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
@@ -111,6 +112,13 @@ void gxb_autopad_step() {
 
 void gxb_autopad_miss() {
     if (runs()) MR::forceKillPlayerByAbyss();
+}
+
+// As the picture with the star ends (GameStageClearSequence): what was won, and where the game goes with it
+void gxb_autopad_star() {
+    if (!runs() || !MR::isEqualSceneName("Game") || GameSequenceFunction::isActiveSaveDataHandleSequence()) return gxb_log("[script] no star can be won now");
+    MR::sendStageResultSequenceParam(MR::getCurrentScenarioNo());
+    MR::requestChangeStageAfterStageClear();
 }
 
 int gxb_autopad_stage(const char* name, int scenario) {

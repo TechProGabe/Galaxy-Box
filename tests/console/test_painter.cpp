@@ -177,7 +177,7 @@ void scripts() {
     const auto at = [&](int now) {
         return s.at(now, [](const char* place) { return strcmp(place, "title") ? -1 : 300; },
                     [&](const char* name, int scenario) { return asked = name + std::to_string(scenario), ready; }, [&] { ++told; }, [&] { told += 100; },
-                    [&] { told += 1000; }, [&] { told += 10000; });
+                    [&] { told += 1000; }, [&] { told += 10000; }, [&] { told += 100000; });
     };
     CHECK(s.read("# what\n1.5 press A START\r\n\ntitle+0.5 release A # and so on\ntitle tap B\n2 stick left -1 0.5\nnever press X"));
     CHECK(at(89).buttons == 0 && at(90).buttons == 0x10010 && at(119).stick[0][0] == 0 && at(120).stick[0][0] == -1);
@@ -193,6 +193,7 @@ void scripts() {
     CHECK(s.read("1 miss") && at(59).buttons == 0 && told == 101 && at(60).buttons == 0 && at(61).buttons == 0 && told == 1101);
     CHECK(!s.read("1 miss A"));
     CHECK(s.read("1 slow") && at(59).buttons == 0 && told == 1101 && at(60).buttons == 0 && at(61).buttons == 0 && told == 11101 && !s.read("1 slow A"));
+    CHECK(s.read("1 star") && at(59).buttons == 0 && told == 11101 && at(60).buttons == 0 && at(61).buttons == 0 && told == 111101 && !s.read("1 star A"));
     for (const char* bad : {"1 press", "1 state now", "1 whole now", "1", "1 press Q", "x+ press A", "1 stick up 0 0", "1 stick left 0 2", "1 hold A", "-1 press A", "1s press A",
                             "1 stage X", "1 stage X 0", "1 stage X 12"}) {
         CHECK(!s.read(bad) && s.bad == 1, "%s", bad);

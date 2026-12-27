@@ -9,7 +9,8 @@ the second time it runs fast behind black, as for a player. All else is the same
 same in every step: tools/statehash.py. The actors at the end, the memory and the scenes themselves are compared too.
 
 --press has what the player does besides, as for tools/play.py. "demo3" is the start of the third scene, "demo-end3" its end. --not leaves scenes
-alone, by their numbers. --watch plays once without the button, for a list of what there is.
+alone, by their numbers. --hold 8 presses Start 8 seconds after a scene's start, when somebody already talks. --watch plays once without the button,
+for a list of what there is. A line "stage+3 star" in the script wins the star at once: so begin the scenes that come after a star, a grand one too.
 
 It prints every scene: its number, the game's name for it, what the button does there, how long it was, and how long it took to run fast. DIR gets
 scene-1.png and so on, each scene with the hint, to see if that lies over words. Without a table a scene is started by an actor. The rest of DIR is as
@@ -29,14 +30,15 @@ import play  # noqa: E402
 import statehash  # noqa: E402
 
 MOST = 30          # scenes in a run: more lines than that don't fit in a script
-HOLD = 0.5, 1.7    # seconds after a scene's start: Start is pressed, and let go
+HOLD = 0.5         # seconds after a scene's start: Start is pressed, and let go LONG later
+LONG = 1.2
 # The flare's three models. They go by what the last picture shows of the sun, and it is another one: src/port/statehash.cpp leaves them out too
 FLARE = "レンズフレアリング", "グレア（円形）", "グレア（ライン）"
-HINT = 1.0, 1.45   # in between: the hint is fully there, and the scene still too
+HINT = 0.5, 0.95   # after that press: the hint is fully there, and the scene still too
 
 
-def held(numbers):
-    return "".join(f"demo{n}+{HOLD[0]} press START\ndemo{n}+{HOLD[1]} release START\n" for n in numbers)
+def held(numbers, after=HOLD):
+    return "".join(f"demo{n}+{after:g} press START\ndemo{n}+{after + LONG:g} release START\n" for n in numbers)
 
 
 class Scene:
@@ -105,6 +107,7 @@ def main(argv=None):
     parser.add_argument("--stage", required=True, metavar="NAME[:N]")
     parser.add_argument("--seconds", type=float, default=60)
     parser.add_argument("--press", type=Path, metavar="SCRIPT")
+    parser.add_argument("--hold", type=float, default=HOLD, metavar="SECONDS")
     parser.add_argument("--not", dest="leave", default="", metavar="N,N")
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--out", type=Path, required=True, metavar="DIR")
@@ -123,7 +126,7 @@ def main(argv=None):
         if options.watch:
             runs = [play.play(exe, options.build, pack, f"stage+{options.seconds:g}", 0, play.stage_line(options.stage) + script)]
         else:
-            script += held(n for n in range(1, MOST + 1) if n not in leave)
+            script += held((n for n in range(1, MOST + 1) if n not in leave), options.hold)
             runs = both(exe, options.build, pack, options.stage, options.seconds, script, lambda n, *image: images.__setitem__(n, image), 10)
     names = ["usual"] if options.watch else ["usual", "fast"]
     for name, run in zip(names, runs):
@@ -135,7 +138,7 @@ def main(argv=None):
     fast = runs[-1]
     for number, scene in enumerate(scenes_of(fast), 1):
         print(f"{number:3} {scene.name}: {scene.how}; {scene.end or 'not skipped in this run'}")
-        shown = [p[0] for p in fast.pictures if p[0] in images and scene.start + HINT[0] < p[1] < scene.start + HINT[1]]
+        shown = [p[0] for p in fast.pictures if p[0] in images and scene.start + options.hold + HINT[0] < p[1] < scene.start + options.hold + HINT[1]]
         if shown and scene.start:
             (out / f"scene-{number}.png").write_bytes(play.png(*images[shown[-1]]))
     if options.watch:

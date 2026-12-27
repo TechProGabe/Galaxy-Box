@@ -24,7 +24,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 ## The lists
 
-`lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt` and `lists/observatory.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
+`lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt`, `lists/scenes.txt` and `lists/observatory.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
 - `archives <folder> <name>...`: one archive for each name, all with the contents below. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.
@@ -49,7 +49,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `settings <file name>...` | Settings as text, for `.fur.txt` and `.nrm.txt` |
 | `leftover <file name>...` | A file that the converters leave out of the archive |
 | `collision <name>... [size=] [height=]` | `.kcl`: a square floor |
-| `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. |
+| `messages [flow]`, then rows `> <id> <text>` | `Message.bmg` and `MessageId.tbl`. No text: the text is the ID. `{1.1:}` is tag 1 of group 1, with its bytes after the `:`. `talks=A/B,C?,D`: conversations. `/` is the next page, `,` the next conversation, `?` asks something |
 | `effects <name>... [blocks]` | `Particles.jpc` and `ParticleNames.bcsv`. One with `Loop` in its name never ends by itself |
 | `movie <name>... [sound] [frames=] [room=]` | `.thp`. `room=` KB in all, filled with zeros, for a test that puts a movie of its own there (`tests/console/movie.cpp`) |
 | `soundarchive <folder> stream=<path>` | `SMR.szs` with two banks, four sounds and five waves of all formats, and `Waves/Made1_0.aw`, `Waves/Made2_0.aw` |

@@ -23,7 +23,7 @@ TITLE = "title+0.6 press A B\ntitle-end release A B\n"
 WAYS = ((1, "RIGHT", (0.8, -0.6), 0.2), (6, "RIGHT", (-0.55, 0.83), 0.42), (14, "RIGHT", (0, -0.5), 0.35), (19, "RIGHT", (0, 0.5), 0.45),
         (30, "DOWN", (0, -0.5), 0.25))
 GOAL = "PeachCastleGardenGalaxy.arc"  # the first stage's file: loaded when all of them were right
-END = "file-select+32.2"              # the made-up pack has no prologue
+END = "file-select+32.2"              # before the made-up pack's short prologue can be over
 
 
 def script(way):

@@ -977,15 +977,15 @@ def skip(s):
         s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
     start = skipped.points["stage"]
     # "Hold Start to skip", at the bottom right. While Start is held its words turn gold from the left. They
-    # come with that press here, and are too faint in the first fifth of a second
+    # come with that press here, and are too faint in the first fifth of a second. A picture is looked at every fifth of a second: three or four
     fills = []
     for number, at, *_ in skipped.pictures:
         if number in images and start + 1.25 < at < start + 1.95:
             rows = [images[number][2][y * 640 * 3:(y + 1) * 640 * 3] for y in range(390, 425)]
             last = number
-            gold = [x for line in rows for x in range(280, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
+            gold = [x for line in rows for x in range(220, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
             fills.append(max(gold, default=0))
-    if len(fills) < 4 or 0 in fills or fills != sorted(set(fills)):
+    if len(fills) < 3 or 0 in fills or fills != sorted(set(fills)):
         s.fail(f"the hint isn't there or doesn't fill: gold up to {fills}")
     else:
         s.save("skip", images[last])

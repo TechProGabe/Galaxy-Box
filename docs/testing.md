@@ -70,6 +70,7 @@ title         stage EggStarGalaxy 2   # goes there, scenario 2. Developer builds
 stage+3       stick left 0 1
 stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
 0             whole          # from here every step does all of its work, see "State hash", O07. Developer builds only
+0             slow           # a skipped scene (U10) runs at its usual speed, seen and heard. Developer builds only
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
@@ -80,7 +81,8 @@ When: seconds since the start, a place, or seconds after a place; `title+30f` is
 game reads it once in each step. So a script goes with the game's steps, not with the clock: a slow moment changes nothing about what the game is
 told. A line that waits for a place where the game never gets does nothing. A `stage` line waits until the game can change the scene, and the later
 lines wait with it. From the `title` it needs no buttons, and `title-end` never comes then: what is held until there stays held in the stage, and
-the log says so. A `tap` lets go of a held button first. Buttons:
+the log says so. `demo3` is the start of the third scene that the game plays itself,
+`demo-end3` its end (developer builds only). A `tap` lets go of a held button first. Buttons:
 `A B X Y BLACK WHITE L R START BACK UP DOWN LEFT RIGHT LSTICK RSTICK`. Sticks: `left`, `right`.
 
 ### Developer builds
@@ -93,6 +95,8 @@ file, the program is like a normal one with a list of stages.
 - **A stage** starts by the game's own change of scene (`MR::requestChangeStageInGameWithSyncGameData`), with a new game's data in memory.
 - **Nobody's save is touched**: while a script plays, saves and settings are kept in memory and start empty (`src/sdk/nand/disk_memory.h`).
 - **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
+- **A line `star`** (`stage+3 star`) wins the star that the stage is played for, and the game goes on as after the picture with the star: back to the
+  observatory or its dome, with all that happens there because of this star.
 - **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
 **`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
@@ -296,6 +300,13 @@ console doesn't do that: there it would go wrong now and then.
 **The stack.** A console's interrupts write under the stack of whatever thread runs; the made-up console has none. `python3 tools/owner/check_stack.py --pack <folder>/GALAXY.GXP
 --stage HeavensDoorGalaxy:1 --seconds 40 --taps 20,22,24` runs a stage three times, twice with a word of its own there all the time, and compares the state hashes. A
 difference, with the first actor that has it, is a local variable that is read before it has a value. `--from <stage>` goes through another stage first.
+
+**Skipped scenes.** `python3 tools/owner/scenes.py --pack <folder>/GALAXY.GXP --stage PeachCastleGardenGalaxy:1 --seconds 120 --out <DIR>` plays a stage twice
+and holds Start in every scene that the game plays itself (U10). In the first run a skipped scene goes at its usual speed, in the second it runs fast. The state
+hash has to be the same in every step, and the actors at the end, the memory and the scenes too. The lens flare's three models are left out: they go by what the last
+picture shows. It lists the scenes and saves a picture of each with the hint. `--hold 8` presses Start eight seconds after
+a scene's start, when somebody already talks. `--press` has what the player does besides, `--not 2,5` leaves scenes alone,
+`--watch` only lists what there is. A made-up player gets to the later scenes only as far as such a script takes it.
 
 **The heaps.** On a console a new object lies where the last scene had something, and a member that no constructor sets has a plausible number in it.
 `python3 tools/owner/check_heap.py --pack <folder>/GALAXY.GXP --stage HeavensDoorGalaxy:1 --seconds 15 --out <DIR>` plays a stage with all that the heaps give out full

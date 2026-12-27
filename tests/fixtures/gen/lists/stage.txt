@@ -81,6 +81,7 @@ archives ObjectData MarioAnime
   bck for=@body JumpTwin Kick Land LandRotation LandScenarioStart LandSlope LandStiffen LandWater
   bck for=@body LandWaterDive LuigiJump LuigiJumpBack LuigiJumpRoll LuigiRun LuigiRunEnd LuigiSpaceFlyShort
   bck for=@body LuigiSpin LuigiSpinGround LuigiWait LuigiWaitSlopeD LuigiWaitSlopeL LuigiWaitSlopeR
+  bck for=@body ResultFly ResultFlyEnd ResultWaitStart ResultWait
   bck for=@body LuigiWaitSlopeU Press PressRecover PullBack PullBackLand PowerStarGet PullOut PullOutWait Push RaceStart
   bck for=@body RaceStartCrouch RaceStartGhost Rise Rolling Run RunDash RunEnd RunSlope SkateBackL SkateBackR
   bck for=@body SkateL SkateR SkateSwitchL SkateSwitchR SkateTurn Sleep SleepLie SlideHipBackward SlideHipEnd
@@ -154,7 +155,7 @@ archives ObjectData StarPiece
 archives ObjectData PowerStar GrandStar
   # Archives share the picture that bends the others: two here, one in the galaxy.
   model $ joints=PowerStar materials=GrandStarEmpty,FooMat bends=wave
-  bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet
+  bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet ResultFly ResultFlyEnd
   brk Recover
   btp PowerStar
   bva PowerStar PowerStarGet
@@ -262,6 +263,17 @@ archives ObjectData DemoSheet
   table DemoTestSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
   table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
   table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
+  # The way back to the observatory with a star (lists/observatory.txt): the flight, then the window with the numbers, which holds the time
+  table DemoStarReturnTime.bcsv PartName:s TotalStep:i SuspendFlag:i
+    | sjis:88da93ae 240 0
+    | sjis:8345834683438367 240 0
+    | After 60 0
+  table DemoStarReturnPlayer.bcsv PartName:s PosName:s BckName:s
+  table DemoStarReturnCamera.bcsv PartName:s CameraTargetName:s CameraTargetCastID:i AnimCameraName:s AnimCameraStartFrame:i AnimCameraEndFrame:i IsContinuous:i
+  table DemoStarReturnSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
+  table DemoStarReturnAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
+    | sjis:88da93ae StarReturnDemoStarter -1 0 - -
+  table DemoStarReturnWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
   # Those in lists/scenes.txt: SkipScene puts coins out in its middle and holds Mario; in SkipTalk somebody talks, and it goes on after that
   table DemoSkipSceneTime.bcsv PartName:s TotalStep:i SuspendFlag:i
     | Before 60 0
