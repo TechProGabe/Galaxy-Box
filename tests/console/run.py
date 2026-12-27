@@ -493,7 +493,7 @@ def the_start(s):
         total = hashlib.sha256(b"".join(images[n][2] for n in images)).hexdigest()[:16]
         s.say(f"the same again, saving {len(both)} of {count} with one thread, in {took:.1f} s; all pictures: {total}")
     s.say(f"picture {count - 5} drawn with tests/nv2a/picture.h: {again.compare}")
-    if not again.compare or int(again.compare.split()[0]) > 1500:
+    if not again.compare or int(again.compare.split()[0]) > 100:
         s.fail("painter.cpp and picture.h don't agree")
 
     started, refused, stuck = result.voices or (0, 0, 0)
@@ -731,7 +731,7 @@ def the_stage(s):
     if both[0] != both[1] or len(others) < 5 or any(images[n] != others[n] for n in others):
         s.fail("the second run in the stage went another way")
     s.say(f"picture {in_air} drawn with tests/nv2a/picture.h: {again.compare}")
-    if not again.compare or int(again.compare.split()[0]) > 3000 or " 0 of 5 pixel counts" not in again.compare:
+    if not again.compare or int(again.compare.split()[0]) > 100 or " 0 of 5 pixel counts" not in again.compare:
         s.fail("painter.cpp and picture.h don't agree about the stage")
     s.save("stage", images[in_air])
 

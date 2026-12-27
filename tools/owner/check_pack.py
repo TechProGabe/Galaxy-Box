@@ -36,6 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CONSOLE = ROOT / "tests" / "console"
 SECTOR, HEADER = 2048, 4096  # docs/prep-tool.md, "The pack"
+VERSION = int(re.search(r"\bkVersion = (\d+)", (ROOT / "include" / "gxb" / "pack_core.h").read_text(encoding="utf-8"))[1])
 ARCHIVE = 2                  # the kind of a list of files
 OFFSETS, ONE_WAY = 1 << 8, 1 << 10  # GXB_TEX_* in include/gxb/texture.h
 PARTS = ("pixels", "vertices", "commands")
@@ -56,8 +57,8 @@ class Pack:
         self.folder = folder
         with open(self.part(0), "rb") as f:
             head = f.read(HEADER)
-        if head[:8] != b"GXBPACK\0" or struct.unpack_from("<I", head, 8)[0] != 3:
-            raise ValueError(f"{self.part(0)} isn't a pack of this version")
+        if head[:8] != b"GXBPACK\0" or struct.unpack_from("<I", head, 8)[0] != VERSION:
+            raise ValueError(f"{self.part(0)} isn't a pack of version {VERSION}")
         parts, self.per_part, sectors, toc_size, names_size = struct.unpack_from("<5I", head, 0x10)
         with open(self.part(parts - 1), "rb") as f:
             f.seek(HEADER + (sectors - (parts - 1) * self.per_part) * SECTOR)

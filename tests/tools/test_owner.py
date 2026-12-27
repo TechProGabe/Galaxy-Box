@@ -374,6 +374,20 @@ class CheckPack(unittest.TestCase):
         self.assertIn("3 numbered, 2 .kcl", text)
         self.assertLess(text.index("7 b.bdl"), text.index("3 a.bdl"))
 
+    def test_version(self):
+        """The pack's version is the same in the program, the prep tool and here, and a pack with another one is refused."""
+        prep = (check_pack.ROOT / "prep/core/src/pack/format.rs").read_text(encoding="utf-8")
+        self.assertIn(f"pub const FORMAT_VERSION: u32 = {check_pack.VERSION};", prep)
+        with tempfile.TemporaryDirectory() as folder:
+            toc = struct.pack("<2I", check_pack.VERSION, 0) + bytes(56)
+            for version in (check_pack.VERSION, check_pack.VERSION - 1):
+                head = b"GXBPACK\0" + struct.pack("<7I", version, 0, 1, 512, 0, len(toc), 0)
+                (Path(folder) / "GALAXY.GXP").write_bytes(head.ljust(4096, b"\0") + toc.ljust(2048, b"\0"))
+                if version == check_pack.VERSION:
+                    self.assertEqual(check_pack.Pack(Path(folder)).files, {})
+                else:
+                    self.assertRaisesRegex(ValueError, "version", check_pack.Pack, Path(folder))
+
     def test_pictures(self):
         """Lists of one texture file and its pixels. Equal numbers have to mean equal pictures."""
         class Pack:

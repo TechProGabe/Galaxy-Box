@@ -5,6 +5,9 @@
 // But the memory is taken later, when the file's turn comes, and by then the files before it have taken theirs. So a file could be sent to
 // a heap without room for it. Here the choice is made when the memory is taken, by the file's size.
 //
+// The files come in the order in which they were asked for, so the largest may come last and find both heaps half full. That's why a file
+// is placed with an eye on those that still wait (place.h).
+//
 // So nobody knows a file's heap before that, and its entry in the game's list can't lie in either: it would be lost in scene.files each
 // time the same stage starts again. The entries have a place of their own, for as many as the list can hold.
 //
@@ -12,6 +15,7 @@
 // for the observatory and its domes alone. Those are loaded with the scenes that have them: nearly all are in the lists of
 // NameObjFactory.cpp, which the stage's file asks for while the screen is black, and the few others are asked for here.
 #include <Game/System/FileHolder.hpp>
+#include <Game/System/FileLoader.hpp>
 #include <Game/System/HeapMemoryWatcher.hpp>
 #include <Game/System/GalaxyStatusAccessor.hpp>
 #include <Game/Util/FileUtil.hpp>
@@ -27,6 +31,8 @@
 
 #include "gxb/crash.h"
 #include "gxb/log.h"
+#include "gxb/pack.h"
+#include "sdk/dvd/place.h"
 #include "sdk/dvd/scene_files.h"
 
 namespace {
@@ -50,6 +56,24 @@ constexpr u32 kObjectsOfAFile = 12 * 1024;
 u32 room_in(JKRHeap* heap, u32 align) {
     const u32 most = heap ? heap->getMaxAllocatableSize(static_cast<int>(align)) : 0;
     return most > align ? most - align : 0;  // from the back, the alignment comes on top
+}
+
+constexpr u32 kRequests = 0x140;  // FileLoader::FileLoader
+
+// What the scene's files that wait for their turn will take at most, the largest first. Without a lock, as the loader's thread may take none:
+// a request that is being written is left out or counted for a moment too long, and either way only the choice is a little worse.
+u32 look_at_waiting(uint32_t* most) {
+    const FileLoader* loader = SingletonHolder<FileLoader>::get();
+    u32 count = 0;
+    for (s32 i = 0; loader && i < loader->mRequestedFileCount && count < kRequests; ++i) {
+        const RequestFileInfo& info = loader->mRequestFileInfos[i];
+        if (info._0 == 2 || info._88 != 0 || !info.mFileEntry || !info.mMostBytes) continue;
+        const u32 bytes = info.mMostBytes;
+        u32 at = count++;
+        for (; at && most[at - 1] < bytes; --at) most[at] = most[at - 1];
+        most[at] = bytes;
+    }
+    return count;
 }
 
 // What the scene loads itself, of the files in StationedFileInfo.cpp. A * stands for every ending. tools/stage_files.py reads this.
@@ -187,6 +211,15 @@ void gxbRequestScenarioFiles() {
     for (const char* path : kOfComets) MR::mountAsyncArchive(path, MR::getAproposHeapForSceneArchive(0.0f));
 }
 
+// FileLoader.cpp, when a file is asked for: what it will take at most, if it may go to either of the scene's heaps, else 0. In the pack every
+// file of an archive starts on a sector, in memory on 32 or 128 bytes. So the sectors are never too few, and up to 2 KB a file too many.
+u32 gxbSceneFileMost(const char* path, const JKRHeap* heap) {
+    const HeapMemoryWatcher* heaps = SingletonHolder<HeapMemoryWatcher>::get();
+    GxbPackFile file;
+    if (!heaps || !heap || heap != heaps->mFileCacheHeap || !gxb_pack_find(path, &file)) return 0;
+    return gxb_pack_sectors(file.sector) * 2048;
+}
+
 // HeapMemoryWatcher.cpp, before the message that names the heap: what the game makes of the files (models, pictures' headers) lies beside
 // them, so a stage can also be too large by that.
 void gxbSceneFilesFull(const JKRHeap* heap) {
@@ -209,6 +242,8 @@ u8* take_for_scene(const char* name, u32 bytes, u32 bytes_in_scene, int align, J
     }
     if (heap != files) return nullptr;
     JKRHeap* scene = heaps->mSceneHeapGDDR;
+    uint32_t waiting[kRequests];
+    const u32 wait = look_at_waiting(waiting);
     const u32 alignment = static_cast<u32>(align < 0 ? -align : align);
     files->lock();  // the game's thread allocates there too
     if (scene) scene->lock();
@@ -216,25 +251,21 @@ u8* take_for_scene(const char* name, u32 bytes, u32 bytes_in_scene, int align, J
     if (objects) objects->lock();
     const u32 in_files = room_in(files, alignment), in_scene = room_in(scene, alignment), in_objects = room_in(objects, alignment);
     if (files->getTotalFreeSize() == static_cast<s32>(files->mSize)) files_there = 0;  // a new one: the last went with its stage
-    // For what the game makes of these files, this one too. The Wii's game kept 3% of the heap.
-    const u32 most = files->mSize / 9, by_files = (files_there + 1) * kObjectsOfAFile, least = by_files < most ? by_files : most;
-    const u32 beside = scene ? scene->mSize / 9 : 0;
-    // scene.files is the only one of the scene's heaps that no other helps out, so it keeps the larger part while scene.gddr has room
-    if (in_files >= bytes && in_files - bytes >= most) heap = files;
-    else if (in_scene >= bytes_in_scene && in_scene - bytes_in_scene >= beside) heap = scene;
-    else if (in_files >= bytes && in_files - bytes >= least) heap = files;
-    else if (in_scene >= bytes_in_scene) heap = scene;
-    else if (in_files >= bytes) heap = files;
-    else if (in_objects >= bytes) heap = objects;
-    else heap = nullptr;
+    // A ninth of each is for what the game makes of these files. The Wii's game kept 3% of the heap.
+    const Room room = {in_files, in_scene, in_objects, static_cast<u32>(files->mSize) / 9, scene ? static_cast<u32>(scene->mSize) / 9 : 0, kObjectsOfAFile, files_there};
+    const u32 least = room.least(1);
+    const Place where = place(room, bytes, bytes_in_scene, waiting, wait), alone = place(room, bytes, bytes_in_scene, waiting, 0);
+    JKRHeap* const heap_of[] = {files, scene, objects, nullptr};
+    heap = heap_of[where];
     if (heap == scene) bytes = bytes_in_scene;
     u8* block = heap ? static_cast<u8*>(JKRHeap::alloc(bytes, align, heap)) : nullptr;
     if (objects) objects->unlock();
     if (scene) scene->unlock();
     files->unlock();
-    if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free, scene.gddr %lu and scene.napa %lu", name, bytes, in_files, in_scene, in_objects);
+    if (!block) gxb_fatal("out of memory: %s needs %lu bytes, scene.files has %lu free, scene.gddr %lu and scene.napa %lu; %lu files wait", name, bytes, in_files, in_scene, in_objects, wait);
     snprintf(last, sizeof last, "%s", name);
     if (heap == files) ++files_there;
+    if (where != alone) gxb_log("[load] %s makes room for %lu files that wait, the largest of up to %lu bytes", name, wait, static_cast<u32>(waiting[0]));
     if (heap == files && in_files - bytes < least) gxb_log("[load] %s takes room that scene.files keeps for objects: %lu bytes of %lu, scene.gddr has %lu", name, bytes, in_files, in_scene);
     if (heap == scene) gxb_log("[load] %s goes to scene.gddr: %lu bytes, scene.files has %lu free with %lu files", name, bytes, in_files, files_there);
     if (heap == objects) gxb_log("[load] %s goes to scene.napa: %lu bytes of %lu, scene.files has %lu free, scene.gddr %lu", name, bytes, in_objects, in_files, in_scene);

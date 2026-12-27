@@ -1,7 +1,7 @@
 diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 --- a/src/Game/System/FileLoader.cpp
 +++ b/src/Game/System/FileLoader.cpp
-@@ -1,7 +1,26 @@
+@@ -1,7 +1,28 @@
  #include "Game/System/FileLoader.hpp"
 +#include "Game/System/FileRipper.hpp"
  #include "Game/Util/MemoryUtil.hpp"
@@ -13,6 +13,8 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +#if GXB_DEVELOPER
 +#include "gxb/autopad.h"
 +#endif
++
++u32 gxbSceneFileMost(const char*, const JKRHeap*);  // src/sdk/dvd/scene_files.cpp
 +
 +// Requests come from several threads, and one of them may clear or remove what another is adding. The loader's thread never takes the
 +// mutex, so it may be held while waiting for a file.
@@ -28,7 +30,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  
  FileLoader::FileLoader() {
      mLoaderThread = nullptr;
-@@ -19,6 +38,7 @@ FileLoader::FileLoader() {
+@@ -19,6 +40,7 @@ FileLoader::FileLoader() {
  }
  
  void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHeap, JKRDvdRipper::EAllocDirection direction, bool jam) {
@@ -36,7 +38,15 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -38,6 +58,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+@@ -28,6 +50,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+         info->_0 = 0;
+         info->mRequestType = direction;
+         info->mFileEntry = mFileHolder->add(pName, pHeap, pData);
++        info->mMostBytes = pData == nullptr ? gxbSceneFileMost(pName, pHeap) : 0;
+ 
+         if (jam) {
+             OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
+@@ -38,6 +61,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
  }
  
  void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam) {
@@ -44,7 +54,15 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -65,26 +86,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
+@@ -47,6 +71,7 @@ void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam
+         info->_0 = 1;
+         info->mRequestType = 1;
+         info->mFileEntry = mFileHolder->add(pName, pHeap, nullptr);
++        info->mMostBytes = gxbSceneFileMost(pName, pHeap);
+ 
+         if (jam) {
+             OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
+@@ -65,26 +90,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
  }
  
  void* FileLoader::receiveFile(const char* pName) {
@@ -95,7 +113,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      }
  }
  
-@@ -97,16 +135,70 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+@@ -97,16 +139,70 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
  }
  
  void FileLoader::clearRequestFileInfo(bool) {
@@ -168,7 +186,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  }
  
  bool FileLoader::isNeedToLoad(const char* pName) const {
-@@ -131,9 +223,16 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
+@@ -131,12 +227,20 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
  
  // string load is in the wrong spot for some reason
  RequestFileInfo* FileLoader::addRequest(const char* pName) {
@@ -185,3 +203,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      RequestFileInfo* info = &mRequestFileInfos[mRequestedFileCount];
      mRequestedFileCount++;
      info->mFileEntry = nullptr;
++    info->mMostBytes = 0;
+     info->_88 = 0;
+     snprintf(info->mFileName, sizeof(info->mFileName), "%s", pName);
+ 

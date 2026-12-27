@@ -277,7 +277,12 @@ impl Model {
                                                    // Light off, vertex color for color and alpha.
         table(0x28, 0x24, Big::new().bytes(&[0, 1, 0, 0, 2, 0, 255, 255]));
         table(0x2C, 0, Big::new().bytes(&[50, 50, 50, 255])); // ambient color
-        table(0x34, 0x28, Big::new().bytes(&[0, 1])); // texture coordinates
+                                                              // Texture coordinates. Of two maps that share one, the game's code sets its scale by the larger.
+        table(
+            0x34,
+            0x28,
+            Big::new().bytes(&[0, 1, 2][..2 + usize::from(self.bends.is_some())]),
+        );
         table(0x38, 0x2C, Big::new().bytes(&[1, 4, 30, 255])); // from coordinate 0 through matrix 0
         let mut matrix = Big::new();
         matrix.bytes(&[1, 0, 255, 255]).f32s(&[0.5, 0.5, 0.5]);
@@ -399,10 +404,10 @@ fn vertices(size: f32) -> Big {
     b
 }
 
-/// `J3DIndInitData`: map 1 moves map 0, through coordinate 0 and the first matrix.
+/// `J3DIndInitData`: map 1 moves map 0, through coordinate 1, which is the same as 0, and the first matrix.
 fn indirect() -> Vec<u8> {
     let mut b = Big::new();
-    b.bytes(&[1, 1, 0, 0, 0, 1, 0, 0]).zeros(12);
+    b.bytes(&[1, 1, 0, 0, 1, 1, 0, 0]).zeros(12);
     for _ in 0..3 {
         // GX's numbers from -127 to 127, less than a texel at most
         b.f32s(&[0.5, 0.0, 0.0, 0.0, 0.5, 0.0])
@@ -419,7 +424,8 @@ fn init_data(old: bool, material: u16, textured: bool, bends: Option<u16>) -> Ve
     let v = usize::from(old);
     let mut b = Big(vec![0xFF; if old { 0x138 } else { 0x14C }]);
     // Opaque; cull mode, color channels, texture coordinates, stages, depth first, depth mode, dither.
-    b.0[..8].copy_from_slice(&[1, 0, 0, textured.into(), 0, 0, 0, 0]);
+    let coordinates = u8::from(textured) + u8::from(bends.is_some());
+    b.0[..8].copy_from_slice(&[1, 0, 0, coordinates, 0, 0, 0, 0]);
     let mut set = |at: [usize; 2], value: u16| {
         if at[v] != 0 {
             b.set16(at[v], value);
@@ -436,6 +442,7 @@ fn init_data(old: bool, material: u16, textured: bool, bends: Option<u16>) -> Ve
     }
     if let Some(bends) = bends {
         set([0x86, 0x72], bends);
+        set([0x2A, 0x16], 0);
     }
     let stage = u16::from(!textured);
     set([0xBC, 0xA8], stage);

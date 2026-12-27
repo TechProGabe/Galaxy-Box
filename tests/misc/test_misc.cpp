@@ -177,13 +177,14 @@ void shared() {
 void one_way() {
     gxb_picture_shared = [](uint32_t) { return 1; };
     static const int formats[5][2] = {{files::G8B8, GX_TF_CMPR}, {files::A8R8G8B8, GX_TF_CMPR}, {files::AY8, GX_TF_I8}, {files::A8Y8, GX_TF_IA8}, {files::G8B8, GX_TF_RGB565}};
-    const uint32_t noted = gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn");
-    for (const bool alpha : {false, true}) {
+    const uint32_t noted = gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn") + gx::gx_note_count("ind_three");
+    for (const int alpha : {0, 1, 2}) {              /* the matrix reads blue and green; alpha and blue; all three */
         Machine m;
         files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
         std::vector<std::vector<uint8_t>> was;
         std::vector<files::Texture*> maps;
         for (const auto& f : formats) {
+            if (alpha == 2 && f[0] == files::A8R8G8B8) continue;                /* 32 bits keep two of three: that's why G8B8 (ind_three) */
             const bool opaque = f[0] != files::AY8 && f[0] != files::A8Y8;
             maps.push_back(fresh(m, "map", 32, 32, f[0], f[1], [&](int x, int y) { return offsets(x, y, 32) | (opaque ? 0xFF000000 : 0); }));
             maps.back()->record.flags |= GXB_TEX_OFFSETS | (f[0] == files::A8R8G8B8 ? 0 : GXB_TEX_ONE_WAY);
@@ -196,9 +197,10 @@ void one_way() {
             for (const uint32_t c : t->argb) for (const int by : {16, 8, 0, 24}) i.px.push_back((uint8_t)(c >> by));
         }
         const auto at = [&](const files::Texture* t) { return &m.art.pixels.memory[t->record.rt_gpu_address - m.art.pixels.gpu]; };
+        const std::vector<uint8_t> packed(at(maps[0]), at(maps[0]) + maps[0]->record.pixel_size);
         const auto bend = [&](const files::Texture& map, float x, float y) {
             flat(), texture(*under, 0), texture(map, 1);
-            const float s_t[2][3] = {{0.03f, 0.01f, 0}, {-0.02f, 0.04f, 0}}, t_u[2][3] = {{0, 0.03f, 0.01f}, {0, -0.02f, 0.04f}};
+            const float green = alpha == 2 ? 0.02f : 0, s_t[2][3] = {{0.03f, 0.01f, green}, {-0.02f, 0.04f, green}}, t_u[2][3] = {{0, 0.03f, 0.01f}, {0, -0.02f, 0.04f}};
             GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
             GXSetTevIndWarp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0), GXSetIndTexMtx(GX_ITM_0, alpha ? s_t : t_u, 1);
             quad(x, y, 95, 95);
@@ -215,10 +217,27 @@ void one_way() {
                 if (!again) was.push_back(once);
                 CHECK(was[i] == once);
             }
-        d.compare(alpha ? "one way, with alpha" : "one way", 6, 60);
+        d.compare(alpha == 2 ? "one way, all three" : alpha ? "one way, with alpha" : "one way", 6, 60);
         CHECK(real.most_bend > 5);
+        /* An archive that only borrowed them goes: they stay as they are. Then the heap with the lender goes, and the file comes back at the same
+         * place as it is in the pack: changed once more, for both, and the same picture */
+        files::Texture other = *maps[0];
+        const uint32_t gpu = other.record.rt_gpu_address, size = other.record.pixel_size;
+        uint32_t fence;
+        const auto go = [&](uint32_t from, uint32_t bytes) { CHECK(gx::gx_let_go((const void*)(uintptr_t)from, bytes, from, &fence) != gx::LET_GO_BUSY); };
+        go(under->record.rt_gpu_address, under->record.pixel_size);
+        bend(other, 6, 5), m.done();
+        CHECK(!memcmp(was[0].data(), at(maps[0]), size));
+        for (int round = 0; round < 3; round++) {
+            go(gpu - 128, size + 256);
+            memcpy(at(maps[0]), packed.data(), size);
+            for (const files::Texture* t : {maps[0], &other}) {
+                bend(*t, 6, 5), m.done();
+                CHECK(!memcmp(was[0].data(), at(maps[0]), size));
+            }
+        }
     }
-    CHECK(gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn") == noted);
+    CHECK(gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn") + gx::gx_note_count("ind_three") == noted);
     {   /* Drawn all the same: that is said */
         Machine m;
         files::Texture* const map = fresh(m, "map", 32, 32, files::G8B8, GX_TF_CMPR, [](int x, int y) { return offsets(x, y, 32) | 0xFF000000; });
