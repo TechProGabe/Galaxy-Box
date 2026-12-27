@@ -7,6 +7,7 @@
   roam.py ... --pieces 20 --seed 1 --jobs 3           20 pieces of each target, with the seeds 1 to 20, three at the same time
   roam.py ... --seconds 60                            how long each piece plays, in the console's time
   roam.py ... --build DIR                             the program of another branch: the folder with its default.xbe and default.map
+  roam.py ... --luigi                                 with Luigi
   roam.py --pack FOLDER --out DIR --repeat way-7      that piece again, with pictures of the last seconds before its end (--last 10)
 
 A piece begins in the title, goes to its stage and plays: it runs, jumps, spins, talks, takes pull stars, launch stars and doors, opens the
@@ -68,7 +69,7 @@ class Piece:
         way = target == "way"
         stage = STARTS[seed % len(STARTS)] if way else target
         words = (" warps" if options.warps else "") + ("" if way else " home")
-        self.script = play.SKIP_CHECK + play.stage_line(stage) + f"stage+1 roam {seed}{words}\n" + "".join(line + "\n" for line in options.line)
+        self.script = play.SKIP_CHECK + ("title luigi\n" if options.luigi else "") + play.stage_line(stage) + f"stage+1 roam {seed}{words}\n" + "".join(line + "\n" for line in options.line)
 
 
 def pattern(line):
@@ -179,7 +180,7 @@ def way_of(log):
 
 class Runner(measure.Runner):
     def __init__(self, options, exe):
-        options.player = ["roam", str(options.seconds), str(options.still), str(options.warps), *options.line]
+        options.player = ["roam", str(options.seconds), str(options.still), str(options.warps), str(options.luigi), *options.line]
         super().__init__(options, exe)
         self.key["format"] = [measure.FORMAT, FORMAT]
         options.player = []
@@ -321,6 +322,7 @@ def main():
     parser.add_argument("--seconds", type=int, default=60, metavar="S", help="of the console's time that a piece plays")
     parser.add_argument("--jobs", type=int, default=1, metavar="N", help="pieces at the same time")
     parser.add_argument("--no-warps", dest="warps", action="store_false", help="Mario isn't set down at places by hand")
+    parser.add_argument("--luigi", action="store_true", help="with Luigi in place of Mario. His files go where Mario's were, in heaps that were made for Mario's")
     parser.add_argument("--again", action="store_true", help="run what there is a result of, too")
     parser.add_argument("--repeat", metavar="PIECE", help="only this piece again, with pictures of its end")
     parser.add_argument("--last", type=float, default=10, metavar="S", help="with --repeat: how many seconds of pictures")

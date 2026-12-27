@@ -1,7 +1,23 @@
 diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 --- a/src/Game/Scene/GameScene.cpp
 +++ b/src/Game/Scene/GameScene.cpp
-@@ -148,7 +148,9 @@ void GameScene::init() {
+@@ -1,4 +1,7 @@
+ #include "Game/Scene/GameScene.hpp"
++#ifdef GXB_PORT
++#include <revolution/vi.h>
++#endif
+ #include "Game/AudioLib/AudSceneMgr.hpp"
+ #include "Game/AudioLib/AudWrap.hpp"
+ #include "Game/LiveActor/AllLiveActorGroup.hpp"
+@@ -143,12 +146,17 @@ void GameScene::init() {
+         SleepControlFunc::initSyncSleepController();
+ 
+         while (!GameSceneFunction::isLoadDoneScenarioWaveData()) {
++#ifdef GXB_PORT
++            VIWaitForRetrace();  // or the loop takes the CPU from those who load
++#endif
+         }
+     }
  }
  
  void GameScene::start() {
@@ -12,7 +28,7 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
  
      if (MR::isGlobalTimerEnd()) {
          MR::forceCloseWipeCircle();
-@@ -173,9 +175,11 @@ void GameScene::update() {
+@@ -173,9 +181,11 @@ void GameScene::update() {
  void GameScene::draw() const {
      MR::drawInit();
      LightFunction::initLightRegisterAll();
@@ -24,7 +40,7 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
      drawMirror();
      draw3D();
      draw2D();
-@@ -441,6 +445,7 @@ bool GameScene::isValidScenarioOpeningCamera() const {
+@@ -441,6 +451,7 @@ bool GameScene::isValidScenarioOpeningCamera() const {
      return MR::hasStartAnimCamera() != false;
  }
  
@@ -32,7 +48,7 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
  void GameScene::drawOdhCapture() const {
      if (!_29) {
          return;
-@@ -455,6 +460,7 @@ void GameScene::drawOdhCapture() const {
+@@ -455,6 +466,7 @@ void GameScene::drawOdhCapture() const {
      MR::captureOdhImage();
      MR::reinitGX();
  }

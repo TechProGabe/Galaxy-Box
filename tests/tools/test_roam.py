@@ -66,7 +66,7 @@ class Case(unittest.TestCase):
             self.assertIn(kept, text)
 
     def test_the_script(self):
-        options = types.SimpleNamespace(warps=True, line=[])
+        options = types.SimpleNamespace(warps=True, luigi=False, line=[])
         self.assertTrue(roam.Piece("way", 11, options).script.endswith("stage AstroDome 1\nstage+1 roam 11 warps\n"))
         piece = roam.Piece("AGalaxy:2", 3, options)
         self.assertEqual(piece.name, "AGalaxy-2-3")

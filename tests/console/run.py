@@ -1077,6 +1077,12 @@ def to_a_galaxy(s):
         s.fail("the way to the galaxy was another one, not through the galaxies and the list of stars")
     if not any(heap.endswith("/inner") for heap, *_ in result.late):  # each scene change asks one
         s.fail("nothing was noted of what is asked for after the start, so this finds nothing either")
+    # His files go where Mario's were, while the scene is made. The thread that makes it once waited for them in an empty loop, for good here
+    other, _, took = s.run(0, "heaps=1", "held=0", "patience=20", until="EggStarGalaxy+2", script="title luigi\n" + play.stage_line("EggStarGalaxy:1"), pack="stage")
+    his = [line for line in other.log if "/ObjectData/Luigi.arc" in line]
+    s.say(f"the same galaxy with Luigi, in {took:.1f} s: {his[0] if his else 'his files were not loaded'}")
+    if not his:
+        s.fail("Luigi's files were not loaded")
 
 
 @step("roam", developer=True)

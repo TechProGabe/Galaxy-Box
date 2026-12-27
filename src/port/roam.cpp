@@ -32,9 +32,11 @@
 #include "Game/Player/Mario.hpp"
 #include "Game/Player/MarioActor.hpp"
 #include "Game/Player/MarioHolder.hpp"
+#include "Game/System/GameDataHolder.hpp"
 #undef protected
 #undef private
 #include "Game/Scene/SceneObjHolder.hpp"
+#include "Game/System/GameDataFunction.hpp"
 #include "Game/System/GameSystem.hpp"
 #include "Game/System/GameSystemSceneController.hpp"
 #include "Game/System/GameSequenceDirector.hpp"
@@ -557,11 +559,14 @@ int gxb_roam_pad(GxbScriptPad* pad) {
 
 // For the tests of the tool: something goes wrong on purpose.
 void gxb_roam_fault(const char* what) {
-    gxb_log("[roam] a fault on purpose: %s", what);
+    gxb_log("[roam] on purpose: %s", what);
     if (!strcmp(what, "crash")) *reinterpret_cast<volatile int*>(12) = 1;
     if (!strcmp(what, "hang")) {
         for (volatile int i = 0;; i = i + 1) {
         }
+    }
+    if (!strcmp(what, "luigi")) {  // not a fault: the save's name says whose it is, and the next scene loads his files
+        if (char* const name = strstr(GameDataFunction::getCurrentGameDataHolder()->mName, "mario")) memcpy(name, "luigi", 5);
     }
     if (!strcmp(what, "leak")) self.leaks = true;  // 64 bytes in every step
     if (!strcmp(what, "speed")) {  // of all, since most of them set their own again. Mario always does. Not the ground

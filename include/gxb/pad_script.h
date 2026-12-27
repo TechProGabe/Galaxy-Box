@@ -177,6 +177,11 @@ struct Script {
             to.what = Line::MISS;
             return n == 2;
         }
+        if (!strcmp(words[1], "luigi")) {  // from here on the save is his. Before a line `stage`
+            to.what = Line::FAULT;
+            strcpy(to.stage, "luigi");
+            return n == 2;
+        }
         if (n < 3) return false;
         if (!strcmp(words[1], "roam")) {
             to.what = Line::ROAM;
