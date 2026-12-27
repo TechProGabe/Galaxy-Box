@@ -41,7 +41,7 @@ extern "C" bool gxb_save_busy(void) { return saving; }
 // The file has its state in statics: a restart is a new process on the console, and this here.
 void restart_shaders();
 
-static bool woken;
+static bool woken, started_before;  // started_before: the list was read, at the first picture
 static void picture() {  // and the drive's thread, which here always has its turn right after
     gxb_shaders_picture();
     if (woken) woken = false, gxb_shaders_work();
@@ -51,13 +51,18 @@ static void restart() {
     list.init(memory, kSize);
     std::memset(memory + 1024, 0xEE, kSize - 1024);
     key = made = stages = 0, news = woken = false;
-    started = true;
+    started = true, started_before = false;
     gxb_shaders_writer([] { woken = true; });
 }
 // How many programs the stage finds in the list; it needs the one of this number in the end
+constexpr int kStay = 320;  // pictures: longer than a stage's load, when nothing is saved
 static unsigned visit(const char* name, unsigned needs) {
     gxb_shaders_stage("Game", name);
-    for (int i = 0; i < 4; ++i) picture();
+    const long before = drive->steps;
+    for (int i = 0; i < 250; ++i) picture();
+    CHECK(!started_before || drive->steps == before);
+    for (int i = 250; i < kStay; ++i) picture();
+    started_before = true;
     const unsigned found = made;
     key = needs;
     return found;
