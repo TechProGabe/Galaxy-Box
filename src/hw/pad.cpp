@@ -27,6 +27,25 @@ namespace {
 
 using gxb::core::RawPad;
 
+// The library's table entry for Xbox pads (libxapi's typeinfo.cpp). The library counts open pads in it, so it lies in memory that can be
+// written.
+extern "C" struct {
+    BYTE type, handles_left, in_reports, out_reports;
+    const void* device_type;
+    const void* parts[4];
+    ULONG flags;
+} GamepadTypeInfo;
+
+// XInputOpen asks a pad for its state by the control pipe (GET_REPORT) before the first read. nxdk's driver doesn't, and with it a Mad Catz
+// 0738:4526 rumbles that answers "ok" to us and lies still. That request is the only difference found, so it is left out: the first read
+// has the state, a few milliseconds later. Not proven yet.
+static bool open_without_asking() {
+    constexpr ULONG kNoFirstReport = 0x40;
+    if (GamepadTypeInfo.type != 1 || GamepadTypeInfo.device_type != XDEVICE_TYPE_GAMEPAD) return false;  // another library
+    GamepadTypeInfo.flags |= kNoFirstReport;
+    return true;
+}
+
 struct Usb {
     HANDLE handle[GXB_PADS];
     // The library writes here when the pad has answered, so it stays where it is, and one is never sent twice at a time.
@@ -48,13 +67,14 @@ struct Usb {
         polling.fInterruptOut = !control;
         polling.bInputInterval = 8;
         polling.bOutputInterval = control ? 0 : 8;
+        const bool quiet = open_without_asking();
         handle[port] = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, &polling);
         const DWORD error = handle[port] ? 0 : GetLastError();
         if (handle[port] && !again) say_what(port);
         if (noted < 100 && error != ERROR_DEVICE_NOT_CONNECTED) {
             ++noted;
-            gxb_log("pad %d: opened%s to rumble by the %s pipe, reads every %u ms, sends every %u ms: error %lu", port + 1, again ? " again" : "",
-                    control ? "control" : "interrupt", polling.bInputInterval, polling.bOutputInterval, error);
+            gxb_log("pad %d: opened%s to rumble by the %s pipe, reads every %u ms, sends every %u ms%s: error %lu", port + 1, again ? " again" : "",
+                    control ? "control" : "interrupt", polling.bInputInterval, polling.bOutputInterval, quiet ? ", not asked for its state" : "", error);
         }
 #if GXB_DEVELOPER
         if (scripted && port == 0) return true;
