@@ -365,6 +365,10 @@ static std::vector<Named> common_materials() {
         s.alogic = !in;
         s.aref0 = 20, s.aref1 = 160;
         add(in ? "alpha within" : "alpha without", s, 1, true);
+        s.st[1].tex_swz = 0x24;   // its red for alpha
+        add(in ? "alpha within, of red" : "alpha without, of red", s, 1, true);
+        s.nstages = 1, s.st[0] = s.st[1], s.st[0].a_ab = aZERO | aZERO << 4, s.st[0].a_cd = aZERO | aTEX << 4;
+        add(in ? "red within" : "red without", s, 1, true);
     }
     add("specular add", opaque({modulate, stage(Z, TEXC, KONST, CPREV, z, z, z, aPREV, T1)}), 1, true);
     add("specular in color 1", opaque({modulate, stage(Z, Z, Z, RASC, z, z, z, aPREV, kNoTex, 5)}), 1, false);

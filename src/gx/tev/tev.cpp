@@ -409,9 +409,8 @@ struct Builder {
         Op o = {V_CONST, M_UID, 1, 0, mkref(kRefLiteral, v)};
         return o;
     }
-    // Two selects, the first in the color half, so that they take three stages and not four.
+    // Two selects, the first in the color half, so that they take three stages and not four. (a can be a blue, which both halves can read.)
     Op through(const Window& w, Op a) {
-        a = channel(a, 3);
         const Op out = w.inside ? kZero : literal(w.out());
         const Op half = select(0, a, literal(w.inside ? w.lo : w.hi), a, out);
         return w.inside ? select(1, literal(w.hi), a, half, out) : select(1, literal(w.lo), a, a, half);
