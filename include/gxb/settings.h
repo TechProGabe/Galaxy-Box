@@ -34,6 +34,7 @@ enum GxbSetting {
     GXB_SET_EFFECTS,
     GXB_SET_REMOTE_SOUNDS,
     GXB_SET_LANGUAGE,  // 0: the dashboard's, else one more than its GxbLanguage (gxb/language.h)
+    GXB_SET_DEBUG_MODE,  // the list of stages at the title (src/port/stage_list.h). Off, so that nobody finds it by accident
     GXB_SET_LOG_FILE,
     GXB_SETTINGS
 };

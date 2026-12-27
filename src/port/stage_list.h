@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The list of stages (H08), only in developer builds. X and Y together at the title open it over the game. A stage that was started from
+// The list of stages (H08), only in developer builds. With "Debug mode" on in the options, X and Y together at the title open it over the game. A stage that was started from
 // it comes back to it, however it ends. docs/testing.md, "The list of stages".
 //
 // Three parts, all with built-in types here, so that files on either side can include it:
@@ -40,6 +40,7 @@ public:
     int cursor() const { return cursor_; }
     int top() const { return top_; }
     int scenario() const { return scenario_; }
+    bool luigi() const { return luigi_; }  // or Mario. Stays until Y is pressed again
 
 private:
     void move(int by, bool round);
@@ -47,7 +48,7 @@ private:
     int count_ = 0, cursor_ = 0, top_ = 0, scenario_ = 1;
     unsigned before_ = 0, direction_ = 0;
     uint32_t repeat_at_ = 0;
-    bool changed_ = false;
+    bool changed_ = false, luigi_ = false;
 };
 
 constexpr int kStageLines = 11;  // rows on the screen
@@ -85,6 +86,7 @@ int gxb_stage_list_rows(gxb::StageRow* rows, int most);
 void gxb_stage_list_names(const char* stage, int scenario, char* galaxy, char* name, unsigned size);
 int gxb_stage_list_can_leave(void);  // a scene runs, and nothing is being changed or saved
 int gxb_stage_list_start(const char* stage, int scenario);  // as gxb_autopad_stage()
+void gxb_stage_list_player(int luigi);  // whose game it is, only in memory. Before the start: the next scene loads his files
 void gxb_stage_list_title(void);
 
 // src/sdk/nand/nand.cpp: from now on the game's saves are read, and never written. For good

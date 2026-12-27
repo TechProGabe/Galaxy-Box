@@ -995,7 +995,7 @@ def visits(s):
 @step("music", developer=True)
 def list_with_a_controller(s):
     """The list of stages without a script, and what is heard while it is open."""
-    result, _, took = s.run(0, "hand=1", until="list3+0.5",
+    result, _, took = s.run(0, "hand=1", "debug=1", until="list3+0.5",
                           script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+3 tap R\nlist1+3.3 tap A\n" + LEAVE +
                           "list2+1 tap B\nlist2+9 press X Y\n")
     log = "\n".join(result.log)
@@ -1132,11 +1132,11 @@ def owners_save(s):
         # also the proof that a save written there gets noticed. It closes the list and stays in the title until the list of shaders is saved too,
         # 300 pictures after the last change of scene (src/port/shaders.cpp): the second run would do that otherwise
         stay = THE_WHOLE_WAY[:THE_WHOLE_WAY.index("list2+9 ")]
-        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+14", script=stay, pack="stage")
+        first, _, took = s.run(0, "hand=1", "debug=1", f"drive={folder}", "unguarded=1", until="list2+14", script=stay, pack="stage")
         before = drive()
         if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
             s.fail("without the guard the game writes no save, so the test of the guard says nothing")
-        second, _, more = s.run(0, "hand=1", f"drive={folder}", until="quit", script=THE_WHOLE_WAY, pack="stage")
+        second, _, more = s.run(0, "hand=1", "debug=1", f"drive={folder}", until="quit", script=THE_WHOLE_WAY, pack="stage")
         after = drive()
         log = "\n".join(second.log)
         if "[save] found: no save" in log or "[save] found: " not in log:
@@ -1158,7 +1158,7 @@ def owners_save(s):
 @step("held", developer=True)
 def list_held(s):
     """Somebody opens the list and goes away. It still takes buttons after that."""
-    result, _, took = s.run(0, "hand=1", "watch=1", until="visit1+0.2", pack="stage",
+    result, _, took = s.run(0, "hand=1", "debug=1", "watch=1", until="visit1+0.2", pack="stage",
                           script="title+0.5 press X Y\nlist1+0.2 release X Y\nlist1+300 tap R\nlist1+301 tap A\n")
     if "visit1" not in result.points or result.points["visit1"] < 300:
         s.fail("after five minutes with the list open, no stage starts")

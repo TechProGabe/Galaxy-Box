@@ -5,6 +5,8 @@
 
 #if GXB_DEVELOPER
 #include "Game/System/GalaxyStatusAccessor.hpp"
+#include "Game/System/GameDataFunction.hpp"
+#include "Game/System/GameDataHolder.hpp"
 #include "Game/System/GameSequenceFunction.hpp"
 #include "Game/System/ScenarioDataParser.hpp"
 #include "Game/Util/MessageUtil.hpp"
@@ -58,6 +60,12 @@ int gxb_stage_list_start(const char* stage, int scenario) {
     // A star of the visit before would be celebrated in the observatory
     GameSequenceFunction::resetStageResultSequenceParam();
     return gxb_autopad_stage(stage, scenario);
+}
+
+// The save's name says whose it is
+void gxb_stage_list_player(int luigi) {
+    char* const name = strstr(GameDataFunction::getCurrentGameDataHolder()->mName, luigi ? "mario" : "luigi");
+    if (name) memcpy(name, luigi ? "luigi" : "mario", 5);
 }
 
 void gxb_stage_list_title() {

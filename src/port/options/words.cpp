@@ -49,6 +49,7 @@ constexpr Row kFrench[] = {
     {GXB_SET_EFFECTS, "Effets", "Volume des effets sonores.", {}},
     {GXB_SET_REMOTE_SOUNDS, "Sons télécommande", "Le haut-parleur de la télécommande Wii, sur la télé.", {}},
     {GXB_SET_LANGUAGE, "Langue/Language", "Langue Xbox\u00A0: celle de la console.", {"Langue Xbox", LANGUAGE_NAMES}},
+    {GXB_SET_DEBUG_MODE, "Mode débogage", "X et Y ensemble à l'écran titre\u00A0: la liste des niveaux.", {"non", "oui"}},
     {GXB_SET_LOG_FILE, "Journal", "Écrit boot.log.", {"non", "oui"}},
 };
 
@@ -76,6 +77,7 @@ constexpr Row kSpanish[] = {
     {GXB_SET_EFFECTS, "Efectos", "Volumen de los efectos de sonido.", {}},
     {GXB_SET_REMOTE_SOUNDS, "Sonidos del Remote", "El altavoz del control de Wii, en el televisor.", {}},
     {GXB_SET_LANGUAGE, "Idioma/Language", "Idioma Xbox: el de la consola.", {"Idioma Xbox", LANGUAGE_NAMES}},
+    {GXB_SET_DEBUG_MODE, "Modo depuración", "X e Y juntos en el título: la lista de niveles.", {"no", "sí"}},
     {GXB_SET_LOG_FILE, "Registro", "Escribe boot.log.", {"no", "sí"}},
 };
 

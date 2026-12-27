@@ -76,6 +76,7 @@ StageListEvent StageList::update(const OptionsInput& input, uint32_t now_ms) {
     if (pressed & GXB_PAD_B) return StageListEvent::kClose;
     if (!count_) return StageListEvent::kNone;
     if (pressed & GXB_PAD_A) return StageListEvent::kStart;
+    if (pressed & GXB_PAD_Y) luigi_ = !luigi_, changed_ = true;
 
     const unsigned now = direction(input);
     const bool fresh = now != direction_;
@@ -112,6 +113,9 @@ unsigned lacks(const char* stage, int scenario) {
     }
     return 0;
 }
+
+// A script needs no setting
+bool allowed() { return gxb_setting(GXB_SET_DEBUG_MODE) || gxb_autopad_on(); }
 
 StageList list;
 StageRow rows[kStagesMost];
@@ -193,6 +197,7 @@ void draw(const GxbOptionsHost*) {
 bool start() {
     const StageRow& row = list.rows()[list.cursor()];
     ours = true;
+    gxb_stage_list_player(list.luigi());
     const int answer = gxb_stage_list_start(row.name, list.scenario());
     ours = false;
     if (answer <= 0) {
@@ -206,7 +211,7 @@ bool start() {
     snprintf(visit.stage, sizeof visit.stage, "%s", row.name);
     visit.asked = gxb_time_ns();
     state = State::kAsked;
-    gxb_log("[stages] %u %s:%d starts%s", number, visit.stage, visit.scenario, lacks(visit.stage, visit.scenario) ? ", which needs more memory" : "");
+    gxb_log("[stages] %u %s:%d starts%s%s", number, visit.stage, visit.scenario, list.luigi() ? " with Luigi" : "", lacks(visit.stage, visit.scenario) ? ", which needs more memory" : "");
     return true;
 }
 
@@ -310,7 +315,7 @@ void gxb_stage_list_between(const GxbOptionsHost* host) {
         visit.last = now;
     }
     if (state != State::kOver) {
-        if (state != State::kIdle || where != 1) return;
+        if (state != State::kIdle || where != 1 || !allowed()) return;
         OptionsInput input;
         gxb_options_read_pads(&input);
         constexpr unsigned kBoth = GXB_PAD_X | GXB_PAD_Y;
@@ -326,7 +331,8 @@ void gxb_stage_list_held() { visit.last = 0; }
 static void hint() {
     static bool drawn;
     if (!video::device) return;  // tests run the program without one
-    if (state != State::kIdle || !(where == 1 || (where == 2 && saves_off))) {
+    const bool opens = where == 1 && allowed();
+    if (state != State::kIdle || !(opens || (where && saves_off))) {
         if (drawn) gxb_video_borders();  // it can be below the game's picture
         drawn = false;
         return;
@@ -335,7 +341,7 @@ static void hint() {
     GXDrawDone();
     // The buffer that is about to be shown
     const video::Picture back = video::begin();
-    stage_list_hint(back.pixels, back.pitch, where == 1, saves_off);
+    stage_list_hint(back.pixels, back.pitch, opens, saves_off);
 }
 
 void gxb_stage_list_install() { gxb_frame_before_show(GXB_SHOW_STAGE_LIST, hint); }

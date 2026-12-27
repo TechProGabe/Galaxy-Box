@@ -34,6 +34,8 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-28 | The program never changes the light on the front, also not after a crash or a hang | Gabe | Many modchips use the light themselves, and the two got in each other's way |
 | D-29 | Right stick is the camera and star bits near Mario come by themselves, both by default. The pointer all the time, and sweeping up every star bit with it, are options. A `settings.ini` that has them already stays as it is | Replaced by D-30 |
 | D-30 | Right stick is the star pointer by default, and star bits near Mario come by themselves, from 800 units instead of 500. The right stick as the camera, and sweeping up every star bit with the pointer, are options. A `settings.ini` that has them already stays as it is | Gabe, 2026-12-27, after playing with D-29 | |
+| D-31 | French and Spanish are our own best effort, without a native speaker's check. The language is the dashboard's, or chosen in Port Options | Gabe | Good enough now, and anyone can correct a line later |
+| D-32 | The list of stages is behind "Debug mode" in Port Options, off by default | Gabe | Players shouldn't come upon it by accident |
 
 ## Note on D-02: using RXDK
 
