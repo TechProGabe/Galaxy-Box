@@ -2,7 +2,7 @@
 //
 // What a slow hard disk does to the game: test_disk <stock | fast>. docs/performance.md, "The hard disk".
 //
-// Real: the pack's reader (gxb/pack_core.h) on a pack of 1.7 GB that is made up as it is read, the log's buffer (gxb/log_core.h), a movie's
+// Real: the pack's reader (gxb/pack_core.h) on a pack of 1.3 GB that is made up as it is read, the log's buffer (gxb/log_core.h), a movie's
 // buffers (src/sdk/thp/movie.cpp). Written again here, by the numbers of the real ones: the game's loader (load.cpp and FileLoaderThread.cpp),
 // music (stream.cpp), late sounds (waves.cpp), the log's writer and the black box. They share one disk (disk.h) in made-up time (sim.h).
 #include <stdarg.h>

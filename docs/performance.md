@@ -249,6 +249,62 @@ memory, overlaps, and a difference at every place. It also reads the map: nobody
 | Bloom, fur and shadow cost | set by GPU time measured per scene |
 | Distant actors step at 30 Hz | last resort: changes behavior |
 
+## The hard disk
+
+Many consoles still have the disk they were sold with: 8 or 10 GB, 5,400 turns a minute, UDMA mode 2. Reading in one go it is fast enough for everything here. Seeks are what it can't afford, 15 to 20 ms each.
+
+**Who uses it while the game runs**
+
+| who | how | who waits |
+|---|---|---|
+| Stage files, `src/sdk/dvd/load.cpp` | about 200 files a stage, all over the pack, up to 128 KB a read | the threads that build the scene; the loading picture goes on |
+| Music, `src/sdk/ax/` | a row of 0.56 s for each stream, 5 to 10 rows ahead | nobody, unless the rows run out |
+| Sound waves | pieces of 32 KB, up to three at once | one sound starts late |
+| Movies, `src/sdk/thp/` | 20 pictures ahead, 8 in one go | nobody, unless they run out |
+| `boot.log`, `src/hw/log.cpp` | a write and a flush | nobody |
+| `blackbox.txt` | 512 bytes a second | nobody |
+| Shader list, `src/port/shaders.cpp` | 46 KB, written, flushed and read back, after a stage with new programs | nobody. Not in a stage's first 300 pictures |
+| Settings, saves | when the menu closes, when the game saves | the settings' thread, the NAND's thread |
+| Full check of the pack | in order, two buffers | the player, once |
+
+The pack's reads go through one thread with three priorities: streams, loads, background ([prep-tool.md](prep-tool.md#reading-it-on-the-console)).
+
+**The model**, `python3 tests/disk/run.py`: the real pack reader, log buffer and movie code on a made-up disk in made-up time, with a made-up pack. The loader, the music and the waves around them are
+modelled after the real ones. The numbers are the same on every computer, and the test fails if they get much worse.
+
+| disk | rate | turn | seek, next track to all across | from |
+|---|---|---|---|---|
+| stock | 20 MB/s | 11.1 ms | 2 to 25 ms | assumed as in [audio.md](audio.md). Data sheets of that time: Seagate U Series 5 has 1.2 ms to the next track and 9.9 ms on average, WD Protégé 2.0 ms and 28.5 ms across |
+| fast | 33 MB/s | 8.3 ms | 0.5 to 14 ms | assumed: a later 7,200 rpm disk behind UDMA mode 2 |
+
+| in the model | fast, before | fast, now | stock, before | stock, now |
+|---|---|---|---|---|
+| start of the game, 156 files | 3.0 s | 1.2 s | 9.2 s | 2.3 s |
+| start of a stage, 211 files | 4.7 s | 2.4 s | 14.1 s | 4.9 s |
+| seeks in it | 564 | 308 | 705 | 295 |
+| longest wait for a file in play | 30 ms | 26 ms | 124 ms | 61 ms |
+| the same, while 100 others load for later | 1,771 ms | 28 ms | 6,220 ms | 102 ms |
+| slowest music row in stage starts | 43 ms | 40 ms | 135 ms | 125 ms |
+| latest sound in play | 23 ms | 15 ms | 68 ms | 63 ms |
+| seeks in a minute of play | 1,005 | 652 | 1,010 | 665 |
+| music dry, sounds missed, movie pictures dropped | 0 | 0 | 0 | 0 |
+
+**What did it**, largest first:
+
+- **The log** was written and flushed up to 20 times a second, and each time the disk went to `E:` and back. Now every two seconds, or when half of its buffer is full. **This gain rests on an assumption**: that a flush moves the
+  head. Without any log in the model, the other changes alone take a stage's start from 5.4 to 4.3 s on the stock disk, and from 2.9 to 2.2 s on the fast one.
+- **Reading ahead** went past the end of each file: 172 MB read for 95 MB wanted. It stops there now.
+- **The next file's first piece** is read while the CPU works on the last one.
+- **What somebody waits for goes first**, else the order of asking. Sorting by place in the pack saves seeks, but made stage starts slower on the fast disk: the scene waits for one file while others load.
+
+**One console**, the owner's Xbox with a fast disk, before these changes: 36.0 MB in 623 reads and 5.8 s, 49.3 MB in 880 reads and 6.2 s, so 6 to 8 MB/s and 7 to 9 ms a read; the slowest file took 178 ms. The start
+took 1.8, 2.1 and 3.2 s. Music rows never ran dry, the slowest took 12 to 27 ms, sounds came at most 20 to 55 ms late. The model's fast disk is close to that. No console with a stock disk was measured yet.
+
+**In a player's log** the `[disk]` lines tell: about 10 to 14 ms a read in the model of a stock disk, 5 to 6 in that of the fast one. The times are those of whole requests, so a disk that is busy with something else shows too.
+
+**Not done: a pack in the order of scenes.** `gxprep pack --scenes` can already put a stage's files side by side. With three quarters of them in place, the model's stage start gets 15% shorter on the stock disk and 19% on the
+fast one, the start of the game 17% and 28%. The price: everybody makes the pack again, and somebody has to make the list of what each stage loads.
+
 ## 60 fps mode, after 1.0 quality is reached
 
 "60 when possible" draws after each step and falls back to one draw per two steps when frames run late. Use the
