@@ -6,7 +6,7 @@
 |---|---|---|
 | Left stick | move; in menus, move the pointer; aim the cannon; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
 | Right stick | move the star pointer | Remote pointer |
-| Right stick click | center the pointer | |
+| Right stick click | center the pointer; as the camera, center the camera or leave first person | |
 | A | jump, confirm, grab a pull star | A |
 | X | spin | shake the Remote |
 | Y | spin with the other hand | shake the Nunchuk |
@@ -22,8 +22,8 @@
 
 Controller 2 works as the co-star pointer: right stick to aim, A and right trigger to act.
 
-**Option: right stick is the camera.** Hold left trigger halfway to move the pointer instead (a full pull still crouches), and nearby star
-bits are collected automatically.
+**Option: right stick is the camera.** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
+it. Star bits near Mario are collected by themselves. [Below](#the-right-stick-as-the-camera-i05).
 
 ## The pads
 
@@ -83,7 +83,7 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | Sling pods, cocoons, webs: grab, pull, let go | `SlingShooter` 500, `SpaceCocoon` 486, `StringSpider` 652, `SpiderCoin` | hold A, right stick | yes |
 | Blow the bubble | `BigBubble` 940; leave with Z, 596 | hold A, right stick; left trigger | yes |
 | Point and hold B: tiles, rings, butterflies, feeding | `RevolvingWay`, `SnowFloorTile`, `SpinDriverOperateRing`, `Butterfly`, `TicoFat` | right trigger, right stick | yes |
-| Turn the camera; look around, and back | `CameraLocalUtil` 297, 309; `CameraDirector` 665, 726; `MarioFpView` 156 | D-pad | yes |
+| Turn the camera; look around, and back | `CameraLocalUtil` 297, 309; `CameraDirector` 665, 726; `MarioFpView` 156 | D-pad; the right stick with [the option](#the-right-stick-as-the-camera-i05) | yes |
 | Camera behind Mario | `CameraLocalUtil` 277, 285 | White, left stick click | yes |
 | Camera while paused | `CameraManPause` | left stick, White, left trigger | yes |
 | Cannon: aim, fire, get out | `MarioLauncher` 244, 251 | left or right stick, A, B | yes |
@@ -128,6 +128,51 @@ rate, and one that doesn't touch the pointer the same as before I04.
 | Let go for 3 seconds in a stage | vanishes too soon: `hide_seconds` |
 | Go through the file select and a galaxy map with the left stick | hard to stop on a button: `slow` down, `pull` up. The rows about speed count for both sticks |
 | The same with the D-pad | held too fast: `repeat_next` up. Lands on an unexpected button: say from which one and which way (`across_cost`, `crooked_cost`, `slant`) |
+
+### The right stick as the camera (I05)
+
+Row "Right stick" of the options, page Controls; the default is `pointer`, and then nothing here does anything, to the bit. `src/port/camera_mode.cpp` decides,
+`src/sdk/wpad/pointer_game.cpp` asks the game, and **the numbers are in `CameraFeel` in `include/gxb/camera_mode.h`**. Nobody has felt it on a console.
+
+**The game's camera isn't free.** Each place has its own, which turns by an eighth of a circle at a push of the D-pad, where the place allows it, and there is
+a first person view while Mario stands still. So the stick presses the D-pad, and the game decides as before. A free camera isn't forced on places that weren't
+made for one.
+
+| Right stick | |
+|---|---|
+| Left, right | The view goes to that side by one step; held, on after 0.4 s and then every 0.25 s. "Invert camera X" turns it round. Where the place forbids it, the game shows and sounds its own no, once a push |
+| Up | First person, when the game allows it now. Otherwise nothing, so that a careless push while running isn't answered with a buzz |
+| In first person | Looks around, as the left stick does. Up looks up; "Invert camera Y" makes it look down. On the left stick, up looks down, as the game has it |
+| Click | Camera behind Mario, as White. In first person: out of it, as D-pad down |
+
+The D-pad, White and the left stick stay as they are.
+
+**No lockout: when the star is on the screen, the stick moves it.** It is there
+
+- where Mario can't be moved: menus, galaxy map, domes, cannon, pods, bubble, held by a pull star, and while the game explains the pointer. Asked from the
+  star pointer's mode, as for hiding it
+- while a pull star in reach, or a pod or cocoon within 1,000 units of Mario, is on the screen and not behind a wall: A takes hold of it with the pointer
+  and nothing else does. If the stick is just turning the camera, only after it was let go, so that a turn isn't cut off
+- while the **right trigger** is pulled lightly (from 24 of 255; it shoots from 128, not from 64). That reaches everything else from everywhere: aiming,
+  enemies, tiles and rings, far star bits
+
+It begins in the middle, stays for half a second after the last need and until the stick is let go, and then the stick is the camera again.
+
+**Why not the left trigger halfway**, as this file said before: Z crouches from the first quarter of the way and lets go of a pull star, so a finger that
+slips costs a jump; and who aims mostly wants to shoot next, which is the same finger here.
+
+**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him while the stick is the camera.
+
+| try | if it isn't right (`CameraFeel`) |
+|---|---|
+| Turn once, then hold | two steps for one push: `turn_first` up. Holding is too slow: `turn_next` down, 0.17 is without a stop |
+| Push up while standing | goes to first person by mistake: `look_push`, `look_seconds` up |
+| Aim with a light pull, then shoot | shoots too early: `shoot_on` up. A resting finger shows the star: `aim_on` up |
+| Come near a pull star while turning the camera | the camera comes back too late after it: `keep_seconds` down |
+| Run past star bits | too many or few by themselves: `bits_near` |
+
+Tests: `tests/input/run.py --only camera` (the rules, on a made-up game) and the step `camera` of `tests/console/run.py`. Not tried with real stages: which
+places allow turning, and whether a pull star that is always in view keeps the camera away for too long there.
 
 ### Menus without the pointer
 

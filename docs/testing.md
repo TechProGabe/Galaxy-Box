@@ -150,6 +150,8 @@ When several people test on one computer, its steps can be shared out that way. 
 - a made-up movie, played by the game's `MoviePlayingSequence`, isn't in step with its sound, has wrong colors or subtitles, or doesn't end as it should:
   slow chip, silent drive, damage, no movie at all, skipped at any moment; or a skipped one leaves its memory, a voice or a subtitle behind
   (`movie.py`, `movie.cpp`);
+- in a developer build: with the right stick as the camera, chosen in the options, it doesn't get into first person and out, or doesn't turn to a pull
+  star behind the camera that the pointer then takes hold of, or star bits near Mario don't come, or far ones do; or any of that happens with "pointer";
 - in a developer build: a galaxy's first camera and flight, skipped with Start, leave other actors, places or memory than watched;
 - in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
   loaded, or a file is loaded while a scene runs (`[late]` in the log);

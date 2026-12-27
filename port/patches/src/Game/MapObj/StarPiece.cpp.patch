@@ -1,0 +1,23 @@
+diff --git a/src/Game/MapObj/StarPiece.cpp b/src/Game/MapObj/StarPiece.cpp
+--- a/src/Game/MapObj/StarPiece.cpp
++++ b/src/Game/MapObj/StarPiece.cpp
+@@ -28,6 +28,9 @@
+ #include <revolution/gx/GXEnum.h>
+ #include <revolution/gx/GXStruct.h>
+ #include <revolution/mtx.h>
++#ifdef GXB_PORT
++#include "gxb/pointer_game.h"
++#endif
+ 
+ const GXColor effectColors[] = {{0x00, 0x55, 0xff, 0xFF}, {0xFF, 0xFF, 0x00, 0xFF}, {0x55, 0xFF, 0x00, 0xFF}, {0x7F, 0x7F, 0x00, 0xFF}};
+ const GXColor initColors[] = {{0x80, 0x00, 0x99, 0xFF}, {0xE6, 0xA0, 0x00, 0xFF}, {0x46, 0xA1, 0x08, 0xFF},
+@@ -1077,6 +1080,9 @@ void StarPiece::tryGotJudge() {
+     if (mGettableDelayCounter < 0) {
+         bool isPointing = MR::isStarPointerPointing1Por2P(this, "弱", false, false);
+         MR::getStarPointerLastPointedPort(this);
++#ifdef GXB_PORT
++        isPointing = isPointing || gxb_star_bit_near(mPosition);
++#endif
+ 
+         if (isPointing == true) {
+             goToPlayer(TVec3f(_8C));
