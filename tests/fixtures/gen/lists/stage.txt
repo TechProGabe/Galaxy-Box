@@ -186,7 +186,7 @@ archives ObjectData TicoFat TicoComet
   brk Normal FatRed
   bva Small0 Big0 Big1 Big2
 archives ObjectData Kinopio KinopioLow KinopioMiddle
-  model $ joints=Center,Body
+  model $ joints=Center,Body,body
   bck Wait Talk Walk SpinWait1 SwimWait Sleep Joy Notice
   brk ColorChange
 archives ObjectData RosettaLow RosettaMiddle
@@ -261,7 +261,7 @@ archives ObjectData DemoSheet
   table DemoSkipScenePlayer.bcsv PartName:s PosName:s BckName:s
     | Before - Wait
   table DemoSkipSceneAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
-    | sjis:8352834383938f6f8cbb CoinGroup -1 2 - -
+    | sjis:8352834383938f6f8cbb CircleCoinGroup -1 2 - -
   table DemoSkipTalkTime.bcsv PartName:s TotalStep:i SuspendFlag:i
     | sjis:90d482a28358835e815b5b8a4a8e6e5d 60 0
     | Talk 10 0
@@ -625,7 +625,7 @@ archives ParticleData Effect
 archives StageData ObjNameTable
   table ObjNameTable.tbl en_name:s jp_name:s
     | Coin Coin
-    | CoinGroup CoinGroup
+    | CircleCoinGroup CircleCoinGroup
     | ExterminationCheckerKuribo ExterminationCheckerKuribo
     | FileSelector FileSelector
     | Mario Mario

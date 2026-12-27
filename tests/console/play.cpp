@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
             if (script.lines[i].what == pad_script::Line::STAGE && (!strcmp(name, "stage") || !strcmp(name, script.lines[i].stage))) return plays;
         }
         // Of the list of stages (src/port/stage_list.cpp): the times it opened, and the stages that came from it
-        for (const char* again : {"list", "visit"}) {
+        for (const char* again : {"list", "visit", "demo-end", "demo"}) {
             const size_t n = strlen(again);
             if (!strncmp(name, again, n) && isdigit(static_cast<unsigned char>(name[n]))) return developer;
         }

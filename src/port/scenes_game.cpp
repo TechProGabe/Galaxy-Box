@@ -186,6 +186,7 @@ extern "C" void gxb_scenes_step() {
         return gxb_skip_press_a(waits_for_a(*demo));
     }
     if (how == GXB_SKIP_NOT || taken()) return;
-    if (how == GXB_SKIP_TALK ? gxb_skip_talk() : gxb_skip()) begin(*demo, how);
+    // Where A turns pages, it alone doesn't bring the hint
+    if (how == GXB_SKIP_TALK || waits_for_a(*demo) ? gxb_skip_talk() : gxb_skip()) begin(*demo, how);
 }
 #endif

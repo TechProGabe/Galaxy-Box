@@ -20,15 +20,15 @@ archives StageData HoneyBeeKingdomGalaxy
     | PowerStar 2 1 -1 -1 -1 -1 -1 -1 -1 0 200 -1500 0 0 0 1 1 1 -1 ..
     | PowerStar 3 2 -1 -1 -1 -1 -1 -1 -1 -1000 200 -1500 0 0 0 1 1 1 -1 ..
     | PowerStar 4 3 -1 -1 -1 -1 -1 -1 -1 1000 200 -1500 0 0 0 1 1 1 -1 ..
-  # The first: a scene with a table, whose end (switch 2) starts the next one, some coins with a camera of their own. Another switch (3) starts the
-  # last two, when Mario stands where he begins: "that was all of them", and after it a star comes out
+  # The first: a scene with a table, whose end (switch 2) starts the next one, some coins with a camera of their own, and then the
+  # last two: "that was all of them", and after it a star comes out
   table jmp/Placement/LayerA/AreaObjInfo @object
     | SwitchCube 10 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 1 -1 ..
   table jmp/Placement/LayerA/DemoObjInfo DemoName:s TimeSheetName:s @object
     | SkipScene SkipScene DemoGroup 1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 1 2 -1 ..
   table jmp/Placement/LayerA/ObjInfo @object
-    | CoinGroup 11 3 -1 -1 -1 -1 -1 -1 -1 -600 100 -600 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 -1 ..
-    | CoinGroup 12 3 -1 -1 -1 -1 -1 -1 -1 600 100 -600 0 0 0 1 1 1 -1 -1 -1 2 -1 -1 0 -1 ..
+    | CircleCoinGroup 11 3 -1 200 -1 -1 -1 -1 -1 -600 100 -600 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 -1 ..
+    | CircleCoinGroup 12 3 -1 200 -1 -1 -1 -1 -1 600 100 -600 0 0 0 1 1 1 -1 -1 -1 2 -1 -1 0 -1 ..
     | ExterminationCheckerKuribo 13 -1 -1 -1 -1 -1 -1 -1 -1 0 200 -900 0 0 0 1 1 1 -1 -1 -1 2 -1 ..
   # The second: a scene in which somebody talks, and it waits for that
   table jmp/Placement/LayerB/DemoObjInfo DemoName:s TimeSheetName:s @object
@@ -37,7 +37,7 @@ archives StageData HoneyBeeKingdomGalaxy
     | Tico 11 -1 -1 -1 -1 -1 -1 -1 -1 300 200 -600 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -1 1 -1 ..
   # The third: somebody to talk to, who asks something
   table jmp/Placement/LayerC/ObjInfo @object
-    | Kinopio 11 -1 -1 -1 -1 -1 -1 -1 -1 0 0 -350 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -1 ..
+    | Kinopio 11 -1 -1 -1 -1 -1 -1 -1 -1 0 0 -170 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object
