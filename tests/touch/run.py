@@ -42,7 +42,8 @@ def main():
         jobs, objects = [], []
         for side in ("old", "new"):
             texts = [search.original(f"src/{path}") if side == "old" else (search.PETARI / "src" / path).read_text(encoding="utf-8") for path in FILES]
-            texts += [(ROOT / "src/port/sensor_hits.cpp").read_text(encoding="utf-8")] if side == "new" else []
+            # That file is empty in the host build, which has no game
+            texts += ["#undef GXB_HOST\n" + (ROOT / "src/port/sensor_hits.cpp").read_text(encoding="utf-8")] if side == "new" else []
             source = folder / f"{side}.cpp"
             source.write_text("\n".join([*texts, f"#define SIDE side_{side}", '#include "side.inc"', ""]), encoding="utf-8")
             jobs.append([cxx, *flags, *([f"-D{word}=Old{word}" for word in RENAMED] if side == "old" else []), "-c", source, "-o", folder / f"{side}.o"])
@@ -51,7 +52,9 @@ def main():
             jobs.append([cxx, *flags, "-c", search.PETARI / "src" / path, "-o", folder / f"{Path(path).stem}.o"])
         jobs.append([cxx, "-x", "c", "-O2", "-ffp-contract=off", *CHECKED, "-c", ROOT / "src/math/vec.c", "-o", folder / "vec.o"])
         objects = [job[-1] for job in jobs]
-        jobs.append([cxx, *CHECKED, *search.model.unused_out(), *objects, "-o", folder / "touch"])
+        # Both sides have the classes that aren't renamed, and those are the same. The Mac's linker drops what nobody calls before it compares
+        twice = [] if sys.platform == "darwin" else ["-Wl,--allow-multiple-definition"]
+        jobs.append([cxx, *CHECKED, *search.model.unused_out(), *twice, *objects, "-o", folder / "touch"])
         for job in jobs:
             result = subprocess.run([str(part) for part in job], capture_output=True, encoding="utf-8", errors="replace")
             if result.returncode:

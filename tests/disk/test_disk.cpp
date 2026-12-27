@@ -465,7 +465,9 @@ void audio(const double& per_second, const uint32_t& ahead) {
         if (now >= next_note) {
             next_note += 1000 / per_second * (0.2 + 1.6 * (dice() / 4294967296.0));
             ++sounds.notes;
-            waiting.push_back({banks[dice() % 26], dice() % 120, (1 + dice() % 12) * kSector, now});
+            const size_t bank_of_note = dice() % 26;
+            const uint32_t from = static_cast<uint32_t>(dice() % 120), sectors = static_cast<uint32_t>(1 + dice() % 12);
+            waiting.push_back({banks[bank_of_note], from, sectors * kSector, now});
         }
         for (; !waiting.empty() && used < 3; ++used) {
             const Waiting w = waiting.front();
