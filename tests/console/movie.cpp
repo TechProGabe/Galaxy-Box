@@ -243,10 +243,12 @@ int main(int argc, char** argv) {
         return bytes;
     };
     const auto voices_on = [] { return static_cast<int>(std::count_if(std::begin(chip.voices), std::end(chip.voices), [](const auto& v) { return v.on; })); };
-    k.replace_simple("WPadRumble::vibratePatternIfNotExist(void const*, char const*)", [&](Thread& t) {  // the pack's names are none that the game knows
-        if (Part* const p = part()) p->rumble.push_back(k.string(k.arg(t, 1)));
-        return 1u;
-    }, 2);
+    // The pack's names are none that the game knows, so each gets the first pattern. Its callers are compiled into others with a profile
+    const u32 pattern = k.symbol("gRumblePatternTable");
+    k.replace_simple("RumbleData::getPattern(char const*)", [&, pattern](Thread& t) {
+        if (Part* const p = part()) p->rumble.push_back(k.string(k.arg(t, 0)));
+        return pattern;
+    });
     k.replace_simple("MR::isAlreadyVisitedStage(char const*)", [](Thread&) { return 1u; });  // or no movie can be skipped
 
     const auto begin = [&](Script& s, Part& p) {
