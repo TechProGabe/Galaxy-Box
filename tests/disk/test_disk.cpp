@@ -236,6 +236,7 @@ struct Request {
     sim::Event over;
 };
 std::vector<std::unique_ptr<Request>> requests;
+Request* pick();
 sim::Event asked;
 std::vector<uint8_t> memory(2'100'000 + 64);
 uint8_t* room() { return memory.data() + (-reinterpret_cast<uintptr_t>(memory.data()) & 31); }
@@ -295,20 +296,27 @@ void load(uint32_t number) {
     }
     load_goes_on(l);
     sim::wait(l.over);
+    if (Request* const r = pick()) gxb_pack_soon(files[r->file].sector);
     sim::sleep(0.2 + f.bytes * 2e-6);  // addresses and checks
     gxb_watchdog_loading(0);
     gxb_pack_info(&after);
     gxb_log("[load] /%s: %u bytes in %u files, %u disk reads, %u ms", f.path.c_str(), f.bytes, static_cast<unsigned>(l.sizes.size() + 1), after.disk_reads - before.disk_reads,
             static_cast<unsigned>(now - start));
     ++told.loads, told.reads += after.disk_reads - before.disk_reads, told.bytes += f.bytes, told.ms += now - start, told.worst = std::max(told.worst, now - start);
+    static unsigned many;
+    if (++many >= 20 && !pick()) many = 0, gxb_pack_report(f.path.c_str());
     sim::sleep(0.3);  // mounted, and the next request taken
 }
 
+// gxbNextRequest() in src/sdk/dvd/scene_files.cpp: what somebody waits for, else the one that was asked for first
 Request* pick() {
+    Request* first = nullptr;
     for (auto& r : requests) {
-        if (r->ready && !r->begun) return r.get();
+        if (r->begun) continue;
+        if (r->wanted) return r.get();
+        if (!first) first = r.get();
     }
-    return nullptr;
+    return first;
 }
 
 void loader() {
@@ -346,9 +354,10 @@ void write(double place, uint32_t from, uint32_t bytes) {
 }
 
 void log_writer() {
+    gxb::core::Batch batch = {};
     for (;;) {
         sim::sleep(50);
-        if (ring.head == ring.written) continue;
+        if (!batch.due(ring.head - ring.written, sizeof ring.data / 2, static_cast<uint32_t>(now))) continue;
         ++log_writes;
         gxb::core::drain(ring, [](const char*, uint32_t length, uint32_t at) { return write(places.log, at, length), true; });
     }
@@ -485,6 +494,9 @@ struct Since {
     }
 };
 
+// For run.py
+void result(const char* name, double value) { printf("= %s %.1f\n", name, value); }
+
 std::vector<uint32_t> some(const std::vector<uint32_t>& from, size_t count) {
     std::vector<uint32_t> all = from;
     for (size_t i = 0; i < count; ++i) std::swap(all[i], all[i + dice() % (all.size() - i)]);
@@ -533,6 +545,7 @@ int main(int argc, char** argv) {
             for (uint32_t f : some(objects, 96)) mine.push_back(&ask(f));
             for (Request* r : mine) receive(*r);
             t.tell("start of the game");
+            result("start_s", (now - t.at) / 1000);
         }
         streams.emplace_back(music[11], 4);
         streams.emplace_back(music[60], 2);
@@ -545,6 +558,8 @@ int main(int argc, char** argv) {
                 printf("  stage %d: %.2f s\n", i + 1, (now - from) / 1000);
             }
             t.tell("4 stage starts");
+            result("stage_s", (now - t.at) / 4000), result("stage_seeks", (disk->seeks - t.seeks) / 4.0), result("dry", streams[0].dried + streams[1].dried);
+            result("row_ms", std::max(streams[0].worst, streams[1].worst));
         }
         {
             // Play: two streams, sounds that aren't in memory, three lines in the log a second, and now and then a file that somebody waits for
@@ -563,6 +578,24 @@ int main(int argc, char** argv) {
             t.tell("a minute of play");
             printf("%-22s the picture waited for a file for %.0f ms at most, %.0f on average\n", "", worst, sum / 24);
             notes_a_second = 0;
+            result("wait_ms", worst), result("late_ms", sounds.worst), result("missed", sounds.missed), result("play_seeks", disk->seeks - t.seeks);
+        }
+        {
+            // A hundred files are on their way for later, and then one is needed at once
+            Since t;
+            double worst = 0;
+            for (int i = 0; i < 4; ++i) {
+                std::vector<Request*> later;
+                for (uint32_t f : some(objects, 100)) later.push_back(&ask(f));
+                sim::sleep(300);
+                const double from = now;
+                receive(ask(objects[dice() % objects.size()]));
+                worst = std::max(worst, now - from);
+                for (Request* r : later) receive(*r);
+            }
+            t.tell("100 files for later, 4x");
+            printf("%-22s one that is needed at once takes %.0f ms at most\n", "", worst);
+            result("at_once_ms", worst);
         }
         {
             // A movie, while the next stage's files load behind it
@@ -595,6 +628,7 @@ int main(int argc, char** argv) {
             }
             t.tell("a movie, with loads");
             printf("%-22s %u pictures, %u dropped, it stood still %u times\n", "", pictures, movie.counts.dropped, movie.counts.waits);
+            result("dropped", movie.counts.dropped + movie.counts.waits), result("lost_lines", ring.lost);
         }
         if (ring.lost) printf("%u lines of the log lost\n", ring.lost);
         fflush(stdout);

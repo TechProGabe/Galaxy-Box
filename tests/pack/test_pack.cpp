@@ -261,6 +261,41 @@ static void test_order(const Parts& parts) {
     close_all();
 }
 
+// The beginning of the next file comes by itself, and the load finds it there.
+static void test_soon(const Parts& parts) {
+    const Model m = understand(parts);
+    sim::reset();
+    open_good(parts);
+    Bytes memory(300000 + 64);
+    const uint32_t before = sim::reads;
+    gxb_pack_soon(50);
+    for (int i = 0; i < 5000 && sim::reads == before; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(sim::reads == before + 1, "%u reads", sim::reads - before);
+    gxb_pack_read_now(50, 7, aligned(memory), 1000);
+    CHECK(sim::reads == before + 1, "read again");
+    CHECK(!memcmp(aligned(memory), m.stream.data() + 50 * 2048 + 7, 1000), "wrong bytes");
+    gxb_pack_soon(50);           // there already
+    gxb_pack_soon(0xFFFFFFF0u);  // no such place
+    gxb_pack_read_now(900, 0, aligned(memory), 1000);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK(sim::reads == before + 2, "%u reads", sim::reads - before);  // and none after a load that was quicker
+    // A bad place is only told when somebody wants it
+    sim::bad.push_back({0, 4096 + 200 * 2048, 4096 + 201 * 2048, 1});
+    gxb_pack_soon(200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    gxb_pack_read_now(200, 0, aligned(memory), 2048);
+    CHECK(!memcmp(aligned(memory), m.stream.data() + 200 * 2048, 2048), "wrong bytes");
+    sim::log.clear();
+    gxb_pack_report("a test");
+    CHECK(sim::log.find("[disk] a test: ") == 0, "no line about the disk");
+    sim::log.clear();
+    gxb_pack_report("nothing");
+    CHECK(sim::log.empty(), "a line about nothing");
+    close_all();
+    gxb_pack_soon(50);           // closed
+    printf("  the next file's first piece is there before it is asked for\n");
+}
+
 // --- many reads at once -------------------------------------------------------------------------------------------------
 
 struct Slot {
@@ -787,6 +822,7 @@ int main(int argc, char** argv) {
         test_order(parts);
         for (uint32_t seed = 1; seed <= 4; ++seed) test_random(parts, seed, 400, seed % 2 == 0);
         test_random(sample(), 9, 400, true);
+        test_soon(load(argv[2]));
         test_queue(sample());
     } else if (mode == "flips") {
         test_flips(load(one), 4999, 7, 1);

@@ -20,7 +20,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # A little above what was reached: a change that costs more than that should be on purpose
-LIMITS = {}
+LIMITS = {
+    "fast": {"start_s": 1.5, "stage_s": 2.8, "stage_seeks": 350, "dry": 0, "missed": 0, "wait_ms": 40, "at_once_ms": 60, "dropped": 0, "lost_lines": 0},
+    "stock": {"start_s": 3.0, "stage_s": 5.6, "stage_seeks": 340, "dry": 0, "missed": 0, "wait_ms": 100, "at_once_ms": 200, "dropped": 0, "lost_lines": 0},
+}
 
 
 def main():
