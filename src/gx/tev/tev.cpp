@@ -97,18 +97,6 @@ inline Val val(Op o, int lo, int hi) { Val v = {o, (int16_t)lo, (int16_t)hi, 0, 
 inline Val zero_val() { return val(kZero, 0, 0); }
 inline bool is_zero(const Val& v) { return is_zero(v.o); }
 
-// as TEV input a, b or c, which GX cuts to 8 bits
-Val as_u8(Val v) {
-    if (v.lo < 0) {
-        v.why |= kWhyWrap;
-        if (v.o.map == M_SID) { v.o.map = M_UID; v.o.rn = 1; }
-        else if (v.o.map == M_SNEG) v.o = kZero;
-        v.lo = 0;
-        if (v.hi < 0) v.hi = 0;
-    }
-    return v;
-}
-
 enum { N_SUM = 0, N_MUX = 1, N_DOT = 2, N_SEL = 3 };
 
 struct Node {
@@ -138,10 +126,19 @@ enum Mode {
 };
 enum { FAIL_NONE = 0, FAIL_SHAPE = 100 };   // others: kErr*
 
+// The alphas that a pair of alpha compares lets through, where no single one does the same: lo..hi, or all but those between the two
+struct Window {
+    uint8_t lo, hi;
+    bool inside;
+    uint8_t out() const { return inside ? 0 : (uint8_t)(lo + 1); }   // one that never passes
+};
+
 struct Job {
     uint8_t mode, lo, hi;
     bool want_rgb, want_alpha;
     bool keep_alpha;   // a later pass still needs the real alpha
+    const Window* window = nullptr;   // alphas that don't pass become out()
+    bool wrap = false;                // the last stage's alpha, if it can pass 255, is cut to 8 bits as GX does
 };
 
 struct Builder {
@@ -159,6 +156,7 @@ struct Builder {
     bool adds, scales;     // a tail pass adds a color; multiplies by something other than one
     uint8_t why;
     int err;
+    bool loose = false;    // one constant for a register that is read both with its sign and without, as if it fitted
 
     Builder(const State& st, const Chain& c, Pass& pass) : s(st), ch(c), p(pass) {}
 
@@ -214,6 +212,26 @@ struct Builder {
             if (k == 2) t[(*n)++] = src.t[1];
             return;
         }
+    }
+
+    // as TEV input a, b or c, which GX cuts to 8 bits
+    Val as_u8(Val v) const {
+        if (!loose && v.o.v == V_CONST && v.o.map != M_UINV && (v.o.ref >> 8 == kRefRegRgb || v.o.ref >> 8 == kRefRegOne)) {   // the processor does that: another constant
+            v.o.ref = (uint16_t)(v.o.ref & ~(3 << 2));   // kRegUnsigned
+            v.o.map = M_UID;
+            v.lo = 0;
+            v.hi = 255;
+            v.err = 0;
+            return v;
+        }
+        if (v.lo < 0) {
+            v.why |= kWhyWrap;
+            if (v.o.map == M_SID) { v.o.map = M_UID; v.o.rn = 1; }
+            else if (v.o.map == M_SNEG) v.o = kZero;
+            v.lo = 0;
+            if (v.hi < 0) v.hi = 0;
+        }
+        return v;
     }
 
     // ---- one TEV stage's color or alpha: (d +- lerp(a, b, c) + bias) * scale ----
@@ -386,6 +404,39 @@ struct Builder {
         else h.map = M_HBNEG;
         int sel = emit(N_SEL, 1, plain(x), plain(h)).v - V_NODE;
         return emit(N_MUX, alpha, plain(no), plain(yes), MAP_NONE, false, sel);
+    }
+    static Op literal(int v) {
+        Op o = {V_CONST, M_UID, 1, 0, mkref(kRefLiteral, v)};
+        return o;
+    }
+    // Two selects, the first in the color half, so that they take three stages and not four.
+    Op through(const Window& w, Op a) {
+        a = channel(a, 3);
+        const Op out = w.inside ? kZero : literal(w.out());
+        const Op half = select(0, a, literal(w.inside ? w.lo : w.hi), a, out);
+        return w.inside ? select(1, literal(w.hi), a, half, out) : select(1, literal(w.lo), a, a, half);
+    }
+    // An alpha of a + b * c + d, plus a half or not, that goes past 255 and isn't clamped: its low 8 bits. No register holds the sum, but one
+    // holds it less 255. 256 would be right; the one step only matters just above 255.
+    Val wrapped(const Val a[4], int bias) {
+        const bool always = bias && a[3].lo >= 128;   // then nothing else is needed, and 256 it is
+        const int less = always ? 128 : bias ? 127 : 255;
+        Op back = less == 255 ? kOne : literal(less);
+        negate(&back);
+        Val d = val(emit(N_SUM, 1, plain(a[3].o), plain(back)), a[3].lo - less, a[3].hi - less);
+        if (!always) d.o.map = M_SID;
+        d.err = a[3].err;
+        d.why = a[3].why;
+        Val v = regular(1, a[0], a[1], a[2], d, false, 0, 0, false);
+        if (always) return v;
+        Op whole = emit(N_SUM, 0, plain(v.o), plain(kOne)), over = v.o;
+        over.map = M_UID;
+        over.rn = 1;
+        v.o = select(1, v.o, kZero, over, whole);
+        v.why |= kWhyRange;
+        v.lo = 0;
+        v.hi = 255;
+        return v;
     }
     Val compare(int alpha, int op, const Val ca[2], const Val aa[2], Val c, Val d, bool clamp) {
         const int width = (op - 8) >> 1;
@@ -582,6 +633,7 @@ struct Builder {
             else rc = regular(0, c[0], c[1], c[2], c[3], cop, st.c_out & 3, st.c_out >> 2 & 3, st.c_out >> 4 & 1);
             if (aop >= 8) ra = compare(1, aop, cmp_c, a, a[2], a[3], st.a_out >> 4 & 1);
             else ra = regular(1, a[0], a[1], a[2], a[3], aop, st.a_out & 3, st.a_out >> 2 & 3, st.a_out >> 4 & 1);
+            if (job.wrap && i == n - 1 && ra.why & kWhyRange && ra.hi == 255 && a[3].lo >= 0) ra = wrapped(a, st.a_out & 3);
             C[cd] = rc;
             A[ad] = ra;
         }
@@ -606,6 +658,7 @@ struct Builder {
             const int before = err;
             err = 0;
             note(x);
+            if (job.window) x = val(through(*job.window, as_u8(x).o), 0, 255);
             root_a = output(1, x);
             if (before > err) err = before;
         }
@@ -963,6 +1016,25 @@ void find_chain(const State& s, Chain* ch) {
     }
 }
 
+bool compare_gx(int func, int a, int b);
+bool passes_gx(const State& s, int a) {
+    const bool x = compare_gx(s.acomp & 15, a, s.aref0), y = compare_gx(s.acomp >> 4, a, s.aref1);
+    return s.alogic == 0 ? x && y : s.alogic == 1 ? x || y : s.alogic == 2 ? x != y : x == y;
+}
+bool alpha_window(const State& s, Window* w) {
+    int turns = 0, at[2] = {0, 0};
+    for (int a = 1; a < 256; a++) {
+        if (passes_gx(s, a) == passes_gx(s, a - 1)) continue;
+        if (turns == 2) return false;
+        at[turns++] = a;
+    }
+    if (turns != 2) return false;
+    w->inside = !passes_gx(s, 0);
+    w->lo = (uint8_t)(w->inside ? at[0] : at[0] - 1);
+    w->hi = (uint8_t)(w->inside ? at[1] - 1 : at[1]);
+    return true;
+}
+
 struct Compiler {
     const State& s;
     Program& out;
@@ -973,11 +1045,13 @@ struct Compiler {
     uint8_t why;
     int count;             // passes made so far, filled from the last backwards
     int first_fail;
+    bool loose = false;
 
     Compiler(const State& st, Program* o) : s(st), out(*o) {}
 
     bool build(const Job& job, Pass* p, int* fail, int* e, uint8_t* w, bool* adds, bool* scales) {
         Builder b(s, ch, *p);
+        b.loose = loose;
         const bool ok = b.build(job);
         if (fail) *fail = b.fail;
         if (ok) {
@@ -1159,7 +1233,7 @@ struct Compiler {
         err = 0;
         why = 0;
         count = 0;
-        const bool exact_test = alpha_test(s.acomp, s.alogic, s.aref0, s.aref1, &afunc, &aref);
+        bool exact_test = alpha_test(s.acomp, s.alogic, s.aref0, s.aref1, &afunc, &aref);
         tested = afunc != 7;
         const int src = s.blend_fac & 15, dst = s.blend_fac >> 4;
         const bool opaque = s.blend == kBlendNone || (s.blend == kBlendBlend && src == 1 && dst == 0);
@@ -1173,17 +1247,34 @@ struct Compiler {
             return;
         }
         find_chain(s, &ch);
-        const Job whole = {MODE_FULL, 0, (uint8_t)n, want_rgb, want_alpha, false};
-        if (build(whole, &out.pass[0], &fail, &e, &w, nullptr, nullptr)) {
+        Job whole = {MODE_FULL, 0, (uint8_t)n, want_rgb, want_alpha, false};
+        // Three things that can cost stages. Without them some colors or alpha tests go wrong, but more passes would be worse
+        const Stage& last = s.st[n - 1];
+        const bool wraps = tested && last.op >> 4 == 0 && !(last.a_out & 0x1E);
+        Window window;
+        bool built = false;
+        for (int with = 7; with >= 0 && !built; with--) {
+            loose = !(with & 4);
+            if ((with & 1 && (exact_test || !alpha_window(s, &window))) || (with & 2 && !wraps)) continue;
+            whole.window = with & 1 ? &window : nullptr;
+            whole.wrap = with & 2;
+            whole.want_alpha = want_alpha || with & 1;
+            built = build(whole, &out.pass[0], &fail, &e, &w, nullptr, nullptr);
+        }
+        if (built) {
+            if (whole.window) exact_test = tested = true, afunc = 5, aref = window.out();
             dress(&out.pass[0], false, tested, s.blend, s.blend_fac, kFogNormal, true, true);
             out.npasses = 1;
             keep(e, w);
         } else {
             int r = kSplitNonlinear;
-            if (want_rgb && !opaque) r = split_blended();
-            for (int i = 0; i < 4 && r && want_rgb && opaque; i++) {
-                const bool prepass = i >> 1;
-                if (!prepass || (want_alpha && zlocked)) r = split_opaque(prepass, !(i & 1));
+            for (int k = 0; k < 2 && r; k++) {
+                loose = k;
+                if (want_rgb && !opaque) r = split_blended();
+                for (int i = 0; i < 4 && r && want_rgb && opaque; i++) {
+                    const bool prepass = i >> 1;
+                    if (!prepass || (want_alpha && zlocked)) r = split_opaque(prepass, !(i & 1));
+                }
             }
             if (r) {
                 out.error = (uint8_t)fail;
@@ -1286,13 +1377,16 @@ void load_const(uint16_t ref, const int16_t reg[4][4], const uint8_t konst[4][4]
         if (kind == kRefRegRgb || kind == kRefRegOne) {
             v = reg[par & 3][kind == kRefRegOne ? par >> 4 & 3 : i];
             const int cls = par >> 2 & 3;
+            if (cls == kRegUnsigned) v &= 255;
             if (cls == kRegNegative) v = -v;
-            else if (cls != kRegUnsigned) v = (v < -255 ? 1 : v + 256) >> 1;
+            else if (cls == kRegMixed) v = (v < -255 ? 1 : v + 256) >> 1;
             v = v < 0 ? 0 : v > 255 ? 255 : v;
         } else if (kind == kRefKonstRgb || kind == kRefKonstOne) {
             if (par < 8) v = eighths[par];
             else if (par >= 0x10) v = konst[par & 3][par >> 2 & 3];
             else if (par >= 0x0C) v = konst[par & 3][i & 3];
+        } else if (kind == kRefLiteral) {
+            v = par;
         } else if (kind == kRefMask) {
             v = par >> i & 1 ? 255 : 0;
         }
@@ -1316,14 +1410,14 @@ void canonicalize(State* s) {
         s->flags &= (uint8_t)~kZWrite;
         s->zfunc = 0;
     }
-    bool reg_rgb[4] = {}, reg_a[4] = {};
+    bool reg_rgb[4] = {}, reg_a[4] = {};   // read as d
     for (int i = 0; i < s->nstages; i++) {
         Stage& st = s->st[i];
         bool tex = false, texa = false, ras = false, rasa = false, kc = false, ka = false;
         for (int k = 0; k < 4; k++) {
             const int c = color_arg(st, k), a = (k < 2 ? st.a_ab : st.a_cd) >> (k & 1 ? 4 : 0) & 7;
-            if (c < 8) (c & 1 ? reg_a : reg_rgb)[c >> 1] = true;
-            if (a < 4) reg_a[a] = true;
+            if (k == 3 && c < 8) (c & 1 ? reg_a : reg_rgb)[c >> 1] = true;
+            if (k == 3 && a < 4) reg_a[a] = true;
             tex |= c == 8;
             texa |= c == 9 || a == 4;
             ras |= c == 10;

@@ -37,7 +37,8 @@ static int channel_value(Rng& r) {
     static const int edge[] = {0, 1, 127, 128, 129, 254, 255};
     return r.chance(30) ? edge[r.below(7)] : r.below(256);
 }
-static void random_pixel(Rng& r, const State& s, Pixel* p) {
+// raw: with the registers' classes as they are. s: canonical, where one has none that is only read as a, b or c. Then every value has to do.
+static void random_pixel(Rng& r, const State& raw, const State& s, Pixel* p) {
     memset(p, 0, sizeof *p);
     g_use_few = false;
     for (int& v : g_few) v = channel_value(r);
@@ -46,8 +47,9 @@ static void random_pixel(Rng& r, const State& s, Pixel* p) {
     for (auto& t : p->in.ras) for (auto& c : t) c = (uint8_t)channel_value(r);
     for (auto& t : p->in.konst) for (auto& c : t) c = (uint8_t)channel_value(r);
     for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) {
-        const int cls = s.reg[i] >> (k == 3 ? 2 : 0) & 3, v = channel_value(r);
-        p->in.reg[i][k] = (int16_t)(cls == kRegUnsigned ? v : cls == kRegNegative ? -v : r.chance(50) ? v : -v);
+        const int shift = k == 3 ? 2 : 0, cls = raw.reg[i] >> shift & 3, v = channel_value(r);
+        if (cls != kRegUnsigned && (s.reg[i] >> shift & 3) == kRegUnsigned) p->in.reg[i][k] = (int16_t)(v + 256 * (r.below(8) - 4));
+        else p->in.reg[i][k] = (int16_t)(cls == kRegUnsigned ? v : cls == kRegNegative ? -v : r.chance(50) ? v : -v);
     }
     g_use_few = false;
     for (double& d : p->dst) d = r.below(256);
@@ -105,7 +107,7 @@ static bool draw_pass(const State& s, const Pass& p, const Pixel& px, Rng& junk,
     for (int k = 0; k < 3; k++) nv.r[3][k] = px.fogc[k];
     nv.r[3][3] = px.fog;
     nv.run(w, out);
-    return gx_model::compare(p.afunc, (int)out[3], p.aref);
+    return gx_model::compare(p.afunc, (int)(out[3] + 0.5), p.aref);
 }
 
 struct Result { int diff; bool kill_differs; };
@@ -123,8 +125,15 @@ static Result compare_pixel(const State& s, const Program& prog, const Pixel& px
         const Pass& p = prog.pass[0];
         const bool pass = draw_pass(s, p, px, junk, out);
         // near its threshold the alpha test may go either way; then it must at least agree with the alpha it saw
-        if (pass != g.pass && gx_model::alpha_pass(s, (int)out[3]) != pass) { r.diff = 255; return r; }
+        // (what doesn't pass may have an alpha that only stands for "no", so there it is GX's that has to be near one)
+        if (pass != g.pass) {
+            bool near = pass && gx_model::alpha_pass(s, (int)(out[3] + 0.5));
+            for (int a = g.color[3] - prog.max_error - 1; !pass && a <= g.color[3] + prog.max_error + 1; a++)
+                near |= a >= 0 && a <= 255 && !gx_model::alpha_pass(s, a);
+            if (!near) { r.diff = 255; return r; }
+        }
         r.kill_differs = pass != g.pass;
+        if (!pass) return r;
         const bool alpha = p.afunc != 7 || (s.flags & kAlphaWrite) || (s.blend == kBlendBlend &&
             ((s.blend_fac & 14) == 4 || (s.blend_fac >> 4 & 14) == 4));
         for (int k = 0; k < 4; k++)
@@ -190,7 +199,7 @@ static void check(const State& raw, long weight, int pixels, Rng& r, Tally* t, b
     // Compares and wraps depend on a few exact values; ordinary pixels rarely hit them, edge values do.
     for (int i = 0; i < pixels && p.status != kFallback; i++) {
         Pixel px;
-        random_pixel(r, s, &px);
+        random_pixel(r, raw, s, &px);
         const Result d = compare_pixel(raw, p, px, r);
         worst = std::max(worst, d.diff);
         t->flips += d.kill_differs;
@@ -223,6 +232,34 @@ static void check(const State& raw, long weight, int pixels, Rng& r, Tally* t, b
         printf("\n");
         if (bad) { printf("    "); print_state(stdout, s); printf("\n"); }
     }
+}
+
+static State past_255();
+// An alpha that isn't clamped passes 255, GX takes the low 8 bits, and the alpha test asks for 128 or more (eyelids).
+static bool check_past_255(Rng& r, bool always) {
+    State s = past_255();
+    if (always) s.st[0].a_cd = aKONST | aPREV << 4, s = [&] {   // PREV is 255 from the stage before, so all of them do
+        State two = s;
+        two.nstages = 2, two.st[1] = s.st[0], two.st[0] = stage(ZERO, ZERO, ZERO, ZERO, aZERO, aZERO, aZERO, aKONST);
+        two.st[0].kasel = 0;
+        return two;
+    }();
+    canonicalize(&s);
+    Program p;
+    compile(s, &p);
+    const int count = 50000;
+    int wrong = 0, past = 0;
+    for (int i = 0; i < count; i++) {
+        Pixel px;
+        random_pixel(r, s, s, &px);
+        const Result d = compare_pixel(s, p, px, r);
+        wrong += d.diff > 3 || d.kill_differs;
+        past += always || px.in.tex[0][3] / 4 + px.in.ras[0][3] + 128 > 255;
+    }
+    printf("\nan alpha past 255 (in %d of %d pixels): %d wrong, combiner stages %d\n", past, count, wrong, p.pass[0].ncombiners);
+    if (p.npasses == 1 && wrong * 100 < count * 2 && past * 4 > count) return true;
+    printf("  FAILED: 2%% at most, near 128 and 255\n");
+    return false;
 }
 
 static double pct(long a, long b) { return b ? 100.0 * a / b : 0; }
@@ -281,6 +318,13 @@ static State opaque(std::vector<Stage> st) {
 static State cutout(State s) { s.acomp = 6 | 3 << 4; s.aref0 = 128; s.aref1 = 255; return s; }
 static State translucent(State s) { s.flags &= (uint8_t)~kZWrite; s.blend = kBlendBlend; s.blend_fac = 4 | 5 << 4; return s; }
 
+static State past_255() {   // a quarter of the texture's, the vertex's and a half
+    State s = cutout(opaque({stage(ZERO, ZERO, ZERO, TEXC, aZERO, aTEX, aKONST, aRAS, 0)}));
+    s.st[0].kasel = 6;
+    s.st[0].a_out = 1;
+    return s;
+}
+
 struct Named { const char* name; State s; int max_passes; bool must_be_exact; };
 
 static std::vector<Named> common_materials() {
@@ -307,6 +351,24 @@ static std::vector<Named> common_materials() {
         s.reg[1] = kRegNegative;
         return s;
     }(), 1, true);
+    add("a register's low 8 bits, and the same one with its sign", [] {
+        State s = opaque({stage(ZERO, TEXC, C0, C0, aZERO, aTEX, aA0, aZERO, 0), stage(C2, CPREV, TEXC, ZERO, aZERO, aPREV, aA2, aZERO, 0)});
+        s.reg[1] = kRegNegative | kRegMixed << 2;
+        s.reg[3] = kRegMixed | kRegNegative << 2;
+        return s;
+    }(), 1, false);
+    add("the same, never with its sign", [] {
+        State s = opaque({stage(C1, C0, TEXC, ZERO, aZERO, aTEX, aA0, aZERO, 0)});
+        s.reg[1] = s.reg[2] = kRegMixed | kRegNegative << 2;
+        return s;
+    }(), 1, true);
+    for (int in = 0; in < 2; in++) {
+        State s = translucent(opaque({modulate, stage(Z, Z, Z, CPREV, z, aPREV, aTEX, z, T1)}));
+        s.acomp = (uint8_t)(in ? 6 | 3 << 4 : 3 | 6 << 4);   // 20..160, or all but 21..159
+        s.alogic = !in;
+        s.aref0 = 20, s.aref1 = 160;
+        add(in ? "alpha within" : "alpha without", s, 1, true);
+    }
     add("specular add", opaque({modulate, stage(Z, TEXC, KONST, CPREV, z, z, z, aPREV, T1)}), 1, true);
     add("specular in color 1", opaque({modulate, stage(Z, Z, Z, RASC, z, z, z, aPREV, kNoTex, 5)}), 1, false);
     v.back().s.st[1] = stage(RASC, Z, Z, CPREV, z, z, z, aPREV, kNoTex, 5);
@@ -522,6 +584,8 @@ int main(int argc, char** argv) {
     }
 
     ok &= check_alpha_tests();
+    ok &= check_past_255(r, false);
+    ok &= check_past_255(r, true);
     Tally hand;
     const std::vector<Named> mats = common_materials();
     printf("\nhand-written materials\n");
