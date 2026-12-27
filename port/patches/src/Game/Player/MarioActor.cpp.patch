@@ -47,7 +47,45 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
      case 5:
          if (!isEnableSpinPunch()) {
              break;
-@@ -2212,7 +2216,7 @@ void MarioActor::calcAndSetBaseMtx() {
+@@ -1862,6 +1866,29 @@ void MarioActor::calcAnimInMovement() {
+             _3DE = 1;
+ 
+             switch (mPlayerMode) {
++#ifdef GXB_PORT  // the numbers of PlayerMode, as in the switch above
++            case 1:
++                MR::explainInvincibleMarioIfAtFirst();
++                break;
++            case 2:
++                MR::explainFireMarioIfAtFirst();
++                break;
++            case 3:
++                MR::explainIceMarioIfAtFirst();
++                break;
++            case 4:
++                MR::explainBeeMarioIfAtFirst();
++                break;
++            case 5:
++                MR::explainHopperMarioIfAtFirst();
++                break;
++            case 6:
++                MR::explainTeresaMarioIfAtFirst();
++                break;
++            case 7:
++                MR::explainFlyingMarioIfAtFirst();
++                break;
++#else
+             case 1:
+                 MR::explainBeeMarioIfAtFirst();
+                 break;
+@@ -1883,6 +1910,7 @@ void MarioActor::calcAnimInMovement() {
+             case 7:
+                 MR::explainInvincibleMarioIfAtFirst();
+                 break;
++#endif
+             }
+ 
+             if (_336 != 0) {
+@@ -2212,7 +2240,7 @@ void MarioActor::calcAndSetBaseMtx() {
          _938 = *getPosition() - vec;
          PSMTXCopy(getBaseMtx(), receivedMtx);
  

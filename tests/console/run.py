@@ -31,8 +31,8 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     while a scene runs, and there is room in the list of files that a scene asks for
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
-  - the right stick as the camera, the default: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
-    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer", chosen in the options, the same thumb does none of that,
+  - the right stick as the camera, chosen in the options: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
+    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer", the default, the same thumb does none of that,
     but the near star bits come all the same, until auto-grab is off
   - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
@@ -89,15 +89,18 @@ LATE = {}
 # Begins with a camera that flies around, and then Mario flies in, 9 s together. SKIP holds Start in both of them
 WATCH = play.stage_line("EggStarGalaxy:4") + "stage+13 state\n"
 SKIP = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
-# The right stick as the camera (I05), as everybody starts. Into Mario's eyes, where the left stick doesn't walk, out again, and
+# The right stick as the camera (I05), chosen in the options, before any star bit is in reach. Then into Mario's eyes, where the left stick doesn't walk, out again, and
 # round to a pull star that was behind the camera. There the stick is the pointer, and A holds on
-CAMERA = play.stage_line("OceanFloaterLandGalaxy") + "".join(f"stage+{line}\n" for line in (
-    "1 stick left 0 1", "2.4 stick left 0 0", "4.7 stick right 0 1", "5.1 stick right 0 0",
-    "5.8 stick left 0 1", "6.4 stick left 0 0", "6.6 tap RSTICK", "7.6 stick right 1 0", "8.6 stick right 0 0", "9.3 stick right 0.35 0.7",
-    "9.55 stick right 0 0", "9.9 press A", "12 state"))
-# As the pointer: chosen in the options. And then with the row "Auto-grab bits", three below, off
-GRAB, POINTER = (CAMERA.replace("stage+4.7", "".join(f"stage+{line}\n" for line in ("2.8 tap BACK", "3 tap R", "3.2 tap LEFT", *more, "4.4 tap B")) + "stage+4.7")
-                 for more in ((), ("3.4 tap DOWN", "3.6 tap DOWN", "3.8 tap DOWN", "4.1 tap LEFT")))
+def right_stick_is(*rows):
+    return play.stage_line("OceanFloaterLandGalaxy") + "".join(f"stage+{line}\n" for line in (
+        "0.6 tap BACK", "0.8 tap R", *rows, "2.2 tap B", "2.6 stick left 0 1", "4 stick left 0 0", "4.7 stick right 0 1", "5.1 stick right 0 0",
+        "5.8 stick left 0 1", "6.4 stick left 0 0", "6.6 tap RSTICK", "7.6 stick right 1 0", "8.6 stick right 0 0", "9.3 stick right 0.35 0.7",
+        "9.55 stick right 0 0", "9.9 press A", "12 state"))
+
+
+CAMERA = right_stick_is("1 tap RIGHT")
+# As the pointer, the default. And then with the row "Auto-grab bits", three below, off
+GRAB, POINTER = right_stick_is(), right_stick_is("1.2 tap DOWN", "1.4 tap DOWN", "1.6 tap DOWN", "1.9 tap LEFT")
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it

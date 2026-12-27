@@ -554,9 +554,11 @@ void textures() {
         k.min_filter = (uint8_t)(mip ? 2 + g.r(4) : g.r(2)), k.min_lod = (uint8_t)(mip ? g.r(16) : 0), k.max_lod = (uint8_t)(mip ? 16 + g.r(24) : 0);
         const int bias = (int)g.r(256) - 128;
         static const uint32_t wrap[3] = {3, 1, 2};
-        const bool odd = k.flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
+        /* but for this one: the converter lets neither side of a padded texture repeat, and the GX layer the side that isn't padded */
+        const bool linear = k.flags & GXB_TEX_LINEAR, padded = k.flags & GXB_TEX_PADDED;
+        const bool odd_s = linear || (padded && k.src_width != k.width), odd_t = linear || (padded && k.src_height != k.height);
         const auto lod = [&](int v) { return (uint32_t)(v > k.dropped * 8 ? v - k.dropped * 8 : 0) * 32; };
-        k.nv_address = (odd ? 3 : wrap[k.wrap_s]) | (odd ? 3 : wrap[k.wrap_t]) << 8 | 3u << 16;
+        k.nv_address = (odd_s ? 3 : wrap[k.wrap_s]) | (odd_t ? 3 : wrap[k.wrap_t]) << 8 | 3u << 16;
         k.nv_filter = ((uint32_t)(bias * 8) & 0x1FFF) | 0x2000 | (k.flags & GXB_TEX_MIPS_MADE ? 4u : k.min_filter + 1u) << 16 | (k.mag_filter + 1u) << 24;
         k.nv_control0 = 1u << 30 | lod(k.min_lod) << 18 | (k.flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(k.max_lod)) << 6;
         GxbTexture* const r = (GxbTexture*)t.mem.take(64);

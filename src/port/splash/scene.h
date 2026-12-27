@@ -17,11 +17,12 @@ namespace gxb::splash {
 constexpr uint32_t kMemory = 440 * 1024;
 constexpr uint32_t kMostWords = 1600;  // of one picture
 constexpr uint32_t kMostBad = 32;
+constexpr float kFallen = 0.45f;
 
 struct Look {
     float seconds;      // since the first picture
     float progress;     // 0 to 1: how much of the disc is there
-    float open;         // 0 to 1: the cube, whole to eight pieces on their orbits
+    float open;         // 0 to 1: the cube, whole, falling in on itself until kFallen, and from there to eight pieces on their orbits
     float dive;         // 0 to 1: into the hole and into the game
     const float* bad;   // damaged pieces of what is being checked, each by its progress: they burn red. At most kMostBad
     uint32_t bad_count;

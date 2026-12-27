@@ -559,8 +559,16 @@ Patched by U04 ([controls-and-ui.md](controls-and-ui.md#the-games-look-u04)); `S
 |---|---|---|
 | `GameSystem` | `draw()` ends with the options. While they are open, no star pointer is drawn, and the picture isn't kept for the screen saver | They are drawn by the game's code, over all it draws |
 | `LayoutManager` | `draw()` leaves out question windows, information windows and speech balloons while the options are open | One that was fading would stand still half way |
-| `PauseMenu` | One more button, with calls beside those of its own two. While it is pressed, its own aren't asked. While the options are open, the menu isn't drawn | The row "Options" |
+| `PauseMenu` | One more button, with calls beside those of its own two. While it is pressed, its own aren't asked. While the options are open, the menu isn't drawn | The row "Port Options" |
+| `TitleSequenceProduct`, `FileSelector` | The layout "Press A and B" draws one more button and asks it first. The file select lends its question window | "Port Options" on the title screen |
 | `StarPiece::tryGotJudge` | A star bit near Mario counts as pointed at (`gxb_star_bit_near`) | The row "Auto-grab bits". Off, nothing changes |
+
+### Mistakes of the decompilation or of the port that showed in play
+
+| file | what | why |
+|---|---|---|
+| `MarioActor` | The second list of transformations, for the messages at the first time, has the numbers of the first one: 1 invincible, 2 fire, 3 ice, 4 bee, 5 spring, 6 boo, 7 flying | It was off, so Bee Mario was told how to throw fireballs, and the fire music started when that message was over |
+| `nw4r::lyt::Window::DrawContent` | A window that mirrors a texture whose sides aren't powers of two is drawn as two halves | The GPU can't mirror such a texture. The Bowser that closes over a lost life was half a Bowser |
 
 ## What clang says
 

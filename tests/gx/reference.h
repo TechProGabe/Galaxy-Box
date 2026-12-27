@@ -212,11 +212,12 @@ inline void check_pass(const Want& w, const tev::Program& prog, const tev::Pass&
         const GxbTexture* k = record_of(x);
         if (!k) fail("a pass uses a texture that isn't there", u);
         static const uint32_t wrap[3] = {3, 1, 2};
-        const bool odd = k->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
+        const bool linear = k->flags & GXB_TEX_LINEAR, padded = k->flags & GXB_TEX_PADDED;
+        const bool odd_s = linear || (padded && k->src_width != k->width), odd_t = linear || (padded && k->src_height != k->height);
         const int min = k->levels == 1 && x.s.min >= 2 ? (x.s.min & 1) + 1 : k->flags & GXB_TEX_MIPS_MADE ? 4 : x.s.min + 1;
         const auto lod = [&](float v) { const int n = (int)(v * 16) - k->dropped * 16; return (uint32_t)(n > 0 ? n : 0) * 16; };
         WANT(0x1B00 + u * 64, k->rt_gpu_address), WANT(0x1B04 + u * 64, k->nv_format);
-        WANT(0x1B08 + u * 64, (odd ? 3 : wrap[x.s.ws]) | (odd ? 3 : wrap[x.s.wt]) << 8 | 3u << 16);
+        WANT(0x1B08 + u * 64, (odd_s ? 3 : wrap[x.s.ws]) | (odd_t ? 3 : wrap[x.s.wt]) << 8 | 3u << 16);
         WANT(0x1B0C + u * 64, 1u << 30 | lod(x.s.lo) << 18 | (k->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(x.s.hi)) << 6);
         WANT(0x1B14 + u * 64, ((uint32_t)((int)(x.s.bias * 32) * 8) & 0x1FFF) | 0x2000 | (uint32_t)min << 16 | (uint32_t)(x.s.mag + 1) << 24);
         /* its place depends on the ring's size, so it isn't in the sum */

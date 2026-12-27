@@ -412,17 +412,19 @@ void resolve_texture(unsigned m) {
     }
     if (r) {
         const uint32_t ws = mode0 & 3, wt = bits(mode0, 2, 2);
-        const bool odd = r->flags & (GXB_TEX_LINEAR | GXB_TEX_PADDED);
+        /* A padded side can't repeat, and in a linear one neither can */
+        const bool odd_s = r->flags & GXB_TEX_LINEAR || (r->flags & GXB_TEX_PADDED && r->src_width != r->width);
+        const bool odd_t = r->flags & GXB_TEX_LINEAR || (r->flags & GXB_TEX_PADDED && r->src_height != r->height);
         static const uint8_t wrap[4] = {3, 1, 2, 3};
         static const uint8_t min_gx[8] = {0, 2, 4, 0, 1, 3, 5, 1};      /* the register's code -> GXTexFilter */
-        if (odd && (ws || wt)) note(N_tex_repeat, ws, wt);
+        if ((odd_s && ws) || (odd_t && wt)) note(N_tex_repeat, ws, wt);
         if (bits(mode0, 19, 2) || bits(mode0, 21, 1)) note(N_tex_clamp, mode0);
         const unsigned f = min_gx[bits(mode0, 5, 3)];
         const unsigned min = r->levels == 1 && f >= 2 ? (f & 1) + 1 : r->flags & GXB_TEX_MIPS_MADE ? 4 : f + 1;
         const auto lod = [&](uint32_t v) { return v > r->dropped * 16u ? (v - r->dropped * 16u) * 16 : 0; };  /* 1/16 -> 1/256 */
         t.offset = r->rt_gpu_address;
         t.format = r->nv_format;
-        t.address = (odd ? 3u | 3u << 8 : wrap[ws] | (uint32_t)wrap[wt] << 8) | 3u << 16;
+        t.address = (uint32_t)wrap[odd_s ? 0 : ws] | (uint32_t)wrap[odd_t ? 0 : wt] << 8 | 3u << 16;
         t.filter = ((uint32_t)((int32_t)(int8_t)bits(mode0, 9, 8) * 8) & 0x1FFF) | 0x2000 | min << 16 | (bits(mode0, 4, 1) + 1) << 24;
         t.control0 = 1u << 30 | lod(mode1 & 0xFF) << 18 | (r->flags & GXB_TEX_MIPS_MADE ? 0xFFFu : lod(bits(mode1, 8, 8))) << 6;
         t.control1 = r->nv_control1;

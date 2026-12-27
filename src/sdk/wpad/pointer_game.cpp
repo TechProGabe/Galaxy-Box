@@ -42,6 +42,7 @@ extern "C" const char _ZTV9StarPiece[], _ZTV14GCaptureTarget[], _ZTV17AstroDomeB
 namespace {
 
 bool keeps_x, keeps_y;
+unsigned steps;
 
 bool is(const LiveActor* actor, const char* table) { return *reinterpret_cast<const char* const*>(actor) == table + 8; }
 
@@ -152,6 +153,7 @@ void gxb_pointer_keeps(bool left_right) { (left_right ? keeps_x : keeps_y) = tru
 bool gxb_pointer_shown(long channel) { return !gxb::pointer_hidden(channel) && !(channel == 0 && gxb::camera_has_stick()); }
 
 void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
+    if (player == 0) ++steps;
     const int now = mode();
     scene->width = MR::getScreenWidth(), scene->height = MR::getScreenHeight();
     scene->magnet = true;
@@ -188,6 +190,8 @@ bool gxb_star_bit_near(const TVec3f& at) {
     const TVec3f from = *MR::getPlayerCenterPos(), way = at - from;
     TVec3f hit;
     if (way.length() >= gxb::camera_feel.bits_near) return false;
+    // Looking for a wall costs, and those behind the planet stay where they are: each is looked at in every eighth step
+    if ((reinterpret_cast<unsigned>(&at) * 2654435761u >> 29) != (steps & 7)) return false;
     return !MR::getFirstPolyOnLineToMap(&hit, nullptr, from, way) || hit.distance(from) + 60.0f >= way.length();  // not through the floor
 }
 

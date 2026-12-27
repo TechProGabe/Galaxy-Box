@@ -305,7 +305,7 @@ much at worst, the TEV registers, the constants, the channels with their colors,
 
 Each is logged once, by name, with its values ([notes.def](../src/sdk/gx/notes.def)): a mesh that blends by alpha and sets a constant one, unless only its first layer matters, indirect stages of a kind the game doesn't have, Z textures other than
 `clearEfb`'s constant one, coplanar offsets, line and point texture offsets, the copy filter, copy gamma,
-repeating a padded or linear texture, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
+repeating a linear texture or the padded side of another, a `TEXnMTXIDX` that isn't the vertex's own matrix. Fog set by a display list is
 worked back from the registers, which hold about 11 bits of it.
 
 `gx_set_census` writes each TEV state as a line for `python3 tests/tev/run.py --states FILE --list`.
