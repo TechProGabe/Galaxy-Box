@@ -361,8 +361,8 @@ void draw_hint() {
     nw4r::ut::Font* const symbols = MR::getPictureFontNW4R();
     if (!box || !box->mpFont || !box->mpMaterial || !symbols) return;
 
-    constexpr Letters kHint = {17.0f, 23.0f}, kSymbol = {25.0f, 25.0f};
-    constexpr f32 kRight = 230.0f, kMiddle = -164.0f, kGap = 5.0f;
+    constexpr Letters kHint = {25.5f, 34.5f}, kSymbol = {37.5f, 37.5f};
+    constexpr f32 kRight = 236.0f, kMiddle = -160.0f, kGap = 7.0f;
     static constexpr char kStart[] = {GXB_PROMPT_CHAR_PLUS, 0};
     const nw4r::lyt::DrawInfo& info = layout->mDrawInfo;
     const f32 narrow = info.IsLocationAdjust() ? info.GetLocationAdjustScale().x : 1.0f;  // on a wide picture, as the game's own words
@@ -390,7 +390,7 @@ void draw_hint() {
             box->mpFont = letters;
         };
         box->mGlbAlpha = static_cast<u8>(200.0f * seen);
-        write(2.0f, -2.0f, 0x000000FFu, true);
+        write(3.0f, -3.0f, 0x000000FFu, true);
         box->mGlbAlpha = static_cast<u8>(255.0f * seen);
         write(0.0f, 0.0f, kWhite, false);
         if (filled) {
