@@ -160,7 +160,7 @@ void rooms() {
     f.add("Other", u"Stays");
     const auto before = f.texts;
     CHECK(f.change(0) == 3 && notes.empty() && f.of("Other") == u"Stays" && f.texts.size() == before.size());
-    CHECK(has(f.of("Common_SurfingTutorial001"), u"First, leave") && has(f.of("CONT_10"), u"Plug one in"));
+    CHECK(has(f.of("Common_SurfingTutorial001"), u"Wait a bit") && has(f.of("CONT_10"), u"Plug one in"));
     // One room is enough for many that get a little longer, whatever their order
     File c;
     c.add("TearDropGalaxy_Penguin016", u"Secoue la " + remote + u" 1");

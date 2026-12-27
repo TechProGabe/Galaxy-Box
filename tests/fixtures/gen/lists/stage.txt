@@ -35,7 +35,6 @@ program
       messages
         > DISC_01 Test text: please insert the disc.
         > DISC_{02,03,04}
-        > CONT_{01,10,10_2}
         # The window that src/sdk/nand/text.cpp writes its own words into.
         > NAND_07
         > NAND_07_{Yes,No}

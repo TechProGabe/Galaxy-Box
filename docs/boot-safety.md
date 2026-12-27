@@ -105,6 +105,7 @@ save goes over an old one. **It never touches the newest copy, so a power cut at
 ```
 E:\UDATA\47580001\
   TitleMeta.xbx              the game's name for the dashboard. XAPI writes it at start; we do if it isn't there
+  TitleImage.xbx             our picture for the game, 128 x 128 DXT1. XAPI writes it at start if it isn't there, from the XBE's section $$XTIMAGE
   42E8D9C1B38C\              the save's folder. The name is XAPI's hash of "Galaxy-Box"
     1\GameData.bin           four copies of 64 KB, each in a folder of its own
     2\GameData.bin

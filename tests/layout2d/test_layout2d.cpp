@@ -733,7 +733,8 @@ void prompts() {
     CHECK(text_of("HellBallZone_SignBoard001", say(3, 3)) == std::make_pair(2u, say(4, 15)));                /* the pad, the left stick */
     CHECK(text_of("HellBallZone_SignBoard001", say(15, 3)) == std::make_pair(1u, say(15, 15)));              /* French and Spanish have one */
     CHECK(text_of("Common_SurfingTutorial003", say(3, 0, 3)) == std::make_pair(2u, say(15, 0, 15)));
-    CHECK(text_of("Common_SurfingTutorial001", say(0, 3)) == std::make_pair(1u, say(0, 5)));
+    CHECK(text_of("Common_SurfingTutorial001", say(0, 3)) == std::make_pair(1u, say(0, 15)));
+    CHECK(text_of("AstroDome_Butler012", say(0, 3)) == std::make_pair(1u, say(0, 5)));
     CHECK(text_of("Layout_BackButtonBack", say(1, 0)) == std::make_pair(1u, say(2, 0)));
     CHECK(text_of("CONT_01", u"NOTHING") == std::make_pair(0u, std::u16string(u"NOTHING")));
     unsigned messages = 0;
