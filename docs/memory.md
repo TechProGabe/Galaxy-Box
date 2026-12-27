@@ -138,7 +138,7 @@ failed: that is logged, the program goes on, the screen says 128 MB, and every `
 Our own contiguous blocks are always below 64 MB, even then.
 
 **The game's memory.** The Wii has two regions. Here both are parts of one contiguous block, or of two if there is no piece that
-big. The sizes are estimates to start with; M02 to M04 set them from measured peaks.
+big. The sizes began as estimates. With the real files every scenario but one fitted into them, and that one does now ("All scenarios" below); nothing had to move.
 
 | region | ledger line | bytes | on the Wii | set in |
 |---|---|---|---|---|
@@ -190,16 +190,31 @@ opens it while the scene is made, and the log says `[load] nobody asked for <fil
 
 From the census of the real disc, files only.
 
-**Open:** some stages need more than both heaps of a scene have together, about 17.2 MB after the start. By their files alone three of the disc's 136 scenarios do, and up to seven, since the count can't tell which of an object's shapes a
-scenario uses. What the game makes of the files comes on top: a tenth to a seventh of their size in the first two real stages. With that it is between 10 and 20 scenarios. The count is somewhat too high: for the first real stage it gives about 2 MB more than was loaded. Such a stage ends with a message that names the stage, the heap, what is
-free in both and the last file. It stays so until the memory is split anew and the files are smaller. 27 scenarios, 34 at most, put some files into `scene.gddr`.
+**All scenarios** were run with the real files and a console's memory, on the made-up console, so **not on a console** (December 2026, pack version 3). 107 of 108 played. In one the largest file fitted nowhere, for two reasons that are
+gone since: pictures that bend others were stored several times and twice as large as they need to be ([Archives](prep-tool.md#archives), pack version 4), and the order of loading had split the room (below). It plays with pack version 4. The least that any scenario left, at its peak:
+
+| | bytes left | of |
+|---|---|---|
+| `scene.files` | 644,672 | 14,680,064 |
+| `scene.gddr` | 943,724 | 5,853,888 |
+| `scene.napa` | 1,595,276 | 6,835,232 |
+| the largest free pieces of these three together | 4,754,712 | 27,369,184 |
+| `stationed.napa`, at the start | 2,651,660 | 7,340,032 |
+| `stationed.gddr`, at the start | 4,003,104 | 10,485,760 |
+| `audio.heap` | 356,500 | 1,966,080 |
+| emitters | 93 | 256 |
+| particles | 1,149 | 3,072 |
+| actors | 1,228 | 2,560 |
+
+Each line is another scenario's, so no scenario is as tight as all of them together. The tightest has the first two lines and the fourth. What the two always loaded heaps have left isn't lost: the scene gets it, which is why its own two are larger here than
+their lines in the ledger. A stage that doesn't fit ends with a message that names the stage, the heap, what is free in both and the last file.
 
 **Two heaps for a scene's files.** `scene.files` outlives the scene when the same stage starts again; `scene.gddr` doesn't. The Wii chose when a file was asked for, by how full `scene.files` was then. But the memory is taken when the file's turn
 comes, so with a full stage a file could be sent to a heap without room for it. Now the choice is made when the memory is taken, by size:
 
-1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there, and no other heap helps this one out. The Wii's game kept 3%.
+1. `scene.files`, if a ninth of it stays free afterwards. The game makes objects from these files there, and no other heap helps this one out. The Wii's game kept 3%. A ninth is 1,631,118 bytes, and the tightest scenario had 644,672 left in the end, so it is needed.
 2. Else `scene.gddr`, if a ninth of that stays free. The log says so: `[load] <file> goes to scene.gddr`.
-3. Else `scene.files`, if 12 KB stay free for each file in it. In five real stages the game made 7,553 to 10,420 bytes of objects a file on average (December 2026, files counted by the census).
+3. Else `scene.files`, if 12 KB stay free for each file in it, or a ninth if that is less. In five real stages the game made 7,553 to 10,420 bytes of objects a file on average (December 2026, files counted by the census).
 4. Else `scene.gddr`, then `scene.files`, if it fits at all.
 5. Else `scene.napa`, if it fits.
 6. Else the game stops, with the file's name, its size and what is free in all three.
@@ -230,8 +245,8 @@ So for a stage these two are one room, in two pieces. The console test `beside` 
 
 **What the game needs with the real files** is measured by `tools/owner/measure.py` ([testing.md](testing.md#the-games-memory-with-the-real-files)): each heap's peak in each
 stage, files and objects apart, on the made-up console, so **not measured on a console**. The heaps are filled by the game's own code in the real program, so sizes hold there
-too; what depends on speed, such as how many particles live at once, may not. Seen so far, December 2026: the title and the file select play with a console's memory, and
-`audio.heap` reaches 1,585,420 of 1,966,080 bytes. The stages' totals come here when all of them have been run.
+too; what depends on speed, such as how many particles live at once, may not. The totals of all
+scenarios are in the table "All scenarios" above.
 
 **DirectSound's own memory** lies outside the arenas, on the line `audio.hw`: 456 KiB. **Measured on the owner's console, December 2026: 448 KB**, in 19 contiguous pieces of 344 KB and
 264 objects of 102 KB. The line had 384, counted from RXDK's source; the 72 more came from the samples, `audio.aram`.
