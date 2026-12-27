@@ -16,6 +16,7 @@ converter that made it, path, and what it is. `--disc` also writes `disc.rvz`, t
 |---|---|
 | `tiny` | One of everything the converters know. About 300 KB. |
 | `stage` | What the game loads for the strap screen, its stationed files, the title screen and file select, two galaxies with one planet each: `EggStarGalaxy`, and `HeavensDoorGalaxy` with a crowd of enemies and things, and an observatory with everything that stands there. About 5 MB. No sound files: the game starts silent. |
+| `dome` | `stage` with one of the observatory's domes and the galaxies in it, for a player who has the first grand star (`DOME` in `src/lib.rs`). In `stage` nobody can have it, and there the game asks two questions when a galaxy is left. |
 | `loud` | `stage` with the sound files of `tiny`, for the start with sound. |
 
 The files are written as the Wii has them, put on a disc image (RVZ without compression, which needs no key), and then
@@ -24,7 +25,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 
 ## The lists
 
-`lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt` and `lists/observatory.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
+`lists/tiny.txt`, `lists/stage.txt`, `lists/planet.txt`, `lists/observatory.txt` and `lists/dome.txt` say what is on the disc, `lists/sound.txt` the sound files of `tiny` and `loud`. Indented lines belong to the line above them.
 
 - `archives <folder> <name>... [also=<folder>,...]`: one archive for each name, all with the contents below, and the same in the folders after `also=`. `$` stands for the name.
 - `disc`: files that aren't in an archive. `program`: the three files inside `main.dol`.

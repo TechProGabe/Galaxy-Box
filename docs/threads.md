@@ -96,6 +96,11 @@ For the vertical blank that means:
   called small functions again each time. Ours reads such a value once: `MainLoopFramework::exchangeXfb_triple()` waited so for the shown buffer to change,
   and the game stood still for good when a picture followed another within one blank, as after the settings were written. It calls `VIWaitForRetrace()`
   now, and `tools/checks/run.py forever` finds loops of this kind in the finished program.
+- **A loop that waits for another thread** must sleep in it too, which that check can't see. The game has two, in the thread that makes a scene:
+  `MR::waitEndChangeArchivePlayer()`, for Luigi's files in place of Mario's, and `GameScene::init()`, for the stage's sounds. On the Wii they are interrupted
+  whenever the main thread has something to do. Here the interrupted thread goes on beside the main one, with the same kernel priority once it was
+  let go on, and takes its time. On the made-up console the main thread never got any while it held the lock, and no stage started with Luigi.
+  What it costs on a console nobody has measured. Both call `VIWaitForRetrace()` now. Checked by the step `way` of `tests/console/run.py`.
 
 ## Time
 
