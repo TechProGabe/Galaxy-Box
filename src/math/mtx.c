@@ -17,39 +17,43 @@ void PSMTXCopy(const Mtx src, Mtx dst) {
     memcpy(dst, src, sizeof(Mtx));
 }
 
-/* row = one row of a * b */
-static inline void concat_row(const float a[4], const Mtx b, float row[4]) {
-    const float a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
-    row[0] = (b[0][0] * a0 + b[1][0] * a1) + b[2][0] * a2;
-    row[1] = (b[0][1] * a0 + b[1][1] * a1) + b[2][1] * a2;
-    row[2] = (b[0][2] * a0 + b[1][2] * a1) + b[2][2] * a2;
-    row[3] = ((b[0][3] * a0 + b[1][3] * a1) + b[2][3] * a2) + a3;
+/* Four floats, wherever they are in memory */
+typedef float Four __attribute__((vector_size(16)));
+typedef float FourAnywhere __attribute__((vector_size(16), aligned(4), may_alias));
+
+static inline Four four(float f) {
+    return (Four){f, f, f, f};
+}
+
+/* One row of a * b. Written in fours, since the compiler packs the plain sums so badly that half of the function moves things to the stack and
+ * back. Only the last of the four has a[3] added: the others get a -0, which leaves every number as it is, a -0 too. */
+static inline Four concat_row(const float a[4], Four b0, Four b1, Four b2) {
+    const Four sum = (b0 * four(a[0]) + b1 * four(a[1])) + b2 * four(a[2]);
+    return sum + (Four){-0.0f, -0.0f, -0.0f, a[3]};
+}
+
+static inline Four row_of(const Mtx m, int i) {
+    return *(const FourAnywhere*)m[i];
 }
 
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab) {
-    Mtx t;
-    concat_row(a[0], b, t[0]);
-    concat_row(a[1], b, t[1]);
-    concat_row(a[2], b, t[2]);
-    memcpy(ab, t, sizeof(Mtx));
+    const Four b0 = row_of(b, 0), b1 = row_of(b, 1), b2 = row_of(b, 2);
+    const Four r0 = concat_row(a[0], b0, b1, b2), r1 = concat_row(a[1], b0, b1, b2), r2 = concat_row(a[2], b0, b1, b2);
+    *(FourAnywhere*)ab[0] = r0;
+    *(FourAnywhere*)ab[1] = r1;
+    *(FourAnywhere*)ab[2] = r2;
 }
 
 void gxb_mtx_concat_array(const Mtx a, const Mtx* b, Mtx* ab, gxb_math_u32 count) {
-/* The vectorized loops take 2 KB more and copy through the stack; O06 writes better ones. */
-#pragma clang loop vectorize(disable)
     for (gxb_math_u32 i = 0; i < count; i++) {
         PSMTXConcat(a, b[i], ab[i]);
     }
 }
 
 void gxb_mtx_concat_madd(Mtx sum, const Mtx a, const Mtx b, float weight) {
+    const Four b0 = row_of(b, 0), b1 = row_of(b, 1), b2 = row_of(b, 2), w = four(weight);
     for (int i = 0; i < 3; i++) {
-        float row[4];
-        concat_row(a[i], b, row);
-        sum[i][0] += row[0] * weight;
-        sum[i][1] += row[1] * weight;
-        sum[i][2] += row[2] * weight;
-        sum[i][3] += row[3] * weight;
+        *(FourAnywhere*)sum[i] = row_of((const float(*)[4])sum, i) + concat_row(a[i], b0, b1, b2) * w;
     }
 }
 

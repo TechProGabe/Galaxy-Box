@@ -18,6 +18,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "costs.h"
+
 using u8 = uint8_t;
 using u16 = uint16_t;
 using u32 = uint32_t;
@@ -91,6 +93,7 @@ struct Cache {
 
 struct Cpu {
     static inline Cache* cache = nullptr;  // null: nobody asks
+    static inline Costs* costs = nullptr;  // the same
     u8* memory = nullptr;  // address 0 of the console's 4 GB
     Io* io = nullptr;
     u32 r[8] = {};
@@ -116,6 +119,7 @@ struct Cpu {
             }
         }
         memcpy(&v, memory + at, sizeof v);
+        if (__builtin_expect(costs != nullptr, 0)) costs->touched(at, sizeof v, false);
         return v;
     }
     template <class T> void store(u32 at, T v) {
@@ -128,6 +132,7 @@ struct Cpu {
         }
         memcpy(memory + at, &v, sizeof v);
         if (cache && at >= Cache::kFrom) cache->wrote(at, sizeof v, ip);
+        if (__builtin_expect(costs != nullptr, 0) && !(cache && at >= Cache::kFrom && at - Cache::kFrom < cache->combined.size() * Cache::kPage && cache->combined[(at - Cache::kFrom) / Cache::kPage])) costs->touched(at, sizeof v, false);
     }
 
     void push(u32 v) { store<u32>(r[ESP] -= 4, v); }

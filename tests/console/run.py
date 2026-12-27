@@ -895,8 +895,8 @@ def scene_heaps(s):
 
 @step("sampled", developer=True)
 def sampled_stage(s):
-    """The profiler in the stage."""
-    sampled, difference = s.state("prof=0 60", "cpu=24")
+    """The profiler in the stage, and the counts of play.py --costs."""
+    sampled, difference = s.state("prof=0 60", "cpu=24", "costs=0.5")
     profile = prof.Profile(sampled.profile)
     symbols = sym.Map((s.suite.options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
     names = {prof.function_of(symbols, sample)[0] for sample in profile.samples if sample[1] == prof.GAME}
@@ -913,6 +913,11 @@ def sampled_stage(s):
     s.say(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
     if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
         s.fail("that is more than such jumps can take, or something else is behind the last function")
+    pictures, steps = sampled.counted or (0, 0)
+    counted = {symbols.find(at)[1] for at, *_ in sampled.costs if symbols.find(at)}
+    s.say(f"  in the last {pictures} pictures {sum(cost[1] for cost in sampled.costs):,} instructions of {len(counted)} functions")
+    if not 10 <= pictures <= steps or len(counted) < 500 or "PSMTXConcat" not in counted or max(sampled.under.values(), default=0) < 0.5:
+        s.fail("--costs counts too little")
 
 
 @step("visits", developer=True)
