@@ -53,6 +53,7 @@
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
 //   details BYTES, and the bytes: its state.txt
+//   counters FROM TO, and the bytes: of a training build, what it counted (tools/pgo.py)
 //   end SECONDS PICTURES | failed WORDS
 #include <algorithm>
 #include <chrono>
@@ -540,6 +541,11 @@ int main(int argc, char** argv) {
         }
         printf("%s %zu\n", name, bytes.size());
         fwrite(bytes.data(), 1, bytes.size(), stdout);
+    }
+    if (has_symbol(argv[1], "_gxb_pgo_first")) {  // a training build: from behind its first mark up to the last one
+        const u32 from = k.symbol("gxb_pgo_first") + 8, to = k.symbol("gxb_pgo_last");
+        printf("counters %u %u\n", from, to);
+        for (u32 at = from; at < to; ++at) putchar(k.load<u8>(at));
     }
     for (const auto& t : k.threads) {
         if (t->stack_high - t->stack_low > 64) printf("stack %u %u %s\n", k.stack_used(*t), t->stack_high - t->stack_low, printable(t->name).c_str());

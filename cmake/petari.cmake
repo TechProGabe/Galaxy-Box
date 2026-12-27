@@ -53,7 +53,14 @@ target_compile_options(gxb_game_flags INTERFACE
 # --- objects ---------------------------------------------------------------------------------------
 # One library, in link order: a file's place decides when its constructors run.
 add_library(gxb_game OBJECT cmake/ctors_first.cpp ${GXB_GAME_SOURCES} cmake/ctors_last.cpp)
-target_compile_options(gxb_game PRIVATE ${GXB_LTO})
+target_compile_options(gxb_game PRIVATE ${GXB_LTO} ${GXB_PROFILE})
+# With counters, the linker takes the first of two weak functions that has some, and Overwrite.cpp's have to win (tools/check_link.py). So the
+# files with the ones they replace get none. Nor do the marks, between which there may only be game code
+if(GXB_TRAIN)
+  set(uncounted JParticle/JPABaseShape JAudio2/JASBank JAudio2/JASBNKParser JAudio2/JASTrack JAudio2/JASWaveArcLoader)
+  list(TRANSFORM uncounted REPLACE "(.+)" "${GXB_PETARI}/src/JSystem/\\1.cpp")
+  set_property(SOURCE cmake/ctors_first.cpp cmake/ctors_last.cpp ${uncounted} APPEND PROPERTY COMPILE_OPTIONS -fno-profile-generate)
+endif()
 # A local variable of up to 16 bytes (a vector, not an array) that the game reads before it has a value is 0, and not what an interrupt left
 # on the stack. docs/nonmatching.md, "Vectors without a value"
 target_compile_options(gxb_game PRIVATE -ftrivial-auto-var-init=zero -ftrivial-auto-var-init-max-size=16)
@@ -65,7 +72,7 @@ target_compile_definitions(gxb_game PRIVATE snprintf=gxb_snprintf sprintf=gxb_sp
 set(GXB_SDK_SOURCES ${GXB_GAME_SIDE})
 list(REMOVE_ITEM GXB_SDK_SOURCES src/sdk/stubs.cpp)
 add_library(gxb_sdk OBJECT ${GXB_SDK_SOURCES})
-target_compile_options(gxb_sdk PRIVATE ${GXB_LTO})
+target_compile_options(gxb_sdk PRIVATE ${GXB_LTO} ${GXB_PROFILE})
 add_library(gxb_stubs OBJECT src/sdk/stubs.cpp)
 set_source_files_properties(src/port/layout_asserts.cpp PROPERTIES COMPILE_OPTIONS "-O2;-DGXB_GAME_BUILD")
 

@@ -4,6 +4,7 @@
     python3 tools/build.py            release, with ThinLTO (on Windows: py tools/build.py)
     python3 tools/build.py --debug    less optimization, no LTO, quicker to rebuild
     python3 tools/build.py --clean    throw away earlier results first
+    python3 tools/build.py --train    counts what runs, for the profile (docs/performance.md, "PGO"). Only for tools/play.py
     python3 tools/build.py --crash-test    can crash on purpose, for docs/first-boot.md. Never release it
 
 Makes build-xbox/default.xbe, default.map and default.exe. Only changed files are rebuilt; each kind has its own
@@ -31,7 +32,7 @@ def run(command):
         sys.exit(f"build failed: {Path(command[0]).stem} returned {result.returncode}")
 
 
-def build(kind, clean=False, jobs=None, verbose=False, crash_test=False, music=False):
+def build(kind, clean=False, jobs=None, verbose=False, crash_test=False, music=False, train=False):
     stale = ledger.check_budgets(REPO, ledger.load(REPO / "port" / "ledger.toml"))
     if stale:
         sys.exit(f"build failed: {stale[0]}")
@@ -43,9 +44,11 @@ def build(kind, clean=False, jobs=None, verbose=False, crash_test=False, music=F
     song = setup.install_music(pins) if music else None  # before the long part, in case it can't be had
     exe = ".exe" if os.name == "nt" else ""
     cmake = tools["cmake"] / "bin" / f"cmake{exe}"
-    folder = OUT / (kind.lower() + ("-crash-test" if crash_test else ""))
+    folder = OUT / (kind.lower() + ("-crash-test" if crash_test else "") + ("-train" if train else ""))
     if crash_test:  # CMake takes this in when it makes the folder, and this folder is for nothing else
         os.environ["CXXFLAGS"] = "-DGXB_CRASH_TEST=1"
+
+    os.environ["GXB_TRAIN"] = "1" if train else ""  # read from the environment on every run
 
     # First, so a failed build can't leave an old XBE that looks new.
     for name in RESULTS:
@@ -90,11 +93,12 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", help="less optimization, no LTO")
     parser.add_argument("--clean", action="store_true", help="rebuild everything")
     parser.add_argument("--crash-test", action="store_true", help="buttons that crash on purpose; never release it")
+    parser.add_argument("--train", action="store_true", help="count what runs, for the profile")
     parser.add_argument("--music", action="store_true", help="with the loading screen's music beside it: for a build to play")
     parser.add_argument("-j", "--jobs", type=int, help="how many compilers at once")
     parser.add_argument("-v", "--verbose", action="store_true", help="show every command")
     args = parser.parse_args()
     try:
-        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose, args.crash_test, args.music)
+        build("Debug" if args.debug else "Release", args.clean, args.jobs, args.verbose, args.crash_test, args.music, args.train)
     except (setup.SetupError, OSError) as error:
         sys.exit(f"build failed: {error}")

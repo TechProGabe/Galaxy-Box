@@ -11,7 +11,7 @@
 
 Writes DIR/00030.png and so on, DIR/sound.wav if there was sound, DIR/boot.log (what the console's log would have) and
 DIR/pictures.txt (a line for each picture). A developer build also gives state.bin, for tools/statehash.py,
-and with --prof prof.bin, for tools/prof.py.
+and with --prof prof.bin, for tools/prof.py. A training build gives pgo.bin, for tools/pgo.py.
 DIR can't be inside this repository: with your own pack, these are pictures of the game, and they don't belong here.
 
 It needs clang++ and a program that starts the game: GXB_START_GAME=1 python3 tools/build.py. For --stage it has to be a
@@ -87,6 +87,7 @@ class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
         self.states, self.details, self.profile = b"", b"", b""  # of a developer build: tools/statehash.py, tools/prof.py
+        self.counters = 0, 0, b""  # of a training build: from, to and the bytes, for tools/pgo.py
         self.methods, self.end, self.failed, self.compare = 0, 0.0, "", ""
         self.broken = 0  # the player itself ended, or somebody ended it: its exit code
         self.tables, self.wrote = 0, []  # tables of numbers in memory at most, and those that the game wrote to, with the option heaps=
@@ -157,6 +158,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.details = take(int(rest))
                 elif kind == "profile":
                     result.profile = take(int(rest))
+                elif kind == "counters":
+                    start, end = map(int, rest.split())
+                    result.counters = start, end, take(end - start)
                 elif kind == "stack":
                     used, size, name = rest.split(" ", 2)
                     result.stacks.append((name, int(used), int(size)))
@@ -233,6 +237,13 @@ def wav(path, rate, samples):
         file.writeframes(samples)
 
 
+def counters(result):
+    """The file of counters as tools/pgo.py wants it, or nothing."""
+    start, end, data = result.counters
+    build = next((line for line in result.log if "build " in line and ", marks " in line), "")
+    return f"GXBPGO1 {build}, counters {start:08x}-{end:08x}".encode().ljust(256, b"\0") + data if data and build else b""
+
+
 def outside(path):
     path = path.resolve()
     if path == ROOT or ROOT in path.parents:
@@ -280,7 +291,8 @@ def main():
         took = time.monotonic() - started
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
-    for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile)):
+    for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile),
+                       ("pgo.bin", counters(result))):
         (out / name).unlink(missing_ok=True)
         if data:
             (out / name).write_bytes(data)
