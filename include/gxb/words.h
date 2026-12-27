@@ -25,6 +25,9 @@ enum { GXB_WORDS_ENGLISH, GXB_WORDS_FRENCH, GXB_WORDS_SPANISH };
 /* How many now say something else. Nothing is allocated. What isn't as expected, or has no room, stays the game's, with a line in the log. */
 unsigned gxb_words(const GxbMessages* messages, int language);
 
+/* The names of the messages that nothing should ask for, 0 after the last. Their room is lent out, and they have no text any more. */
+const char* gxb_words_lent(unsigned i);
+
 #ifdef __cplusplus
 }
 #endif

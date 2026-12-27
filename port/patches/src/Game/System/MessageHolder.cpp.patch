@@ -11,7 +11,17 @@ diff --git a/src/Game/System/MessageHolder.cpp b/src/Game/System/MessageHolder.c
  
  #define SYSTEMMESSAGE_ARC "/Memory/SystemMessage.arc"
  #define MESSAGE_ARC "/MessageData/Message.arc"
-@@ -134,6 +137,10 @@ MessageData::MessageData(const char* pArchiveName)
+@@ -51,6 +54,9 @@ bool MessageData::getMessage(TalkMessageInfo* pMessageInfo, u16, u16 infoToolInd
+     pMessageInfo->_A = *(pInfoTool + 0xa);
+     pMessageInfo->_B = *(pInfoTool + 0xb);
+     pMessageInfo->mBalloonType = *(pInfoTool + 9);
++#ifdef GXB_PORT  // U08
++    gxbWordsAsked(this, infoToolIndex, pMessageInfo->_0);
++#endif
+ 
+     return true;
+ }
+@@ -134,6 +140,10 @@ MessageData::MessageData(const char* pArchiveName)
      }
  
      mFLI1Block = (MessageFLI1Block*)::getBlock('FLI1', msgData);

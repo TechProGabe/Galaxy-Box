@@ -6,7 +6,7 @@
   python3 tests/words/run.py --pack FOLDER --out FOLDER [--said]     for whoever has a pack: what the lines do to the real messages
 
 The second writes ours.txt there: for each message that changes, its shape and the width of its lines before and after, as in tools/owner/words.py.
-"TOO WIDE" is a line of ours that is longer than any the game has in that message, and also longer than 440, which its talks reach.
+"TOO WIDE" is a line of ours that is longer than any the game has in that message, and also longer than 455, which its talks reach.
 --said adds the words themselves. That file is partly FROM YOUR DISC: for looking and telling, never for the repository.
 """
 import argparse
@@ -21,7 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LANGUAGES = {"english": 0, "french": 1, "spanish": 2}
-PICTURE, WIDE = 34, 440
+PICTURE, WIDE = 34, 455
 
 
 def build(folder):

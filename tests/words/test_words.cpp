@@ -166,8 +166,17 @@ void rooms() {
     c.add("TearDropGalaxy_Penguin016", u"Secoue la " + remote + u" 1");
     c.add("TearDropGalaxy_Penguin019", u"Secoue la " + remote + u" 333");
     c.add("SoramameZone_SignBoard000", u"Secoue la " + remote + u" 22");
-    c.add("RFL_01", std::u16string(18, u'r'));
+    c.add("RFL_01", std::u16string(19, u'r'));
     CHECK(c.change(1) == 3 && notes.empty() && c.of("SoramameZone_SignBoard000") == u"Appuie sur " + remote + u" 22");
+    // Whoever asks for a lent one gets nothing, and the two lent ones here are one room
+    File d;
+    d.add("WC24_01", std::u16string(40, u'w'));
+    d.add("WC24_02", std::u16string(40, u'w'));
+    d.add("CONT_10", remote);
+    CHECK(d.change(0) == 1 && d.of("WC24_01").empty() && d.of("WC24_02").empty() && has(d.of("CONT_10"), u"Plug one in"));
+    unsigned names = 0;
+    while (gxb_words_lent(names)) ++names;
+    CHECK(names == 28);
     // No room at all
     File g;
     g.add("CONT_10", remote);

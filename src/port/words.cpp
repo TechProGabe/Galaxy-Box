@@ -236,7 +236,13 @@ public:
     explicit Words(const GxbMessages& messages) : m_(messages) {
         for (const char* name : kNeverShown) {
             uint32_t* const place = place_of(name);
-            if (place && !shared(place)) leave(text_at(place), length_of(text_at(place)) + 1);
+            if (!place || shared(place)) continue;
+            uint16_t* const text = text_at(place);
+            const unsigned units = length_of(text) + 1;
+            // Whoever asks for a lent one all the same gets the first unit of the first of them, a 0: no text, not a line of somebody else's
+            if (!nothing_) nothing_ = text, *nothing_ = 0, leave(text + 1, units - 1);
+            else leave(text, units);
+            *place = offset(nothing_);
         }
     }
     uint32_t* place_of(const char* name) const {
@@ -258,7 +264,7 @@ public:
             to = best->at;
             best->at += units, best->units -= units;
             if (alone) leave(old, there);
-            *place = static_cast<uint32_t>(reinterpret_cast<uint8_t*>(to) - m_.texts);
+            *place = offset(to);
         } else {
             leave(old + units, there - units);
         }
@@ -268,6 +274,7 @@ public:
     }
 
 private:
+    uint32_t offset(const uint16_t* text) const { return static_cast<uint32_t>(reinterpret_cast<const uint8_t*>(text) - m_.texts); }
     bool shared(const uint32_t* place) const {  // also if another one begins in the middle of it
         const unsigned bytes = 2 * (length_of(text_at(place)) + 1);
         for (unsigned i = 0; i < m_.count; ++i) {
@@ -291,9 +298,12 @@ private:
 
     const GxbMessages& m_;
     Room rooms_[64] = {};
+    uint16_t* nothing_ = nullptr;
 };
 
 }  // namespace
+
+extern "C" const char* gxb_words_lent(unsigned i) { return i < count_of(kNeverShown) ? kNeverShown[i] : nullptr; }
 
 extern "C" unsigned gxb_words(const GxbMessages* messages, int language) {
     if (language < 0 || static_cast<unsigned>(language) >= count_of(kLanguages)) return 0;

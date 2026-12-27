@@ -287,6 +287,9 @@ class Step:
             raise RuntimeError("the game stopped: " + "\n".join(result.failed.splitlines()[:30]))
         for words, times in result.notes.items():
             self.fail(f"{words} ({times} times)")
+        for line in result.log:
+            if "is lent out" in line:  # src/port/words.cpp took its room, because nothing should ever show it. Said in a developer build
+                self.fail(line)
         return result, images, time.monotonic() - started
 
     def start(self):

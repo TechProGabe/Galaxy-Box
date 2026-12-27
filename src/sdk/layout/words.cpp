@@ -22,4 +22,12 @@ void gxbWordsMessages(const MessageData* messages) {
     const unsigned changed = gxb_words(&of, language == SC_LANG_FRENCH ? GXB_WORDS_FRENCH : language == SC_LANG_SPANISH ? GXB_WORDS_SPANISH : GXB_WORDS_ENGLISH);
     if (changed) gxb_log("words: %u messages speak of the pad", changed);
 }
+
+void gxbWordsAsked([[maybe_unused]] const MessageData* messages, [[maybe_unused]] int number, [[maybe_unused]] const void* text) {
+#if GXB_DEVELOPER
+    if (*static_cast<const u16*>(text)) return;
+    for (unsigned i = 0; const char* const name = gxb_words_lent(i); ++i)
+        if (messages->findMessageIndex(name) == number) gxb_log("words: %s was asked for and is lent out", name);
+#endif
+}
 #endif

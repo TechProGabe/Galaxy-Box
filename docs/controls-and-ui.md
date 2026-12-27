@@ -245,7 +245,8 @@ once after each load; `src/sdk/layout/words.cpp` hands it the messages. The pack
 - **French and Spanish are in, but NO NATIVE SPEAKER HAS READ THEM.** The disc's other languages can't be chosen on an American disc and have only
   the program's error messages.
 
-**What can't come up,** and so keeps the game's words:
+**What can't come up,** and so has no line of ours. The room of most of them is lent out, and they have no text any more. If one is asked for all the same, a
+developer build logs `words: NAME was asked for and is lent out`, and the console tests fail:
 
 | message | why |
 |---|---|

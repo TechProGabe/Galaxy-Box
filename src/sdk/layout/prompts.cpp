@@ -5,7 +5,6 @@
 #ifndef GXB_HOST
 #include "gxb/prompts_game.h"
 
-#include "Game/NPC/TalkMessageInfo.hpp"
 #include "Game/System/MessageHolder.hpp"
 #include "gxb/log.h"
 #include "gxb/prompts.h"
@@ -40,8 +39,10 @@ void gxbPromptsPicture(const char* file, void* data) {
 void gxbPromptsMessages(const MessageData* messages) {
     unsigned changed = 0;
     for (unsigned i = 0; const char* const name = gxb_prompts_message(i); ++i) {
-        TalkMessageInfo info;
-        if (messages->getMessageDirect(&info, name)) changed += gxb_prompts_text(i, reinterpret_cast<uint16_t*>(info._0));
+        const int number = messages->findMessageIndex(name);  // not getMessageDirect(), which would count as asking (gxbWordsAsked())
+        if (number < 0 || number >= messages->mInfoBlock->mItemCount) continue;
+        changed += gxb_prompts_text(i, reinterpret_cast<uint16_t*>(reinterpret_cast<u8*>(messages->mDataBlock + 1) +
+                                                                   *reinterpret_cast<const u32*>(messages->getMessageInfoTool(number))));
     }
     if (changed) gxb_log("prompts: %u pictures in the messages became others", changed);
 }
