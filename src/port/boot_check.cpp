@@ -63,7 +63,8 @@ int show_progress(unsigned done, unsigned all) {
     if (now >= next_picture) {
         next_picture = now + 500000000u;
         unsigned seconds = static_cast<unsigned>((now - started) / 1000000000u);
-        unsigned left = seconds >= 3 ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
+        // Opening the sound takes 3 seconds on a console, so time can pass before anything is done
+        unsigned left = seconds >= 3 && done ? static_cast<unsigned>(static_cast<uint64_t>(all - done) * seconds / done) : 0;
         progress_text(left, text, sizeof text);
         if (!screen->quick) screen->show(text, progress, nullptr);
     }
