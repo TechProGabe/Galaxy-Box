@@ -145,7 +145,7 @@ class Text:
                 size, group, number = struct.unpack_from("<BBH", data, at + 2)
                 size = max(size, 6)
                 carried = data[at + 6:at + size]
-                page = group == 1 and number == 2
+                page = group == 1 and number == 1
                 close("|" if page else f"{{{group}.{number}{':' + carried.hex() if carried else ''}}}")
                 self.said += " || " if page else f"[{group}.{number}]"
                 if page:

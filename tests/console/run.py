@@ -465,10 +465,14 @@ def the_start(s):
         s.compare(name, images[looked[name]])
     # Xbox controls in the game's prompts (U07): the font has 10 of them, the title's archive two pictures with names made up for this
     ours = [line for line in result.log if "prompts: " in line]
-    for words, times in (("10 characters of the picture font are ours", 1), ("3 pictures in the messages became others", 1), ("a layout's picture is ours", 2)):
+    for words, times in (("10 characters of the picture font are ours", 1), ("1 pictures in the messages became others", 1), ("a layout's picture is ours", 2)):
         if s.suite.developer or "layout" not in words:
             if sum(words in line for line in ours) != times:
                 s.fail(f"not {times} x \"{words}\" in the log: {ours}")
+    # And our own lines in its messages (U08)
+    ours = [line for line in result.log if "words: " in line]
+    if len(ours) != 1 or "3 messages speak of the pad" not in ours[0]:
+        s.fail(f"not one line with 3 changed messages: {ours}")
     width, height, data = images[count]
     if any(data[:width * 3 * 12]) or any(data[width * 3 * (height - 12):]):
         s.fail("the strips above and below the picture aren't black")

@@ -75,7 +75,7 @@ class MadeUp:
 GAME = {
     "Hint": ("Shake the Wii Remote\nto {3.3} jump", "Secouez la t\u00e9l\u00e9commande Wii", "Sacude el mando de Wii"),
     "Door": ("The door is shut.", "La porte est ferm\u00e9e.", "La puerta est\u00e1 cerrada."),
-    "Colors": ("Press the {255.0:0100}+{255.0:0000} Button.{1.2}Twi{255.0:0200}st it!", "Appuyez sur le bouton +.", "Pulsa el bot\u00f3n +."),
+    "Colors": ("Press the {255.0:0100}+{255.0:0000} Button.{1.1}Twi{255.0:0200}st it!", "Appuyez sur le bouton +.", "Pulsa el bot\u00f3n +."),
     "Vane": ("The vane turns.", "La girouette bouge.", "La veleta gira."),
     "Missed": ("Tilt it\nto the left", "\u00c0 gauche", "Incl\u00ednalo"),
 }
@@ -115,7 +115,7 @@ class Words(unittest.TestCase):
         return words.names_in(words.Text(utf16(text), 0), language)
 
     def test_shape(self):
-        text = words.Text(utf16("Hello {3.3} you{255.0:0100}\nred{1.2}page") + utf16("next"), 0)
+        text = words.Text(utf16("Hello {3.3} you{255.0:0100}\nred{1.1}page") + utf16("next"), 0)
         self.assertEqual(text.shape, "6{3.3}4{255.0:0100}/3|4")
         self.assertEqual((text.lines, text.pictures), (["Hello \ufffc you", "red", "page"], [3]))
         self.assertEqual(text.said, "Hello [3.3] you[255.0] / red || page")
