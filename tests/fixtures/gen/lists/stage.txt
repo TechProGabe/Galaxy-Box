@@ -253,6 +253,29 @@ archives ObjectData DemoSheet
   table DemoTestSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
   table DemoTestAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
   table DemoTestWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
+  # Those in lists/scenes.txt: SkipScene puts coins out in its middle and holds Mario; in SkipTalk somebody talks, and it goes on after that
+  table DemoSkipSceneTime.bcsv PartName:s TotalStep:i SuspendFlag:i
+    | Before 60 0
+    | sjis:8352834383938f6f8cbb 60 0
+    | After 60 0
+  table DemoSkipScenePlayer.bcsv PartName:s PosName:s BckName:s
+    | Before - Wait
+  table DemoSkipSceneAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
+    | sjis:8352834383938f6f8cbb CoinGroup -1 2 - -
+  table DemoSkipTalkTime.bcsv PartName:s TotalStep:i SuspendFlag:i
+    | sjis:90d482a28358835e815b5b8a4a8e6e5d 60 0
+    | Talk 10 0
+    | After 60 0
+  table DemoSkipTalkPlayer.bcsv PartName:s PosName:s BckName:s
+    | sjis:90d482a28358835e815b5b8a4a8e6e5d - Wait
+  table DemoSkipTalkAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
+    | Talk Tico -1 8 - -
+  table DemoSkipSceneCamera.bcsv PartName:s CameraTargetName:s CameraTargetCastID:i AnimCameraName:s AnimCameraStartFrame:i AnimCameraEndFrame:i IsContinuous:i
+  table DemoSkipTalkCamera.bcsv PartName:s CameraTargetName:s CameraTargetCastID:i AnimCameraName:s AnimCameraStartFrame:i AnimCameraEndFrame:i IsContinuous:i
+  table DemoSkipSceneSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
+  table DemoSkipTalkSound.bcsv PartName:s Bgm:s SystemSe:s ReturnBgm:i BgmWipeoutFrame:i
+  table DemoSkipSceneWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
+  table DemoSkipTalkWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
 # The rest: only a model with the archive's name.
 archives ObjectData MarineSnow KinokoOneUp KinokoLifeUp PowerUpLife Kinoko SearchLightCone ShadowVolume{Cylinder,Sphere,Oval} WaterColumn YellowChip RailPoint ScenarioSelectSky MarioHair VROrbit SuperSpinDriverShadow KinopioGoods{Pickel,MailBag,Light,Rucksack} SignBoard DemoAstroReturn TicoFatGoodsStarPiece AstroMapBoard MiniSurprisedGalaxy AstroStarPlate{Observatory,Well,BedRoom,Machine,Kitchen,Tower} AstroCore TicoCometGoodsStar Sun AstroDomeDemoCamera AstroDomeDemoAstroGalaxy MiniatureGalaxy{Shadow,Unknown}
   model $
@@ -602,12 +625,21 @@ archives ParticleData Effect
 archives StageData ObjNameTable
   table ObjNameTable.tbl en_name:s jp_name:s
     | Coin Coin
+    | CoinGroup CoinGroup
+    | ExterminationCheckerKuribo ExterminationCheckerKuribo
     | FileSelector FileSelector
     | Mario Mario
     | ScenarioStarter sjis:83568369838a83498358835e815b835e815b
     | StarPiece StarPiece
+    | Tico Tico
 archives UsEnglish/MessageData Message
-  messages
+  # In lists/scenes.txt
+  messages talks=HoneyBeeKingdomGalaxy_Tico000,HoneyBeeKingdomGalaxy_Tico001/HoneyBeeKingdomGalaxy_Kinopio000,HoneyBeeKingdomGalaxy_Kinopio001,HoneyBeeKingdomGalaxy_Kinopio002?,HoneyBeeKingdomGalaxy_Kinopio003
+    > HoneyBeeKingdomGalaxy_Tico000 One
+    > HoneyBeeKingdomGalaxy_Tico001 Two {1.1:} Three
+    > HoneyBeeKingdomGalaxy_Kinopio{000,001,003} A page {1.1:} and another
+    > HoneyBeeKingdomGalaxy_Kinopio002 Yes or no?
+    > Common_Tico000 Hello
     > System_FileSelect_Icon{000,001,002,003,004}
     > System_FileSelect{001,002,003,004,005,006,007,008,009,012,013,014,015,016}
     > System_FileSelect{001,005,007,013,014,016}_{Yes,No}
@@ -653,10 +685,10 @@ archives UsEnglish/MessageData Message
     > Layout_StoryDemoPeachTalk000
     > Layout_StoryDemoKameckTalk000
     > Layout_StoryDemoRosettaTalk{000,001,002,003,004,005,006}
-    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy} Test Galaxy
+    > GalaxyName_{EggStarGalaxy,HeavensDoorGalaxy,HoneyBeeKingdomGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy} Test Galaxy
     > GalaxyName_AstroGalaxy Test Observatory
-    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
-    > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy,OceanFloaterLandGalaxy}{1,2,3} A Test
+    > GalaxyNameShort_{EggStarGalaxy,HeavensDoorGalaxy,HoneyBeeKingdomGalaxy,OceanFloaterLandGalaxy,PeachCastleGardenGalaxy,AstroGalaxy,Unknown,New}
+    > ScenarioName_{EggStarGalaxy,HeavensDoorGalaxy,HoneyBeeKingdomGalaxy,OceanFloaterLandGalaxy}{1,2,3} A Test
     > ScenarioName_EggStarGalaxy4 A Test
     > ScenarioName_{PeachCastleGardenGalaxy1,AstroGalaxy1} A Test
     > ScenarioName_AstroDome{1,2,3,4,5,6} A Dome
@@ -674,7 +706,7 @@ archives StageData BattleShipGalaxy/BattleShipGalaxyScenario CannonFleetGalaxy/C
     | CannonFleetGalaxy
     | CosmosGardenGalaxy
     | FactoryGalaxy
-archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario HoneyBeeKingdomGalaxy/HoneyBeeKingdomGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
+archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenceGalaxy/HellProminenceGalaxyScenario IceVolcanoGalaxy/IceVolcanoGalaxyScenario OceanPhantomCaveGalaxy/OceanPhantomCaveGalaxyScenario
   table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
     | 1 Test 1 - - 0 0 0
     | 2 Test 2 - Red 0 0 0
@@ -682,7 +714,6 @@ archives StageData HeavenlyBeachGalaxy/HeavenlyBeachGalaxyScenario HellProminenc
   table ZoneList.bcsv ZoneName:s
     | HeavenlyBeachGalaxy
     | HellProminenceGalaxy
-    | HoneyBeeKingdomGalaxy
     | IceVolcanoGalaxy
     | OceanPhantomCaveGalaxy
 archives StageData OceanRingGalaxy/OceanRingGalaxyScenario PhantomGalaxy/PhantomGalaxyScenario ReverseKingdomGalaxy/ReverseKingdomGalaxyScenario SandClockGalaxy/SandClockGalaxyScenario StarDustGalaxy/StarDustGalaxyScenario

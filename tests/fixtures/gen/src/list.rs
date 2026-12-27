@@ -599,7 +599,12 @@ impl Folder {
 
     fn messages(&mut self, i: &mut Item) -> Result<(), String> {
         let flow = i.flag("flow");
-        let talks: Vec<String> = i.take("talks").iter().flat_map(|t| t.split('/')).map(String::from).collect();
+        let talks: Vec<String> = i
+            .take("talks")
+            .iter()
+            .flat_map(|t| t.split('/'))
+            .map(String::from)
+            .collect();
         let mut sorted = BTreeMap::new();
         for row in &i.rows {
             let (id, text) = row.split_once(' ').unwrap_or((row, ""));
@@ -615,7 +620,10 @@ impl Folder {
         let number = |id: &str| {
             let (id, asks) = id.strip_suffix('?').map_or((id, false), |id| (id, true));
             let at = sorted.keys().position(|k| k == id);
-            Ok((at.ok_or(format!("no message {id} to talk about"))? as u16, asks))
+            Ok((
+                at.ok_or(format!("no message {id} to talk about"))? as u16,
+                asks,
+            ))
         };
         let talks = talks
             .iter()
@@ -636,7 +644,11 @@ impl Folder {
                 ""
             }
         );
-        self.add("Message.bmg", message::messages(&texts, flow, &talks), about);
+        self.add(
+            "Message.bmg",
+            message::messages(&texts, flow, &talks),
+            about,
+        );
         let columns = ["MessageId:s".to_string(), "Index:i".to_string()];
         self.add(
             "MessageId.tbl",

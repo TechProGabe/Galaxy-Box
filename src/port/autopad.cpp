@@ -6,7 +6,7 @@
 // at the same step, however long the pictures take. Loading does take a number of steps that differs from run to run on a console, so
 // a line that has to be exact counts from a place that comes after it.
 //
-// Memory: 28 KB of statics (`xbe`), in developer builds only.
+// Memory: 30 KB of statics (`xbe`), in developer builds only.
 #include "gxb/autopad.h"
 
 #if GXB_DEVELOPER
@@ -24,7 +24,7 @@
 namespace {
 
 constexpr char kFile[] = "D:\\script.txt";
-constexpr int kLines = 160, kPlaces = 48;
+constexpr int kLines = 160, kPlaces = 96;
 
 pad_script::Script<kLines> script;
 char text[8192];
@@ -186,7 +186,7 @@ void gxb_autopad_again(const char* name) {
     static struct {
         const char* name;
         unsigned times;
-    } all[4];
+    } all[6];
     for (auto& one : all) {
         if (one.name && strcmp(one.name, name)) continue;
         one.name = name;
