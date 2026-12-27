@@ -518,9 +518,20 @@ int main(int argc, char** argv) {
         const size_t whole = static_cast<size_t>(chip.frames) * ChipModel::kFrame, first = whole - chip.left.size();  // before: not open yet
         std::vector<int16_t> samples(whole * 2);
         const auto sample = [](float x) { return static_cast<int16_t>(std::lround(std::min(std::max(x, -1.0f), 1.0f) * 32767)); };
+        size_t over = 0, last_second = ~size_t{0};
+        float most = 0;
+        std::string when;
         for (size_t i = 0; i < chip.left.size(); ++i) {
+            const float loud = std::max(std::fabs(chip.left[i]), std::fabs(chip.right[i]));
+            most = std::max(most, loud);
+            if (loud > 1) {
+                const size_t second = (first + i) / 48000;
+                if (second != last_second && when.size() < 200) when += " " + std::to_string(second);
+                ++over, last_second = second;
+            }
             samples[(first + i) * 2] = sample(chip.left[i]), samples[(first + i) * 2 + 1] = sample(chip.right[i]);
         }
+        printf("note %zu samples of the sound over what the chip can do, the loudest %.1f dB from it, in the seconds%s\n", over, 20 * std::log10(std::max(most, 1e-5f)), when.c_str());
         printf("sound 48000 %zu\n", whole);
         fwrite(samples.data(), 2, samples.size(), stdout);
         GxbAudioStats stats;

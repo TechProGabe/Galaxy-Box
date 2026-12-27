@@ -204,7 +204,7 @@ GXB_WHOLE int gxb_audio_open(void* samples, unsigned int bytes) {
                 static_cast<ULONG>((gxb_time_ns() - start) / 1000000u), static_cast<ULONG>(gxb::audio::taken.failed));
         return 0;
     }
-    // None: voices add up to what they did on the Wii, and are cut off at the same height.
+    // None here: the voices' volumes have some, kRoom in gxb/audio_core.h. This would only come in steps of 6 dB
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_LEFT, 0);
     IDirectSound_SetMixBinHeadroom(sound, DSMIXBIN_FRONT_RIGHT, 0);
     voices.open(bytes);

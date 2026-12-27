@@ -42,8 +42,11 @@ Read in RXDK's DirectSound, and what follows from it:
 | One lock for all calls | Only the audio thread calls, so it never waits there |
 | `DirectSoundDoWork` only does housekeeping that may wait: sounds that ended, stuck voices | Once in each round of the audio thread |
 
-**Loudness.** As on the Wii, with no headroom anywhere. The chip can only turn a voice down, and never has to do more: the game's loudest voice has a volume of 12,000 of 65,536 at a
-master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices together can go over full scale, and are cut off there, on the Wii as here.
+**Loudness.** 4 dB below the Wii's (`kRoom` in `include/gxb/audio_core.h`), so that many voices together have room. The chip can only turn a voice down, and never has to do more: the game's loudest voice has a volume of 12,000 of 65,536 at a
+master volume of 3.6, which is 0.66 of full scale (3.6 dB below it). Many voices together can go over full scale, and are cut off there. Until 2026-12-27 there
+was no room at all, and the owner heard high notes crushed when much was going on. Forty seconds of walking, jumping and spinning in each of four galaxies, on the made-up console with
+the real files, went over by 1.0 dB at most, for up to 11 samples: too little to hear, but without any fight. So whether the room is the cure is for the owner's ears to say. `tools/play.py` prints a note
+with how much of the sound was over, and when.
 
 **Which cache does the chip see?** DirectSound never writes back the CPU's cache, though the chip reads tables that the CPU wrote normally. That suggests that it sees the
 cache, but nobody says so. Page 6 below asks it: the owner "thinks" the beep was high, which would mean that the chip sees the cache. Nothing here depends on it. Samples are written past the
