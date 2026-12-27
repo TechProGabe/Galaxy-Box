@@ -12,9 +12,12 @@
   <img src="https://img.shields.io/badge/memory-64%20MB-8a2be2" alt="memory: 64 MB">
   <img src="https://img.shields.io/badge/video-480i%20%7C%20480p-1f6fe0" alt="video: 480i, 480p">
   <img src="https://img.shields.io/badge/disc-not%20included-lightgrey" alt="disc not included">
-  <a href="https://github.com/TechProGabe/Galaxy-Box/releases/latest"><img src="https://img.shields.io/github/v/release/TechProGabe/Galaxy-Box?label=release&color=52b043" alt="latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-555555" alt="license: GPL-3.0-only"></a>
 </p>
+
+<h2 align="center"><a href="https://techprogabe.github.io/Galaxy-Box/">Get Galaxy-Box at techprogabe.github.io/Galaxy-Box</a></h2>
+
+<p align="center">The website makes the whole folder for your Xbox from your own copy of the game. There's nothing to install.</p>
 
 This is Super Mario Galaxy running on an original Xbox. It's a port of the decompiled game, so there's no emulator involved. The code is compiled for the Xbox's CPU and draws through its own GPU, and the levels, music and everything else come from your disc.
 
@@ -27,9 +30,7 @@ The Wii has 88 MB of memory and the Xbox has 64, so most of the work so far has 
 
 ## Current state
 
-This is an early version. You can get it from the [website](https://techprogabe.github.io/Galaxy-Box/) or from [Releases](https://github.com/TechProGabe/Galaxy-Box/releases/latest).
-
-I play it on a stock 64 MB console. So far I've been through the title screen, the file select, the observatory, the first planet, Good Egg, Honeyhive and Gusty Garden there, plus bits of other galaxies. All 47 stages also load and run for a few seconds in the [test setup on my computer](docs/testing.md#pictures-without-a-console), but I haven't played every one of them on the console.
+This is an early version. I play it on a stock 64 MB console. So far I've been through the title screen, the file select, the observatory, the first planet, Good Egg, Honeyhive and Gusty Garden there, plus bits of other galaxies. All 47 stages also load and run for a few seconds in the [test setup on my computer](docs/testing.md#pictures-without-a-console), but I haven't played every one of them on the console.
 
 Saves and rumble work. Video can be 480i or 480p, in 4:3 or 16:9. The text is in English, French or Spanish, and it follows your dashboard's language unless you pick one yourself.
 
@@ -54,9 +55,7 @@ Please don't ask me for the game. I can't give it to you.
 3. Copy that folder to where your dashboard looks for games, for example `E:\Apps` or `F:\Games`. If your FTP program asks for a transfer type, use binary.
 4. Start it from the dashboard. The first time, it checks all the game files, which takes a while.
 
-If you'd rather have a copy of the page on your computer, download `Galaxy-Box-Prep` from Releases and open it. It works without internet.
-
-To update, use "I did this before" on the page and copy the new files over the old ones. Your saves and settings are in `E:\UDATA\47580001`, so they aren't affected. If the game files are too old for the new version, it tells you on screen.
+To update, go back to the website, use "I did this before" and copy the new files over the old ones. Your saves and settings are in `E:\UDATA\47580001`, so they aren't affected. If the game files are too old for the new version, it tells you on screen.
 
 ## Converting from the command line
 

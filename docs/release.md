@@ -3,7 +3,7 @@
 `tools/package.py` makes everything a release has, and looks through it. The workflow only runs that script on GitHub's computer and puts the
 result into a **draft**. Nobody else sees a draft. Publishing it is one click, and the owner's.
 
-There is no release yet.
+Players are sent to the [website](#the-website), not here: the README and each release's text point there first.
 
 ## What is in it
 
