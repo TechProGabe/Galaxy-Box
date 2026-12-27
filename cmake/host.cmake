@@ -44,7 +44,7 @@ set(GXB_HOST_REPLACED
 
 set(xbox_only ${GXB_SOURCES})
 list(FILTER xbox_only INCLUDE REGEX "^src/(hw|nv2a)/")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/(hw|nv2a)/|^src/port/stages?_(list|list_draw|list_game|game)\\.cpp$")  # the list of stages is nothing without the game
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/load.cpp)  # loads into the game's own heaps. tests/dvd/ runs it
 list(REMOVE_ITEM GXB_SOURCES src/sdk/dvd/scene_files.cpp src/sdk/dvd/shared.cpp src/sdk/mem/beside.cpp src/sdk/mem/let_go.cpp)  # for the same heaps
 list(REMOVE_ITEM GXB_SOURCES src/sdk/particle/check.cpp src/sdk/particle/draw.cpp src/sdk/particle/pool.cpp)  # need the game's JParticle. tests/particle/ runs them
