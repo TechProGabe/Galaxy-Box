@@ -42,7 +42,7 @@ It's a Wii game with 88 MB of memory to live in, on a console from 2001 with 64.
 - Saves, rumble, and the star pointer on the right stick
 - Star Bits near you come by themselves. You can turn that off
 - Hold **Start** to skip movies and the first look at a galaxy
-- English, French and Spanish. The game follows your dashboard's language
+- English, French and Spanish: your dashboard's language, or pick one in Port Options (Back, then L)
 
 **What doesn't, yet**
 
@@ -115,7 +115,7 @@ Press **Back** anywhere, or pick **Port Options** on the title screen or in the 
 | Video | 480p or 480i `*`, widescreen `*`, picture size and position, bloom, FPS counter |
 | Controls | right stick as pointer or camera, pointer speed and magnet, auto-grab of Star Bits, inverted camera, rumble, dead zone, tilt strength |
 | Sound | music, effects, and the sounds that came out of the Wii Remote |
-| System | check the game files again, defaults, quit to the dashboard |
+| System | language `*`, check the game files again, defaults, quit to the dashboard |
 
 `*` applies after a restart. If your cable or dashboard doesn't allow 480p, you get 480i.
 

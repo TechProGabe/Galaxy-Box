@@ -358,6 +358,7 @@ int main(int argc, char** argv) {
         });
         // Deep in JKRExpHeap::do_alloc and do_free. Not each time: that would be thousands
         for (const char* name : {"JKRExpHeap::removeFreeBlock(JKRExpHeap::CMemBlock*)", "JKRExpHeap::joinTwoBlocks(JKRExpHeap::CMemBlock*)",
+                                 "JKRExpHeap::recycleFreeBlock(JKRExpHeap::CMemBlock*)", "JKRExpHeap::appendUsedList(JKRExpHeap::CMemBlock*)",
                                  "JKRExpHeap::CMemBlock::initiate(JKRExpHeap::CMemBlock*, JKRExpHeap::CMemBlock*, unsigned long, unsigned char, unsigned char)"}) {
             if (!k.has(name)) continue;
             k.observe_too(name, [&, calls = 0u](Thread& t) mutable {

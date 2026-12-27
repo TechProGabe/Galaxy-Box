@@ -17,7 +17,7 @@ constexpr Line kLines[] = {
     {"2PGuidance001", kWhole, kRemote,
      "Para jugar con un amigo, conecta otro\ncontrol " PAD ". Cuando veas " POINTER_2 ",\nmu\u00E9velo con " RIGHT_STICK "."},
     {"2PGuidance003", kWhole, kCoin,
-     "Pon " POINTER_2 " sobre un enemigo y mant\u00E9n " A "\npara detenerlo o apartarlo. P\u00E1salo as\u00ED\npor un arbusto: a veces cae " STAR_BIT " o " COIN "."},
+     "Pon " POINTER_2 " en un enemigo y mant\u00E9n " A "\npara detenerlo o apartarlo. P\u00E1salo as\u00ED\npor un arbusto: a veces cae " STAR_BIT " o " COIN "."},
     {"AstroDome_Butler012", 1, kRemote, "Gu\u00EDe " POINTER " con " RIGHT_STICK ", por favor.\nTodo lo que {c1}toque{c0} ser\u00E1 suyo."},
     {"DiskGardenZone_Tico001", 1, kRemote,
      "\u00A1Con {c1}50{c0} te dan otra {c2}vida{c0}!\n" RIGHT_STICK " mueve " POINTER ": recoge {c1}todos{c0}\nlos que puedas."},
