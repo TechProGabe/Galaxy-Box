@@ -234,16 +234,10 @@ static void check(const State& raw, long weight, int pixels, Rng& r, Tally* t, b
     }
 }
 
-static State past_255();
+static State past_255(bool always);
 // An alpha that isn't clamped passes 255, GX takes the low 8 bits, and the alpha test asks for 128 or more (eyelids).
 static bool check_past_255(Rng& r, bool always) {
-    State s = past_255();
-    if (always) s.st[0].a_cd = aKONST | aPREV << 4, s = [&] {   // PREV is 255 from the stage before, so all of them do
-        State two = s;
-        two.nstages = 2, two.st[1] = s.st[0], two.st[0] = stage(ZERO, ZERO, ZERO, ZERO, aZERO, aZERO, aZERO, aKONST);
-        two.st[0].kasel = 0;
-        return two;
-    }();
+    State s = past_255(always);
     canonicalize(&s);
     Program p;
     compile(s, &p);
@@ -318,11 +312,14 @@ static State opaque(std::vector<Stage> st) {
 static State cutout(State s) { s.acomp = 6 | 3 << 4; s.aref0 = 128; s.aref1 = 255; return s; }
 static State translucent(State s) { s.flags &= (uint8_t)~kZWrite; s.blend = kBlendBlend; s.blend_fac = 4 | 5 << 4; return s; }
 
-static State past_255() {   // a quarter of the texture's, the vertex's and a half
+static State past_255(bool always) {   // a quarter of the texture's, the vertex's (or 255) and a half
     State s = cutout(opaque({stage(ZERO, ZERO, ZERO, TEXC, aZERO, aTEX, aKONST, aRAS, 0)}));
     s.st[0].kasel = 6;
     s.st[0].a_out = 1;
-    return s;
+    if (!always) return s;
+    State two = opaque({stage(ZERO, ZERO, ZERO, ZERO, aZERO, aZERO, aZERO, aKONST), s.st[0]});
+    two.st[0].kasel = 0, two.st[1].a_cd = aKONST | aPREV << 4;
+    return cutout(two);
 }
 
 struct Named { const char* name; State s; int max_passes; bool must_be_exact; };

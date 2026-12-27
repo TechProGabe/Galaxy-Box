@@ -633,7 +633,7 @@ struct Builder {
             else rc = regular(0, c[0], c[1], c[2], c[3], cop, st.c_out & 3, st.c_out >> 2 & 3, st.c_out >> 4 & 1);
             if (aop >= 8) ra = compare(1, aop, cmp_c, a, a[2], a[3], st.a_out >> 4 & 1);
             else ra = regular(1, a[0], a[1], a[2], a[3], aop, st.a_out & 3, st.a_out >> 2 & 3, st.a_out >> 4 & 1);
-            if (job.wrap && i == n - 1 && ra.why & kWhyRange && ra.hi == 255 && a[3].lo >= 0) ra = wrapped(a, st.a_out & 3);
+            if (job.wrap && i == n - 1 && ra.why & kWhyRange && ra.hi >= 255 && a[3].lo >= 0) ra = wrapped(a, st.a_out & 3);
             C[cd] = rc;
             A[ad] = ra;
         }

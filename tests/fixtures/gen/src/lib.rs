@@ -31,7 +31,7 @@ pub enum Size {
 /// The planet's model in lists/planet.txt, and what it is for `Size::Colors`.
 const PLANET: [&str; 2] = [
     "  model $ size=4000 bends=wave\n",
-    "  model $ size=4000 bends=wave materials=Plain_v,Above_v,Below_v,Added_v,Beyond_v,Stage_v tev=plain,above,below,added,beyond,stage\n",
+    "  model $ size=4000 bends=wave materials=Plain_v,Above_v,Below_v,Added_v,Beyond_v,Stage_v,Between_v,Past_v tev=plain,above,below,added,beyond,stage,between,past\n",
 ];
 
 impl Size {

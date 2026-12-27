@@ -806,10 +806,12 @@ def beside_gx(s):
     s.say(f"{result.judged['draws']} draws beside GX's result, {len(found)} materials; with a difference: {worth}")
     s.say(f"  the others are {max(m.most for m in found.values() if m.judged and not m.worth)} of 255 off at most")
     # What stays different, and why: docs/renderer.md, "What isn't exact"
-    if worth != {"Above_v": ("brighter", "register"), "Below_v": ("darker", "register"), "Beyond_v": ("darker", "big"), "Stage_v": ("brighter", "stage")}:
+    if worth != {"Beyond_v": ("darker", "big"), "Stage_v": ("brighter", "stage")}:
         s.fail("these aren't the planted ones")
-    if not {"Plain_v", "Added_v"} <= set(found) or result.judged["draws"] < 40:
+    if not {"Plain_v", "Added_v", "Above_v", "Below_v"} <= set(found) or result.judged["draws"] < 40:
         s.fail("not everything that was drawn was compared")
+    if {"Between_v", "Past_v"} & set(found):
+        s.fail("what the Wii's alpha test leaves out was drawn")
 
 
 @step("beside", developer=True)

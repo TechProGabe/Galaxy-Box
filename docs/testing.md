@@ -276,9 +276,11 @@ vertex colors and registers (`tests/tev/gx_model.h`, whole numbers), and compare
   the shares can add up to more than 100%. **off>3, off>15**: how many of them are that far off. **ours**: brighter or darker, and by how much on average.
 - **cut by GX**: where a number didn't fit, in how many of the pixels that are off. `register`: a, b or c read a register outside 0 to 255, of which GX takes the low 8 bits.
   `stage`: the same with what an earlier stage left. `result`: the last stage doesn't clamp. `big`: d is past 255, which GX adds as it is.
+- **Also off**: materials that are off by more than 3 on average on a few pixels only. They fill the screen when the camera is near.
 - **compiler**: the reasons that our own compiler gave ([renderer.md](renderer.md), "What isn't exact").
 
 `nameless.txt` is the same without the disc's names, `materials.csv` everything. `--beside` plays the stage once more and draws the Wii's result: `3-ours.png`, `3-wii.png`.
+In these pictures the combiners' registers hold steps of 1/255, about what the chip's nine bits do, and not what a float holds as in all other pictures; else a compare for equality never holds.
 What it can't say: textures, lights and texture coordinates are ours in both. Materials of more than one pass are only listed. It needs a developer build, which tells of each draw as soon as
 somebody asks (`src/sdk/gx/told.h`); the program does nothing of this on a console.
 

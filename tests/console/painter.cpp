@@ -704,7 +704,13 @@ f4 scaled(u32 op, f4 x) {
     return pick(x, -1, 1);
 }
 
-void run_stage(const Stage& s, f4* r) {
+f4 in_steps(f4 v) {
+    for (int i = 0; i < 4; ++i) v[i] = std::floor(v[i] * 255 + 0.5f) / 255;
+    return v;
+}
+
+// steps: registers hold steps of 1/255, about what the chip's nine bits do (tests/tev/nv2a_model.h), and not whatever a float holds.
+void run_stage(const Stage& s, f4* r, bool steps) {
     r[1] = s.c0, r[2] = s.c1;
     const bool take_cd = r[12][3] >= 0.5f;
     f4 ab = color_of(r, s.color[0]) * color_of(r, s.color[1]), cd = color_of(r, s.color[2]) * color_of(r, s.color[3]);
@@ -725,6 +731,9 @@ void run_stage(const Stage& s, f4* r) {
     if (ao >> 8 & 15) r[ao >> 8 & 15][3] = alphas[2];
     if (co >> 19 & 1) r[co >> 4 & 15][3] = ab[2];
     if (co >> 18 & 1) r[co & 15][3] = cd[2];
+    if (steps) {
+        for (const u32 to : {co >> 4 & 15, co & 15, co >> 8 & 15, ao >> 4 & 15, ao & 15, ao >> 8 & 15}) r[to] = in_steps(r[to]);
+    }
     r[0] = all(0);
 }
 
@@ -1125,12 +1134,14 @@ bool shade_pixel(const Pipe& p, const f4 at[7], const f4 by_x[7], const f4 by_y[
     }
     Judge::Pixel gx = {};
     if (count) {
+        // Else a compare for equality would hardly ever hold here, and GX's would
+        for (const int i : {4, 5, 8, 9, 10, 11}) r[i] = in_steps(r[i]);
         gx = p.judge->pixel(r + 8, r + 4);
         if (p.fog) {
             for (int i = 0; i < 3; ++i) gx.color[i] = static_cast<int>(static_cast<float>(gx.color[i]) * r[3][3] + r[3][i] * 255 * (1 - r[3][3]) + 0.5f);
         }
     }
-    for (int i = 0; i < p.stages; ++i) run_stage(p.stage[i], r);
+    for (int i = 0; i < p.stages; ++i) run_stage(p.stage[i], r, count);
     r[1] = p.fc0, r[2] = p.fc1;
     r[15] = color_of(r, p.last[4]) * color_of(r, p.last[5]);
     r[15][3] = 0;

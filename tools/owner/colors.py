@@ -29,6 +29,7 @@ import play  # noqa: E402
 
 PIXELS = 640 * 480
 SEEN = 0.0002  # of a picture's pixels: fewer than about 60 that are more than 3 of 255 off aren't worth a line
+SMALL = 3  # of 255 on average: a material that is off by more has a line in any case
 CUTS = (("register", "a register read as a, b or c"), ("stage", "a stage's result read as a, b or c"), ("result", "the last result"), ("big", "d past 255"))
 WHYS = ("precision", "range", "wrap", "compare", "alpha-test", "split-clamp", "fog-split", "indirect")
 NUMBERS = ("draws", "pixels", "sum", "most", "seen", "clear", "brighter", "test", "register", "stage", "result", "big", "why", "error", "gray")
@@ -82,11 +83,16 @@ def report(target, result, count, names):
     everything = [Material(line, count) for line in result.materials]
     worth = sorted((m for m in everything if m.worth), key=lambda m: -m.weight)
     left = sorted((m for m in everything if not m.judged), key=lambda m: -m.share)
-    fine = [m for m in everything if m.judged and not m.worth]
+    # Few pixels here, but they fill the screen when the camera is near
+    small = sorted((m for m in everything if m.judged and not m.worth and m.average > SMALL), key=lambda m: -m.average)
+    fine = [m for m in everything if m.judged and not m.worth and m not in small]
     lines = [f"{target}: {count} pictures, {len(everything) - len(left)} materials compared, {len(worth)} with a difference that one can see", "", HEAD]
     lines += [m.line(m.name or "(nobody said)") if names else m.line(f"m{i}") for i, m in enumerate(worth, 1)]
     if not worth:
         lines.append("  none")
+    if small:
+        lines += ["", f"Also off, but on fewer than {SEEN * PIXELS:.0f} pixels of a picture. From nearer it would be more:"]
+        lines += [m.line(m.name or "(nobody said)") if names else m.line(f"s{i}") for i, m in enumerate(small, 1)]
     lines += ["", f"{len(fine)} more are the same, or nearly: {max((m.average for m in fine), default=0):.2f} off on average at most"]
     if left:
         lines += ["", "Not compared, because they need more than one pass:"]
@@ -122,7 +128,7 @@ def main():
         sys.exit(f"there's no {pack}")
     if not play.check_build(options.build):
         sys.exit("it needs a developer build: GXB_DEVELOPER=1 python3 tools/build.py")
-    scripts = [(stage, play.stage_line(stage)) for stage in options.stages]  # refuses a bad name before anything runs
+    scripts = [(stage, play.SKIP_CHECK + play.stage_line(stage)) for stage in options.stages]  # refuses a bad name before anything runs
     failed = 0
     with tempfile.TemporaryDirectory(prefix="gxb-colors-") as folder:
         exe = play.program(folder)

@@ -28,6 +28,10 @@ pub enum Tev {
     Beyond,
     /// Twice the texture, not clamped. The next stage takes the low 8 bits.
     Stage,
+    /// An alpha of 90, and only those up to 20 or from 160 on pass: not to be seen.
+    Between,
+    /// An alpha of 90 + 90 + 128, not clamped, of which 52 are left; 128 and more pass. Not to be seen either.
+    Past,
 }
 
 impl Tev {
@@ -39,6 +43,8 @@ impl Tev {
             "added" => Tev::Added,
             "beyond" => Tev::Beyond,
             "stage" => Tev::Stage,
+            "between" => Tev::Between,
+            "past" => Tev::Past,
             _ => return None,
         })
     }
@@ -52,6 +58,17 @@ impl Tev {
             Tev::Added => (&[3], 2),
             Tev::Beyond => (&[4], 1),
             Tev::Stage => (&[5, 6], 0),
+            Tev::Between => (&[7], 3),
+            Tev::Past => (&[8], 3),
+        }
+    }
+
+    /// Its entry in the table of alpha compares.
+    fn compare(self) -> u16 {
+        match self {
+            Tev::Between => 1,
+            Tev::Past => 2,
+            _ => 0,
         }
     }
 }
@@ -348,6 +365,7 @@ impl Model {
         if odd {
             registers.u16s(&[300, 300, 300, 255]);
             registers.u16s(&[-50i16 as u16; 3]).u16(255);
+            registers.u16s(&[255, 255, 255, 90]);
         }
         table(0x50, 0x44, &mut registers);
         table(0x54, 0x48, Big::new().bytes(&[255; 4])); // constants
@@ -373,6 +391,10 @@ impl Model {
                 stages.bytes(&[255]).bytes(&color);
                 stages.bytes(&[7, 7, 7, 1, 0, 0, 0, 1, 0, 255]);
             }
+            stages.bytes(&[255, 15, 15, 15, 8, 0, 0, 0, 1, 0]);
+            stages.bytes(&[7, 7, 7, 1, 0, 0, 0, 1, 0, 255]);
+            stages.bytes(&[255, 15, 15, 15, 8, 0, 0, 0, 1, 0]);
+            stages.bytes(&[7, 1, 4, 1, 0, 1, 0, 0, 0, 255]);
         }
         table(0x5C, 0x50, &mut stages);
         table(0x60, 0x54, Big::new().bytes(&[0, 0, 255, 255])); // swap mode
@@ -382,11 +404,13 @@ impl Model {
         fog.bytes(&[255, 255, 255, 0]).u16s(&[256; 10]);
         table(0x68, 0x5C, &mut fog);
         // Always and always; no blending; closer or the same.
-        table(
-            0x6C,
-            0x60,
-            Big::new().bytes(&[7, 0, 0, 7, 0, 255, 255, 255]),
-        );
+        let mut compares = Big::new();
+        compares.bytes(&[7, 0, 0, 7, 0, 255, 255, 255]);
+        if odd {
+            compares.bytes(&[3, 20, 1, 6, 160, 255, 255, 255]);
+            compares.bytes(&[6, 128, 0, 3, 255, 255, 255, 255]);
+        }
+        table(0x6C, 0x60, &mut compares);
         table(0x70, 0x64, Big::new().bytes(&[0, 1, 0, 3]));
         table(0x74, 0x68, Big::new().bytes(&[1, 3, 1, 255]));
         table(0x78, 0x6C, Big::new().bytes(&[1]));
@@ -523,5 +547,6 @@ fn init_data(old: bool, number: u16, material: &Material, bends: Option<u16>) ->
     ] {
         set([at, before], 0);
     }
+    set([0x146, 0x132], material.tev.compare());
     b.0
 }
