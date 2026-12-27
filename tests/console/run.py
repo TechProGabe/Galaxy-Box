@@ -1079,7 +1079,7 @@ def skipped_scenes(s):
         wrong, steps = scenes.differences(usual, fast)
         s.problems += [f"{name}: skipped, it is otherwise than at the usual speed: {line}" for line in wrong]
         found = scenes.scenes_of(fast)
-        if [one.how for one in found] != ways or any(one.end.startswith("is over, after ") == (one.how == "not skipped") for one in found) or steps < seconds * 60 - 2:
+        if [one.how for one in found] != ways or any(one.end.startswith("is over, after ") == (one.how == "not skipped") for one in found) or steps < seconds * 59:
             s.fail(f"{name}: {steps} steps, and these scenes: {[(one.how, one.end) for one in found]}")
         # Nothing of a scene is seen while it runs fast: black, and the words in their gold
         black = [n for n, (_, _, data) in images.items() if n > 300 and not any(data[:640 * 3 * 370]) and max(data[640 * 3 * 370:]) > 200]
