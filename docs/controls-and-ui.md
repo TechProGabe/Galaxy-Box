@@ -161,7 +161,7 @@ It begins in the middle, stays for half a second after the last need and until t
 **Why not the left trigger halfway**, as this file said before: Z crouches from the first quarter of the way and lets go of a pull star, so a finger that
 slips costs a jump; and who aims mostly wants to shoot next, which is the same finger here.
 
-**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him while the stick is the camera.
+**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him while the stick is the camera, and always with "Auto-grab bits" on.
 
 | try | if it isn't right (`CameraFeel`) |
 |---|---|
@@ -370,9 +370,11 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Video output | 480p, 480i. 480p only if the cable and the dashboard allow it, else it is 480i | 480p | after a restart |
 | Widescreen | auto (the dashboard's), on, off | auto | after a restart |
 | Picture width, Picture height | 85% to 100%, auto (as on a Wii, [renderer.md](renderer.md)) | auto | at once |
+| FPS counter | on, off. Top left, twice a second; 30 is full speed | off | at once |
 | Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
+| Auto-grab bits | on, off. Those within 500 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | off | at once |
 | Rumble | 0% to 100% in tens | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |

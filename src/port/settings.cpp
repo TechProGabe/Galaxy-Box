@@ -60,6 +60,7 @@ const SettingInfo kTable[] = {
     {GXB_CHOICE2("right_stick", 0, "pointer", "camera"), kControls, false, true, "Right stick", "camera: a light pull on the right trigger aims the star."},
     {GXB_RANGE("pointer_speed", 50, 200, 10, 100, "%"), kControls, false, true, "Pointer speed", "How fast the star pointer moves."},
     {GXB_SWITCH("pointer_magnet", 1), kControls, false, true, "Pointer magnet", "The pointer leans toward targets."},
+    {GXB_SWITCH("auto_star_bits", 0), kControls, false, true, "Auto-grab bits", "Star Bits near you come by themselves."},
     {GXB_SWITCH("invert_x", 0), kControls, false, true, "Invert camera X", "Turns the camera the other way, sideways."},
     {GXB_SWITCH("invert_y", 0), kControls, false, true, "Invert camera Y", "Turns the camera the other way, up and down."},
     {GXB_RANGE("rumble", 0, 100, 10, 100, "%"), kControls, false, true, "Rumble", "Motor strength. 0% turns it off."},
