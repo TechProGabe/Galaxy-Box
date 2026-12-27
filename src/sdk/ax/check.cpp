@@ -9,6 +9,8 @@
 
 #include <revolution/types.h>
 
+#include <cstdio>
+
 namespace {
 
 constexpr u32 kLargest = 8 << 20;  // more than all of audio's memory
@@ -292,4 +294,10 @@ int gxbSequenceBad(const char* what) {
     static unsigned char told;
     if (told < 8) ++told, gxb_log("audio: a sequence is damaged: %s. Its track stops", what);
     return -1;
+}
+
+int gxbSequenceNone(const char* language, unsigned command, unsigned number) {
+    char what[80];
+    snprintf(what, sizeof what, "command %02x of the %s is for number %u, which isn't there", command, language, number);
+    return gxbSequenceBad(what);
 }

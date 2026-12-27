@@ -107,6 +107,7 @@ const GxbWaveStats& gxbWaveStats();
 
 bool gxbSequenceHas(const void* at, unsigned bytes);
 int gxbSequenceBad(const char* what);  // logs, and returns what ends a track
+int gxbSequenceNone(const char* language, unsigned command, unsigned number);  // the same: the command's first number leads nowhere
 
 // The short phrases that follow the music have a language of their own (AudMeSeqParser). Whether what a command names by its first
 // number is there: a part, a register, or a list of notes in `phrases`.
