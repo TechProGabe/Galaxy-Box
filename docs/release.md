@@ -146,3 +146,13 @@ To go back to an older version: **Actions**, **Website**, **Run workflow**, with
 [`release.yml`](release.yml) lies here until the lead puts it into `.github/workflows`. It runs for tags that begin with `v`, and only for commits on `main`.
 The job that builds may only read. The job that makes the draft may write, and runs nothing from the repository. Actions are pinned to commits, and tools come
 only from our own mirror. It uses no caches, so it takes longer than CI.
+
+## Badges for the README
+
+They work once the repository is public and has a release. Then add them to the row under the logo:
+
+```html
+<a href="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml"><img src="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml/badge.svg" alt="build"></a>
+<a href="https://github.com/TechProGabe/galaxy-box/releases/latest"><img src="https://img.shields.io/github/v/release/TechProGabe/galaxy-box?label=release&color=52b043" alt="latest release"></a>
+<a href="https://github.com/TechProGabe/galaxy-box/releases"><img src="https://img.shields.io/github/downloads/TechProGabe/galaxy-box/total?color=ffb95e" alt="downloads"></a>
+```

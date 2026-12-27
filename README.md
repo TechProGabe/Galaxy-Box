@@ -14,59 +14,43 @@
   <img src="https://img.shields.io/badge/disc-not%20included-lightgrey" alt="disc not included">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-555555" alt="license: GPL-3.0-only"></a>
 </p>
-<!-- When the repository is public and has a release, add these three to the row above:
-  <a href="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml"><img src="https://github.com/TechProGabe/galaxy-box/actions/workflows/ci.yml/badge.svg" alt="build"></a>
-  <a href="https://github.com/TechProGabe/galaxy-box/releases/latest"><img src="https://img.shields.io/github/v/release/TechProGabe/galaxy-box?label=release&color=52b043" alt="latest release"></a>
-  <a href="https://github.com/TechProGabe/galaxy-box/releases"><img src="https://img.shields.io/github/downloads/TechProGabe/galaxy-box/total?color=ffb95e" alt="downloads"></a>
--->
 
-Super Mario Galaxy, running natively on an original Xbox. No emulator: the game's own decompiled code is rebuilt for the Xbox's Pentium III and drawn by its NV2A GPU, with the data from your own disc.
+This is Super Mario Galaxy running on an original Xbox. It's a port of the decompiled game, so there's no emulator involved. The code is compiled for the Xbox's CPU and draws through its own GPU, and the levels, music and everything else come from your disc.
 
-It's a Wii game with 88 MB of memory to live in, on a console from 2001 with 64. I wanted to see if it fits. It does.
+The Wii has 88 MB of memory and the Xbox has 64, so most of the work so far has gone into making it fit.
 
 <p align="center">
   <img src="docs/loading-screen.png" alt="The loading screen: a black hole with a glowing green disc, the name Galaxy-Box and a progress bar" width="480"><br>
-  <sub>The loading screen. The disc around the black hole is the progress bar, and yes, the box gets eaten.</sub>
+  <sub>The loading screen. The ring around the black hole is the progress bar.</sub>
 </p>
 
-## Where it stands
+## Current state
 
-**There is no release yet.** No download, just the source. It already plays on my stock 64 MB console, and I'm working on speed.
+I haven't put out a release yet, so for now you have to build it yourself.
 
-**What works**
+I play it on a stock 64 MB console. So far I've been through the title screen, the file select, the observatory, the first planet, Good Egg, Honeyhive and Gusty Garden there, plus bits of other galaxies. All 47 stages also load and run for a few seconds in the [test setup on my computer](docs/testing.md#pictures-without-a-console), but I haven't played every one of them on the console.
 
-- On the real console I have played the title, the file select, the observatory, the first planet, Good Egg, Honeyhive, Gusty Garden and others
-- All 47 stages load and play for a few seconds with the real files, in the made-up Xbox I [test with](docs/testing.md#pictures-without-a-console) on a computer
-- 480i and 480p, 4:3 and 16:9
-- The game's logic at its full 60 steps a second, with up to 30 pictures a second drawn
-- Saves, rumble, and the star pointer on the right stick
-- Star Bits near you come by themselves. You can turn that off
-- Hold **Start** to skip movies and cutscenes
-- English, French and Spanish: your dashboard's language, or pick one in Port Options (Back, then L)
+Saves and rumble work. Video can be 480i or 480p, in 4:3 or 16:9. The text is in English, French or Spanish, and it follows your dashboard's language unless you pick one yourself.
 
-**What doesn't, yet**
+The game draws up to 30 fps. The last time I measured Good Egg it stayed between 28 and 30, even in the boss fight. I haven't gone back to the other galaxies since the latest speed work, and some of them were a lot slower before it.
 
-- **Speed.** Calm scenes hold 30 fps. Busy fights drop to 15 to 20
-- **Every stage on a real console.** Loading isn't finishing, and I haven't played them all. The ray surfing and ball rolling controls are built, but still need their turn on the console
-- **An easy way to make the game files.** The drag and drop page isn't online yet. The [command line](#make-the-game-files) works
+Ray surfing and ball rolling have controls, but I still need to try them on the console.
 
 ## What you need
 
-- An original Xbox that runs homebrew (softmod or modchip). 64 MB is enough, and a 128 MB console uses only its first 64
-- Your own dump of **Super Mario Galaxy, USA** (game ID `RMGE01`), as an **`.rvz` file**. No other region or version works. If yours is an `.iso` or `.wbfs`, turn it into an `.rvz` with [Dolphin](https://dolphin-emu.org) first: right-click the game, **Convert File**, format RVZ, **Convert**
-- About 4 GB free on the Xbox
-- A way to copy files to it. Most dashboards of modded consoles have an FTP server
-- A normal Xbox controller. No Wii Remote
+- An original Xbox that can run homebrew, with a softmod or a modchip. The stock 64 MB is fine.
+- Your own dump of the USA version of Super Mario Galaxy (game ID `RMGE01`) as an `.rvz` file. Other regions don't work. If you have an `.iso` or `.wbfs`, open it in [Dolphin](https://dolphin-emu.org), right-click the game, choose Convert File and save it as RVZ.
+- About 4 GB free on the Xbox.
+- Some way to copy files over. Most modded dashboards have FTP.
+- A regular Xbox controller.
 
-Nothing from Nintendo comes with this, so please don't ask me for the game.
+Please don't ask me for the game. I can't give it to you.
 
 ## Make the game files
 
-`gxprep` checks your dump and turns it into files that the Xbox can load. It runs on your computer and uploads nothing.
+The Xbox can't read the disc's files as they are, so a program called `gxprep` converts them on your computer first. There's also a web page that does the same thing, which I'll put online with the first release.
 
-It takes an `.rvz` as it is. An `.iso` or `.wbfs` works only with your own Wii's common key: add `--key FILE`.
-
-With [Rust](https://rustup.rs) 1.85 or newer installed:
+You need [Rust](https://rustup.rs) 1.85 or newer:
 
 ```sh
 cd prep
@@ -74,17 +58,19 @@ cargo run --locked --release -p gxprep -- check "your dump.rvz"
 cargo run --locked --release -p gxprep -- pack "your dump.rvz" "../../game files"
 ```
 
-`check` only says whether it's the right disc and undamaged. `pack` checks too, then writes `GALAXY.GXP` and, if it's over 2 GB, `GALAXY.001`. Those are made from your disc: keep them to yourself. More in [docs/prep-tool.md](docs/prep-tool.md).
+`check` tells you if it's the right disc and if the dump is damaged. `pack` does the same check and then writes `GALAXY.GXP`, plus `GALAXY.001` if it goes over 2 GB. Those files are made from your disc, so don't share them.
+
+You can also pack an `.iso` or `.wbfs` directly if you have your own Wii's common key. Add `--key FILE` for that. There's more in [docs/prep-tool.md](docs/prep-tool.md).
 
 ## Install
 
 Until there's a release, [build](#build-it) `default.xbe` first.
 
-1. Make a folder `Galaxy-Box` where your dashboard looks for apps or games, like `E:\Apps` or `F:\Games`.
-2. Copy `default.xbe` and all the `GALAXY` files into it. If your FTP program has a transfer type, pick **binary**.
-3. Start Galaxy-Box from the dashboard. The first start checks all the files, which takes a while. Later ones are quick.
+1. Make a folder called `Galaxy-Box` where your dashboard looks for games, for example `E:\Apps` or `F:\Games`.
+2. Copy `default.xbe` and the `GALAXY` files into it. If your FTP program asks for a transfer type, use binary.
+3. Start it from the dashboard. The first time, it checks all the game files, which takes a while.
 
-**Updating:** copy the new `default.xbe` over the old one. Your saves and settings are in `E:\UDATA\47580001` and stay put. If the game files are too old for the new version, the screen says so.
+To update, copy the new `default.xbe` over the old one. Your saves and settings are in `E:\UDATA\47580001`, so they aren't affected. If the game files are too old for the new version, it tells you on screen.
 
 ## Controls
 
@@ -99,15 +85,15 @@ Until there's a release, [build](#build-it) `default.xbe` first.
 | Left trigger | crouch, ground pound |
 | White, or click the left stick | camera behind Mario |
 | D-pad | turn the camera, move in menus |
-| Start | pause. Hold it to skip a movie or a cutscene |
+| Start | pause, or hold it to skip a movie or a long cutscene |
 | Back | port options |
 | L + R + Back + Black | quit to the dashboard |
 
-Would you rather have the camera on the right stick? There's an option for that, and then a light pull on the right trigger aims. A second controller is the co-star. All the details are in [docs/controls-and-ui.md](docs/controls-and-ui.md).
+Star Bits near you get picked up automatically. You can turn that off, and you can also put the camera on the right stick and aim with a light pull on the right trigger. A second controller works as the co-star. The full list is in [docs/controls-and-ui.md](docs/controls-and-ui.md).
 
 ## Options
 
-Press **Back** anywhere, or pick **Port Options** on the title screen or in the pause menu.
+Press Back at any time, or choose Port Options on the title screen or in the pause menu.
 
 | page | what's there |
 |---|---|
@@ -116,11 +102,11 @@ Press **Back** anywhere, or pick **Port Options** on the title screen or in the 
 | Sound | music, effects, and the sounds that came out of the Wii Remote |
 | System | language `*`, check the game files again, defaults, quit to the dashboard |
 
-`*` applies after a restart. If your cable or dashboard doesn't allow 480p, you get 480i.
+The ones with a `*` need a restart. If your cable or dashboard doesn't allow 480p, you get 480i.
 
 ## Build it
 
-You need Python 3.10 or newer and Git, on a Mac, Windows or Linux. The scripts get the rest, the compiler too. It doesn't need Visual Studio or Docker. Put the repository in a folder without a space in its path.
+It builds on Mac, Windows and Linux. You need Python 3.10 or newer and Git, and the scripts download the compiler and everything else. The path to the repository can't have a space in it.
 
 ```sh
 git clone https://github.com/TechProGabe/galaxy-box.git
@@ -138,38 +124,37 @@ py tools\petari.py sync
 $env:GXB_START_GAME=1; py tools\build.py
 ```
 
-That makes `build-xbox/default.xbe`. Without `GXB_START_GAME` the program stops before the game. `python3 tools/deploy.py` copies it to your Xbox by FTP.
+This makes `build-xbox/default.xbe`. If you leave out `GXB_START_GAME`, the program stops before the game starts. `python3 tools/deploy.py` copies the build to your Xbox over FTP.
 
-The toolchain is in [docs/toolchain.md](docs/toolchain.md), the tests are in [docs/testing.md](docs/testing.md).
+See [docs/toolchain.md](docs/toolchain.md) for the compiler and [docs/testing.md](docs/testing.md) for the tests.
 
 ## How it works
 
-- **The game** is [Petari](https://github.com/SMGCommunity/Petari), the decompilation. It's fetched at a pinned commit and patched from `port/patches/`. No game code is in this repo.
-- **The heavy lifting happens on your computer.** Textures, models and sound are converted into the Xbox's own formats once, so the console has [one copy in memory and nothing to convert](docs/memory.md).
-- **Two steps, one picture.** The logic runs 60 times a second, as on the Wii, and every second step is drawn. That buys back most of what the Xbox lacks. See [docs/performance.md](docs/performance.md).
-- **The Wii's graphics chip is translated.** Its color stages become the NV2A's combiners, and vertex programs are written on the console the first time they're needed. See [docs/renderer.md](docs/renderer.md).
-- **I test on a made-up Xbox.** It runs the real `default.xbe` on a computer and saves the pictures. See [docs/testing.md](docs/testing.md).
+The game's code comes from [Petari](https://github.com/SMGCommunity/Petari), the decompilation project. The build downloads a fixed version of it and applies the patches in `port/patches/`. This repo doesn't contain any of the game's code.
 
-The whole plan is in [docs/PLAN.md](docs/PLAN.md).
+`gxprep` converts textures, models and sound to formats the Xbox hardware can use directly. The console then loads them once and doesn't have to keep a second copy, which is a big part of how it fits in memory ([docs/memory.md](docs/memory.md)).
+
+The game logic runs at 60 steps a second like on the Wii, but only every second step gets drawn. The Xbox isn't fast enough to draw all of them ([docs/performance.md](docs/performance.md)).
+
+The Wii's graphics chip works quite differently from the Xbox's. Its color settings get translated to the Xbox GPU's register combiners, and the vertex programs are generated on the console when something needs them for the first time ([docs/renderer.md](docs/renderer.md)).
+
+For testing I have a program that runs the real `default.xbe` on a computer and saves what it draws ([docs/testing.md](docs/testing.md)). The plan for the whole port is in [docs/PLAN.md](docs/PLAN.md).
 
 ## Thanks
 
-This port stands on other people's work:
+- [Petari](https://github.com/SMGCommunity/Petari) by SMGCommunity, for decompiling the game. Please report problems with this port here and leave them out of it.
+- [RXDK](https://github.com/Team-Resurgent) by Team Resurgent, for the compiler and libraries. I also learned how to read the CPU speed from their [PrometheOS](https://github.com/Team-Resurgent/PrometheOS-Firmware).
+- [Nebula Engine](https://github.com/keepvaibin/nebula) by keepvaibin, a PC port based on the same decompilation. Some of its code is adapted here.
+- [Dolphin](https://dolphin-emu.org), for documenting its disc format, and [xemu](https://xemu.app), whose source answered a lot of questions about the Xbox's chips.
 
-- **[Petari](https://github.com/SMGCommunity/Petari)** by SMGCommunity. The whole game, as source. Without it there is no port. Please don't take problems of this port to them.
-- **[RXDK](https://github.com/Team-Resurgent)** by Team Resurgent, the compiler and libraries that make the Xbox program, and their **[PrometheOS](https://github.com/Team-Resurgent/PrometheOS-Firmware)**, for how to read the CPU's speed.
-- **[Nebula Engine](https://github.com/keepvaibin/nebula)** by keepvaibin, a PC port from the same decompilation. Parts are adapted here.
-- **[Dolphin](https://dolphin-emu.org)**, for describing its disc format so well, and **[xemu](https://xemu.app)**, for what its source says about the Xbox's chips.
-- My own **[Prime-X](https://github.com/TechProGabe/Prime-X)**, **[Melee-X](https://github.com/TechProGabe/Melee-X)** and **[OpenCrossing-Xbox](https://github.com/TechProGabe/OpenCrossing-Xbox)**, where a lot of this was learned the hard way.
+I also reused things from my other ports, [Prime-X](https://github.com/TechProGabe/Prime-X), [Melee-X](https://github.com/TechProGabe/Melee-X) and [OpenCrossing-Xbox](https://github.com/TechProGabe/OpenCrossing-Xbox).
 
-The music on the loading screen was made with Suno, an AI music service. [NOTICE](NOTICE) has the full list with the licenses.
+The loading screen music was made with Suno, an AI music service. All licenses are in [NOTICE](NOTICE).
 
 ## Legal
 
-There are no game assets, disc data, Nintendo binaries, encryption keys or game code in this repo, and there never will be. The logo, the icon and the loading screen are original.
+This repo has no game assets, disc data, Nintendo binaries, encryption keys or game code in it. The logo, the icon and the loading screen were made for this project.
 
-This is an unofficial fan project, not affiliated with or endorsed by Nintendo or Microsoft. Super Mario Galaxy belongs to Nintendo, and Xbox is Microsoft's. Galaxy-Box is licensed under the [GPL, version 3 only](LICENSE).
+This is a fan project. Nintendo and Microsoft have nothing to do with it. Super Mario Galaxy belongs to Nintendo and Xbox belongs to Microsoft. Galaxy-Box is licensed under the [GPL, version 3 only](LICENSE).
 
-AI tools (Claude) are used in making it.
-
-<sub>Agents: read [AGENTS.md](AGENTS.md) first.</sub>
+I use AI tools (Claude) to work on this.
