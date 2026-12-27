@@ -43,7 +43,7 @@ struct CameraFeel {
     int shoot_off = 96;
 
     float keep_seconds = 0.5f;   // For so long after the last need of it the pointer stays, and until the stick is let go.
-    float bits_near = 1250.0f;   // Star bits as close to Mario as this come by themselves, as nobody sweeps them up. He is about 160 tall. 0: none
+    float bits_near = 800.0f;    // Star bits as close to Mario as this come by themselves, as nobody sweeps them up. He is about 160 tall. 0: none
     bool grab_bits = true;       // The settings' auto_star_bits. false: only the pointer gets them, whatever the stick is
 };
 extern CameraFeel camera_feel;

@@ -1,0 +1,64 @@
+diff --git a/src/Game/Map/CollisionCategorizedKeeper.cpp b/src/Game/Map/CollisionCategorizedKeeper.cpp
+--- a/src/Game/Map/CollisionCategorizedKeeper.cpp
++++ b/src/Game/Map/CollisionCategorizedKeeper.cpp
+@@ -6,6 +6,24 @@
+ #include "Game/Util/MathUtil.hpp"
+ #include "Game/Util/SceneUtil.hpp"
+ 
++#ifdef GXB_PORT
++namespace {
++    // The loops below ask the same after the filter. Nearly all parts are far off, and this looks at two lines of memory and calls nobody. The
++    // filters only read, so it doesn't matter who is asked first
++    inline bool isFar(const CollisionParts* pParts, const TVec3f& rPosition, f32 radius) {
++        const TPos3f& rMtx = pParts->mBaseMatrix;
++        return radius < __builtin_fabsf(rMtx.mMtx[0][3] - rPosition.x) || radius < __builtin_fabsf(rMtx.mMtx[1][3] - rPosition.y) ||
++               radius < __builtin_fabsf(rMtx.mMtx[2][3] - rPosition.z);
++    }
++
++    inline bool isOutside(const CollisionParts* pParts, const TVec3f& rMin, const TVec3f& rMax) {
++        const TPos3f& rMtx = pParts->mBaseMatrix;
++        const f32 x = rMtx.mMtx[0][3], y = rMtx.mMtx[1][3], z = rMtx.mMtx[2][3], radius = pParts->_D8;
++        return x < rMin.x - radius || rMax.x + radius < x || y < rMin.y - radius || rMax.y + radius < y || z < rMin.z - radius || rMax.z + radius < z;
++    }
++};  // namespace
++#endif
++
+ CollisionCategorizedKeeper::CollisionCategorizedKeeper(s32 category)
+     : NameObj("地形コリジョンカテゴリキーパー"), mHitInfoArray(), _10(), mPartsCount(), mCategory(category), mZonesInitialized(),
+       mUpdateZoneBounds(true) {
+@@ -152,6 +170,11 @@ s32 CollisionCategorizedKeeper::checkStrikeBall(const TVec3f& rPosition, f32 bal
+                 continue;
+             }
+ 
++#ifdef GXB_PORT
++            if (isFar(pParts, rPosition, ballRadius + pParts->_D8)) {
++                continue;
++            }
++#endif
+             if (pPartsFilter != nullptr && pPartsFilter->isInvalidParts(pParts)) {
+                 continue;
+             }
+@@ -225,6 +248,11 @@ s32 CollisionCategorizedKeeper::checkStrikeBallWithThickness(const TVec3f& rPosi
+                 continue;
+             }
+ 
++#ifdef GXB_PORT
++            if (isFar(pParts, rPosition, ballRadius + pParts->_D8)) {
++                continue;
++            }
++#endif
+             if (pPartsFilter != nullptr && pPartsFilter->isInvalidParts(pParts)) {
+                 continue;
+             }
+@@ -322,6 +350,11 @@ s32 CollisionCategorizedKeeper::checkStrikeLine(const TVec3f& rStart, const TVec
+                 continue;
+             }
+ 
++#ifdef GXB_PORT
++            if (isOutside(pParts, min, max)) {
++                continue;
++            }
++#endif
+             if (pPartsFilter != nullptr && pPartsFilter->isInvalidParts(pParts)) {
+                 continue;
+             }

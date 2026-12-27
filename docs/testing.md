@@ -34,6 +34,7 @@ chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
 python3 tools/play.py --out ~/pictures                  # a made-up pack, to the file select, every 30th picture
 python3 tools/play.py --out ~/pictures --pack GALAXY.GXP --press pad.txt --until file-select+20 --every 60
+python3 tools/play.py --out ~/costs --stage EggStarGalaxy --until stage+30 --costs 5   # what each function costs: docs/performance.md
 GXB_DEVELOPER=1 python3 tools/build.py                  # a developer build: it starts the game, in any stage
 python3 tools/play.py --out ~/pictures --stage EggStarGalaxy:2 --press pad.txt --until stage+30
 ```
@@ -327,7 +328,8 @@ by looking on the stack for addresses that come right after a call instruction, 
 **In code** (`include/gxb/`):
 
 - `gxb_log("...")` from any thread, also with interrupts off. Until `gxb_log_start_writer()`, which comes just before the loading screen, each line is on the disk when it returns; after
-  that a low-priority thread writes it within 50 ms. It has the highest priority while it writes, because it holds locks of the file system
+  that a low-priority thread writes it within two seconds, or sooner when half of the 8 KB is full, because each write costs a slow disk some seeks
+  ([performance.md](performance.md#the-hard-disk)). A crash, a hang and L + R write the rest at once. If the power goes, up to two seconds of lines are missing, and the black box has the last ones. The thread has the highest priority while it writes, because it holds locks of the file system
   then: with a game thread that spins, nobody else could write any more, not even the watchdog. If the disk falls 8 KB behind, lines are dropped and counted: `(12 lines lost)`.
 - `gxb_log_fact()` for lines that every report should repeat: pack version, CPU speed, video mode. `GXB_LOG_ONCE("stub: DVDOpen")` for stubs.
 - `gxb_fatal("pool scene: asked %u, free %u", ...)` stops with a full report.

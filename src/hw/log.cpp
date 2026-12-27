@@ -21,6 +21,7 @@ bool on_e;
 uint64_t start_ns;
 volatile bool writer_runs;
 volatile LONG writing;  // whose turn it is to write
+volatile uint32_t writer_turn;  // when its thread last looked
 
 bool may_wait() {
     uint32_t flags;
@@ -40,9 +41,11 @@ void add(const char* format, va_list args, bool fact) {
 }
 
 void writer(void*) {
+    core::Batch batch = {};
     for (;;) {
         sleep_ms(50);
-        if (!log_behind() || crashed) continue;
+        writer_turn = log_ms();
+        if (crashed || !batch.due(ring.head - ring.written, sizeof ring.data / 2, log_ms())) continue;
         Undisturbed until_written;
         log_write(false);
     }
@@ -91,6 +94,7 @@ HANDLE create(const char* path) {
 
 uint32_t log_ms() { return start_ns ? static_cast<uint32_t>((gxb_time_ns() - start_ns) / 1000000u) : 0; }
 bool log_behind() { return ring.head != ring.written; }
+bool log_starved() { return log_behind() && log_ms() - writer_turn > core::Batch::kStarvedMs; }
 bool log_on_e() { return on_e; }
 uint32_t log_tail(char* out, uint32_t room) { return ring.tail(out, room); }
 

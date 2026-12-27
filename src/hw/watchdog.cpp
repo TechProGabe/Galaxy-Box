@@ -163,6 +163,7 @@ void watch(void*) {
         if (triggers_new && !hung) {
             triggers_new = false;
             write_box(core::kBoxTriggers, false);  // first of all: there may be a tenth of a second left
+            if (log_behind()) log_write(true);
             continue;
         }
         if (hung && ++naps % 4) continue;
@@ -180,7 +181,7 @@ void watch(void*) {
                 break;
         }
         if (!hung) write_box(triggers ? core::kBoxTriggers : "running", false);  // else it keeps the moment of the hang
-        if (log_behind()) log_write(true);  // when the game never lets the log's own thread run
+        if (log_starved()) log_write(true);  // when the game never lets the log's own thread run
         check_stacks();
         check_divisions();
     }

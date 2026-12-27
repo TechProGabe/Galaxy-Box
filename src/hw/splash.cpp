@@ -26,7 +26,7 @@ constexpr float kClosed = 3.4f, kFades = 0.3f, kBreaks = 3.0f, kDive = 1.9f;
 // From one picture to the next, what moves goes on by this many of the display's pictures at most. Opening the sound takes most of a second,
 // and what should have moved meanwhile would jump
 constexpr uint32_t kPause = 10;
-constexpr float kLeast = 5.6f, kClosedLeast = 2.4f, kBreaksFast = 2.2f, kBreaksSkipped = 0.8f;
+constexpr float kLeast = 5.6f, kClosedLeast = 2.4f, kBreaksFast = 2.2f;
 // Of the dive. What is left is dim, and stays on the screen until the game's first picture: black would only make its own black longer
 constexpr float kLast = 0.93f;
 
@@ -124,7 +124,7 @@ bool open(bool wide, const char* note) {
     s.scene.start(s.memory, gxb_gpu_address(s.memory));
     s.surface.depth = depth->Data & 0x0FFFFFFF, s.surface.depth_pitch = 640 * 4;
     D3DResource_Release(reinterpret_cast<D3DResource*>(depth));
-    s.look.wide = wide, s.look.first = "TechProGabe Presents...", s.look.title = "GALAXY-BOX", s.look.bad = s.bad;
+    s.look.wide = wide, s.look.first = "TechProGabe Presents...\nL + R + Y FORCES INTEGRITY CHECK", s.look.title = "GALAXY-BOX", s.look.bad = s.bad;
     s.look.step = s.note = note ? note : "STARTING";
     s.opens = kClosed, s.breaks = kBreaks;
     // Two at once: Direct3D shows its first picture only with the second, and until then whatever is in the memory
@@ -147,7 +147,9 @@ void damaged(int progress) {
     if (s.look.bad_count < kMostBad) s.bad[s.look.bad_count++] = static_cast<float>(progress) * 0.001f;
 }
 
-void finish(bool (*skip)()) {
+bool begins() { return s.memory && now() < kClosedLeast; }
+
+void finish() {
     // The check's last words stay until they fade with the rest: a new line would only flash up
     if (s.look.error || now() < s.opens) s.look.step = s.note;
     s.look.error = nullptr;
@@ -159,19 +161,14 @@ void finish(bool (*skip)()) {
         music::fade_out();
         if (until < now() + music::kFadeOut) until = now() + music::kFadeOut;
     }
-    bool skipped = false;
-    while (s.look.seconds < until && !skipped) {
+    while (s.look.seconds < until) {
         // So that the last star is lit when the time is over
         const float whole = (s.look.seconds + 0.1f - s.opens - 0.58f * kBreaksFast) / (until - s.opens - 0.58f * kBreaksFast);
         if (whole > s.target) s.target = whole < 1 ? whole : 1;
         draw_next();
-        skipped = skip();
     }
     // Whatever isn't there yet comes while the camera is on its way, at the same pace. Nothing jumps
     s.target = 1;
-    if (s.look.first_light > 0) s.look.title = s.look.step = nullptr;  // not begun: then not at all
-    if (s.opens > now() + kFades) s.opens = now() + kFades;
-    if (skipped) s.breaks = kBreaksSkipped;
     const float from = s.look.seconds;
     while (s.look.dive < kLast) {
         s.look.dive = (now() - from) / kDive;

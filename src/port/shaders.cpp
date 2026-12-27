@@ -40,6 +40,8 @@ const char* const kFiles[2] = {FOLDER "\\0.bin", FOLDER "\\1.bin"};
 constexpr unsigned kEach = 8;
 // In a stage, news are saved about once a minute: the console may be switched off at any time.
 constexpr unsigned kPictures = 1800;
+// But not while the stage loads, which takes 5 seconds on a slow disk: a save is a write, a flush and reading it back, in between its reads.
+constexpr unsigned kLater = 300;
 
 enum Job { kNone, kLoad, kSave };
 int job;
@@ -94,7 +96,7 @@ void gxb_shaders_picture() {
         pictures = 0;
         unsaved |= gx::gx_list_note();
     }
-    if (unsaved && wake && !failed && !gxb_save_busy()) {
+    if (unsaved && pictures >= kLater && wake && !failed && !gxb_save_busy()) {
         unsaved = false;
         gx::gx_list_seal();
         return give(kSave);

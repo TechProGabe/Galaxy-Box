@@ -19,8 +19,11 @@ void show(const char* step, int progress, const char* error);
 // A damaged piece of what is loading: it burns red from now on.
 void damaged(int progress);
 
-// Loading is over: fills the disc until the cube has burst and the screen has been up for 2 seconds, or `skip` says so, dives into it and leaves its
+// The first line still stands under the closed cube, for 2.4 seconds: the time to ask for a check.
+bool begins();
+
+// Loading is over: fills the disc until the cube has burst and the screen has been up for 5.6 seconds, dives into it and leaves its
 // last, dim picture on the screen and the chip idle. Afterwards the memory is free, and nothing here may be called again.
-__attribute__((noinline)) void finish(bool (*skip)());
+__attribute__((noinline)) void finish();
 
 }  // namespace gxb::splash

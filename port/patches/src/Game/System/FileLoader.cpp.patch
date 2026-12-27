@@ -1,7 +1,7 @@
 diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 --- a/src/Game/System/FileLoader.cpp
 +++ b/src/Game/System/FileLoader.cpp
-@@ -1,7 +1,28 @@
+@@ -1,7 +1,31 @@
  #include "Game/System/FileLoader.hpp"
 +#include "Game/System/FileRipper.hpp"
  #include "Game/Util/MemoryUtil.hpp"
@@ -14,7 +14,10 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +#include "gxb/autopad.h"
 +#endif
 +
-+u32 gxbSceneFileMost(const char*, const JKRHeap*);  // src/sdk/dvd/scene_files.cpp
++// src/sdk/dvd/scene_files.cpp
++u32 gxbSceneFileMost(const char*, const JKRHeap*);
++void gxbRequestReady(RequestFileInfo*, bool);
++void gxbRequestWanted(const RequestFileInfo*);
 +
 +// Requests come from several threads, and one of them may clear or remove what another is adding. The loader's thread never takes the
 +// mutex, so it may be held while waiting for a file.
@@ -30,7 +33,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  
  FileLoader::FileLoader() {
      mLoaderThread = nullptr;
-@@ -19,6 +40,7 @@ FileLoader::FileLoader() {
+@@ -19,6 +43,7 @@ FileLoader::FileLoader() {
  }
  
  void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHeap, JKRDvdRipper::EAllocDirection direction, bool jam) {
@@ -38,15 +41,19 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -28,6 +50,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+@@ -28,7 +53,11 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
          info->_0 = 0;
          info->mRequestType = direction;
          info->mFileEntry = mFileHolder->add(pName, pHeap, pData);
 +        info->mMostBytes = pData == nullptr ? gxbSceneFileMost(pName, pHeap) : 0;
  
++#ifdef GXB_PORT
++        gxbRequestReady(info, jam);
++#endif
          if (jam) {
              OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
-@@ -38,6 +61,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
+         } else {
+@@ -38,6 +67,7 @@ void FileLoader::requestLoadToMainRAM(const char* pName, u8* pData, JKRHeap* pHe
  }
  
  void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam) {
@@ -54,15 +61,19 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      if (isNeedToLoad(pName)) {
          if (pHeap == nullptr) {
              pHeap = MR::getCurrentHeap();
-@@ -47,6 +71,7 @@ void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam
+@@ -47,7 +77,11 @@ void FileLoader::requestMountArchive(const char* pName, JKRHeap* pHeap, bool jam
          info->_0 = 1;
          info->mRequestType = 1;
          info->mFileEntry = mFileHolder->add(pName, pHeap, nullptr);
 +        info->mMostBytes = gxbSceneFileMost(pName, pHeap);
  
++#ifdef GXB_PORT
++        gxbRequestReady(info, jam);
++#endif
          if (jam) {
              OSJamMessage(&mLoaderThread->mQueue, info, OS_MESSAGE_NOBLOCK);
-@@ -65,26 +90,43 @@ bool FileLoader::isMountedArchive(const char* pName) const {
+         } else {
+@@ -65,26 +99,49 @@ bool FileLoader::isMountedArchive(const char* pName) const {
  }
  
  void* FileLoader::receiveFile(const char* pName) {
@@ -75,6 +86,9 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +        const RequestFileInfo* info = getRequestFileInfoConst(pName);
 +        if (info != nullptr) {
 +            entry = info->mFileEntry;
++#ifdef GXB_PORT
++            gxbRequestWanted(info);
++#endif
 +        }
 +    }
 +    if (entry != nullptr) {
@@ -94,6 +108,9 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +        const RequestFileInfo* info = getRequestFileInfoConst(pName);
 +        if (info != nullptr) {
 +            entry = info->mFileEntry;
++#ifdef GXB_PORT
++            gxbRequestWanted(info);
++#endif
 +        }
 +    }
 +    if (entry != nullptr) {
@@ -113,7 +130,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
      }
  }
  
-@@ -97,16 +139,70 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+@@ -97,16 +154,70 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
  }
  
  void FileLoader::clearRequestFileInfo(bool) {
@@ -186,7 +203,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
  }
  
  bool FileLoader::isNeedToLoad(const char* pName) const {
-@@ -131,12 +227,20 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
+@@ -131,13 +242,28 @@ const RequestFileInfo* FileLoader::getRequestFileInfoConst(const char* pName) co
  
  // string load is in the wrong spot for some reason
  RequestFileInfo* FileLoader::addRequest(const char* pName) {
@@ -201,9 +218,18 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 +    }
 +
      RequestFileInfo* info = &mRequestFileInfos[mRequestedFileCount];
++#ifdef GXB_PORT
++    const BOOL level = OSDisableInterrupts();  // the loader's thread looks through all that are counted
++    info->_88 = 3;                             // being written, until gxbRequestReady()
++    mRequestedFileCount++;
++    OSRestoreInterrupts(level);
++#else
      mRequestedFileCount++;
-     info->mFileEntry = nullptr;
-+    info->mMostBytes = 0;
+-    info->mFileEntry = nullptr;
      info->_88 = 0;
++#endif
++    info->mFileEntry = nullptr;
++    info->mMostBytes = 0;
      snprintf(info->mFileName, sizeof(info->mFileName), "%s", pName);
  
+     OSUnlockMutex(mutex);

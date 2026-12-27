@@ -124,6 +124,18 @@ static void buffer() {
     CHECK(std::string(out, length).substr(length - 12) == text);
 }
 
+// When the log's thread writes: seldom, but nothing waits for long, and a lot of lines not at all
+static void batches() {
+    gxb::core::Batch batch = {};
+    CHECK(!batch.due(0, 4096, 100));
+    CHECK(!batch.due(80, 4096, 0xFFFFFE00));  // the milliseconds may go round
+    CHECK(!batch.due(160, 4096, 0xFFFFFE00 + 1999));
+    CHECK(batch.due(160, 4096, 0xFFFFFE00 + 2000));
+    CHECK(!batch.due(80, 4096, 5000));        // counted anew
+    CHECK(batch.due(4096, 4096, 5001));
+    CHECK(!batch.due(80, 4096, 6000) && !batch.due(0, 4096, 6500) && !batch.due(80, 4096, 8400));  // somebody else wrote it
+}
+
 static std::string wrap() {
     static Ring<8192> ring;
     static File file;
@@ -486,6 +498,7 @@ int main(int argc, char** argv) {
     text();
     lines();
     buffer();
+    batches();
     std::string wrapped = wrap();
     if (argc == 3 && !strcmp(argv[1], "wrap")) {  // the file, for sym.py's test
         FILE* file = fopen(argv[2], "wb");

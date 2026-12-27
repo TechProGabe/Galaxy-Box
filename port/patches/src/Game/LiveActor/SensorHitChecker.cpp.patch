@@ -1,0 +1,45 @@
+diff --git a/src/Game/LiveActor/SensorHitChecker.cpp b/src/Game/LiveActor/SensorHitChecker.cpp
+--- a/src/Game/LiveActor/SensorHitChecker.cpp
++++ b/src/Game/LiveActor/SensorHitChecker.cpp
+@@ -5,6 +5,9 @@
+ #include "Game/Util/ActorSensorUtil.hpp"
+ #include "Game/Util/LiveActorUtil.hpp"
+ #include "Game/Util/ObjUtil.hpp"
++#ifdef GXB_PORT
++#include "gxb/sensor_hits.h"
++#endif
+ 
+ SensorGroup::SensorGroup(int maxSensors, const char* pName) {
+     mMaxSensors = maxSensors;
+@@ -88,6 +91,9 @@ void SensorHitChecker::movement() {
+ }
+ 
+ void SensorHitChecker::doObjColGroup(SensorGroup* pGroup1, SensorGroup* pGroup2) const {
++#ifdef GXB_PORT
++    gxb_sensor_hits(pGroup1, pGroup2);
++#else
+     HitSensor* curGroup1Sensor;
+     HitSensor* curGroup2Sensor;
+     s32 group1SensorCount = pGroup1->mSensorCount;
+@@ -107,9 +113,13 @@ void SensorHitChecker::doObjColGroup(SensorGroup* pGroup1, SensorGroup* pGroup2)
+             }
+         }
+     }
++#endif
+ }
+ 
+ void SensorHitChecker::doObjColInSameGroup(SensorGroup* pSensorGroup) const {
++#ifdef GXB_PORT
++    gxb_sensor_hits_inside(pSensorGroup);
++#else
+     HitSensor* pFirstSensor;
+     HitSensor* pSecondSensor;
+     s32 sensorGroupCount = pSensorGroup->mSensorCount;
+@@ -128,6 +138,7 @@ void SensorHitChecker::doObjColInSameGroup(SensorGroup* pSensorGroup) const {
+             }
+         }
+     }
++#endif
+ }
+ 
+ void SensorHitChecker::checkAttack(HitSensor* pSensor1, HitSensor* pSensor2) const {
