@@ -12,7 +12,8 @@ pub enum Rule {
     Offsets,
     /// Moves another texture and is drawn as a picture too: stored twice, as a picture like any other and by [`Self::OnlyOffsets`].
     Both,
-    /// [`Self::Offsets`] for what is never drawn: red, which GX doesn't read there, may be left out.
+    /// [`Self::Offsets`] for what is never drawn and what no code of the game writes to: red, which GX doesn't read there, may be left out,
+    /// and archives may share it.
     OnlyOffsets,
     KeepGx,
 }

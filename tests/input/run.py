@@ -2,10 +2,11 @@
 """Tests the controllers and the synthetic Wii Remote.
 
     python3 tests/input/run.py                  needs clang++ (or CXX=...) and tools/petari.py sync
-    python3 tests/input/run.py --only pad       one of the three; `pad` and `pointer` need no Petari
+    python3 tests/input/run.py --only pad       one of them; `pad`, `pointer` and `camera` need no Petari
 
 pad      what src/hw/pad.cpp decides, on made-up controllers
 pointer  src/port/pointer.cpp on made-up targets: speed, magnet, jumps between buttons, hiding, player 2
+camera   src/port/camera_mode.cpp, the right stick as the camera: turns, first person, and when the stick is the pointer all the same
 remote   src/sdk/wpad/ read by the game's own classes, and next to the Wii library's KPAD.c, compiled for this computer
 tilt     src/port/tilt.cpp read by the game's own ray and ball, which are steered along a made-up course
 """
@@ -54,6 +55,12 @@ def pointer(cxx, folder):
     run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *CHECKED, "-I", ROOT / "include", HERE / "test_pointer.cpp",
          ROOT / "src/port/pointer.cpp", "-o", folder / "pointer"])
     print(run([folder / "pointer"]), end="")
+
+
+def camera(cxx, folder):
+    run([cxx, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror", *CHECKED, "-I", ROOT / "include", HERE / "test_camera.cpp",
+         ROOT / "src/port/camera_mode.cpp", "-o", folder / "camera"])
+    print(run([folder / "camera"]), end="")
 
 
 def with_the_game(cxx, folder, name, tests, port, ride=()):
@@ -106,13 +113,13 @@ def tilt(cxx, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", choices=["pad", "pointer", "remote", "tilt"])
+    parser.add_argument("--only", choices=["pad", "pointer", "camera", "remote", "tilt"])
     args = parser.parse_args()
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
     with tempfile.TemporaryDirectory() as folder:
-        for test in (pad, pointer, remote, tilt):
+        for test in (pad, pointer, camera, remote, tilt):
             if args.only in (None, test.__name__):
                 test(cxx, Path(folder))
 

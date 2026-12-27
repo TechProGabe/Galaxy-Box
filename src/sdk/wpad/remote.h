@@ -4,6 +4,7 @@
 // Built-in types only, so files on either side can include it. Everything runs in the game's step, on its thread.
 #pragma once
 
+#include "gxb/camera_mode.h"
 #include "gxb/pad.h"
 #include "gxb/pointer.h"
 
@@ -22,6 +23,10 @@ struct RemoteHooks {
     // The pointer (I04, gxb/pointer.h). Moves x and y, -1 to 1, right and down are positive, by one step of `seconds`. False: it
     // points beside the screen. Without a function it stays in the middle.
     bool (*pointer)(int player, const GxbPad& pad, float seconds, float& x, float& y);
+
+    // The right stick as the camera (I05, gxb/camera_mode.h), for player 1. Changes what the game and the pointer see of the pad. True:
+    // the pointer goes to the middle.
+    bool (*camera)(GxbPad& game, GxbPad& pointer, float seconds);
 
     // True while Mario can be moved: B then spins. Otherwise, and without this, it is the Remote's B, which cancels.
     bool (*in_play)();

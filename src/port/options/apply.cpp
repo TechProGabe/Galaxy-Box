@@ -2,6 +2,7 @@
 //
 // The settings that have a feature, handed to it. A card that adds a feature adds its line here, or reads gxb_setting()
 // itself, and sets `ready` in the table in settings.cpp.
+#include "gxb/camera_mode.h"
 #include "gxb/game_audio.h"
 #include "gxb/pad.h"
 #include "gxb/post.h"
@@ -27,4 +28,7 @@ void gxb_settings_apply(void) {
     // From the pointer's own default, so that this gives the same answer however often it is called.
     gxb::pointer_feel.cross_seconds = gxb::PointerFeel().cross_seconds * 100.0f / static_cast<float>(gxb_setting(GXB_SET_POINTER_SPEED));
     gxb::pointer_feel.magnet = gxb_setting(GXB_SET_POINTER_MAGNET);
+    gxb::camera_feel.on = gxb_setting(GXB_SET_RIGHT_STICK);
+    gxb::camera_feel.invert_x = gxb_setting(GXB_SET_INVERT_X);
+    gxb::camera_feel.invert_y = gxb_setting(GXB_SET_INVERT_Y);
 }

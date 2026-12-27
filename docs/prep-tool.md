@@ -134,7 +134,7 @@ The manifest is from the owner's disc, made with `gxprep manifest <dump> <out.js
 
 ## Pack format: `GALAXY.GXP`
 
-Version 2. `prep/core/src/pack/format.rs` is the same thing as code, with size checks; change both together and raise the version.
+Version 4. `prep/core/src/pack/format.rs` is the same thing as code, with size checks; change both together and raise the version.
 Everything is little-endian and naturally aligned, so the console can use the structs in place. All reserved bytes and padding are zero.
 
 ### Files and parts
@@ -174,7 +174,7 @@ The same in every part except `part_index` and `header_sha1`, so a part from ano
 | at | type | field | |
 |---|---|---|---|
 | 0x000 | u8[8] | `magic` | `GXBPACK` and a zero |
-| 0x008 | u32 | `format_version` | 3 |
+| 0x008 | u32 | `format_version` | 4 |
 | 0x00C | u32 | `part_index` | from 0 |
 | 0x010 | u32 | `part_count` | 1 to 1,000 |
 | 0x014 | u32 | `part_data_sectors` | multiple of 512, up to 991,232 |
@@ -198,7 +198,7 @@ Head, 64 bytes:
 
 | at | type | field | |
 |---|---|---|---|
-| 0x00 | u32 | `format_version` | 3 |
+| 0x00 | u32 | `format_version` | 4 |
 | 0x04 | u32 | `file_count` | |
 | 0x08 | u32 | `scene_count` | |
 | 0x0C | u32 | `chunk_count` | ceil(`data_sectors` / 512) |
@@ -219,7 +219,7 @@ File, 24 bytes, sorted by `path_hash` ascending, no two equal:
 | 0x10 | u32 | `loaded_size` | bytes in memory; equals `stored_size` when not compressed |
 | 0x14 | u16 | `kind` | `Kind` in `format.rs`; never 0 |
 | 0x16 | u8 | `flags` | bit 0: the GPU reads it, load into the contiguous block. Bit 1: it is inside an archive, see [Memory](#memory). Others are 0 |
-| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); version 3 readers refuse it |
+| 0x17 | u8 | `compression` | 0 = none. 1 is reserved for LZ4 (M06); today's readers refuse it |
 
 Scene, 16 bytes, sorted by `scene` ascending: u32 `scene`, `first_sector`, `sector_count`, `file_count`. A scene's files are next to each
 other, in load order, so one scene is one sequential read. Scene 0 is for files not tied to one scene.
@@ -455,15 +455,16 @@ starts with 16 bytes: `count` (u32) and three words that are 0 and belong to the
 
 | at | type | field | |
 |---|---|---|---|
-| 0x00 | u32[2] | `id` | the first 64 bits of a SHA-1. 0: these bytes are never shared |
+| 0x00 | u32[2] | `id` | the first 63 bits of a SHA-1, and in the last bit whether the console rewrites the picture (`GXB_TEX_ONE_WAY`). 0: these bytes are never shared |
 | 0x08 | u32 | `size` | a multiple of 128 |
 | 0x0C | u32[2] | | 0. The address, and a link of the console's |
 | 0x14 | u16 | `part` | the number of its `pixels` part. Never goes back |
 | 0x16 | u16 | `same` | 0, or 1 + the number of the first row in this list with the same picture |
 
-The rows of a part lie in it one after another and fill it, so their places aren't stored. The hash is over `nv_format`, width, height and number of
-levels, as stored, and then the bytes. It depends on nothing else, so each archive is converted by itself, and the page and the command line tool make the
-same pack. A picture under 1 KB has no `id`, nor has one with records that disagree, nor one whose texels the console rewrites (`GXB_TEX_OFFSETS`).
+The rows of a part lie in it one after another and fill it, so their places aren't stored. The hash is over `nv_format`, width, height, number of
+levels, as stored, and `GXB_TEX_ONE_WAY`, and then the bytes. It depends on nothing else, so each archive is converted by itself, and the page and the command line tool make the
+same pack. A picture under 1 KB has no `id`, nor has one with records that disagree. Offsets that bend another picture (`GXB_TEX_OFFSETS`) are rewritten by the console. They have
+an `id` only if that is always done in the same way (`GXB_TEX_ONE_WAY`), so that whoever comes first does it for all.
 Neighbors without one are a single row. If a part's textures don't fill it, the table leaves the part out, and it is loaded as before.
 
 **What S06 does with it**

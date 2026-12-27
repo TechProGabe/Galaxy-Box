@@ -312,6 +312,7 @@ impl Folder {
         let kind = i.take("kind").unwrap_or("bdl4".into());
         let (skinned, inside) = (i.flag("skinned"), i.flag("inside"));
         let texture = i.take("texture").unwrap_or("cmpr".into());
+        let bends = i.take("bends");
         let size = f32::from(i.number("size", 50)?);
         let (joints, materials) = (i.list("joints"), i.list("materials"));
         let mut tev = Vec::new();
@@ -343,12 +344,20 @@ impl Folder {
             };
             // A material called `Normal` has a texture called so too, which has to keep its exact texels.
             let pictures = self.materials.iter().filter(|_| textured);
+            let mut textures: Vec<_> = pictures
+                .map(|m| (format!("{m}_tex"), Picture::new(m, &texture, 16, 16)))
+                .collect();
+            let number = textures.len() as u16;
+            // The same in every model that says this name.
+            textures.extend(bends.iter().map(|name| {
+                let picture = Picture::new(name, "cmpr", 128, 128);
+                (format!("{name}_ind"), picture)
+            }));
             let model = Model {
                 joints: parsed,
                 materials: self.materials.iter().enumerate().map(one).collect(),
-                textures: pictures
-                    .map(|m| (format!("{m}_tex"), Picture::new(m, &texture, 16, 16)))
-                    .collect(),
+                textures,
+                bends: bends.as_ref().map(|_| number),
                 skinned,
                 size,
                 inside,

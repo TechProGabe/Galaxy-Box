@@ -12,7 +12,20 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
  
  MainLoopFramework* MainLoopFramework::sManager;
  
-@@ -176,8 +180,12 @@ void MainLoopFramework::copyXfb_triple() {
+@@ -165,6 +169,12 @@ void MainLoopFramework::exchangeXfb_triple() {
+         if (nextIdx >= 3 || nextIdx < 0) {
+             nextIdx = 0;
+         }
++#ifdef GXB_PORT
++        // Two pictures without a blank between them. Our compiler reads the index only once if nothing in here can change it
++        if (nextIdx == ::getDisplayingXfbIndex()) {
++            VIWaitForRetrace();
++        }
++#endif
+     } while (nextIdx == ::getDisplayingXfbIndex());
+     pXfbMgr->mDrawingXfbIndex = nextIdx;
+ }
+@@ -176,8 +186,12 @@ void MainLoopFramework::copyXfb_triple() {
              mPreRenderCallback();
          }
          prepareCopyDisp();
@@ -25,7 +38,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
      }
  }
  
-@@ -210,7 +218,11 @@ void MainLoopFramework::endGX() {
+@@ -210,7 +224,11 @@ void MainLoopFramework::endGX() {
  }
  
  void MainLoopFramework::waitForRetrace() {
@@ -37,7 +50,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
      JUTVideo::getManager()->waitRetraceIfNeed();
  }
  
-@@ -280,8 +292,14 @@ void MainLoopFramework::endFrame() {
+@@ -280,8 +298,14 @@ void MainLoopFramework::endFrame() {
              GXFlush();
              break;
          case 3:
@@ -52,7 +65,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
              break;
          }
      }
-@@ -354,6 +372,10 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
+@@ -354,6 +378,10 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
      GXSetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
      GXSetCullMode(GX_CULL_BACK);
  
@@ -63,7 +76,7 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
      GXBegin(GX_QUADS, GX_VTXFMT0, 4);
      {
          GXPosition2u16(param1, param2);
-@@ -369,6 +391,7 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
+@@ -369,6 +397,7 @@ void MainLoopFramework::clearEfb(int param1, int param2, int param3, int param4,
          GXTexCoord2u8(0, 1);
      }
      GXEnd();

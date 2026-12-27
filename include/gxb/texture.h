@@ -29,8 +29,10 @@ enum {
     GXB_TEX_MIPS_MADE = 1u << 5,       /* levels the game doesn't know of; nv_* use them */
     GXB_TEX_HAS_ALPHA = 1u << 6,
     GXB_TEX_BINARY_ALPHA = 1u << 7,
-    GXB_TEX_OFFSETS = 1u << 8,         /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()): never shared */
+    GXB_TEX_OFFSETS = 1u << 8,         /* the console may write to these texels (resolve_offsets(), gxb_texels_swap_gb()) */
     GXB_TEX_BOTH = 1u << 9,            /* a picture that is also read for offsets: those are the record right after this one */
+    GXB_TEX_ONE_WAY = 1u << 10,        /* OFFSETS that only resolve_offsets() writes to, once and the same for every material. Archives share
+                                          these like any picture, and no other OFFSETS */
     GXB_TEX_RT_DRAWN = 1u << 31        /* never in the file; the GX layer sets it: drawn as a picture, so its texels have to stay */
 };
 

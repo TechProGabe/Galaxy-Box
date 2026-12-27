@@ -172,6 +172,64 @@ void shared() {
     chip::bends_used = sizeof chip::bends;
 }
 
+/* ---- offsets that two archives share (GXB_TEX_ONE_WAY): two records of the same texels, which are changed once for both. Opaque ones in
+ * 16 bits, without red and alpha, bend like those in 32, whether the matrix reads alpha or not ---- */
+void one_way() {
+    gxb_picture_shared = [](uint32_t) { return 1; };
+    static const int formats[5][2] = {{files::G8B8, GX_TF_CMPR}, {files::A8R8G8B8, GX_TF_CMPR}, {files::AY8, GX_TF_I8}, {files::A8Y8, GX_TF_IA8}, {files::G8B8, GX_TF_RGB565}};
+    const uint32_t noted = gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn");
+    for (const bool alpha : {false, true}) {
+        Machine m;
+        files::Texture* const under = fresh(m, "under", 64, 64, files::A8R8G8B8, GX_TF_RGBA8, [](int x, int y) { return squares(x, y, 64); });
+        std::vector<std::vector<uint8_t>> was;
+        std::vector<files::Texture*> maps;
+        for (const auto& f : formats) {
+            const bool opaque = f[0] != files::AY8 && f[0] != files::A8Y8;
+            maps.push_back(fresh(m, "map", 32, 32, f[0], f[1], [&](int x, int y) { return offsets(x, y, 32) | (opaque ? 0xFF000000 : 0); }));
+            maps.back()->record.flags |= GXB_TEX_OFFSETS | (f[0] == files::A8R8G8B8 ? 0 : GXB_TEX_ONE_WAY);
+        }
+        Drawing d(m);
+        for (const files::Texture* t : maps) {                  /* GX reads the picture on the disc, where red and alpha are */
+            if ((t->record.nv_format >> 8 & 0xFF) != files::G8B8) continue;
+            wii::Image& i = real.images[t->record.rt_gpu_address];
+            i.w = t->w, i.h = t->h;
+            for (const uint32_t c : t->argb) for (const int by : {16, 8, 0, 24}) i.px.push_back((uint8_t)(c >> by));
+        }
+        const auto at = [&](const files::Texture* t) { return &m.art.pixels.memory[t->record.rt_gpu_address - m.art.pixels.gpu]; };
+        const auto bend = [&](const files::Texture& map, float x, float y) {
+            flat(), texture(*under, 0), texture(map, 1);
+            const float s_t[2][3] = {{0.03f, 0.01f, 0}, {-0.02f, 0.04f, 0}}, t_u[2][3] = {{0, 0.03f, 0.01f}, {0, -0.02f, 0.04f}};
+            GXSetNumIndStages(1), GXSetIndTexOrder(GX_INDTEXSTAGE0, GX_TEXCOORD0, GX_TEXMAP1), GXSetIndTexCoordScale(GX_INDTEXSTAGE0, GX_ITS_1, GX_ITS_1);
+            GXSetTevIndWarp(GX_TEVSTAGE0, GX_INDTEXSTAGE0, 1, 0, GX_ITM_0), GXSetIndTexMtx(GX_ITM_0, alpha ? s_t : t_u, 1);
+            quad(x, y, 95, 95);
+        };
+        for (int again = 0; again < 2; again++)
+            for (size_t i = 0; i < maps.size(); i++) {
+                files::Texture other = *maps[i];               /* the second archive's record */
+                bend(*maps[i], (float)i * 102 + 6, (float)again * 210 + 5);
+                m.done();
+                const std::vector<uint8_t> once(at(maps[i]), at(maps[i]) + other.record.pixel_size);
+                bend(other, (float)i * 102 + 6, (float)again * 210 + 110);
+                m.done();
+                CHECK(!memcmp(once.data(), at(maps[i]), once.size()));
+                if (!again) was.push_back(once);
+                CHECK(was[i] == once);
+            }
+        d.compare(alpha ? "one way, with alpha" : "one way", 6, 60);
+        CHECK(real.most_bend > 5);
+    }
+    CHECK(gx::gx_note_count("ind_not_marked") + gx::gx_note_count("ind_shared") + gx::gx_note_count("ind_drawn") == noted);
+    {   /* Drawn all the same: that is said */
+        Machine m;
+        files::Texture* const map = fresh(m, "map", 32, 32, files::G8B8, GX_TF_CMPR, [](int x, int y) { return offsets(x, y, 32) | 0xFF000000; });
+        map->record.flags |= GXB_TEX_OFFSETS | GXB_TEX_ONE_WAY;
+        flat(), texture(*map, 0), quad(20, 20, 95, 95);
+        m.done();
+        CHECK(gx::gx_note_count("ind_drawn") > 0);
+    }
+    gxb_picture_shared = nullptr;
+}
+
 /* ---- a ring that is a picture and bends, as in the bubble that brings Mario back ---- */
 uint32_t ring(int x, int y) {
     const double off = (hypot(x - 15.5, y - 15.5) - 9) / 5;
@@ -864,7 +922,7 @@ void cost() {
 }
 
 struct Test { const char* name; void (*f)(); };
-const Test kTests[] = {{"formats", formats}, {"shared", shared}, {"both", both}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
+const Test kTests[] = {{"formats", formats}, {"shared", shared}, {"one way", one_way}, {"both", both}, {"random", random}, {"haze", haze}, {"mirror", mirror}, {"texels", texels}, {"dots", dots}, {"normals", normals}, {"fur", fur}, {"fewer", fewer}, {"cost", cost}};
 }  /* namespace */
 
 int main(int argc, char** argv) {

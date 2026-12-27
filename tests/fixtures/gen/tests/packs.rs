@@ -16,12 +16,12 @@ const GOLDEN: [(Size, &str, &str); 2] = [
     (
         Size::Tiny,
         "1a654d2b4d055d1246983ad7f8d84fbea5e3bc3a",
-        "9b7338050dc84e1e9e3adfa76a204af7bf8c3aed",
+        "01e7445d5b2c13bd1458e933efadb1d5170dde8f",
     ),
     (
         Size::Stage,
-        "922dcde954cc2ecb9674a89964029cb95f9e1cca",
-        "7c1101932ff79a5a645ae58eea057ef8806eace3",
+        "76516be56dd3aa0a5403725823d96e96e41915d5",
+        "bb016e00b35a60f49c7dc61c142b5b5c20326e3a",
     ),
 ];
 

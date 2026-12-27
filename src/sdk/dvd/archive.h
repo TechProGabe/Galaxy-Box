@@ -40,13 +40,14 @@ struct Pictures {
     uint32_t count, rt_next, rt_heap, rt_life;  // the last three are 0 on the disk
 };
 struct Picture {
-    uint32_t id[2];     // equal in all pictures that are equal, with size and format. 0: this one is never shared
+    uint32_t id[2];     // equal in all pictures that are equal, with size and format. 0: this one is never shared. kRewritten: see there
     uint32_t size;
     uint32_t rt_at;     // 0 on the disk. Once loaded, the address
     uint32_t rt_next;   // 0 on the disk
     uint16_t part;      // the number of its part in the list
     uint16_t same;      // an earlier row of this list has the same picture: its number + 1. It counts once in gpu_size
 };
+constexpr uint32_t kRewritten = 0x80000000;  // in id[1]: offsets that bend another picture (GXB_TEX_ONE_WAY). The console writes to them once
 constexpr uint16_t kBorrowed = 0xFFFF;  // `same` once loaded: the picture is another archive's
 static_assert(sizeof(Pictures) == 16 && sizeof(Picture) == 24);
 constexpr uint16_t kListVersion = 2;

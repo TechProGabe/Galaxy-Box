@@ -69,6 +69,8 @@ pub struct Model {
     pub size: f32,
     /// Boxes to be seen from within, as a sky is.
     pub inside: bool,
+    /// Number of the texture that moves the others about, by an indirect stage, by up to one texel.
+    pub bends: Option<u16>,
 }
 
 pub fn block(tag: &str, header: usize) -> Big {
@@ -294,14 +296,20 @@ impl Model {
         b.set16(8, short(count));
         let mut init = Big::new();
         for (i, m) in self.materials.iter().enumerate() {
-            init.bytes(&init_data(old, short(i), m));
+            let bends = self.bends.map(|_| short(count));
+            init.bytes(&init_data(old, short(i), m, bends));
         }
         let list: Vec<&str> = self.materials.iter().map(|m| m.name.as_str()).collect();
         b.table(0x0C, &init).table(0x10, &index(count));
         b.table(0x14, &names(&list));
+        if self.bends.is_some() {
+            assert!(!old, "no indirect stages in a bmd2");
+            b.align(4)
+                .table(0x18, Big::new().bytes(&indirect().repeat(count)));
+        }
 
         let mut table = |new: usize, before: usize, data: &mut Big| {
-            // An offset right behind the name table means that there is no indirect data, so none is written.
+            // An offset right behind the name table means that there is no indirect data, so none is written but above.
             let field = if old { before } else { new };
             if field != 0 {
                 b.table(field, data);
@@ -326,6 +334,7 @@ impl Model {
         for m in &self.materials {
             textures.u16(m.texture.unwrap_or(0));
         }
+        self.bends.map(|t| textures.u16(t));
         table(0x48, 0x3C, &mut textures);
         // Stage inputs: with a texture, and without.
         table(
@@ -455,8 +464,23 @@ fn vertices(size: f32) -> Big {
     b
 }
 
-/// `J3DMaterialInitData`: which entry of every table a material uses.
-fn init_data(old: bool, number: u16, material: &Material) -> Vec<u8> {
+/// `J3DIndInitData`: map 1 moves map 0, through coordinate 0 and the first matrix.
+fn indirect() -> Vec<u8> {
+    let mut b = Big::new();
+    b.bytes(&[1, 1, 0, 0, 0, 1, 0, 0]).zeros(12);
+    for _ in 0..3 {
+        // GX's numbers from -127 to 127, less than a texel at most
+        b.f32s(&[0.5, 0.0, 0.0, 0.0, 0.5, 0.0])
+            .bytes(&[0xFA, 255, 255, 255]);
+    }
+    b.zeros(0x78 - 0x68);
+    // Of 16 stages: which indirect stage, format, bias of all three, matrix.
+    b.bytes(&[0, 0, 7, 1]).zeros(0x138 - 0x7C);
+    b.0
+}
+
+/// `J3DMaterialInitData`: which entry of every table a material uses. `bends`: of the textures' table, for map 1.
+fn init_data(old: bool, number: u16, material: &Material, bends: Option<u16>) -> Vec<u8> {
     let textured = material.texture.is_some();
     let (stages, registers) = material.tev.entries();
     let v = usize::from(old);
@@ -476,6 +500,9 @@ fn init_data(old: bool, number: u16, material: &Material) -> Vec<u8> {
         set([0x28, 0x14], 0);
         set([0x48, 0x34], 0);
         set([0x84, 0x70], number);
+    }
+    if let Some(bends) = bends {
+        set([0x86, 0x72], bends);
     }
     let bare = u16::from(!textured);
     for (i, stage) in stages.iter().enumerate() {
