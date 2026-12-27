@@ -33,7 +33,7 @@ diff --git a/src/Game/RhythmLib/AudMeSeqParser.cpp b/src/Game/RhythmLib/AudMeSeq
      CommandFunc func = cmd->func;
 +#ifdef GXB_PORT
 +    if (numArgs != 0 && !gxbPhraseGood(cmdCode, args[0], pTrack->getSeqCtrl()->getBase())) {
-+        return gxbSequenceBad("a command for something that isn't there");
++        return gxbSequenceNone("phrases", cmdCode, args[0]);
 +    }
 +#endif
      if (func != nullptr) {
