@@ -62,7 +62,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "owner")]
+import colors  # noqa: E402
 import loading_music  # noqa: E402
 import menus  # noqa: E402
 import movie  # noqa: E402
@@ -812,6 +813,24 @@ def state_hash(s):
             if filled.heaps != measured.heaps:
                 other = next((pair for pair in zip(measured.heaps, filled.heaps) if pair[0] != pair[1]), "their number")
                 s.fail(f"with a word in all new memory the heaps have other numbers: {other}")
+
+
+@step("colors", developer=True)
+def beside_gx(s):
+    """tools/owner/colors.py, with a planet that has a material for each way in which GX's numbers don't fit in 0 to 255 (tests/fixtures/gen, `Tev`)."""
+    count = 2
+    result, _, _ = s.run(0, f"judge={count},20", pack="colors", until="stage+1", script=play.stage_line("EggStarGalaxy"))
+    found = {m.name.removeprefix("TestPlanet, material "): m for m in (colors.Material(line, count) for line in result.materials)}
+    worth = {name: ("brighter" if m.brighter > 0 else "darker", *(key for key, _ in colors.CUTS if getattr(m, key))) for name, m in found.items() if m.worth}
+    s.say(f"{result.judged['draws']} draws beside GX's result, {len(found)} materials; with a difference: {worth}")
+    s.say(f"  the others are {max(m.most for m in found.values() if m.judged and not m.worth)} of 255 off at most")
+    # What stays different, and why: docs/renderer.md, "What isn't exact"
+    if worth != {"Beyond_v": ("darker", "big"), "Stage_v": ("brighter", "stage")}:
+        s.fail("these aren't the planted ones")
+    if not {"Plain_v", "Added_v", "Above_v", "Below_v"} <= set(found) or result.judged["draws"] < 40:
+        s.fail("not everything that was drawn was compared")
+    if {"Between_v", "Past_v"} & set(found):
+        s.fail("what the Wii's alpha test leaves out was drawn")
 
 
 @step("beside", developer=True)

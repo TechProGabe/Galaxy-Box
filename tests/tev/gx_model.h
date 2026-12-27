@@ -9,7 +9,7 @@
 // Shares only the State struct with the compiler, none of its code.
 #pragma once
 #include <cstdint>
-#include "tev.h"
+#include "../../src/gx/tev/tev.h"
 
 struct GxInputs {
     uint8_t tex[256][4];       // by the stage's tex byte (map | coordinate << 4)
@@ -60,7 +60,14 @@ inline int combine(int op, int bias, int scale, bool clamp, int a, int b, int c,
     return r < lo ? lo : r > hi ? hi : r;
 }
 
-inline GxOutput run(const gxb::tev::State& s, const GxInputs& in) {
+// Where a value didn't fit, for who wants to know: the result depends on it, or a clamp would have changed it
+enum { kCutRegister = 1,       // a, b or c read a register that the draw came with, outside 0..255
+       kCutStage = 2,          // or what an earlier stage left there
+       kCutResult = 4,         // the last stage's result isn't clamped, and the frame buffer took its low 8 bits
+       kBigD = 8 };            // d read more than 255 or less than -255
+
+inline GxOutput run(const gxb::tev::State& s, const GxInputs& in, unsigned* cut = nullptr) {
+    bool made[4][2] = {};      // register, rgb or alpha: a stage wrote it
     int reg[4][4];
     for (int r = 0; r < 4; r++) for (int k = 0; k < 4; k++) reg[r][k] = in.reg[r][k];
     int cdst = 0, adst = 0;
@@ -84,6 +91,16 @@ inline GxOutput run(const gxb::tev::State& s, const GxInputs& in) {
             v[n][3] = a < 4 ? reg[a][3] : a == 4 ? tex[3] : a == 5 ? ras[3]
                     : a == 6 ? (t.kasel >= 12 && t.kasel < 16 ? 0 : konst(in, t.kasel, 3)) : 0;
         }
+        const auto look = [&](int n, int k, int from) {   // from: the register, or none
+            if (from < 0) return;
+            const bool out = v[n][k] < 0 || v[n][k] > 255, big = v[n][k] < -255 || v[n][k] > 255;
+            if (n < 3 && out) *cut |= made[from / 2][from & 1] ? kCutStage : kCutRegister;
+            if (n == 3 && big) *cut |= kBigD;
+        };
+        for (int n = 0; cut && n < 4; n++) {
+            for (int k = 0; k < 3; k++) look(n, k, carg[n] < 8 ? carg[n] : -1);
+            look(n, 3, aarg[n] < 4 ? aarg[n] * 2 + 1 : -1);
+        }
         int res[4];
         for (int k = 0; k < 4; k++) {
             const int op = k == 3 ? t.op >> 4 : t.op & 15, out = k == 3 ? t.a_out : t.c_out;
@@ -104,8 +121,11 @@ inline GxOutput run(const gxb::tev::State& s, const GxInputs& in) {
         adst = t.a_out >> 5 & 3;
         for (int k = 0; k < 3; k++) reg[cdst][k] = res[k];
         reg[adst][3] = res[3];
+        made[cdst][0] = made[adst][1] = true;
     }
     GxOutput o;
+    for (int k = 0; cut && k < 4; k++)
+        if (const int x = reg[k < 3 ? cdst : adst][k]; x < 0 || x > 255) *cut |= kCutResult;
     for (int k = 0; k < 3; k++) o.color[k] = reg[cdst][k] & 255;
     o.color[3] = reg[adst][3] & 255;
     o.pass = alpha_pass(s, o.color[3]);

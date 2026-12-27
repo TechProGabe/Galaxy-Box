@@ -45,7 +45,7 @@ def program(folder, sanitize=False):
     cxx = os.environ.get("CXX") or shutil.which("clang++")
     if not cxx:
         sys.exit("clang++ is needed. Or set CXX")
-    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
+    sources = [*sorted((CONSOLE / "xbox").glob("*.cpp")), CONSOLE / "painter.cpp", CONSOLE / "judge.cpp", CONSOLE / "play.cpp", CONSOLE / "census.cpp", ROOT / "tests" / "nv2a" / "vp_run.cpp",
                CONSOLE / "second.cpp", ROOT / "tests" / "audio" / "chip.cpp",
                *sorted((ROOT / "src" / "gx" / "vp").glob("*.cpp"))]
     flags = [cxx, "-std=c++20", "-O2", "-ffp-contract=off", "-Wall", "-Wextra", "-Werror", "-pthread", "-I", ROOT / "include", "-I", ROOT / "src"]
@@ -93,6 +93,7 @@ class Played:
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
+        self.judged, self.materials = {}, []  # what tests/console/judge.h counted, with the option judge=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
         self.stacks = []  # of each thread: its name, the most it used, its size
         self.stills, self.voices, self.sound = [], None, None  # (name, seconds); started, refused, stuck; rate and samples
@@ -177,6 +178,11 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.tables = max(result.tables, int(rest))
                 elif kind == "wrote":
                     result.wrote.append(rest)
+                elif kind == "judged":
+                    result.judged = {key: int(value) for key, value in (n.split("=") for n in rest.split())}
+                elif kind in ("material", "left"):
+                    numbers, _, name = rest.partition(" name=")
+                    result.materials.append({**dict(n.split("=") for n in numbers.split()), "name": name, "judged": kind == "material"})
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":

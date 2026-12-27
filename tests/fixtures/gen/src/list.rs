@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::wii::archive::{rarc, tree, yay0, yaz0, Files};
 use crate::wii::layout::{motion, Change, Kind, Layout, Pane};
-use crate::wii::model::{Material, Model};
+use crate::wii::model::{Material, Model, Tev};
 use crate::wii::motion::{animation, sounds, KINDS};
 use crate::wii::program::dol;
 use crate::wii::texture::{tpl, Picture, FORMATS};
@@ -315,6 +315,10 @@ impl Folder {
         let bends = i.take("bends");
         let size = f32::from(i.number("size", 50)?);
         let (joints, materials) = (i.list("joints"), i.list("materials"));
+        let mut tev = Vec::new();
+        for name in i.list("tev") {
+            tev.push(Tev::named(&name).ok_or(format!("bad tev {name}"))?);
+        }
         for name in &i.names {
             let or = |list: &[String], default: String| match list {
                 [] => vec![default],
@@ -336,6 +340,7 @@ impl Folder {
             let one = |(n, name): (usize, &String)| Material {
                 name: name.clone(),
                 texture: textured.then_some(n as u16),
+                tev: tev.get(n).copied().unwrap_or(Tev::Plain),
             };
             // A material called `Normal` has a texture called so too, which has to keep its exact texels.
             let pictures = self.materials.iter().filter(|_| textured);

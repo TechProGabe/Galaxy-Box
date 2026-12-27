@@ -59,6 +59,31 @@ struct Texture {
 
 struct Pipe;  // the registers, made ready for one draw
 
+// Looks at every pixel that is seen, beside the combiners: tests/console/judge.h.
+class Judge {
+  public:
+    struct Pixel {
+        int color[4];
+        bool pass;      // the alpha compare
+        u32 why;        // a bit for each reason that count() tells apart
+    };
+    struct Count {
+        u64 pixels = 0, sum = 0, seen = 0, clear = 0;  // sum: of the largest difference in a pixel. seen: more than 3 off. clear: more than 15
+        int64_t brighter = 0;                          // of all three colors, ours less its
+        u32 most = 0;
+        u32 why[4] = {};                               // pixels more than 3 off with this bit
+        u32 other_test = 0;                            // the alpha compare went the other way
+    };
+    bool draws = false;  // the picture gets this one's colors instead of the combiners'
+
+    virtual ~Judge() = default;
+    virtual void reached(u32 number) = 0;          // the number of a draw: src/sdk/gx/told.h
+    virtual bool begin(const u32* registers) = 0;  // for one draw. False: it can't be judged
+    virtual Pixel pixel(const f4 texels[4], const f4 colors[2]) const = 0;  // before fog. From several threads, as count()
+    virtual void count(Count& to, const u8 ours[4], const u8 theirs[4], const Pixel& p, bool other_test) const = 0;
+    virtual void end(const std::vector<Count>& counts, u64 pixels) = 0;  // pixels: that this draw changed. After every draw, judged or not
+};
+
 class Painter {
   public:
     Painter(u8* memory, u32 bytes, unsigned threads);
@@ -68,6 +93,8 @@ class Painter {
     void method(u32 at, u32 v, bool library);
 
     std::function<void(u32 at, u32 bytes, const char* what)> reads;  // told of textures and vertices, before it reads them
+    Judge* judge = nullptr;         // for each pixel that is seen
+    bool judging = false;           // now
     bool drawing = true;            // false: draws are left out. Clears never are
     bool depths = false;            // while draws are left out: still do what they do to depth and stencil, which can be counted
     u32 draws = 0;                  // since somebody set them to 0, drawn or not

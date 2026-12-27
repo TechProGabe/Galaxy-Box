@@ -10,6 +10,67 @@ pub struct Material {
     pub name: String,
     /// Number of its texture, if it has one.
     pub texture: Option<u16>,
+    pub tev: Tev,
+}
+
+/// What a material's colors are made of. Those after the first have numbers that don't fit in 0 to 255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tev {
+    /// Texture times vertex color, or vertex color alone.
+    Plain,
+    /// Texture times a register of 300, of which GX takes the low 8 bits.
+    Above,
+    /// The same with -50.
+    Below,
+    /// Texture plus a register of -50. GX adds with the sign, so nothing is cut.
+    Added,
+    /// A register of 300, less the texture. Not cut either.
+    Beyond,
+    /// Twice the texture, not clamped. The next stage takes the low 8 bits.
+    Stage,
+    /// An alpha of 90, and only those up to 20 or from 160 on pass: not to be seen.
+    Between,
+    /// An alpha of 90 + 90 + 128, not clamped, of which 52 are left; 128 and more pass. Not to be seen either.
+    Past,
+}
+
+impl Tev {
+    pub fn named(name: &str) -> Option<Tev> {
+        Some(match name {
+            "plain" => Tev::Plain,
+            "above" => Tev::Above,
+            "below" => Tev::Below,
+            "added" => Tev::Added,
+            "beyond" => Tev::Beyond,
+            "stage" => Tev::Stage,
+            "between" => Tev::Between,
+            "past" => Tev::Past,
+            _ => return None,
+        })
+    }
+
+    /// Its entries in the stage table, and the one in the register table.
+    fn entries(self) -> (&'static [u16], u16) {
+        match self {
+            Tev::Plain => (&[0], 0),
+            Tev::Above => (&[2], 1),
+            Tev::Below => (&[2], 2),
+            Tev::Added => (&[3], 2),
+            Tev::Beyond => (&[4], 1),
+            Tev::Stage => (&[5, 6], 0),
+            Tev::Between => (&[7], 3),
+            Tev::Past => (&[8], 3),
+        }
+    }
+
+    /// Its entry in the table of alpha compares.
+    fn compare(self) -> u16 {
+        match self {
+            Tev::Between => 1,
+            Tev::Past => 2,
+            _ => 0,
+        }
+    }
 }
 
 pub struct Model {
@@ -253,7 +314,7 @@ impl Model {
         let mut init = Big::new();
         for (i, m) in self.materials.iter().enumerate() {
             let bends = self.bends.map(|_| short(count));
-            init.bytes(&init_data(old, short(i), m.texture.is_some(), bends));
+            init.bytes(&init_data(old, short(i), m, bends));
         }
         let list: Vec<&str> = self.materials.iter().map(|m| m.name.as_str()).collect();
         b.table(0x0C, &init).table(0x10, &index(count));
@@ -303,10 +364,19 @@ impl Model {
             0x40,
             Big::new().bytes(&[0, 0, 4, 255, 255, 255, 4, 255]),
         );
-        table(0x50, 0x44, Big::new().u16s(&[255; 4])); // registers
+        let odd = self.materials.iter().any(|m| m.tev != Tev::Plain);
+        let mut registers = Big::new();
+        registers.u16s(&[255; 4]);
+        if odd {
+            registers.u16s(&[300, 300, 300, 255]);
+            registers.u16s(&[-50i16 as u16; 3]).u16(255);
+            registers.u16s(&[255, 255, 255, 90]);
+        }
+        table(0x50, 0x44, &mut registers);
         table(0x54, 0x48, Big::new().bytes(&[255; 4])); // constants
-        table(0x58, 0x4C, Big::new().bytes(&[1])); // stages
-                                                   // Texture times vertex color, or vertex color alone.
+        let numbers: &[u8] = if odd { &[1, 2] } else { &[1] };
+        table(0x58, 0x4C, Big::new().bytes(numbers)); // stages
+                                                      // Texture times vertex color, or vertex color alone.
         let mut stages = Big::new();
         stages.bytes(&[
             255, 15, 8, 10, 15, 0, 0, 0, 1, 0, 7, 4, 5, 7, 0, 0, 0, 1, 0, 255,
@@ -314,6 +384,23 @@ impl Model {
         stages.bytes(&[
             255, 15, 15, 15, 10, 0, 0, 0, 1, 0, 7, 7, 7, 5, 0, 0, 0, 1, 0, 255,
         ]);
+        if odd {
+            // Color: a, b, c, d, operator, bias, scale, clamp, register. The alpha is always 255.
+            for color in [
+                [15, 2, 8, 15, 0, 0, 0, 1, 0],
+                [15, 8, 12, 2, 0, 0, 0, 1, 0],
+                [15, 8, 12, 2, 1, 0, 0, 1, 0],
+                [15, 8, 12, 8, 0, 0, 0, 0, 2],
+                [15, 4, 12, 15, 0, 0, 0, 1, 0],
+            ] {
+                stages.bytes(&[255]).bytes(&color);
+                stages.bytes(&[7, 7, 7, 1, 0, 0, 0, 1, 0, 255]);
+            }
+            stages.bytes(&[255, 15, 15, 15, 8, 0, 0, 0, 1, 0]);
+            stages.bytes(&[7, 7, 7, 1, 0, 0, 0, 1, 0, 255]);
+            stages.bytes(&[255, 15, 15, 15, 8, 0, 0, 0, 1, 0]);
+            stages.bytes(&[7, 1, 4, 1, 0, 1, 0, 0, 0, 255]);
+        }
         table(0x5C, 0x50, &mut stages);
         table(0x60, 0x54, Big::new().bytes(&[0, 0, 255, 255])); // swap mode
         table(0x64, 0x58, Big::new().bytes(&[0, 1, 2, 3])); // swap table
@@ -322,11 +409,13 @@ impl Model {
         fog.bytes(&[255, 255, 255, 0]).u16s(&[256; 10]);
         table(0x68, 0x5C, &mut fog);
         // Always and always; no blending; closer or the same.
-        table(
-            0x6C,
-            0x60,
-            Big::new().bytes(&[7, 0, 0, 7, 0, 255, 255, 255]),
-        );
+        let mut compares = Big::new();
+        compares.bytes(&[7, 0, 0, 7, 0, 255, 255, 255]);
+        if odd {
+            compares.bytes(&[3, 20, 1, 6, 160, 255, 255, 255]);
+            compares.bytes(&[6, 128, 0, 3, 255, 255, 255, 255]);
+        }
+        table(0x6C, 0x60, &mut compares);
         table(0x70, 0x64, Big::new().bytes(&[0, 1, 0, 3]));
         table(0x74, 0x68, Big::new().bytes(&[1, 3, 1, 255]));
         table(0x78, 0x6C, Big::new().bytes(&[1]));
@@ -420,12 +509,14 @@ fn indirect() -> Vec<u8> {
 }
 
 /// `J3DMaterialInitData`: which entry of every table a material uses. `bends`: of the textures' table, for map 1.
-fn init_data(old: bool, material: u16, textured: bool, bends: Option<u16>) -> Vec<u8> {
+fn init_data(old: bool, number: u16, material: &Material, bends: Option<u16>) -> Vec<u8> {
+    let textured = material.texture.is_some();
+    let (stages, registers) = material.tev.entries();
     let v = usize::from(old);
     let mut b = Big(vec![0xFF; if old { 0x138 } else { 0x14C }]);
     // Opaque; cull mode, color channels, texture coordinates, stages, depth first, depth mode, dither.
     let coordinates = u8::from(textured) + u8::from(bends.is_some());
-    b.0[..8].copy_from_slice(&[1, 0, 0, coordinates, 0, 0, 0, 0]);
+    b.0[..8].copy_from_slice(&[1, 0, 0, coordinates, stages.len() as u8 - 1, 0, 0, 0]);
     let mut set = |at: [usize; 2], value: u16| {
         if at[v] != 0 {
             b.set16(at[v], value);
@@ -438,19 +529,21 @@ fn init_data(old: bool, material: u16, textured: bool, bends: Option<u16>) -> Ve
     if textured {
         set([0x28, 0x14], 0);
         set([0x48, 0x34], 0);
-        set([0x84, 0x70], material);
+        set([0x84, 0x70], number);
     }
     if let Some(bends) = bends {
         set([0x86, 0x72], bends);
         set([0x2A, 0x16], 0);
     }
-    let stage = u16::from(!textured);
-    set([0xBC, 0xA8], stage);
-    set([0xE4, 0xD0], stage);
-    set([0x104, 0xF0], 0);
+    let bare = u16::from(!textured);
+    for (i, stage) in stages.iter().enumerate() {
+        set([0xBC + i * 2, 0xA8 + i * 2], bare);
+        set([0xE4 + i * 2, 0xD0 + i * 2], stage + bare);
+        set([0x104 + i * 2, 0xF0 + i * 2], 0);
+    }
     for i in 0..4 {
         set([0x94 + i * 2, 0x80 + i * 2], 0);
-        set([0xDC + i * 2, 0xC8 + i * 2], 0);
+        set([0xDC + i * 2, 0xC8 + i * 2], registers);
         set([0x124 + i * 2, 0x110 + i * 2], 0);
     }
     for (at, before) in [
@@ -461,5 +554,6 @@ fn init_data(old: bool, material: u16, textured: bool, bends: Option<u16>) -> Ve
     ] {
         set([at, before], 0);
     }
+    set([0x146, 0x132], material.tev.compare());
     b.0
 }

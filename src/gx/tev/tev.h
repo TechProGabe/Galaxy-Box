@@ -50,9 +50,10 @@ enum {
 };
 enum { kBlendNone = 0, kBlendBlend = 1, kBlendLogic = 2, kBlendSubtract = 3 };
 
-// What the TEV registers hold before the first stage. A combiner constant has no sign, so the program depends on it.
+// What the TEV registers hold before the first stage. A combiner constant has no sign, so the program depends on it where a register is
+// read as input d. As a, b or c GX takes a register's low 8 bits, and so does load_const(): canonicalize() makes those kRegUnsigned.
 enum {
-    kRegUnsigned = 0,             // every component in 0..255
+    kRegUnsigned = 0,             // every component in 0..255, or only the low 8 bits count
     kRegNegative = 1,             // every component in -255..0
     kRegMixed = 2                 // anything else; past -255..255 it saturates
 };
@@ -86,7 +87,8 @@ enum {
     kRefKonstRgb = 2,             // kcsel
     kRefMask = 3,                 // 255 in each channel whose bit is set
     kRefRegOne = 4,               // register | class << 2 | channel << 4   (from here on: one number)
-    kRefKonstOne = 5              // kasel, or a kcsel that broadcasts one number
+    kRefKonstOne = 5,             // kasel, or a kcsel that broadcasts one number
+    kRefLiteral = 6               // this number itself
 };
 inline bool ref_is_alpha(uint16_t ref) { return (ref >> 8) >= kRefRegOne; }
 // Writes out[0..2] for a color reference and out[3] for a single number.
