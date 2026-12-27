@@ -34,6 +34,7 @@ chip and sound chip (`tests/audio/`). Direct3D's library and the driver in `src/
 GXB_START_GAME=1 python3 tools/build.py                 # a program that starts the game
 python3 tools/play.py --out ~/pictures                  # a made-up pack, to the file select, every 30th picture
 python3 tools/play.py --out ~/pictures --pack GALAXY.GXP --press pad.txt --until file-select+20 --every 60
+python3 tools/play.py --out ~/costs --stage EggStarGalaxy --until stage+30 --costs 5   # what each function costs: docs/performance.md
 GXB_DEVELOPER=1 python3 tools/build.py                  # a developer build: it starts the game, in any stage
 python3 tools/play.py --out ~/pictures --stage EggStarGalaxy:2 --press pad.txt --until stage+30
 ```

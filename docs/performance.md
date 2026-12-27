@@ -157,6 +157,77 @@ share of the time, measured on that console. The switches aren't in it: compare 
 
 `tests/console/run.py` proves it with a load of known shares (`test_prof.cpp`) and with a stage, whose state hash stays the same.
 
+## What a step costs
+
+`tools/play.py --costs 5` counts, in the last five seconds of a run on the made-up console, what each function does with the processor: instructions, divisions and roots, and
+the lines of memory that aren't in the caches. The caches are a model (`tests/console/xbox/costs.h`: 16 KB and 16 KB, then 128 KB, 32 bytes a line). Every run of the same
+program and script gives the same counts, so a change of a tenth of a percent can be seen.
+
+```
+python3 tools/play.py --pack GALAXY.GXP --stage CosmosGardenGalaxy --until stage+20 --costs 5 --every 0 --out ~/before
+python3 tools/costs.py ~/before                  # the dearest functions
+python3 tools/costs.py ~/before ~/after          # what a change did
+```
+
+The milliseconds in the report are made from the counts with four numbers that nobody measured: 1 cycle an instruction, 20 more for a division, 8 for a line from the second
+cache, 80 for a line from memory. They say which function to look at. How long a picture takes only a console can say.
+
+**A heavy made-up scene**: `HeavensDoorGalaxy` of the made-up pack with four times its crowd, seconds 2 to 4, two steps a picture. "Samples" are `tools/prof.py`'s
+of the same scene, seconds 1 to 5, which know nothing of the caches.
+
+| | share | samples | instructions a picture | lines from memory |
+|---|---|---|---|---|
+| `PSMTXConcat` | 5.4% | 7.7% | 689,471 | 4,094 |
+| `draw_part` | 4.2% | 5.8% | 480,998 | 970 |
+| `XanimeCore::calc` | 4.2% | 4.1% | 345,002 | 5,497 |
+| `SensorHitChecker::movement` | 4.1% | 5.3% | 451,046 | 3,093 |
+| `PSMTXQuat` | 2.8% | under 1.8% | 180,152 | 3,898 |
+| `send_pass` | 2.4% | 2.9% | 242,166 | 727 |
+| `CollisionCategorizedKeeper::checkStrikeBall` | 2.1% | 3.4% | 322,471 | 410 |
+| `gxb_mtx_concat_array` | 2.0% | under 1.8% | 152,628 | 2,968 |
+| `gxb_mtx_concat_madd` | 1.7% | 2.9% | 298,620 | 130 |
+| `SensorHitChecker::doObjColGroup` | 1.7% | 2.6% | 238,351 | 784 |
+| all | | | 8,889,440 | 99,597 |
+
+**What was saved there.** The state hash, all pictures and the size of the program (6,582,272 bytes) stayed the same.
+
+| | instructions a picture | about |
+|---|---|---|
+| before | 8,889,440 | 26.07 ms |
+| collision parts: how far away one is, is asked before the filter, and its place is read where it lies | -342,522 | -0.49 ms |
+| sensors: four at a time | -426,331 | -1.00 ms |
+| products of matrices: four at a time | -684,599 | -0.99 ms |
+| after | 7,435,988 | 23.59 ms |
+
+In the ordinary made-up stage it is less, since there the crowd is small: 3,246,100 to 2,967,667 instructions, 11.78 to 11.35 ms.
+
+A late picture has up to four steps, three of them undrawn, so what an undrawn step costs counts more than the rest. The same scene on a made-up console that is three times as
+slow (`cpu=6`, about four steps a picture) tells them apart:
+
+| about, in ms | an undrawn step | a picture with its own step |
+|---|---|---|
+| sensors | 0.67, now 0.26 | 0.82, now 0.27 |
+| collision parts | 0.52, now 0.29 | 0.55, now 0.30 |
+| products of matrices | 0.34, now 0.14 | 2.03, now 1.27 |
+| all | 7.98, now 7.07 | 18.08, now 16.52 |
+
+So a picture with four steps went from 42.0 to 37.7 ms by these numbers, and from 14.0 to 11.4 million instructions.
+
+- **Sensors** (`src/port/sensor_hits.cpp`). The game asks for every pair of sensors in every step whether they touch, so this grows with the square of the actors. Each
+  sensor still hears of the same others in the same order: a list that is full takes nobody more, so the order decides.
+- **Collision parts.** `checkStrikeBall` and the others go through all parts of a zone. The filters only read, so it doesn't matter whether one is asked before or after.
+- **Products of matrices** (`src/math/mtx.c`). The compiler packed the plain sums by itself, and so badly that half of `PSMTXConcat` moved things to the stack and back, with the
+  slowest kind of move: 337 micro-operations a call by Agner Fog's table for the Pentium III, now 113.
+- `tests/touch/run.py` asks Petari's original loops and ours the same, with made-up sensors and parts. `tests/math` has the products.
+
+**What didn't help and isn't in:**
+- No packing by the compiler anywhere (`-vectorize-slp=false` for the linker): 1.2% fewer instructions, the same time, 70 KB more program. The bad packing was in the products only.
+- Petari's `NO_INLINE` marks, which are there to match the Wii's program, off everywhere: 3.7% fewer instructions, but 36 KB more program, and half of it was the collision parts'
+  loop, which is better now anyway. Off for the vectors and matrices only, after the savings above: 0.4% fewer instructions, 11,000 lines more from the second cache, 8 KB more program.
+
+**What is left** is spread thin: after the first two, no function has more than 3.5%. Nearly half of the estimated time is waiting for memory, 96,600 lines a picture, if a line
+takes 80 cycles.
+
 ## Hand-written code
 
 Only after the profiler points there. Each has a plain C version and a test that compares both.

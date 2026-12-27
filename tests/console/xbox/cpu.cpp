@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <set>
 #include <type_traits>
 #include <utility>
 
@@ -803,6 +804,11 @@ void Cpu::give_back() {
 
 void Cpu::step() {
     instruction_start = ip;
+    if (__builtin_expect(costs != nullptr, 0) && costs->begins(ip, memory + ip)) {
+        ++costs->looks;
+        std::set<u32> once;
+        for (const Frame& f : frames) if (f.place >= r[ESP] && once.insert(f.function).second) ++costs->under[f.function];
+    }
     segment = 0;
     wide = true;
     u8 prefix = 0;
