@@ -59,7 +59,7 @@ out: the hash of `main.dol`, which a made-up program can't have. So whatever che
 | `chords`, `remixes` `<name>...` | `.cit`, `.brs` |
 | `folder <path>`, `archive <path>...` | An empty folder, an archive inside |
 
-Archives take `packing=yaz0|yay0|none`. An animation with `Wait` or `Loop` in its name starts over at its end; all
+Archives take `packing=yaz0|yay0|none`. An animation with `Wait` or `Loop` in its name starts over at its end, but for those with `Start` at the end of it; all
 others play once, because the game waits for them.
 
 ## A new converter

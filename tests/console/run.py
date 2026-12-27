@@ -1002,31 +1002,35 @@ def skip(s):
     s.say(f"a galaxy's first camera and flight, watched and skipped: {len(a)} actors and {len(used[0])} heaps are the same, in {took + more:.1f} s")
 
 
-# Scenes that the game plays itself: the stage, how long to look at it, and what the button does in each scene. The stages are in
-# tests/fixtures/gen/lists/scenes.txt, the prologue in planet.txt
+# Scenes that the game plays itself: the stage, how long to look at it, what the script does besides, and what the button does in each scene. The
+# stages are in tests/fixtures/gen/lists/scenes.txt, the prologue in planet.txt and the way back with a star in observatory.txt
 SCENES = {
     # A scene with a table; one that an actor starts; "that was all of them"; a star that comes out
-    "scenes with bars, and a star's appearance": ("HoneyBeeKingdomGalaxy:1", 14, ["fast, with a table", "fast", "fast", "fast"]),
+    "scenes with bars, and a star's appearance": ("HoneyBeeKingdomGalaxy:1", 14, "", ["fast, with a table", "fast", "fast", "fast"]),
     # A scene with a table that waits until somebody has said three pages
-    "a scene with a talk in it": ("HoneyBeeKingdomGalaxy:2", 10, ["fast, with a table"]),
+    "a scene with a talk in it": ("HoneyBeeKingdomGalaxy:2", 10, "", ["fast, with a table"]),
     # The book, with two pages, and the letter are one scene, and Mario's arrival is the next
-    "the prologue": ("PeachCastleGardenGalaxy:1", 28, ["fast", "fast"]),
+    "the prologue": ("PeachCastleGardenGalaxy:1", 28, "", ["fast", "fast"]),
+    # The flight to the observatory, and the window with the numbers, which holds the scene's time until A. Then the game saves,
+    # and the button does nothing
+    "the way back with a star": ("HeavensDoorGalaxy:2", 24, "stage+2 star\n", ["fast, with a table", "not skipped"]),
 }
 
 
 @step("scenes", developer=True)
 def skipped_scenes(s):
     """Scenes that the game plays itself, skipped: they run fast to their end, and each step is the same as at their usual speed."""
-    for name, (stage, seconds, ways) in SCENES.items():
+    for name, (stage, seconds, script, ways) in SCENES.items():
         images, started = {}, time.monotonic()
-        usual, fast = scenes.both(s.suite.exe, s.suite.options.build, s.suite.pack("stage"), stage, seconds, scenes.held(range(1, len(ways) + 1)),
+        usual, fast = scenes.both(s.suite.exe, s.suite.options.build, s.suite.pack("stage"), stage, seconds,
+                                  script + scenes.held(range(1, len(ways) + 1)),
                                   lambda number, *image: images.__setitem__(number, image), 1)
         if usual.failed or fast.failed:
             raise RuntimeError(f"{name}: the game stopped: " + "\n".join((usual.failed or fast.failed).splitlines()[:30]))
         wrong, steps = scenes.differences(usual, fast)
         s.problems += [f"{name}: skipped, it is otherwise than at the usual speed: {line}" for line in wrong]
         found = scenes.scenes_of(fast)
-        if [one.how for one in found] != ways or not all(one.end.startswith("is over, after ") for one in found) or steps < seconds * 60 - 2:
+        if [one.how for one in found] != ways or any(one.end.startswith("is over, after ") == (one.how == "not skipped") for one in found) or steps < seconds * 60 - 2:
             s.fail(f"{name}: {steps} steps, and these scenes: {[(one.how, one.end) for one in found]}")
         # Nothing of a scene is seen while it runs fast: black, and the words in their gold
         black = [n for n, (_, _, data) in images.items() if n > 300 and not any(data[:640 * 3 * 370]) and max(data[640 * 3 * 370:]) > 200]
@@ -1034,7 +1038,7 @@ def skipped_scenes(s):
             s.fail(f"{name}: no black picture with the hint")
         else:
             s.save("scenes", images[black[0]])
-        s.say(f"{name}, skipped: {', '.join(one.end.removeprefix('is over, after ') for one in found)}; all {steps} steps are the same as at the usual speed; "
+        s.say(f"{name}, skipped: {', '.join(one.end.removeprefix('is over, after ') or one.how for one in found)}; all {steps} steps are the same as at the usual speed; "
               f"{len(black)} black pictures; {time.monotonic() - started:.1f} s")
 
 

@@ -29,6 +29,7 @@ program
   table powerstarnumtable.bcsv name:s PowerStarNum:i GrandGalaxyNo:i MapPaneName:s
     | EggStarGalaxy 7 1 Galaxy1
     | HoneyBeeKingdomGalaxy 6 1 Galaxy2
+    | HeavensDoorGalaxy 3 0 -
   # What `GameSystemErrorWatcher` can show before anything is loaded.
   archive ErrorMessageArchive.arc
     archive UsEnglish/MessageData/System.arc
@@ -340,7 +341,7 @@ archives LayoutData GalaxyDetail
   layout $ panes=GalaxyDetail texts=ShaCoinNum
   move Appear Wait End
 archives LayoutData ResultWindow
-  layout $ pictures=PicResult texts=Result
+  layout $ panes=TotalStar,BestScore,TotalPiece,Coin,AButtonPosition pictures=PicResult texts=Result,ShaStarNum,ShaCoinNum,ShaTPieceLNum,ShaTPieceRNum
   move Appear Line Flash End
 archives LayoutData MapGalaxyIcon
   layout $ pictures=GalaxyIcon
@@ -570,6 +571,8 @@ archives ParticleData Effect
     | StarPieceCounter StarPieceCounterLight - - StarPieceCounter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | CoinCounter CoinCounterLight - - Counter CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | SelectButton LeftText - - Left CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | ResultWindow ResultStarCounter - - TotalStar CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
+    | ResultWindow ResultPieceCounter - - TotalPiece CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | SelectButton RightText - - Right CoinCounterLight - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | HitPointMeter Break123 - - HitPointMeter Break123 - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | ScenarioSelect ScenarioSelectEffect - - - ScenarioSelectEffect - 0 0 0 0 -1 T T 1 1 - - 0 2D
@@ -647,6 +650,7 @@ archives ParticleData Effect
     | Mario GetAgain - - - GetAgain - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | TooBad TooBad - - TooBad TooBad - 0 0 0 0 -1 T T 1 1 - - 0 2D
     | PowerStar Light - - - PowerStarLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
+    | PowerStar DemoFlyLightDemo - - - PowerStarLight - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared WaterColumnS - - - WaterColumnS - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouch - - - PointerTouch - 0 0 0 0 -1 T TRS 1 1 - - 0 3D
     | Shared PointerTouchManual - - - PointerTouchManual - 0 0 0 0 -1 T TRS 1 1 - - 0 3D

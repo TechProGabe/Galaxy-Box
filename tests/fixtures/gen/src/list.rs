@@ -119,7 +119,7 @@ fn stem(path: &str) -> &str {
 
 /// Whether an animation starts over at its end. Nothing that game code waits for may, or it waits forever.
 fn is_loop(name: &str) -> bool {
-    ["Wait", "Loop"].iter().any(|w| name.contains(w))
+    ["Wait", "Loop"].iter().any(|w| name.contains(w)) && !name.ends_with("Start")
 }
 
 /// One archive, or the files directly on the disc.

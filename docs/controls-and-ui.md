@@ -470,7 +470,7 @@ the motor too. The sound comes back within 20 steps.
 
 **Tests.** The line `0 slow` in a script makes a skipped scene run at its usual speed, with all else the same, the presses of A too. So the state hash can be
 compared in every step. The steps `scenes` and `talks` of `tests/console/run.py` do that with scenes of the made-up pack: with a table, by an actor, "all of
-them", a star's appearance, with a talk in it, the prologue; and a question. `tools/owner/scenes.py` does it with the owner's pack: [testing](testing.md).
+them", a star's appearance, with a talk in it, the prologue, the way back with a star, its window and the save after it; and a question. `tools/owner/scenes.py` does it with the owner's pack: [testing](testing.md).
 
 ## Wii parts the game no longer has
 

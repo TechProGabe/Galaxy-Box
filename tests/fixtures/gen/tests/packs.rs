@@ -20,8 +20,8 @@ const GOLDEN: [(Size, &str, &str); 2] = [
     ),
     (
         Size::Stage,
-        "03deabb854ce6ad9301ff5c88708117bc254e8d6",
-        "f8cf237b61f5724601a09950c3b516e942ce6d00",
+        "6d2e31f326b194b822dad9cb14a2b6cc2d13c319",
+        "70a8b698c94696f971974a1902c407d48fcadf57",
     ),
 ];
 
