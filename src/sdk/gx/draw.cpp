@@ -1375,6 +1375,9 @@ void send_words(unsigned index) {
 
 void send_pass(unsigned index) {
     const bool more = program->npasses > 1;
+#ifdef GXB_DEVELOPER
+    made.words_dirty |= gxb_gx_tells != 0;      /* the next draw can be another material's with the same words */
+#endif
     if (made.words_dirty || more) send_words(index);
     if (made.units_dirty || more) put_units(pass_of(index), made.vp[index]);
     send_program(made.vp[index]);
