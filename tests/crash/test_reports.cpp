@@ -295,7 +295,7 @@ void refused(const std::string& build) {
         d.chip.more = 11;                                       // twelve in one go
         d.refuse(s, 0x1D94, 5);
         for (int i = 0; i < 2000; ++i) d.refuse(s, 0x1D94, static_cast<u32>(i));
-        s.sleep_ms(1200);
+        s.sleep_ms(3500);                                      // the watchdog looks every second, and the log's thread writes every two
         ++at, s.sleep_ms(1);
         for (u32 i = 0; i < 20; ++i) d.refuse(s, 0x200 + 4 * i, i, 0x10);
         s.sleep_ms(200);
@@ -314,7 +314,7 @@ void refused(const std::string& build) {
     check(has(m.file("boot.log"), line) && has(m.file("hang.log"), line), "the refused method isn't in the logs: " + m.file("boot.log"));
     until(2);
     check(count(m.file("boot.log"), "[chip] refused: ") == 1, "the same mistake is in the log again");
-    check(has(m.file("boot.log"), "[chip] refused 2013 times by now"), "the log doesn't say that there were many");
+    check(has(m.file("boot.log"), "[chip] refused 2013 times by now"), "the log doesn't say that there were many: " + m.file("boot.log"));
     until(3);
     check(count(m.file("boot.log"), "[chip] refused: ") == 8 && count(m.file("boot.log"), "more kinds are only counted") == 1, "not eight kinds are in the log");
     until(4);

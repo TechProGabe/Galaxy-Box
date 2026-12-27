@@ -231,6 +231,7 @@ void gxb_watchdog_progress(void) { progress = progress + 1; }
 void gxb_watchdog_loading(int on) { on ? InterlockedIncrement(&loading) : InterlockedDecrement(&loading); }
 void gxb_watchdog_reset_buttons(int (*held)(void)) { buttons_held = held; }
 
+__attribute__((noinline))  // tests/crash calls it by its name
 void gxb_watchdog_triggers(int down) {
     if (triggers == (down != 0)) return;
     triggers = down != 0;
