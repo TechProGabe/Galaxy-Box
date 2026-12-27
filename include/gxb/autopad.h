@@ -30,6 +30,14 @@ void gxb_autopad_miss(void);                          // Mario loses a life, as 
 void gxb_autopad_star(void);                          // the star that the stage is played for is won, and the stage left for it
 int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
 
+// Plays by itself from here on (Q03, src/port/roam.cpp)
+enum { GXB_ROAM_WARPS = 1,   // Mario is also set down at places he hasn't been at
+       GXB_ROAM_HOME = 2 };  // he comes back to the stage he began in, however he got out of it
+void gxb_roam(int seed, int ways);
+void gxb_roam_step(void);                       // once in each step of the game
+int gxb_roam_pad(struct GxbScriptPad* pad);     // at each read of the pads: 0 if it doesn't play
+void gxb_roam_fault(const char* what);          // for tests of tools/owner/roam.py: crash, hang, leak or speed
+
 // Where the game is, for a line in the log: "<stage>:<scenario>, step 512, after <stage>:<scenario>". Gives a number of its own for each scene
 unsigned gxb_autopad_where(char* text, unsigned size);
 void gxb_autopad_begins(const char* stage, int scenario);  // a scene runs from this step on

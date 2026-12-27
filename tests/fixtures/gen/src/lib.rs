@@ -22,7 +22,10 @@ pub enum Size {
     Tiny,
     /// What the game loads up to its title screen, without any sound.
     Stage,
-    /// The same, with the sound files of `Tiny`.
+    /// `Stage`, and a dome of the observatory with the galaxies in it, for a player who has the first grand star. Not in `Stage`,
+    /// because with that star the game asks other questions when a galaxy is left.
+    Dome,
+    /// `Stage`, with the sound files of `Tiny`.
     Loud,
     /// `Loud`, but the planet has a material for each way in which GX's colors don't fit in 0 to 255.
     Colors,
@@ -34,13 +37,44 @@ const PLANET: [&str; 2] = [
     "  model $ size=4000 bends=wave materials=Plain_v,Above_v,Below_v,Added_v,Beyond_v,Stage_v,Between_v,Past_v tev=plain,above,below,added,beyond,stage,between,past\n",
 ];
 
+/// What `Size::Dome` has in place of lines of `Size::Stage`.
+const DOME: [[&str; 2]; 5] = [
+    // One star is enough for a galaxy, and the first grand star is in the last of them
+    [
+        "    | EggStarGalaxy 7 1 Galaxy1\n",
+        "    | EggStarGalaxy 1 1 Galaxy1\n    | OceanFloaterLandGalaxy 1 1 Galaxy3\n    | HeavensDoorGalaxy 0 1 Galaxy4\n",
+    ],
+    ["    | HeavensDoorGalaxy 3 0 -\n", ""],
+    [
+        "    | 1 Test 0 - - 0 0 0\n  table ZoneList.bcsv ZoneName:s\n    | AstroGalaxy\n",
+        "    | {1,2,3,4,5} Test 0 - - 0 0 0\n  table ZoneList.bcsv ZoneName:s\n    | AstroGalaxy\n",
+    ],
+    // Where Mario stands after the way out of the dome
+    [
+        "  table jmp/Placement/Common/ObjInfo @object\n    | AstroBaseC ",
+        "    | Mario 1 0 0 200 0 0 0 0 1 1 1\n  table jmp/Placement/Common/ObjInfo @object\n    | AstroBaseC ",
+    ],
+    // The way in, for whoever has the first grand star
+    [
+        " 0 3000 -7000 0 0 0 1 1 1 -1 ..\n  table jmp/Placement/Common/AreaObjInfo @object\n",
+        " 0 3000 -7000 0 0 0 1 1 1 -1 ..\n  table jmp/Placement/Common/AreaObjInfo @object\n    | AstroChangeStageCube 31 5 1 1 -1 -1 -1 -1 -1 1500 -50 1500 0 0 0 0.4 0.4 0.4 -1 ..\n",
+    ],
+];
+
 impl Size {
-    pub const ALL: [Size; 4] = [Size::Tiny, Size::Stage, Size::Loud, Size::Colors];
+    pub const ALL: [Size; 5] = [
+        Size::Tiny,
+        Size::Stage,
+        Size::Dome,
+        Size::Loud,
+        Size::Colors,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Size::Tiny => "tiny",
             Size::Stage => "stage",
+            Size::Dome => "dome",
             Size::Loud => "loud",
             Size::Colors => "colors",
         }
@@ -58,6 +92,12 @@ impl Size {
                 include_str!("../lists/scenes.txt"),
                 include_str!("../lists/observatory.txt")
             ),
+            Size::Dome => concat!(
+                include_str!("../lists/stage.txt"),
+                include_str!("../lists/planet.txt"),
+                include_str!("../lists/observatory.txt"),
+                include_str!("../lists/dome.txt")
+            ),
             Size::Loud | Size::Colors => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
@@ -66,11 +106,15 @@ impl Size {
                 include_str!("../lists/sound.txt")
             ),
         };
-        if self != Size::Colors {
-            return text.into();
-        }
-        assert_eq!(text.matches(PLANET[0]).count(), 1);
-        text.replace(PLANET[0], PLANET[1])
+        let changes: &[[&str; 2]] = match self {
+            Size::Dome => &DOME,
+            Size::Colors => &[PLANET],
+            _ => &[],
+        };
+        changes.iter().fold(text.into(), |text, [from, to]| {
+            assert_eq!(text.matches(from).count(), 1, "{from}");
+            text.replace(from, to)
+        })
     }
 }
 

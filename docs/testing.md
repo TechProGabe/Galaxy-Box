@@ -22,7 +22,7 @@ records GX calls instead of drawing. With a made-up pack it runs in CI. With the
 galaxies overnight without an Xbox, which finds most crashes before a console ever sees them.
 
 The made-up pack comes from `cargo run -p gxfixture -- --size tiny|stage <folder>`, run in `prep/`. `tiny` goes through every converter; `stage` has
-what the game loads up to file select, two galaxies with one planet each, the second with a crowd of enemies, and an observatory. A card that changes a converter's output on purpose also updates the golden hashes in
+what the game loads up to file select, two galaxies with one planet each, the second with a crowd of enemies, and an observatory; `dome` is a second one with a dome and its galaxies. A card that changes a converter's output on purpose also updates the golden hashes in
 `tests/fixtures/gen/tests/packs.rs`. How to add a file: [README](../tests/fixtures/gen/README.md).
 
 ## Pictures without a console
@@ -71,6 +71,9 @@ stage+3       stick left 0 1
 stage+227f    state          # writes down every actor at this step, see "State hash". Developer builds only
 0             whole          # from here every step does all of its work, see "State hash", O07. Developer builds only
 0             slow           # a skipped scene (U10) runs at its usual speed, seen and heard. Developer builds only
+stage+1       roam 7 warps   # from here the game plays by itself, with 7 as the seed, see "Roaming". Developer builds only
+title         luigi          # from here on the save is Luigi's. Before the stage line. Developer builds only
+stage+9       fault crash    # or hang, leak, speed: goes wrong on purpose, for the test of roam.py. After a roam line
 title+0.6     press A B          # held until released
 title-end     release A B
 12.5          tap START          # for a tenth of a second
@@ -97,7 +100,7 @@ file, the program is like a normal one with a list of stages.
 - **A line `miss`** (`stage+2 miss`) loses a life, as if Mario had fallen out of the stage.
 - **A line `star`** (`stage+3 star`) wins the star that the stage is played for, and the game goes on as after the picture with the star: back to the
   observatory or its dome, with all that happens there because of this star.
-- **Memory**: 37 KB in the image, with the state hash and the list of stages, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
+- **Memory**: 52 KB in the image, with the state hash, the list of stages and roaming, and up to 700 KB for the saves from the 2 MB that the ledger keeps free.
 
 **`[bind]` in the log.** The game goes along a movement in steps of 35 and looks for collisions at each, so a velocity of millions stops it for
 minutes; it happened on a console (M01). A developer build says so for everything with a velocity over 35,000 in a step of the game: who it is,
@@ -165,6 +168,9 @@ When several people test on one computer, its steps can be shared out that way. 
   changes with the processor's speed or with what was in memory at the start, or misses a changed bit; the flare of the stage's bright object doesn't
   come on once, or comes and goes, or still shines after a change to another stage; that stage, with a crowd of enemies, has another state or other
   pictures when undrawn steps do all of their work. With another build it says `NOT RUN`;
+- in a developer build: the game that plays by itself doesn't get from a dome through the galaxies and the list of stars into a galaxy, or a heap that is as
+  small as what it holds after the start is asked for more on the way;
+- in a developer build: `roam.py` misses a crash, a hang, a leak or a far too large velocity that is made on purpose, or the repeated run ends differently; a stage doesn't start with Luigi in place of Mario;
 - in a developer build: `measure.py`'s numbers aren't those of the program's own `[mem]` lines, or watching the heaps changes the game;
 - in a developer build: the [profiler](performance.md#the-profiler) gets the shares of a known load wrong, changes the state hash, finds fewer than 50
   functions in the stage, or has samples from a place that has no name;
@@ -248,6 +254,7 @@ One command, one file back. Python, so they work the same on Mac and Windows.
 | `tools/owner/test.py` | lists the tests of [first-boot.md](first-boot.md). With a name: builds, lays out the folder, and afterwards reads the logs and packs them |
 | `tools/deploy.py` | copies a build to the Xbox by FTP and fetches the logs. It never deletes |
 | `tools/owner/measure.py` | plays the owner's pack on the made-up console and writes down how much memory each heap needs, and how each run ended. See below |
+| `tools/owner/roam.py` | lets the game play by itself, many pieces of a minute, and writes down what went wrong. See "Roaming" |
 | `gxprep census` | what is in the real dump: counts and sizes ([prep-tool.md](prep-tool.md)) |
 
 Reports go in `reports/` as text. Screenshots and packs never do.
@@ -270,6 +277,30 @@ added for this, `tests/console/census.cpp` watches its heaps from outside.
 - **Out of memory**: the target runs a second time with 96 MB more for the game's heaps than a console has. What it has is still the console's in the report, so a
   negative rest is what is missing. `--no-more-room` leaves this out; nothing else gets a second run.
 - A file is a block that the disc was read into, or that one of our functions unpacked something into. Everything else is an object.
+
+### Roaming
+
+`measure.py` shows whether a stage loads and runs for some seconds. `python3 tools/owner/roam.py --pack <folder> --out <folder outside the repository>` finds what breaks
+later. It needs a developer build. In that, a script's line `roam SEED` plays (`src/port/roam.cpp`): it reads where Mario is and what is around him, and presses
+buttons like a player: to things, launch stars, pipes, pull stars and doors, with jumps, spins, crouch jumps and the pointer, a pause now and then, the options, a lost life, a star, and out of
+the galaxy by the pause menu. In menus it goes from button to button and takes one. The same seed gives the same run to the step.
+
+- **`way`**, without any other target: a piece begins in the observatory or a dome, at one of ten points of the story, and goes where that leads: dome, galaxies, the list of stars, a galaxy, back.
+- **`EggStarGalaxy:2`**, `EggStarGalaxy:all`, `stages`, `all`, as with `measure.py`: a piece begins in that stage and comes back to it.
+- **`--pieces 20 --seed 1`**: each target with the seeds 1 to 20. **`--seconds 60`**: how long one plays, in the console's time. **`--jobs 3`** at the same time. After a stop, the same command goes on.
+- **`--luigi`**: with Luigi. The game loads his files into heaps that it had made as large as Mario's need and 64 KB more, so he needs a run of his own.
+- **`--repeat way-7`** plays that piece again and saves pictures of its last ten seconds (`--last`, `--every`). It says whether it ended as before.
+- Now and then Mario is set down beside something that he hasn't been at, since many places are hard to get to; `--no-warps` leaves that out.
+
+`overview.txt` has first what ended pieces, the same endings together, with the piece that got there soonest. Then what didn't end them: memory of a scene that gets less from one report to the next (every 10
+seconds, at least four), velocities (`[bind]`), Mario without ground for 12 seconds, a picture that stays the same for 15 seconds or black for 8, notes in the log that aren't in the
+tool's list of known ones, and what a heap was asked for that has nothing left after the start. Then which way was gone how often. `for-others.txt` is the same without the disc's names.
+Each piece has a folder with `script.txt`, which also works on a console as `D:\script.txt`, `report.txt`, `boot.log` and the last picture.
+
+What it can't say: how anything looks or sounds, and whether a level can be finished. It is no good player. A picture that stays the same may be a menu.
+
+**Heaps that are full.** After the start, the game makes its two heaps for all scenes as small as what is in them (`HeapMemoryWatcher::adjustStationedHeaps`). Whoever asks them for memory later stops the game,
+on a console as here. With `heaps=1` the made-up console notes every such request: `play.Played.late`. `stationed.napa/inner` is a heap that lies in it and has its memory already.
 
 ### Colors beside the Wii's
 

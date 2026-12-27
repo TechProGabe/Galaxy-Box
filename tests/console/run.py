@@ -31,6 +31,9 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     and when memory began with other contents; and tools/statehash.py finds a single bit changed in Mario's place, by step and part
   - ten times from the made-up observatory to the stage and back: what stays in memory is the same after every round, nothing is loaded
     while a scene runs, and there is room in the list of files that a scene asks for
+  - the way a player goes: the game plays by itself (src/port/roam.cpp) in a dome of the observatory, takes its pull star, chooses a galaxy,
+    then a star in the list, and is in the galaxy. No heap that is full after the start is asked for more on the way
+  - tools/owner/roam.py finds a crash, a hang, a leak and a far too large velocity that src/port/roam.cpp makes on purpose, and repeats one
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
   - the right stick as the camera, chosen in the options: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
@@ -86,6 +89,8 @@ FLARE = 20, 80  # steps of the stage: its bright object has been seen, and is se
 STAGE += "".join(f"EggStarGalaxy+{step}f state\n" for step in FLARE)
 ROUNDS = 10  # from the observatory to the galaxy and back
 BACK_AND_FORTH = (play.stage_line("AstroGalaxy") + play.stage_line("EggStarGalaxy")) * ROUNDS
+# The seed is one that finds a galaxy soon. After a change of src/port/roam.cpp it may have to be another one
+WAY = play.stage_line("AstroDome:1") + "stage+1 roam 1\n"
 # Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
 # is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
 LATE = {}
@@ -1178,6 +1183,55 @@ def rounds(s):
         s.fail(f"a round leaves something behind, or takes something: {kept}")
     if len(set(loaded)) != 2 or loaded[2:] != loaded[:-2]:
         s.fail(f"the files and archives that are loaded aren't the same in every round: {loaded}")
+
+
+@step("way", developer=True)
+def to_a_galaxy(s):
+    """From a dome through its galaxies and the list of stars to one of them, by the port's own player."""
+    result, _, took = s.run(0, "heaps=1", "held=0", "patience=40", until="EggStarGalaxy+4", script=WAY, pack="dome")
+    menus = [int(m[1]) for line in result.log for m in [re.match(r"\[roam\] step \d+: menu (\d+)", line)] if m]
+    # The heaps that outlive the scenes have been made as small as what is in them (HeapMemoryWatcher::adjustStationedHeaps)
+    late_ones = [f"{heap} has nothing left after the start, and was asked for {size} bytes in {times} times by {functions}"
+                 for heap, size, times, functions in result.late if heap in ("stationed.napa", "stationed.gddr")]
+    s.say(f"from a dome to a galaxy: {result.points['EggStarGalaxy'] - result.points['AstroDome']:.1f} s, by the menus {' '.join(map(str, menus))}, "
+          f"in {took:.1f} s; {len(late_ones) or 'nobody'} asked a full heap for more")
+    s.problems += late_ones
+    if not {6, 16} <= set(menus):  # StarPointerMode_ScenarioSelectScene and _SphereSelectorOnReaction
+        s.fail("the way to the galaxy was another one, not through the galaxies and the list of stars")
+    if not any(heap.endswith("/inner") for heap, *_ in result.late):  # each scene change asks one
+        s.fail("nothing was noted of what is asked for after the start, so this finds nothing either")
+    # His files go where Mario's were, while the scene is made. The thread that makes it once waited for them in an empty loop, for good here
+    other, _, took = s.run(0, "heaps=1", "held=0", "patience=20", until="EggStarGalaxy+2", script="title luigi\n" + play.stage_line("EggStarGalaxy:1"), pack="stage")
+    his = [line for line in other.log if "/ObjectData/Luigi.arc" in line]
+    s.say(f"the same galaxy with Luigi, in {took:.1f} s: {his[0] if his else 'his files were not loaded'}")
+    if not his:
+        s.fail("Luigi's files were not loaded")
+
+
+@step("roam", developer=True)
+def finds_faults(s):
+    """tools/owner/roam.py finds what went wrong on purpose (src/port/roam.cpp, a script's line `fault`), and can repeat it."""
+    faults = {"crash": (["fault crash"], 1, "crash: a null pointer, 12 bytes behind it, in gxb_roam_fault"), "hang": (["fault hang"], 1, "stands still: nothing new for too long"),
+              "leak": (["fault leak", "fault speed"], 3, "scene.napa gets fuller and fuller")}
+    started = time.monotonic()
+    for name, (lines, at, words) in faults.items():
+        out = s.suite.temp / f"roam-{name}"
+        command = [sys.executable, ROOT / "tools" / "owner" / "roam.py", "--pack", s.suite.pack("stage"), "--build", s.suite.options.build, "--out", out, "EggStarGalaxy:1", "--seconds", "41",
+                   "--still", "14", *(f"--line=stage+{at if fault == 'fault speed' else 2} {fault}" for fault in lines)]
+        for more in ([], ["--repeat", "EggStarGalaxy-1-1", "--last", "0.5"]) if name == "crash" else ([],):
+            ran = subprocess.run([*command, *more], capture_output=True, encoding="utf-8")
+            if ran.returncode != (0 if more else 1):
+                s.fail(f"{name}: roam.py {' '.join(more)} returned {ran.returncode}: {ran.stdout[-500:]}{ran.stderr[-1000:]}")
+        text = (out / "overview.txt").read_text(encoding="utf-8")
+        if words not in text or name == "leak" and "[bind]" not in text:
+            s.fail(f"a {name} on purpose isn't in the overview:\n{text}")
+        if name != "leak" and "1 ended early" not in text or name == "leak" and "0 ended early" not in text:
+            s.fail(f"a {name} on purpose ended the run, or didn't:\n{text}")
+        if "EggStarGalaxy" in (out / "for-others.txt").read_text(encoding="utf-8"):
+            s.fail(f"{name}: a stage's name is in the overview for others")
+        if name == "crash" and not list((out / "EggStarGalaxy-1-1" / "pictures").glob("*.png")):
+            s.fail("the repeated run left no pictures")
+    s.say(f"a crash, a hang, a leak and a speed on purpose: each found by roam.py, the crash repeated, in {time.monotonic() - started:.1f} s")
 
 
 @step("crowd", developer=True)

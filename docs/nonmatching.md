@@ -317,6 +317,9 @@ menu. After a reset the game goes on to the title as always. Nothing wrong was f
 | A save that fails | Out of the game, or no saving until the next start | Try again, or skip this one. The next is tried as usual |
 | Texts | `NAND_*`, `System_Save01`, `04`, `05` from the disc, about the Wii | `src/sdk/nand/text.cpp`, in the disc's three languages |
 
+**Util/SystemUtil.cpp** (`waitEndChangeArchivePlayer`), **Scene/GameScene.cpp** (`init`): the empty loops that wait for Luigi's files and for the stage's
+sounds sleep until the next blank between two looks. Why: [threads.md](threads.md), "Different from the Wii".
+
 **System/GameDataGalaxyStorage.cpp** (2,624 bytes)
 
 | line | what | why it matters | fix or test |

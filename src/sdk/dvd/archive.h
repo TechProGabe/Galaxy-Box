@@ -228,7 +228,7 @@ class Walk {
                 // Those that lie together in one read
                 uint32_t bytes = 0;
                 for (; more() && !row->rt_at && !row->same; ++row) {
-                    row->rt_at = address_of(room.gpu + bytes);
+                    row->rt_at = address_of(room.gpu) + bytes;  // take() below says whether there is room at all
                     bytes += row->size;
                 }
                 level.picture = static_cast<uint32_t>(row - all);

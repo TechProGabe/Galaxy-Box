@@ -41,6 +41,7 @@ Census::Census(Console& console, bool more, const std::string& less) : k_(consol
         Heap& heap = heaps_[at] = Heap();
         heap.id = k_.string(Machine::arg(t, 0));
         heap.has = on_console(heap, room(at).size);
+        heap.first_size = k_.load<u32>(at + kSize);
         look();
     });
     k_.observe_too("gxb_mem_unwatch", [this](Thread& t) { heaps_.erase(Machine::arg(t, 0)); });
@@ -187,6 +188,40 @@ void Census::took(const Asked& asked, u32 at) {
     const auto found = heaps_.find(asked.heap);
     if (found != heaps_.end()) ++found->second.allocations;
     look();
+    for (auto one = heaps_.begin(); !shrunk_ && one != heaps_.end(); ++one) {
+        const u32 size = k_.load<u32>(one->first + kSize);
+        shrunk_ = one->second.id == "stationed.gddr" && size && size < one->second.first_size;
+    }
+    const Heap* const of = shrunk_ ? around(at) : nullptr;
+    if (!of || !of->id.compare(0, 6, "scene.")) return;
+    // A heap within it has its memory already, and gives back what it lends
+    const bool direct = heaps_.count(asked.heap);
+    Late& late = late_[{direct ? of->id : of->id + "/inner", asked.chain}];
+    late.bytes += asked.bytes, ++late.blocks;
+}
+
+std::vector<std::string> Census::names_of(const std::vector<u32>& functions) const {
+    static const char* const kHeaps[] = {"JKR", "gxbSceneAlloc(", "(anonymous namespace)::alloc_in(", "operator new", "MR::allocFrom"};
+    std::vector<std::string> names;
+    for (const u32 function : functions) {
+        std::string name = k_.name_of(function);
+        name = name.substr(0, name.rfind('+'));
+        if (!names.empty() || std::none_of(std::begin(kHeaps), std::end(kHeaps), [&](const char* one) { return !name.compare(0, strlen(one), one); })) names.push_back(name);
+    }
+    return names;
+}
+
+void Census::print_late() const {
+    std::map<u32, const std::vector<u32>*> chains;
+    for (const auto& [functions, number] : chains_) chains[number] = &functions;
+    std::map<std::string, Late> sums;
+    for (const auto& [who, late] : late_) {
+        const std::vector<std::string> names = names_of(*chains.at(who.second));
+        std::string line = who.first + " ";
+        for (size_t i = 0; i < names.size() && i < 7; ++i) line += (i ? " < " : "") + names[i];
+        sums[line].bytes += late.bytes, sums[line].blocks += late.blocks;
+    }
+    for (const auto& [line, sum] : sums) printf("late %llu %u %s\n", static_cast<unsigned long long>(sum.bytes), sum.blocks, line.c_str());
 }
 
 u32 Census::chain(const Thread& t) {

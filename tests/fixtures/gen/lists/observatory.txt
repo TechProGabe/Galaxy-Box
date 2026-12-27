@@ -42,9 +42,9 @@ archives StageData AstroGalaxy
     | Butterfly 27 -1 -1 -1 -1 -1 -1 -1 -1 -2500 3000 -7000 0 0 0 1 1 1 -1 ..
     | Koura 28 -1 -1 -1 -1 -1 -1 -1 -1 -2000 3000 -7000 0 0 0 1 1 1 -1 ..
     | GrandStar 29 0 -1 -1 -1 -1 -1 -1 -1 -1500 3000 -7000 0 0 0 1 1 1 -1 ..
-    | VROrbit 30 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -7000 0 0 0 1 1 1 -1 ..
     # Mario comes back with a star that he won, along the path
     | StarReturnDemoStarter 31 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 0 -1 -1 -1 -1 -1 -1 -1 -1 -1 1 -1 ..
+    | VROrbit 30 -1 -1 -1 -1 -1 -1 -1 -1 0 3000 -7000 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
   table jmp/Placement/Common/CameraCubeInfo @object
   table jmp/Placement/Common/PlanetObjInfo @object

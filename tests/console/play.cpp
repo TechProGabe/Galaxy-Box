@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [language=N] [dashboard=N] [wbinvd=0] [costs=S]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [from=S] [mute=1] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [language=N] [dashboard=N] [wbinvd=0] [costs=S]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -32,6 +32,7 @@
 // drive: a folder with what is on E: at the start; at the end it gets everything that is there then. A file's name is its path with % for \,
 // after "saves" for the game's (console.h) or "files" for the rest.
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
+// from: no picture is sent or drawn before this second, but for what is copied. mute: no sound at the end, and none is kept, for long runs.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
 // volume: the settings' music volume, in percent. fps=1: with the FPS counter. language: the row "Language", 1 English, 2 French, 3 Spanish.
@@ -52,6 +53,8 @@
 //                                 since the change of scene before. has: what it has on a console, piece: the largest free one
 //   near PATH, byte N      when it failed: a file that the running thread has the address of. At most three
 //   stage STARS NAME       every stage that the pack's tables have
+//   late BYTES TIMES HEAP FUNCTION < FUNCTION...    asked of a heap that outlives the scenes, after the start; the innermost function first
+//                                                    (HEAP/inner: of a heap that lies in it)
 //   pool SCENE size= peak= count= full_size= full_peak= name=WORDS    all of a kind together, how many there are, and the fullest of them
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
@@ -136,7 +139,8 @@ int main(int argc, char** argv) {
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
     bool forgets = false;
-    int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0;
+    int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0, mute = 0;
+    double from_second = 0;
     std::string drive;
     double patience = 0, wall = 0, costs_for = 0;
     std::string less;
@@ -181,6 +185,8 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "costs=", 6)) costs_for = atof(argv[i] + 6);
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "hand=", 5)) hand = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "mute=", 5)) mute = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "from=", 5)) from_second = atof(argv[i] + 5);
         if (!strncmp(argv[i], "watch=", 6)) watch = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "drive=", 6)) drive = argv[i] + 6;
         if (!strncmp(argv[i], "unguarded=", 10)) unguarded = atoi(argv[i] + 10);
@@ -200,6 +206,8 @@ int main(int argc, char** argv) {
         if (!*name || std::any_of(std::begin(kPoints), std::end(kPoints), [&](const auto& p) { return !strcmp(p.name, name); })) return true;
         for (int i = 0; i < script.count; ++i) {
             if (script.lines[i].what == pad_script::Line::STAGE && (!strcmp(name, "stage") || !strcmp(name, script.lines[i].stage))) return plays;
+            // The game that plays by itself (src/port/roam.cpp) may get to any. Give such a run patience=
+            if (script.lines[i].what == pad_script::Line::ROAM && strstr(name, "Galaxy")) return plays;
         }
         // Of the list of stages (src/port/stage_list.cpp): the times it opened, and the stages that came from it
         for (const char* again : {"list", "visit", "demo-end", "demo"}) {
@@ -272,6 +280,7 @@ int main(int argc, char** argv) {
     k.logged = [&](const std::string& line) {
         if (!line.compare(0, 15, "[script] place ")) point(line.substr(15));
         if (!line.compare(0, 26, "[script] there is no stage")) no_stage = line.substr(9);
+        if (!line.compare(0, 7, "[roam] ")) last_point = seconds();  // it reports every 10 seconds as long as the game goes on
         if (plays || line.compare(0, 9, "[stages] ")) return;
         // Without a script the program tells no places
         if (line.find(" the list is open") != std::string::npos) point("list" + std::to_string(++lists));
@@ -417,7 +426,7 @@ int main(int argc, char** argv) {
     bool copies = false, drawn = true;  // of the picture so far
     size_t said = 0;
     const auto judges = [&](u32 number) { return judge_from && number >= judge_from && (number - judge_from) % judge_every == 0 && (number - judge_from) / judge_every < judged; };
-    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare || judges(number); };
+    const auto wanted = [&](u32 number) { return (every && number % every == 0 && seconds() >= from_second) || number == compare || judges(number); };
     const auto log = [&] {
         for (; said < k.log.size(); ++said) printf("log %s\n", printable(k.log[said]).c_str());
     };
@@ -461,6 +470,7 @@ int main(int argc, char** argv) {
     };
     gpu.flipped = [&](u32 surface) {
         log();
+        if (mute) chip.left.clear(), chip.right.clear();
         printf("picture %u %.3f %u %u %u %llu %d %d\n", gpu.flips, seconds(), steps, sent, painter.draws, static_cast<unsigned long long>(painter.pixels),
                copies, drawn);
         steps = sent = painter.draws = 0, painter.pixels = 0, copies = false, drawn = true;
@@ -538,10 +548,10 @@ int main(int argc, char** argv) {
         printf("counted %u %u\n", gpu.flips - costs_flips, all_steps - costs_steps);
     }
     if (judged) judge.print();
-    if (census) census->print("now", false), census->print_stages();
+    if (census) census->print("now", false), census->print_stages(), census->print_late();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
-    if (gxb_audio_is_open()) {
+    if (gxb_audio_is_open() && !mute) {
         const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
         if (frames > chip.frames) chip.run(static_cast<int>(frames - chip.frames));
         const size_t whole = static_cast<size_t>(chip.frames) * ChipModel::kFrame, first = whole - chip.left.size();  // before: not open yet

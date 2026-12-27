@@ -1,0 +1,61 @@
+
+# ---- The first dome of the observatory: its pull star shows the galaxies, one of them is chosen, and the list of its stars comes up. ----
+# tests/console/run.py goes that way ("dome"). Mario stands on the planet of planet.txt; the pull star hangs in the middle of everything,
+# where the game leaves it after the first time.
+
+scene 4
+archives StageData/AstroDome AstroDomeScenario
+  table ScenarioData.bcsv ScenarioNo:i ScenarioName:s PowerStarId:i AppearPowerStarObj:s Comet:s LuigiModeTimer:i IsHidden:i FileSelect:i
+    | {1,2,3,4,5,6} Test 0 - - 0 0 0
+  table ZoneList.bcsv ZoneName:s
+    | AstroDome
+archives StageData AstroDome
+  folder arc
+  folder jmp/{MapParts,GeneralPos,ChildObj}/Common
+  table jmp/Start/Common/StartInfo name:s MarioNo:i Camera_id:i pos_{x,y,z}:f dir_{x,y,z}:f scale_{x,y,z}:f
+    | Mario 0 0 -900 -100 400 0 0 0 1 1 1
+    | Mario 1 0 -900 -100 400 0 0 0 1 1 1
+  table jmp/Placement/Common/ObjInfo @object
+    | AstroDome 2 1 -1 -1 -1 -1 -1 -1 -1 0 -300 -5000 0 0 0 1 1 1 -1 ..
+    | AstroDomeSky 3 1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 21 -1 ..
+    | AstroDomeBlueStar 4 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 2 -1 -1 -1 -1 -1 -1 20 -1 ..
+    | AstroDomeGalaxySelector 5 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 1 -1 -1 -1 -1 -1 -1 -1 -1 20 -1 ..
+    | SphereSelectorHandle 6 0 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 20 -1 ..
+    | MiniEggStarGalaxy 7 0 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 20 -1 ..
+    | MiniOceanFloaterLandGalaxy 8 0 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 20 -1 ..
+  # The way back to the observatory
+  table jmp/Placement/Common/AreaObjInfo @object
+    | AstroChangeStageCube 31 0 -1 -1 -1 -1 -1 -1 -1 1500 -350 1500 0 0 0 0.4 0.4 0.4 -1 ..
+  table jmp/Placement/Common/CameraCubeInfo @object
+  table jmp/Placement/Common/PlanetObjInfo @object
+    | GlobalPlaneGravity 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 ..
+    | TestPlanet 1 -1 -1 -1 -1 -1 -1 -1 -1 0 -4300 0 0 0 0 1 1 1 -1 ..
+  # The scenes that the code looks up by name. In order: Mario jumps out, comes back with a star, the dome is explained in two parts, star
+  # pieces in two parts, and the butler reports. Each is the empty one of stage.txt. An object belongs to the scene with its DemoGroupId.
+  table jmp/Placement/Common/DemoObjInfo @object DemoName:s TimeSheetName:s
+    | DemoGroup 20 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:837d838a834994f282d18f6f82b5 Test
+    | DemoGroup 21 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:935695b68368815b83808358835e815b8b418ad2 Test
+    | DemoGroup 22 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:8368815b8380838c834e83608383815b8250 Test
+    | DemoGroup 23 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:8368815b8380838c834e83608383815b8251 Test
+    | DemoGroup 24 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:8358835e815b8373815b835889f090e0914f94bc Test
+    | DemoGroup 25 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:8358835e815b8373815b835889f090e08ce394bc Test
+    | DemoGroup 26 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0 1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 sjis:836f83678389815b95f18d90 Test
+  table jmp/Placement/Common/StageObjInfo name:s l_id:i pos_{x,y,z}:f dir_{x,y,z}:f
+  table jmp/List/ChangeSceneListInfo @object
+  table jmp/Path/CommonPathInfo name:s type:s closed:s num_pnt:i l_id:i path_arg{0,1,2,3,4,5,6,7}:i usage:s no:h Path_ID:h
+  table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
+    | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
+archives ObjectData AstroDomeObservatory
+  model $ size=300 materials=Dome,Z_SpotLight_v
+  brk Appear Disappear
+  collision $ size=300 height=0
+archives ObjectData AstroDomeSkyA
+  model $ size=20000 inside
+  btk $
+  brk Appear Disappear
+archives ObjectData MiniEggStarGalaxy MiniOceanFloaterLandGalaxy
+  model $ size=900
+archives ObjectData MiniatureGalaxyStarNumber
+  model $ size=200 materials=StarNumber1,StarNumber01,StarNumber10
+  bck $
+  brk Unknown New Open Appear Disappear

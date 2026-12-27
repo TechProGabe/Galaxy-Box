@@ -1,0 +1,23 @@
+diff --git a/src/Game/Util/SystemUtil.cpp b/src/Game/Util/SystemUtil.cpp
+--- a/src/Game/Util/SystemUtil.cpp
++++ b/src/Game/Util/SystemUtil.cpp
+@@ -18,6 +18,9 @@
+ #include "Game/Util/ScreenUtil.hpp"
+ #include "Game/Util/SingletonHolder.hpp"
+ #include <nw4r/lyt/layout.h>
++#ifdef GXB_PORT
++#include <revolution/vi.h>
++#endif
+ #include <nw4r/ut/ResFont.h>
+ 
+ GameSystemObjHolder* MR::getGameSystemObjHolder() {
+@@ -68,6 +71,9 @@ void MR::requestChangeArchivePlayer(bool isPlayerMario) {
+ 
+ void MR::waitEndChangeArchivePlayer() {
+     while (!GameSystemFunction::isEndChangeArchivePlayer()) {
++#ifdef GXB_PORT
++        VIWaitForRetrace();  // the main thread does the work. Without a wait it had to share the CPU with this loop
++#endif
+     }
+ }
+ 
