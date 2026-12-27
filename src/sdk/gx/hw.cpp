@@ -91,6 +91,11 @@ void note(NoteId id, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
 }
 
 #ifdef GXB_DEVELOPER
+void who_draws(char* to, uint32_t bytes) {
+    char* const end = to + bytes - 1;
+    *add_owner(drawing ? add_text(to, end, drawing) : to, end) = 0;
+}
+
 void note_bytes(const char* name, uint32_t number, const void* bytes, uint32_t n) {
     if (!hw.drv || !hw.drv->log) return;
     const uint8_t* b = (const uint8_t*)bytes;

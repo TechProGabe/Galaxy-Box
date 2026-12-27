@@ -2,10 +2,12 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [judge=N,EVERY[,1]] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
+// judge: N pictures from the place in `until` on, one in EVERY, are sent, and each pixel of theirs is also worked out as GX would (judge.h).
+// `judged` and `material` lines at the end. With ,1 those pictures show GX's result. A developer build only.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
@@ -74,6 +76,7 @@
 #include "../audio/on_console.h"
 #include "gxb/watchdog_core.h"
 #include "census.h"
+#include "judge.h"
 #include "console.h"
 #define GXB_DEVELOPER 1  // for the layout of a record
 #include "gxb/autopad.h"
@@ -135,6 +138,7 @@ int main(int argc, char** argv) {
     std::string less;
     int freed = -1;
     size_t held_most = 64;
+    unsigned judged = 0, judge_every = 1, judge_draws = 0;
     std::string poke, prof, music;
     u32 disk = 0, volume = 100;
     u32 fresh = 0, fresh_from = 0, fresh_to = ~0u, fresh_at = 0, fresh_end = ~0u, blocks = 0;
@@ -147,6 +151,7 @@ int main(int argc, char** argv) {
         if (!strncmp(argv[i], "stack=", 6)) Machine::interrupted_stack = static_cast<u32>(strtoul(argv[i] + 6, nullptr, 16));
         if (!strncmp(argv[i], "dirt=", 5)) Machine::dirt = atoi(argv[i] + 5);
         if (!strncmp(argv[i], "poke=", 5)) poke = argv[i] + 5;
+        if (!strncmp(argv[i], "judge=", 6)) sscanf(argv[i] + 6, "%u,%u,%u", &judged, &judge_every, &judge_draws);
         if (!strncmp(argv[i], "prof=", 5)) prof = argv[i] + 5;
         if (!strncmp(argv[i], "music=", 6)) music = argv[i] + 6;
         if (!strncmp(argv[i], "volume=", 7)) volume = static_cast<u32>(atoi(argv[i] + 7));
@@ -373,6 +378,17 @@ int main(int argc, char** argv) {
 
     painter::Painter painter(k.memory + 0x80000000u, Machine::ram, threads);
     look_for_unwritten(k, painter);
+    painter::GxJudge judge;
+    u32 judge_from = 0;                 // the first picture for it
+    if (judged) {
+        if (!k.has("gxb_gx_told") || !judge_every) return printf("failed only a developer build tells about its draws\n"), 2;
+        painter.judge = &judge, judge.draws = judge_draws != 0;
+        k.observe("gxb_gx_told", [&, at = k.symbol("gxb_gx_draw")](Thread&) {
+            GxbGxTold draw;
+            memcpy(&draw, k.memory + at, sizeof draw);
+            judge.told(draw);
+        });
+    }
     k.cache.forgets = forgets;
     std::unique_ptr<Second> second;
     if (compare) second = std::make_unique<Second>(k.memory + 0x80000000u);
@@ -381,13 +397,19 @@ int main(int argc, char** argv) {
     u32 sent = 0;                       // words
     bool copies = false, drawn = true;  // of the picture so far
     size_t said = 0;
-    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare; };
+    const auto judges = [&](u32 number) { return judge_from && number >= judge_from && (number - judge_from) % judge_every == 0 && (number - judge_from) / judge_every < judged; };
+    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare || judges(number); };
     const auto log = [&] {
         for (; said < k.log.size(); ++said) printf("log %s\n", printable(k.log[said]).c_str());
     };
     gpu.work_begins = [&](const Gpu::Work& w) {
         // A picture that nobody asked for still matters where it copies the screen into a texture: later ones may use it. While it
         // isn't pushed to its end, nobody knows yet.
+        if (judged && !judge_from && (!until.point[0] || reached(until.point) >= 0)) {
+            k.store<u32>(k.symbol("gxb_gx_tells"), 1);
+            judge_from = gpu.flips + 4;  // a picture or two are pushed already, and the first words after this may be late
+        }
+        painter.judging = judges(gpu.flips + 1);
         painter.drawing = wanted(gpu.flips + 1) || w.copies || !w.whole;
         painter.depths = w.counts;
         drawn = drawn && painter.drawing, copies = copies || w.copies;
@@ -478,6 +500,7 @@ int main(int argc, char** argv) {
         }
     }
     log();
+    if (judged) judge.print();
     if (census) census->print("now", false), census->print_stages();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());

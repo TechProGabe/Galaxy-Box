@@ -11,6 +11,15 @@
 #include "gxb/gpu.h"
 #include "hw.h"
 #include "shader_list.h"
+#include "told.h"
+
+#ifdef GXB_DEVELOPER
+extern "C" {
+volatile uint32_t gxb_gx_tells = 0;
+GxbGxTold gxb_gx_draw;
+__attribute__((noinline)) void gxb_gx_told() { gxb_gx_tells = gxb_gx_tells; }      /* or the linker leaves the call out */
+}
+#endif
 
 int (*gxb_picture_shared)(uint32_t gpu);
 
@@ -1237,9 +1246,30 @@ void send_stencil() {
     if (turned) set<0x0354>(0x201);                         /* what isn't behind fails, instead of what is behind passing */
 }
 
+#ifdef GXB_DEVELOPER
+void tell_draw(unsigned index, const tev::Pass& p) {
+    GxbGxTold& told = gxb_gx_draw;
+    told.number++;
+    told.hash = made.state_hash;
+    memcpy(told.reg, hw.reg, sizeof told.reg), memcpy(told.konst, hw.konst, sizeof told.konst);
+    memcpy(told.channels, hw.xf + 9, sizeof told.channels);
+    memcpy(told.color_icw, p.color_icw, sizeof told.color_icw), memcpy(told.alpha_icw, p.alpha_icw, sizeof told.alpha_icw);
+    told.ncombiners = p.ncombiners, told.pass = (uint8_t)index, told.passes = program->npasses;
+    told.why = program->why, told.max_error = program->max_error, told.fog = p.fog;
+    memcpy(told.unit, p.unit, 4), memcpy(told.mode, p.mode, 4), memcpy(told.bend, p.bend, 4);
+    who_draws(told.name, sizeof told.name);
+    memcpy(told.state, &made.raw, sizeof told.state);
+    gxb_gx_told();
+    method(GXB_GX_TOLD_METHOD, told.number);
+}
+#endif
+
 void send_words(unsigned index) {
     using namespace tev;
     const Pass& p = pass_of(index);
+#ifdef GXB_DEVELOPER
+    if (gxb_gx_tells) tell_draw(index, p);
+#endif
 
     /* alpha compare, depth, blending */
     set<0x0300>(p.afunc != 7);
