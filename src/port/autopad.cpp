@@ -73,6 +73,7 @@ void step() {
     if (!on) return;
     const unsigned long long before = gxb_time_ns();
     gxb_statehash_step();
+    gxb_roam_step();
     spent += gxb_time_ns() - before;
 }
 
@@ -117,9 +118,10 @@ void gxb_autopad_start() {
 int gxb_autopad_on() { return on; }
 
 const GxbScriptPad* gxb_autopad_read() {
-    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole, gxb_autopad_miss);
+    const pad_script::Pad now = script.at(++reads, reached, stage, gxb_statehash_details, whole, gxb_autopad_miss, gxb_roam, gxb_roam_fault);
     pad.buttons = now.buttons;
     for (int i = 0; i < 4; ++i) pad.stick[i] = now.stick[i / 2][i % 2];
+    gxb_roam_pad(&pad);
     return &pad;
 }
 

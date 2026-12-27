@@ -2,7 +2,7 @@
 //
 // The game on the made-up console, with its pictures (card H02). tools/play.py is the front of it.
 //
-//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
+//   play <folder with default.xbe> <GALAXY.GXP> <until> <every> <script> [threads=N] [from=S] [mute=1] [compare=N] [slow=N] [cpu=NS] [dirt=N] [stack=HEX] [poke=F,N,AT,X] [heaps=N] [less=ID:BYTES] [making=1] [freed=N] [held=N] [patience=S] [wall=S] [hand=1] [drive=DIR] [unguarded=1] [watch=1] [music=FILE] [disk=N] [volume=N] [wbinvd=0]
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
@@ -29,6 +29,7 @@
 // drive: a folder with what is on E: at the start; at the end it gets everything that is there then. A file's name is its path with % for \,
 // after "saves" for the game's (console.h) or "files" for the rest.
 // unguarded: the list of stages doesn't switch the saves off. For the test that a save written then would be noticed.
+// from: no picture is sent or drawn before this second, but for what is copied. mute: no sound at the end, and none is kept, for long runs.
 // watch: looks once a second at what the program tells its watchdog, as that does on a console, and fails when it would report a hang.
 // music: the loading screen's, as LOADING.GXM beside default.xbe. disk: how many KB a second the disk reads, 11,719 without it.
 // volume: the settings' music volume, in percent.
@@ -129,7 +130,8 @@ int main(int argc, char** argv) {
     unsigned threads = std::min(std::max(std::thread::hardware_concurrency(), 1u), 8u);
     u32 compare = 0, slow = 1;
     bool forgets = false;
-    int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0;
+    int heaps = 0, making = 0, hand = 0, unguarded = 0, watch = 0, mute = 0;
+    double from_second = 0;
     std::string drive;
     double patience = 0, wall = 0;
     std::string less;
@@ -165,6 +167,8 @@ int main(int argc, char** argv) {
         if (!strcmp(argv[i], "wbinvd=0")) forgets = true;
         if (!strncmp(argv[i], "slow=", 5)) slow = static_cast<u32>(atoi(argv[i] + 5));
         if (!strncmp(argv[i], "hand=", 5)) hand = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "mute=", 5)) mute = atoi(argv[i] + 5);
+        if (!strncmp(argv[i], "from=", 5)) from_second = atof(argv[i] + 5);
         if (!strncmp(argv[i], "watch=", 6)) watch = atoi(argv[i] + 6);
         if (!strncmp(argv[i], "drive=", 6)) drive = argv[i] + 6;
         if (!strncmp(argv[i], "unguarded=", 10)) unguarded = atoi(argv[i] + 10);
@@ -381,7 +385,7 @@ int main(int argc, char** argv) {
     u32 sent = 0;                       // words
     bool copies = false, drawn = true;  // of the picture so far
     size_t said = 0;
-    const auto wanted = [&](u32 number) { return (every && number % every == 0) || number == compare; };
+    const auto wanted = [&](u32 number) { return (every && number % every == 0 && seconds() >= from_second) || number == compare; };
     const auto log = [&] {
         for (; said < k.log.size(); ++said) printf("log %s\n", printable(k.log[said]).c_str());
     };
@@ -420,6 +424,7 @@ int main(int argc, char** argv) {
     };
     gpu.flipped = [&](u32 surface) {
         log();
+        if (mute) chip.left.clear(), chip.right.clear();
         printf("picture %u %.3f %u %u %u %llu %d %d\n", gpu.flips, seconds(), steps, sent, painter.draws, static_cast<unsigned long long>(painter.pixels),
                copies, drawn);
         steps = sent = painter.draws = 0, painter.pixels = 0, copies = false, drawn = true;
@@ -459,9 +464,9 @@ int main(int argc, char** argv) {
         k.run([&] {
             if (!no_stage.empty()) return true;
             const double from = until.point[0] ? reached(until.point) : 0;
+            if (wall > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > wall) throw Fault("this computer's time is up");
             if (from >= 0) return seconds() >= from + until.seconds;
             if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
-            if (wall > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > wall) throw Fault("this computer's time is up");
             return false;
         }, patience > 0 ? 1ull << 62 : 600'000'000'000ull);
     } catch (const std::exception& e) {
@@ -481,7 +486,7 @@ int main(int argc, char** argv) {
     if (census) census->print("now", false), census->print_stages();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
-    if (gxb_audio_is_open()) {
+    if (gxb_audio_is_open() && !mute) {
         const u64 frames = k.now * 48 / 1000000 / ChipModel::kFrame;
         if (frames > chip.frames) chip.run(static_cast<int>(frames - chip.frames));
         const size_t whole = static_cast<size_t>(chip.frames) * ChipModel::kFrame, first = whole - chip.left.size();  // before: not open yet
