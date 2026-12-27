@@ -363,15 +363,17 @@ static void loop() {
 
     // The right stick, each of the three rows its own.
     const auto camera = [](int on, int x, int y) { return gxb::camera_feel.on == on && gxb::camera_feel.invert_x == x && gxb::camera_feel.invert_y == y; };
-    CHECK(camera(0, 0, 0));
-    run_at(GXB_SET_RIGHT_STICK, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
-    CHECK(camera(1, 0, 0) && script.saves == 1);
+    CHECK(camera(1, 0, 0) && gxb::camera_feel.grab_bits);
+    run_at(GXB_SET_RIGHT_STICK, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(camera(0, 0, 0) && gxb::camera_feel.grab_bits && script.saves == 1);
+    run_at(GXB_SET_AUTO_STAR_BITS, {GXB_PAD_LEFT, 0, GXB_PAD_B, 0});
+    CHECK(camera(0, 0, 0) && !gxb::camera_feel.grab_bits);
     run_at(GXB_SET_INVERT_X, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
-    CHECK(camera(1, 1, 0));
+    CHECK(camera(0, 1, 0));
     run_at(GXB_SET_INVERT_Y, {GXB_PAD_RIGHT, 0, GXB_PAD_B, 0});
-    CHECK(camera(1, 1, 1));
+    CHECK(camera(0, 1, 1));
     gxb_settings_load(), gxb_settings_apply();
-    CHECK(camera(1, 1, 1));
+    CHECK(camera(0, 1, 1) && !gxb::camera_feel.grab_bits);
 
     // Music and effects: applied while the screen is open, and only their own.
     CHECK(music_set == 100 && effects_set == 100);

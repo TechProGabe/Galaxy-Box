@@ -5,7 +5,7 @@
 | Xbox | does | on the Wii |
 |---|---|---|
 | Left stick | move; in menus, move the pointer; aim the cannon; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
-| Right stick | move the star pointer | Remote pointer |
+| Right stick | the camera; the star pointer wherever the game needs it, and with a light pull on the right trigger | D-pad, Remote pointer |
 | Right stick click | center the pointer; as the camera, center the camera or leave first person | |
 | A | jump, confirm, grab a pull star | A |
 | X | spin | shake the Remote |
@@ -22,8 +22,8 @@
 
 Controller 2 works as the co-star pointer: right stick to aim, A and right trigger to act.
 
-**Option: right stick is the camera.** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
-it. Star bits near Mario are collected by themselves. [Below](#the-right-stick-as-the-camera-i05).
+**The right stick is the camera (D-29).** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
+it. In the options it can be the pointer all the time. Star bits near Mario are collected by themselves. [Below](#the-right-stick-as-the-camera-i05).
 
 ## The pads
 
@@ -131,7 +131,7 @@ rate, and one that doesn't touch the pointer the same as before I04.
 
 ### The right stick as the camera (I05)
 
-Row "Right stick" of the options, page Controls; the default is `pointer`, and then nothing here does anything, to the bit. `src/port/camera_mode.cpp` decides,
+Row "Right stick" of the options, page Controls; the default is `camera` (D-29). With `pointer` nothing here does anything, to the bit. `src/port/camera_mode.cpp` decides,
 `src/sdk/wpad/pointer_game.cpp` asks the game, and **the numbers are in `CameraFeel` in `include/gxb/camera_mode.h`**. Nobody has felt it on a console.
 
 **The game's camera isn't free.** Each place has its own, which turns by an eighth of a circle at a push of the D-pad, where the place allows it, and there is
@@ -161,7 +161,7 @@ It begins in the middle, stays for half a second after the last need and until t
 **Why not the left trigger halfway**, as this file said before: Z crouches from the first quarter of the way and lets go of a pull star, so a finger that
 slips costs a jump; and who aims mostly wants to shoot next, which is the same finger here.
 
-**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him while the stick is the camera, and always with "Auto-grab bits" on.
+**Star bits** within 500 units of Mario (he is about 160 tall), not through a floor or wall, come to him by themselves, unless "Auto-grab bits" is off.
 
 | try | if it isn't right (`CameraFeel`) |
 |---|---|
@@ -374,7 +374,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Move right, left; Move down, up | -48 to 48 in twos, as far as there is room | 0 | at once |
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
-| Auto-grab bits | on, off. Those within 500 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | off | at once |
+| Auto-grab bits | on, off. Those within 500 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | on | at once |
 | Rumble | 0% to 100% in tens | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |

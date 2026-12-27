@@ -184,8 +184,7 @@ void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
 }
 
 bool gxb_star_bit_near(const TVec3f& at) {
-    const bool grabs = gxb::camera_feel.grab_bits || (gxb::camera_feel.on && gxb::camera_has_stick());
-    if (!grabs || !MR::isExistMario()) return false;
+    if (!gxb::camera_feel.grab_bits || !MR::isExistMario()) return false;
     const TVec3f from = *MR::getPlayerCenterPos(), way = at - from;
     TVec3f hit;
     if (way.length() >= gxb::camera_feel.bits_near) return false;

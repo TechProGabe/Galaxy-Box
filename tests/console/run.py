@@ -31,9 +31,9 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
     while a scene runs, and there is room in the list of files that a scene asks for
   - the list of stages (src/port/stage_list.h): ten visits one after another, by misses and by the end of the lives, and the same memory is
     free at the start of each; with a controller through the pause menu, and nothing that was on E: has changed. The music goes on
-  - the right stick as the camera: chosen in the options, it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
-    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer" the same thumb does none of that,
-    and with auto-grab on, the near star bits come all the same
+  - the right stick as the camera, the default: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
+    is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer", chosen in the options, the same thumb does none of that,
+    but the near star bits come all the same, until auto-grab is off
   - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
@@ -89,15 +89,15 @@ LATE = {}
 # Begins with a camera that flies around, and then Mario flies in, 9 s together. SKIP holds Start in both of them
 WATCH = play.stage_line("EggStarGalaxy:4") + "stage+13 state\n"
 SKIP = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
-# The right stick as the camera (I05). It is chosen in the options. Then into Mario's eyes, where the left stick doesn't walk, out again, and
+# The right stick as the camera (I05), as everybody starts. Into Mario's eyes, where the left stick doesn't walk, out again, and
 # round to a pull star that was behind the camera. There the stick is the pointer, and A holds on
 CAMERA = play.stage_line("OceanFloaterLandGalaxy") + "".join(f"stage+{line}\n" for line in (
-    "1 stick left 0 1", "2.4 stick left 0 0", "2.8 tap BACK", "3.1 tap R", "3.4 tap RIGHT", "3.7 tap B", "4.7 stick right 0 1", "5.1 stick right 0 0",
+    "1 stick left 0 1", "2.4 stick left 0 0", "4.7 stick right 0 1", "5.1 stick right 0 0",
     "5.8 stick left 0 1", "6.4 stick left 0 0", "6.6 tap RSTICK", "7.6 stick right 1 0", "8.6 stick right 0 0", "9.3 stick right 0.35 0.7",
     "9.55 stick right 0 0", "9.9 press A", "12 state"))
-# The stick stays the pointer, and the row "Auto-grab bits" three below is on
-GRAB = CAMERA.replace("stage+3.4 tap RIGHT\nstage+3.7 tap B\n", "".join(
-    f"stage+{line}\n" for line in ("3.3 tap DOWN", "3.55 tap DOWN", "3.8 tap DOWN", "4.1 tap RIGHT", "4.4 tap B")))
+# As the pointer: chosen in the options. And then with the row "Auto-grab bits", three below, off
+GRAB, POINTER = (CAMERA.replace("stage+4.7", "".join(f"stage+{line}\n" for line in ("2.8 tap BACK", "3 tap R", "3.2 tap LEFT", *more, "4.4 tap B")) + "stage+4.7")
+                 for more in ((), ("3.4 tap DOWN", "3.6 tap DOWN", "3.8 tap DOWN", "4.1 tap LEFT")))
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
 SAFE = 52, 39, 588, 441  # as src/port/options/draw.cpp has it
@@ -1090,7 +1090,7 @@ def right_stick(s):
     far, near_bits, far_bits, took = ends(CAMERA)
     if far > 300 or (near_bits, far_bits) != (0, 3):
         s.fail(f"with the stick as the camera, Mario is {far:.0f} from the pull star, and {near_bits} near and {far_bits} far star bits are left, not 0 and 3")
-    was, near_left, far_left, more = ends(CAMERA.replace("stage+3.4 tap RIGHT\n", ""))
+    was, near_left, far_left, more = ends(POINTER)
     if was < 1000 or (near_left, far_left) != (3, 3):
         s.fail(f"with the stick as the pointer, Mario is {was:.0f} from the pull star, and {near_left} near and {far_left} far star bits are left, not 3 and 3")
     alone, near_kept, far_kept, last = ends(GRAB)
