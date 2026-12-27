@@ -291,6 +291,28 @@ constexpr uint32_t file_at(uint32_t position) {
     return position < kKept ? position : kKept + (position - kKept) % kTurning;
 }
 
+// When the log's thread writes. Each time costs the disk two or three moves of its head, to the file, its folder and back to what it was
+// reading, which is 30 to 60 ms on a disk as old as the console. A stage's start has 20 lines a second. So they are collected: for two
+// seconds, or until half of the buffer is full. What a freeze takes with it is in the black box, and a crash writes all of it.
+class Batch {
+  public:
+    static constexpr uint32_t kMostMs = 2000, kStarvedMs = 4000;
+    bool due(uint32_t behind, uint32_t half, uint32_t now_ms) {
+        if (!behind) {
+            waits_ = false;
+            return false;
+        }
+        if (!waits_) waits_ = true, since_ = now_ms;
+        if (behind < half && now_ms - since_ < kMostMs) return false;
+        waits_ = false;
+        return true;
+    }
+
+  private:
+    bool waits_;
+    uint32_t since_;
+};
+
 // Writes what isn't in the file yet, in pieces that are in one row both in memory and in the file.
 // `write(data, length, at)` returns false on an error; the piece is then given up, or the buffer would stay full.
 // Two of these at once do no harm: a position always has the same bytes and the same place. Except for the marker, which is

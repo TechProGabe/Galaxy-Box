@@ -19,6 +19,7 @@ namespace gxb::hw {
 // Writes the buffer to boot.log. `urgent`: whoever is writing may be dead or never get the CPU, so don't wait long for a turn.
 void log_write(bool urgent);
 bool log_behind();                              // lines are waiting
+bool log_starved();                             // and the log's own thread hasn't had the CPU for seconds
 bool log_on_e();                                // boot.log is on E:, where the black box may go too
 uint32_t log_tail(char* out, uint32_t room);
 uint32_t log_ms();                              // the time that lines show
