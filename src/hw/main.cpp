@@ -248,17 +248,6 @@ void test_show(const char* text, int progress) {
         } else if (!used) {
             snprintf(text, sizeof text, "PRESS ANY BUTTON. BACK: OPTIONS\nX RUMBLES, L+R+BACK+BLACK QUITS");
         }
-#if GXB_PAD_TEST
-        // Two lines: what is held, and what became of the last send.
-        for (int i = 0; i < GXB_PADS; ++i) {
-            if (!gxb_pad_get(i)->connected) continue;
-            if (pressed & gxb_pad_get(i)->held & GXB_PAD_Y) gxb_log("pad %d: Y, the other pipe: %s", i + 1, gxb_pad_rumble_other_pipe(i) ? "open" : "no");
-            char send[40];
-            gxb_pad_rumble_text(i, send, sizeof send);
-            snprintf(text, sizeof text, "%s\n%s", held & GXB_PAD_X ? "X HELD. DOES IT RUMBLE?" : "HOLD X: RUMBLE. Y: OTHER PIPE", send);
-            break;
-        }
-#endif
         uint32_t passed = time_ms() - start;
         screen.progress = static_cast<int32_t>(passed % 10000 / 10);
         uint32_t took = show_screen();

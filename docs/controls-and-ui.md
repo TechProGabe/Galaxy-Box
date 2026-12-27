@@ -37,14 +37,11 @@ everyone sees that snapshot. Only gamepads are asked for, so memory units and he
 | Pressure buttons | down from 48 of 255, up below 32. Triggers 64 and 40 |
 | Dead zone | 24% (7,849 of 32,767), round. The speed starts at zero at its edge |
 | A stick's full push | learned from the pad: 95% of the furthest it went in each of the four directions, at first 22,000. So the first push after plugging in runs a little early, and a worn stick still reaches full speed. Forgotten when unplugged |
-| Rumble | both motors alike, times the strength setting. Sent only when it changes and the last send is done, sent again if it failed. By the interrupt pipe first; after 100 ms without an answer or ten failures by the control pipe, and after ten more once a second |
+| Rumble | both motors alike, at most at 75% of their power (Gabe's choice), times the strength setting. Sent only when it changes and the last send is done, sent again if it failed, after ten failures once a second. The way is the library's own (`XInputOpen` without parameters), as in other RXDK programs. Seen on the console with a Microsoft pad (045e:0289); a Mad Catz (0738:4526) answers "ok" and lies still in every way that was tried |
 | Rumble stops | when the game says so (its pause does), when unplugged, when quitting, and after a crash or hang, by the watchdog |
 | L + R + Back + Black | on one pad, for a third of a second |
 
-Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late. The same goes for the one change to the control pipe.
-
-`GXB_PAD_TEST=1 python3 tools/build.py` makes a build whose first screen shows what became of the last send while **X** is held (`INT` or `CTL`: which pipe,
-then its number, the result, the error and the time). **Y** changes the pipe. `boot.log` then has every send, and what the pad says about itself.
+Reading and rumble never wait. RXDK's `XInputOpen` and `XInputClose` do wait for the pad, so the step in which a pad comes or goes may be late.
 
 ## The Remote the game sees
 
@@ -375,7 +372,7 @@ Only rows whose feature is there are shown (`ready` in the table in `settings.cp
 | Pointer speed | 50% to 200% in tens; 100% crosses the screen in 0.8 s | 100% | at once |
 | Pointer magnet | on, off | on | at once |
 | Auto-grab bits | on, off. Those within 500 units of Mario, not through a floor, come to him by themselves; the pointer still gets the far ones | on | at once |
-| Rumble | 0% to 100% in tens | 100% | at once |
+| Rumble | 0% to 100% in tens. 100% is 75% of what the motors can do | 100% | at once |
 | Dead zone | 0% to 50% in twos | 24% | at once |
 | Music | 0% to 100% in tens; 50% is 12 dB less ([audio.md](audio.md)) | 100% | with the next picture |
 | Effects | the same, for everything that isn't music | 100% | with the next picture |
