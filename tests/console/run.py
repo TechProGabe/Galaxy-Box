@@ -970,11 +970,17 @@ def skip(s):
     if times != [0, 2]:
         s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
     start = skipped.points["stage"]
-    hints = [number for number, at, *_ in skipped.pictures if number in images and images[number][2][(418 * 640 + 295) * 3:][:9] == bytes(9) and start + 1.1 < at < start + 1.9]
-    if not hints:
-        s.fail("no picture has the hint in it")
+    # "Hold Start to skip", the game's button, from x 334 to 562 around line 388. While Start is held its bright part grows
+    fills = []
+    for number, at, *_ in skipped.pictures:
+        if number in images and start + 1.05 < at < start + 1.95:
+            line = images[number][2][388 * 640 * 3:389 * 640 * 3]
+            last = number
+            fills.append(max((x for x in range(334, 562) if tuple(line[x * 3:x * 3 + 3]) == (124, 217, 194)), default=0))
+    if len(fills) < 4 or 0 in fills or fills != sorted(set(fills)):
+        s.fail(f"the hint isn't there or doesn't fill: bright up to {fills}")
     else:
-        s.save("skip", images[hints[-1]])
+        s.save("skip", images[last])
     a, b = actors(watched.details), actors(skipped.details)
     if [one[:2] for one in a] != [one[:2] for one in b]:
         s.fail(f"after skipping, other actors are there, or they are otherwise: {set(x[:2] for x in a) ^ set(x[:2] for x in b)}")
