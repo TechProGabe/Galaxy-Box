@@ -173,7 +173,9 @@ class Reader {
   public:
     static constexpr uint32_t kStep = 128 * 1024;  // one disk read at most, so a stream never waits for more than this
     static constexpr uint32_t kEdge = 8 * 1024;    // for the ends of a stream's reads, and for looking up names
+    static constexpr uint32_t kSmall = 16 * 1024;  // a file up to this is read together with those behind it
     static constexpr int kTries = 4;
+    static constexpr uint32_t kNoSector = 0xFFFFFFFF;
 
     bool is_open() const { return running_; }
 
@@ -186,8 +188,10 @@ class Reader {
         table_ = nullptr;
         count_ = all_ = 0;
         disk_reads_ = retries_ = 0;
-        disk_bytes_ = disk_ns_ = 0;
-        cached_ = 0;
+        disk_bytes_ = disk_ns_ = longest_ns_ = 0;
+        told_reads_ = 0, told_bytes_ = told_ns_ = 0;
+        cached_ = own_sectors_ = 0;
+        soon_ = kNoSector;
         first_[0] = first_[1] = first_[2] = nullptr;
         cancels_ = 0;
         quit_ = false;
@@ -234,6 +238,15 @@ class Reader {
         out.disk_ns = disk_ns_;
         memcpy(out.root, header_.root, kDigest);
         memcpy(out.tool, header_.tool, sizeof header_.tool);
+    }
+
+    void report(const char* what) {
+        const uint32_t reads = disk_reads_ - told_reads_, ms = static_cast<uint32_t>((disk_ns_ - told_ns_) / 1000000u);
+        const uint32_t kb = static_cast<uint32_t>((disk_bytes_ - told_bytes_) / 1024u);
+        if (!reads) return;
+        gxb_log("[disk] %s: %u KB in %u reads and %u ms, %u KB/s, %u.%u ms a read, the longest %u ms", what, kb, reads, ms, ms ? static_cast<uint32_t>(kb * 1000ull / ms) : 0,
+                ms / reads, ms % reads * 10 / reads, static_cast<uint32_t>(longest_ns_ / 1000000u));
+        told_reads_ = disk_reads_, told_ns_ = disk_ns_, told_bytes_ = disk_bytes_, longest_ns_ = 0;
     }
 
     bool find(const char* path, GxbPackFile& out) const {
@@ -284,6 +297,14 @@ class Reader {
             Os::unlock();
         }
         return r.state;
+    }
+
+    void soon(uint32_t sector) {
+        if (!running_ || sector >= header_.data_sectors) return;
+        Os::lock();
+        soon_ = sector;
+        Os::unlock();
+        Os::set(work_);
     }
 
     void cancel(GxbPackRead& r) {
@@ -372,6 +393,11 @@ class Reader {
         uint32_t part = sector / header_.part_sectors;
         return part < parts_ ? part : parts_ - 1;
     }
+    // Where the file or archive ends that has this sector. The table isn't in the pack's order, so the last answer is kept.
+    uint32_t own_end(uint32_t sector) {
+        if (sector - own_first_ >= own_sectors_) own_first_ = sector, own_sectors_ = sectors(sector);
+        return own_sectors_ ? own_first_ + own_sectors_ : end_sector();
+    }
     uint32_t part_end(uint32_t part) const { return part + 1 < parts_ ? (part + 1) * header_.part_sectors : end_sector(); }
 
     // The disk writes to memory by itself, past the CPU. Does the CPU's cache notice? Linux's driver for this very disk controller
@@ -408,7 +434,9 @@ class Reader {
         uint32_t part = part_of(sector);
         uint64_t start = gxb_time_ns();
         bool good = transfer(files_[part], kHeader + (sector - part * header_.part_sectors) * kSector, to, sectors * kSector);
-        disk_ns_ += gxb_time_ns() - start;
+        const uint64_t took = gxb_time_ns() - start;
+        disk_ns_ += took;
+        if (took > longest_ns_) longest_ns_ = took;
         ++disk_reads_;
         if (good) disk_bytes_ += sectors * kSector;
         return good;
@@ -621,10 +649,11 @@ class Reader {
             Os::lock();
             GxbPackRead* r = pick();
             const bool quit = quit_, stop = quit || (r && r->cancel);
+            if (r && r->priority != GXB_PACK_STREAM) soon_ = kNoSector;  // the load came first: too late to help it, and it wants the buffer
             Os::unlock();
             if (quit && !r) return;
             if (!r) {
-                Os::wait(work_);
+                if (!read_soon()) Os::wait(work_);
                 continue;
             }
             if (stop) {
@@ -640,6 +669,25 @@ class Reader {
     }
 
   private:
+    // Nobody wants anything now: the beginning of the file that comes next, into the buffer where a load looks first. False: there is none.
+    // One disk read, so whoever comes meanwhile waits no longer than for any other. An error shows when the file is really read.
+    bool read_soon() {
+        Os::lock();
+        const uint32_t sector = soon_;
+        soon_ = kNoSector;
+        Os::unlock();
+        if (sector == kNoSector) return false;
+        if (sector - cached_first_ < cached_) return true;
+        uint32_t sectors = part_end(part_of(sector)) - sector;
+        const uint32_t own = own_end(sector) - sector;
+        if (sectors > own) sectors = own;
+        if (sectors > kStep / kSector) sectors = kStep / kSector;
+        cached_ = 0;
+        if (!read_disk(sector, buffer_, sectors)) return true;
+        cached_first_ = sector, cached_ = sectors;
+        return true;
+    }
+
     // Under the lock. Reads stay in their list until they end, so one that is overtaken goes on where it was.
     GxbPackRead* pick() {
         if (cancels_) {
@@ -739,8 +787,11 @@ class Reader {
             copy(r, to, edge_ + skip, needed * kSector - skip, left);
             return true;
         }
-        // Reads on past the end of this file: in a load the next one asked for is usually the next one in the pack.
+        // Reads on past what is asked for: in a load that is usually next. But not past the end of an archive or a large file: what is behind
+        // it is seldom wanted, and nearly half of what a stage's start read was that. Small files are read together.
         uint32_t sectors = in_part < kStep / kSector ? in_part : kStep / kSector;
+        const uint32_t end = own_end(sector);
+        if (own_sectors_ > kSmall / kSector && sectors > end - sector) sectors = end - sector;
         if (needed > sectors) needed = sectors;
         cached_ = 0;
         if (!read_disk(sector, buffer_, sectors)) {
@@ -973,12 +1024,16 @@ class Reader {
     uint8_t* buffer_;  // sectors cached_first_ to cached_first_ + cached_ of the pack
     uint8_t* edge_;
     uint32_t cached_first_, cached_;
+    uint32_t own_first_, own_sectors_;  // the rest of a file, own_end()
+    uint32_t soon_;
     GxbPackRead* first_[3];
     int cancels_;
     Event work_;
     // Written by the reading thread only; a reader on another thread may see a torn 64-bit value, which only a log line shows.
     uint32_t disk_reads_, retries_;
-    uint64_t disk_bytes_, disk_ns_;
+    uint64_t disk_bytes_, disk_ns_, longest_ns_;
+    uint32_t told_reads_;  // in the last report()
+    uint64_t told_bytes_, told_ns_;
 };
 
 inline Reader<Os> reader;
@@ -998,11 +1053,13 @@ int gxb_pack_open(GxbPackProblem* problem) {
 }
 int gxb_pack_is_open(void) { return gxb::pack::reader.is_open(); }
 void gxb_pack_close(void) { gxb::pack::reader.close(); }
+void gxb_pack_report(const char* what) { gxb::pack::reader.report(what); }
 void gxb_pack_info(GxbPackInfo* info) { gxb::pack::reader.info(*info); }
 int gxb_pack_find(const char* path, GxbPackFile* file) { return gxb::pack::reader.find(path, *file); }
 unsigned gxb_pack_sectors(unsigned sector) { return gxb::pack::reader.sectors(sector); }
 void gxb_pack_read(GxbPackRead* read) { gxb::pack::reader.read(*read); }
 int gxb_pack_wait(GxbPackRead* read) { return gxb::pack::reader.wait(*read); }
+void gxb_pack_soon(unsigned sector) { gxb::pack::reader.soon(sector); }
 void gxb_pack_cancel(GxbPackRead* read) { gxb::pack::reader.cancel(*read); }
 void gxb_pack_read_now(unsigned sector, unsigned offset, void* to, unsigned size) {
     GxbPackRead read = {};

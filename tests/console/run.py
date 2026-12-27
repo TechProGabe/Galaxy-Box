@@ -1003,8 +1003,10 @@ def owners_save(s):
         def drive():
             return {path.name: path.read_bytes() for path in Path(folder).iterdir()}
         # The save comes from the game itself, on its way out of the stage, because this run's list doesn't switch the saves off. So it is
-        # also the proof that a save written there gets noticed
-        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+3", script=THE_WHOLE_WAY, pack="stage")
+        # also the proof that a save written there gets noticed. It closes the list and stays in the title until the list of shaders is saved too,
+        # 300 pictures after the last change of scene (src/port/shaders.cpp): the second run would do that otherwise
+        stay = THE_WHOLE_WAY[:THE_WHOLE_WAY.index("list2+9 ")]
+        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+14", script=stay, pack="stage")
         before = drive()
         if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
             s.fail("without the guard the game writes no save, so the test of the guard says nothing")

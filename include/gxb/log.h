@@ -16,7 +16,7 @@ extern "C" {
 int gxb_log_open(void);
 
 // Until gxb_log_start_writer(), a line is on the disk when this returns: whatever freezes a boot is right after the last
-// line. From then on a low-priority thread writes, at most 50 ms later, and a frame never waits for the disk.
+// line. From then on a low-priority thread writes, at most two seconds later, and a frame never waits for the disk.
 void gxb_log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 void gxb_log_start_writer(void);
 

@@ -251,6 +251,24 @@ u32 test_all(Script& s) {
         s.call(body);
         need(game.free_bytes() == empty, text("%u bytes were left behind by the loads from %s", empty - game.free_bytes(), archives[from].path.c_str()));
     }
+    // One that is needed at once doesn't wait for all that were asked for before it.
+    const auto loads = [&] { return std::count_if(s.m.log.begin(), s.m.log.end(), [](const std::string& line) { return line.find("[load] ") != std::string::npos && line.find(" bytes in ") != std::string::npos; }); };
+    if (archives.size() > 40) {
+        const u32 body = s.m.function([&](Script& t) {
+            Game g(t);
+            g.heap = game.heap;
+            const auto before = loads();
+            for (size_t i = 0; i < 40; ++i) g.request(archives[i]);
+            g.check(archives[39], g.receive(archives[39]));
+            need(loads() - before <= 4, text("the file that was waited for came after %d others", static_cast<int>(loads() - before)));
+            for (size_t i = 0; i < 40; ++i) need(g.receive(archives[i]), archives[i].path + " never came");
+            need(loads() - before == 40, "a file was loaded twice or not at all");
+            g.end_scene();
+            return 0;
+        });
+        s.call(body);
+        need(game.free_bytes() == empty, "something was left behind");
+    }
     // Mounted by JKRArchive itself, and twice.
     const u32 path = s.string("/" + archives.back().path);
     const u32 first = s.call("JKRArchive::mount(char const*, JKRArchive::EMountMode, JKRHeap*, JKRArchive::EMountDirection)", {path, 3, game.heap, 1});
