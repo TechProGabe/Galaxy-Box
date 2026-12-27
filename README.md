@@ -41,14 +41,13 @@ It's a Wii game with 88 MB of memory to live in, on a console from 2001 with 64.
 - The game's logic at its full 60 steps a second, with up to 30 pictures a second drawn
 - Saves, rumble, and the star pointer on the right stick
 - Star Bits near you come by themselves. You can turn that off
-- Hold **Start** to skip movies and the first look at a galaxy
+- Hold **Start** to skip movies and cutscenes
 - English, French and Spanish: your dashboard's language, or pick one in Port Options (Back, then L)
 
 **What doesn't, yet**
 
 - **Speed.** Calm scenes hold 30 fps. Busy fights drop to 15 to 20
 - **Every stage on a real console.** Loading isn't finishing, and I haven't played them all. The ray surfing and ball rolling controls are built, but still need their turn on the console
-- **Skipping the other cutscenes.** [Being worked on](docs/controls-and-ui.md#skipping-u10)
 - **An easy way to make the game files.** The drag and drop page isn't online yet. The [command line](#make-the-game-files) works
 
 ## What you need
@@ -100,7 +99,7 @@ Until there's a release, [build](#build-it) `default.xbe` first.
 | Left trigger | crouch, ground pound |
 | White, or click the left stick | camera behind Mario |
 | D-pad | turn the camera, move in menus |
-| Start | pause. Hold it to skip a movie |
+| Start | pause. Hold it to skip a movie or a cutscene |
 | Back | port options |
 | L + R + Back + Black | quit to the dashboard |
 
