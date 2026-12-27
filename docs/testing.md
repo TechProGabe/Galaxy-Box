@@ -336,7 +336,7 @@ by looking on the stack for addresses that come right after a call instruction, 
 - `gxb_watchdog_frame()` for each picture, `gxb_watchdog_loading(1)` and `(0)` around a load, `gxb_watchdog_progress()` for each step of a long
   job without pictures. No frame for 10 seconds, or 60 while loading and before the first frame, is a hang.
 
-After a hang the front LED blinks orange, after a crash red. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
+After a hang or a crash the picture stands still. The light on the front is left alone, because many modchips use it. **L + R + Back + Black** then leads to the dashboard, as long as the controller still
 answers; the power button always works.
 
 **A softmod may reset the console by itself** on L + R + Back + Black (NKPatcher does; Start works like Black), at the moment the last button goes down
@@ -357,7 +357,7 @@ work, which nothing can report):
 
 **What leaves no report:** a crash inside another interrupt or a thread that a library started, and a freeze of the whole machine. For those there is
 only the black box. A stack overflow is reported in crash-test builds only, until a console has shown that it works; otherwise it freezes, and
-the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written, but the LED is set first.
+the log may say `[stack] thread "main" has used all of its stack`. If the file system itself crashed, nothing can be written.
 
 `python3 tools/build.py --crash-test` makes a build that crashes on purpose, for [the owner's test](first-boot.md#later-crashes-and-hangs-s01). Its
 report must name `test_inner`, `test_middle` and `test_outer`, in that order. None of this has been tried on a console yet.
