@@ -409,12 +409,13 @@ struct Scene {
     u32 receive(const Archive& a) { return s.call("MR::receiveArchive(char const*)", {s.string("/" + a.path)}); }
     bool mounted(const Archive& a) { return s.call("MR::isMountedArchive(char const*)", {s.string("/" + a.path)}) & 0xFF; }
     void done() { s.call("FileLoader::clearRequestFileInfo(bool)", {1}, m.load<u32>(m.symbol("SingletonHolder<FileLoader>::sInstance"))); }
+    u32 heap_of(const Archive& a) { return s.call("JKRHeap::findFromRoot(void*)", {m.load<u32>(receive(a) + 0x64)}); }
     // Every file as it should be, and the heap it says it is in is the one that it lies in.
     void lies_in(const Archive& a, u32 which) {
         const u32 archive = receive(a), out = s.room(8);
         Game(s).check(a, archive);
         s.call("MR::getMountedArchiveAndHeap(char const*, JKRArchive**, JKRHeap**)", {s.string("/" + a.path), out, out + 4});
-        const u32 real = s.call("JKRHeap::findFromRoot(void*)", {m.load<u32>(archive + 0x64)});
+        const u32 real = heap_of(a);
         need(m.load<u32>(out) == archive && m.load<u32>(out + 4) == real && real == heap(which),
              a.path + text(" is in heap %08x and said to be in %08x; it should be %08x", real, m.load<u32>(out + 4), heap(which)));
     }
@@ -503,7 +504,8 @@ u32 test_rooms(Script& s) {
                 scene.request(a);
                 need(scene.receive(a), "it isn't there");
                 const u32 after = scene.room(scene.heap(Scene::kFiles));
-                const bool here = before - after > takes[&a] / 2;
+                // Not by what it took: pictures that another one has brought already take nothing (src/sdk/dvd/shared.h)
+                const bool here = scene.heap_of(a) == scene.heap(Scene::kFiles);
                 scene.lies_in(a, here ? Scene::kFiles : Scene::kGddr);
                 ++(here ? first : other);
                 if (here && after + unsure < ninth) {
