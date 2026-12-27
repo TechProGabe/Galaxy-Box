@@ -117,14 +117,14 @@ fn round_trip() {
 fn golden() {
     let (one, whole) = build(&big(), 1936);
     let (split, pieces) = build(&big(), 2);
-    assert_eq!(hex(&one.root), "73648043e0c4f6608373c60384f426ec6556435f");
+    assert_eq!(hex(&one.root), "560a0b3d4b74e0121aa28f2542bb67cd7cb3fd0a");
     assert_eq!(
         part_hash(&whole),
-        "af3b8347e43aedc5e0d160f928f5cc63be9591f6"
+        "3e92d967fe9c03c4c8a64fe1263ae15b233724cd"
     );
     assert_eq!(
         part_hash(&pieces),
-        "38d160b18bd97097600b11421e7e938b421013c5"
+        "71652c18d9d6211f6176f83df3a84c72c6073e9c"
     );
     // A pack saved as smaller downloads must be the same pack to the console.
     assert_eq!(one.root, split.root);
@@ -432,5 +432,5 @@ fn huge_sizes_are_refused_before_allocating() {
         PackError::PartSize { .. }
     ));
     assert!(matches!(set(&[(0x08, 1)]), PackError::WrongVersion(1)));
-    assert!(matches!(set(&[(0x08, 4)]), PackError::WrongVersion(4)));
+    assert!(matches!(set(&[(0x08, 5)]), PackError::WrongVersion(5)));
 }

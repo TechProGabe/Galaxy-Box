@@ -8,7 +8,8 @@
 // first is loaded again, like any other. Every other heap neither lends nor borrows.
 //
 // If one that is in use goes all the same, the program ends with a message, instead of drawing from memory that is something else by then.
-// A developer build also sums up every borrowed picture when it is borrowed and when either side goes: nobody may write to one.
+// A developer build also sums up every borrowed picture when it is borrowed and when either side goes: nobody may write to one. But for the
+// ones that bend others: the renderer rewrites those where they are, once, and in one way for all who have them (GXB_TEX_ONE_WAY).
 //
 // Memory: 1 KB. The rest is in the archives' own lists, 24 bytes a picture. All calls are for the game's threads, not from an interrupt.
 #pragma once

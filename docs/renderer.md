@@ -872,6 +872,8 @@ and the screen's haze: the state layer sees the stage and does the same on the c
 - **Two offsets** (every use but one): the chip's bump environment. The offsets' texture is in one unit, the picture in the next.
 - **Three offsets** (normal maps): two dot products, three units. They count from the picture's corner, so the coordinate isn't added.
 - **The texels are changed once**, in place, the first time a texture is read for its offsets: the chip wants signed bytes in blue and green.
+  Archives that share such a texture (`ONE_WAY` in [texture-format.md](texture-format.md#record)) share the changed texels.
+- **A model's texture that only bends** and has no transparent texel is stored as G8B8, blue and green alone. If something draws it all the same, the log says `ind_drawn`.
 - **A texture that is also drawn** is in the pack twice (`BOTH` in [texture-format.md](texture-format.md#record)), and each use reads its own. The bubble that brings Mario back is such a
   one: its ring bends and is seen, and with one form its clear edge was drawn as half a square of blue.
 - **One map for both in the same draw** (two materials of the game's layouts): `split_maps()` gives the offsets a map number that nothing uses, which reads the same registers.

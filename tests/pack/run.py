@@ -48,7 +48,7 @@ def parse(folder):
     """{path: (sector, bytes, kind, flags)} and the data. Written from docs/prep-tool.md, apart from the reader."""
     raw = [part.read_bytes() for part in parts_of(folder)]
     version, _, count, part_sectors, data_sectors, table_size, names_size = struct.unpack_from("<7I", raw[0], 8)
-    assert version == 3 and count == len(raw), folder
+    assert version == 4 and count == len(raw), folder
     stream = b"".join(part[4096:] for part in raw)
     table = stream[data_sectors * 2048:][:table_size]
     names_at = data_sectors * 2048 + (table_size + 2047) // 2048 * 2048

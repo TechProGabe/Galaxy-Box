@@ -540,13 +540,28 @@ fn textures_that_bend_and_are_drawn_are_marked() {
         let first = le(tex, 0xC, 4);
         [0, 1].map(|i| {
             let at = first + i * 32 + le(tex, first + i * 32 + 0x1C, 4);
-            Record::parse(&tex[at..]).unwrap().flags & (record::OFFSETS | record::BOTH)
+            let flags = Record::parse(&tex[at..]).unwrap().flags;
+            flags & (record::OFFSETS | record::BOTH | record::ONE_WAY)
         })
     };
+    let bends = record::OFFSETS | record::ONE_WAY;
     assert_eq!(uses(1, 1), [0, record::BOTH]);
-    assert_eq!(uses(0, 1), [0, record::OFFSETS]);
-    assert_eq!(uses(0xFF, 1), [0, record::OFFSETS]);
-    assert_eq!(uses(1, 0), [0, record::OFFSETS]);
+    assert_eq!(uses(0, 1), [0, bends]);
+    assert_eq!(uses(0xFF, 1), [0, bends]);
+    assert_eq!(uses(1, 0), [0, bends]);
+}
+
+/// The game's own code writes to normal maps, which it knows by their names, as the fourth texture's. So archives never share those.
+#[test]
+fn normal_maps_are_not_shared() {
+    let m = model::convert("x", &build(&mixed(attribute_sets()[1].1.clone(), 5))).unwrap();
+    let tex = block(&m.main, b"TEX1").unwrap();
+    let flags = [1, 3].map(|i| {
+        let at = le(tex, 0xC, 4) + i * 32;
+        let record = Record::parse(&tex[at + le(tex, at + 0x1C, 4)..]).unwrap();
+        record.flags & (record::OFFSETS | record::ONE_WAY)
+    });
+    assert_eq!(flags, [record::OFFSETS | record::ONE_WAY, record::OFFSETS]);
 }
 
 /// One track: these textures of the model, on this map of this material.
@@ -1071,7 +1086,7 @@ fn output_is_the_same_everywhere() {
     }
     assert_eq!(hex(&sha1(&all)), GOLDEN);
 }
-const GOLDEN: &str = "9d8955cb143c90cd8ee5020e0f7435c9bac03f09";
+const GOLDEN: &str = "dd71b102d68def4ebe7b200a3bfcba812cbe4730";
 
 /// For `tests/mesh/test_model.py`, which checks the same files with the console's own header.
 #[test]

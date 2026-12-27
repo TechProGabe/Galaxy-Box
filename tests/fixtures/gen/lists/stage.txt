@@ -151,7 +151,8 @@ archives ObjectData StarPiece
   bck Land
   btk Gift
 archives ObjectData PowerStar GrandStar
-  model $ joints=PowerStar materials=GrandStarEmpty,FooMat
+  # Archives share the picture that bends the others: two here, one in the galaxy.
+  model $ joints=PowerStar materials=GrandStarEmpty,FooMat bends=wave
   bck Wait ScenarioAppear ScenarioHide PowerStarGet GrandStarGet
   brk Recover
   btp PowerStar

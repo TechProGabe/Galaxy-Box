@@ -145,6 +145,11 @@ impl NvFormat {
         )
     }
 
+    /// Of those, the ones that become the same offsets whatever the material reads of them. In 32 bits one of three has to go.
+    pub fn bends_one_way(self) -> bool {
+        self.holds_offsets() && self != Self::A8r8g8b8
+    }
+
     /// Bytes a texel, or for DXT bytes a block.
     pub fn unit(self) -> usize {
         match self {

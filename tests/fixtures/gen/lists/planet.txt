@@ -46,7 +46,9 @@ archives StageData EggStarGalaxy PeachCastleGardenGalaxy
   table camera/CameraParam.bcam version:i id:s camtype:s {woffset,vpanaxis,axis,wpoint,up}.{X,Y,Z}:f {loffset,loffsetv,roll,fovy,upper,lower,uplay,lplay,dist,angleA,angleB}:f {camint,gndint,pushdelay,pushdelaylow,udown,vpanuse,num1,num2}:i string:s
     | 196631 c:0000 CAM_TYPE_XZ_PARA 0 100 0 0 1 0 0 1 0 0 0 0 0 1 0 0 0 0 45 0.3 0.1 0.3 0.1 1200 0.3 0 120 160 120 120 120 1 0 0 -
 archives ObjectData TestPlanet
-  model $ size=4000
+  model $ size=4000 bends=wave
+  # Larger than the other archives with that picture, for tests/dvd
+  texture Sand width=128 height=128 shaded
   collision $ size=4000 height=4000
 
 # ---- The same with a crowd of enemies and things: work for every step ----

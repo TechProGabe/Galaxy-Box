@@ -1,4 +1,4 @@
-//! The pack format, version 2, as constants and structs. `docs/prep-tool.md` describes the same thing for the
+//! The pack format, version 4, as constants and structs. `docs/prep-tool.md` describes the same thing for the
 //! C++ reader; change both together, and raise [`FORMAT_VERSION`].
 //!
 //! The structs are `repr(C)`, little-endian and naturally aligned, so the console uses them in place. Here they are
@@ -9,8 +9,9 @@ use std::mem::{offset_of, size_of};
 use super::sha1::{sha1, Digest, DIGEST_SIZE};
 
 pub const MAGIC: [u8; 8] = *b"GXBPACK\0";
-/// 2: [`FLAG_IN_ARCHIVE`] and [`TocHead::in_archive_count`]. No version 1 pack was ever given out.
-pub const FORMAT_VERSION: u32 = 3;
+/// 2: [`FLAG_IN_ARCHIVE`] and [`TocHead::in_archive_count`]. No version 1 pack was ever given out. 3: archives share pictures, fonts and
+/// effects are packed. 4: they share pictures that bend others too, which a program for version 3 takes for damage when it checks them.
+pub const FORMAT_VERSION: u32 = 4;
 
 pub const HEADER_SIZE: usize = 4096;
 /// Bytes of a part header covered by its own SHA-1, which fills the rest.

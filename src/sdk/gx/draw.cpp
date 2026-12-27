@@ -487,6 +487,7 @@ uint32_t second_place(uint32_t bytes) {
  * gets a copy that is turned back. */
 void resolve_drawn(Texture& t, const GxbTexture* r) {
     if (!(r->flags & GXB_TEX_RT_DRAWN)) const_cast<GxbTexture*>(r)->flags |= GXB_TEX_RT_DRAWN;
+    if (r->flags & GXB_TEX_ONE_WAY) note(N_ind_drawn, t.offset, r->width, r->height);
     Changed* const c = changed.n ? changed_texels(t.offset) : nullptr;
     if (!c || c->offsets == OFFSETS_NO || c->second == SECOND_BENDS) return;
     if (!c->second) {
@@ -531,7 +532,8 @@ void resolve_offsets(unsigned m, const GxbTexture* r) {
     Changed* c = changed_texels(t.offset);
     if (!c) {
         if (changed.n == sizeof changed.list / sizeof changed.list[0]) return note(N_ind_full, t.offset);
-        /* The converter marks what it sees being read for offsets, and archives never share that. One it couldn't see stays as it is. */
+        /* The converter marks what it sees being read for offsets. Archives share only those that every material changes in the same way
+         * (GXB_TEX_ONE_WAY): the first to use one does it for all. One that isn't marked stays as it is. */
         const bool shared = !(r->flags & GXB_TEX_OFFSETS) && gxb_picture_shared && gxb_picture_shared(t.offset);
         const uint32_t at = shared || r->flags & GXB_TEX_RT_DRAWN ? second_place(r->pixel_size) : 0;
         c = &changed.list[changed.n++];

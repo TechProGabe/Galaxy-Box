@@ -259,6 +259,9 @@ pub fn convert(src: &Source, opt: &Options) -> Result<Texture, TexError> {
         flags |= record::BOTH;
     }
     let best = choose(src, opt, &levels, &content, keep)?;
+    if opt.rule == Some(Rule::OnlyOffsets) && best.shape.format.bends_one_way() {
+        flags |= record::ONE_WAY;
+    }
     let (top, _) = best.shape.top(&levels);
     let mut pixels = best.pixels;
     pixels.resize(pixels.len().next_multiple_of(ALIGN), 0);
@@ -650,12 +653,13 @@ pub fn halve_sheets(sheets: &mut [Texture]) {
     }
 }
 
-/// The textures of one file. Pixels that are the same are stored once, but offsets, which the console changes, never with a picture.
+/// The textures of one file. Pixels that are the same are stored once, but offsets, which the console changes, never with a picture, nor
+/// with those that it changes in another way.
 #[derive(Default)]
 pub struct TextureSet<'a> {
     records: Vec<Record>,
     pixels: Vec<u8>,
-    by_hash: BTreeMap<([u8; 20], bool), u32>,
+    by_hash: BTreeMap<([u8; 20], u32), u32>,
     done: Vec<(Source<'a>, Options, usize)>,
 }
 
@@ -680,8 +684,8 @@ impl<'a> TextureSet<'a> {
     }
 
     pub fn add(&mut self, texture: Texture) -> Result<usize, TexError> {
-        let offsets = texture.record.flags & record::OFFSETS != 0;
-        let key = (sha1(&texture.pixels), offsets);
+        let changes = texture.record.flags & (record::OFFSETS | record::ONE_WAY);
+        let key = (sha1(&texture.pixels), changes);
         let offset = match self.by_hash.get(&key) {
             Some(at) => *at,
             None => {

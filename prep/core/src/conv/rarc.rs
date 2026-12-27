@@ -187,7 +187,7 @@ struct Picture {
 
 /// The pictures in a file's pixels, by the records in the file. They have to fill the pixels without lying over each other.
 fn pictures(file: &[u8], pixels: &[u8]) -> Vec<Picture> {
-    let mut found: BTreeMap<usize, (usize, Option<[u8; 9]>)> = BTreeMap::new();
+    let mut found: BTreeMap<usize, (usize, Option<[u8; 10]>)> = BTreeMap::new();
     let mut at = 0;
     while at + RECORD_SIZE <= file.len() {
         let record = (file[at..at + 4] == MAGIC).then(|| Record::parse(&file[at..]));
@@ -196,13 +196,15 @@ fn pictures(file: &[u8], pixels: &[u8]) -> Vec<Picture> {
             continue;
         };
         at += RECORD_SIZE;
-        // Size, format and mip levels: the same bytes can be another picture
-        let mut looks = [0; 9];
+        // Size, format, mip levels and use: the same bytes can be another picture
+        let mut looks = [0; 10];
         looks[..4].copy_from_slice(&r.to_bytes()[0x0C..0x10]);
         looks[4..6].copy_from_slice(&r.width.to_le_bytes());
         looks[6..8].copy_from_slice(&r.height.to_le_bytes());
         looks[8] = r.levels;
-        let looks = (r.flags & record::OFFSETS == 0).then_some(looks);
+        looks[9] = u8::from(r.flags & record::ONE_WAY != 0);
+        let changes = r.flags & (record::OFFSETS | record::ONE_WAY);
+        let looks = (changes != record::OFFSETS).then_some(looks);
         let size = r.pixel_size as usize;
         let known = found
             .entry(r.pixel_offset as usize)
@@ -228,7 +230,9 @@ fn pictures(file: &[u8], pixels: &[u8]) -> Vec<Picture> {
             Some(looks) if size >= SHARED_FROM => {
                 let hash = sha1(&[&looks[..], data].concat());
                 let first = hash.first_chunk().copied().unwrap_or_default();
-                u64::from_le_bytes(first).max(1)
+                // The last bit says that the console rewrites it
+                let number = u64::from_le_bytes(first) << 1 >> 1 | u64::from(looks[9]) << 63;
+                number.max(1)
             }
             _ => 0,
         };
@@ -1455,7 +1459,11 @@ pub(crate) mod tests {
     #[test]
     fn pixels_that_are_not_only_pictures_are_not_shared() {
         let mut out = Vec::new();
-        convert(&Input::new("a.bti", &bti(64, 32, 7)), &mut |o| {
+        let mut source = bti(64, 32, 7);
+        for (i, b) in source[32..].iter_mut().enumerate() {
+            *b = (i * i / 7) as u8; // too much to be compressed
+        }
+        convert(&Input::new("a.bti", &source), &mut |o| {
             out.push(o.data);
             Ok(())
         })
@@ -1470,6 +1478,11 @@ pub(crate) mod tests {
         let at = file.windows(4).position(|w| w == MAGIC).unwrap();
         offsets[at + 9] |= 1;
         assert_eq!(pictures(&offsets, pixels), []);
+        // But only in one way: that is said in its number, and it isn't the picture with the same bytes
+        offsets[at + 9] |= 4;
+        let number = |file: &[u8]| pictures(file, pixels)[0].id;
+        assert_eq!((number(&offsets) >> 63, number(file) >> 63), (1, 0));
+        assert_ne!(number(&offsets) << 1, number(file) << 1);
         // Two records of one picture: it has a number if both say the same about it
         let twice = [&file[..], file].concat();
         assert_eq!(pictures(&twice, pixels), pictures(file, pixels));

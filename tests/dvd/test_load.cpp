@@ -645,15 +645,21 @@ struct Pair {
     u32 bytes = 0;  // that the borrower needn't have
 };
 
-Pair find_pair() {
+// Two archives of which one has the other's pictures and is larger by more. rewritten: pictures that bend others, to which the console writes
+Pair find_pair(bool rewritten = false) {
     Pair pair;
+    const auto takes = [](const Archive& a) {
+        u32 cpu_gpu[2];
+        memcpy(cpu_gpu, pack.data() + a.at + 0x18, sizeof cpu_gpu);
+        return a.size + cpu_gpu[0] + cpu_gpu[1];
+    };
     std::vector<std::map<u64, u32>> all;
     for (const Archive& a : archives) all.push_back(pictures_in(a));
     for (size_t i = 0; i < all.size(); ++i) {
         for (size_t j = 0; j < all.size(); ++j) {
             u32 bytes = 0;
-            for (const auto& [id, size] : all[j]) bytes += all[i].count(id) ? size : 0;
-            if (i == j || !bytes || archives[i].size < archives[j].size || bytes <= pair.bytes) continue;
+            for (const auto& [id, size] : all[j]) bytes += all[i].count(id) && id >> 63 == rewritten ? size : 0;
+            if (i == j || bytes != shared_with(archives[j], {&archives[i]}) || bytes <= pair.bytes || takes(archives[i]) < takes(archives[j]) + 4096) continue;
             pair = {&archives[i], &archives[j], bytes};
         }
     }
@@ -676,8 +682,7 @@ u32 borrowed_from(Scene& scene, const Archive& a, const Archive* other) {
     return n;
 }
 
-u32 test_shared(Script& s) {
-    const Pair pair = find_pair();
+u32 test_pair(Script& s, const Pair& pair) {
     const Archive &big = *pair.lender, &small = *pair.borrower;
     const auto run = [&](std::function<void(Scene&)> what) {
         const u32 body = s.m.function([&](Script& t) {
@@ -824,6 +829,11 @@ u32 test_shared(Script& s) {
     return 0;
 }
 
+u32 test_shared(Script& s) {
+    for (const bool rewritten : {false, true}) test_pair(s, find_pair(rewritten));
+    return 0;
+}
+
 // The lender's memory goes, and the borrower stays: never done by the game, so it ends with a message.
 u32 test_lender(Script& s) {
     const Pair pair = find_pair();
@@ -841,19 +851,25 @@ u32 test_lender(Script& s) {
     return 0;
 }
 
-// Somebody writes to a borrowed picture. A developer build finds out when it goes.
+// Somebody writes to a borrowed picture. A developer build finds out when it goes. But one that bends others is rewritten when it is used.
 u32 test_written(Script& s) {
-    const Pair pair = find_pair();
-    Scene scene(s);
-    scene.open(Scene::kFiles, 4 * 1024 * 1024);
-    scene.start(4096);
-    scene.request(*pair.lender);
-    scene.receive(*pair.lender);
-    scene.request(*pair.borrower);
-    for (const Shared& one : pictures_of(scene.m, scene.m.load<u32>(scene.receive(*pair.borrower) + 0x64), pair.borrower->size)) {
-        if (one.borrowed) scene.m.memory[one.address + one.size - 1] ^= 1;
+    for (const bool rewritten : {true, false}) {
+        const Pair pair = find_pair(rewritten);
+        Scene scene(s);
+        scene.open(Scene::kFiles, 4 * 1024 * 1024);
+        scene.start(4096);
+        scene.request(*pair.lender);
+        scene.receive(*pair.lender);
+        scene.request(*pair.borrower);
+        u32 borrowed = 0;
+        for (const Shared& one : pictures_of(scene.m, scene.m.load<u32>(scene.receive(*pair.borrower) + 0x64), pair.borrower->size)) {
+            if (one.borrowed) scene.m.memory[one.address + one.size - 1] ^= 1, ++borrowed;
+        }
+        need(borrowed, "nothing was borrowed");
+        scene.end(false);
+        scene.done();
+        if (rewritten) scene.m.say("a picture that bends others may be written to");
     }
-    scene.end(false);
     return 0;
 }
 

@@ -62,8 +62,9 @@ typedef struct GxbTexture {
 | `MIPS_MADE` | 5 | The levels were made by the tool. `nv_filter` and `nv_control0` already use them; the GX fields still say "no mipmaps" |
 | `HAS_ALPHA` | 6 | Some alpha is below 255 |
 | `BINARY_ALPHA` | 7 | Alpha is only ever 0 or 255. Also set for opaque textures |
-| `OFFSETS` | 8 | Offsets, not a picture: the console may write to the texels, so archives never share them ([Archives](prep-tool.md#archives)) |
+| `OFFSETS` | 8 | Offsets, not a picture: the console may write to the texels |
 | `BOTH` | 9 | A picture that indirect stages read too. **The record right behind this one has its offsets**, made with `OFFSETS`. The file's own structs lead to the picture; the state layer takes the next record for an indirect stage |
+| `ONE_WAY` | 10 | `OFFSETS` of a model that only the state layer rewrites, once and in the same way whatever the material. Archives share these ([Archives](prep-tool.md#archives)), and no other `OFFSETS`: normal maps are rewritten by the game's code too, and in A8R8G8B8 it depends on the material which of three numbers goes |
 
 - **LOD.** The bias is GX's own: 1/32 steps, cut toward zero, -4 to 3.97. Limits are in 1/256 in the register and count from the stored top level, so `dropped` × 8 is
   already taken off. When the game sets limits itself, do the same. Edge LOD, bias clamp and anisotropy have no place here; they stay in the game's struct.
@@ -81,7 +82,7 @@ typedef struct GxbTexture {
 | A8 | 19 / 1F | 1 | A | 1, 1, 1, A |
 | A8Y8 | 1A / 20 | 2 | I, A | I, I, I, A |
 | P8 | 0B / - | 1 | a number from 0 to 255 | that color of the palette, see [Fonts](#fonts) |
-| G8B8 | 28 / 17 | 2 | B, G | B, G, B, G. Only for offsets |
+| G8B8 | 28 / 17 | 2 | B, G | B, G, B, G. Only for offsets, if alpha is 1 everywhere. GX doesn't read red there, so nothing is lost |
 | R5G6B5 | 05 / 11 | 2 | 16-bit word | color, 1 |
 | A1R5G5B5 | 02 / 10 | 2 | 16-bit word | color and alpha |
 | A4R4G4B4 | 04 / 1D | 2 | 16-bit word | color and alpha |

@@ -598,7 +598,11 @@ fn textures(path: &str, block: Block, uses: &[[bool; 2]]) -> Result<(Vec<u8>, Ve
         let [moves, drawn] = uses.get(i).copied().unwrap_or_default();
         let options = Options {
             // The console changes normal maps itself, whatever draws them, and in one place only.
-            rule: Rule::for_uses(moves || normals, drawn && !normals),
+            rule: match normals {
+                true => Some(Rule::Offsets),
+                false if moves && !drawn => Some(Rule::OnlyOffsets),
+                false => Rule::for_uses(moves, drawn),
+            },
             ..Options::default()
         };
         let options = options.named(&format!("{path}:{}", printable(name)));

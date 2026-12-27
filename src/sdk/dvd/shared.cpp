@@ -155,6 +155,7 @@ void forget(const Range* range, u32 ranges) {
             if (row->same != kBorrowed) continue;
             if (stays && goes(row->rt_at)) gxb_fatal("A heap goes while an archive that stays uses a picture in it: %lu bytes at 0x%08lx", row->size, row->rt_at);
 #if GXB_DEVELOPER
+            if (row->id[1] & kRewritten) continue;  // draw.cpp makes them into offsets when they are first used, before or after this
             if ((!stays || goes(row->rt_at)) && sum(*row) != row->rt_next) {
                 gxb_fatal("Somebody wrote to a picture that archives share: %lu bytes at 0x%08lx", row->size, row->rt_at);
             }
