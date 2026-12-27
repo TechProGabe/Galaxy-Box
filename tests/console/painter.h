@@ -81,7 +81,7 @@ class Judge {
     virtual bool begin(const u32* registers) = 0;  // for one draw. False: it can't be judged
     virtual Pixel pixel(const f4 texels[4], const f4 colors[2]) const = 0;  // before fog. From several threads, as count()
     virtual void count(Count& to, const u8 ours[4], const u8 theirs[4], const Pixel& p, bool other_test) const = 0;
-    virtual void end(const std::vector<Count>& counts) = 0;
+    virtual void end(const std::vector<Count>& counts, u64 pixels) = 0;  // pixels: that this draw changed. After every draw, judged or not
 };
 
 class Painter {

@@ -6,8 +6,8 @@
 //
 // until, script: see docs/testing.md, "Pictures without a console". every: which pictures to send; 0 for none.
 // compare: draw this picture also with tests/nv2a/picture.h, and say how much the two differ.
-// judge: N pictures from the place in `until` on, one in EVERY, are sent, and each pixel of theirs is also worked out as GX would (judge.h).
-// `judged` and `material` lines at the end. With ,1 those pictures show GX's result. A developer build only.
+// judge: from `until` on, N pictures, one in EVERY. They are sent, and each pixel of theirs is also worked out as GX would (judge.h). The run ends
+// after them. `judged`, `material` and `left` lines at the end. With ,1 those pictures show GX's result. A developer build only.
 // slow: a chip that takes N times as long, so that the program has to wait for it. cpu: ns for
 // an instruction, 2 without it; with more, more steps of the game go by undrawn. dirt: what is in all memory at the start.
 // heaps: 1 prints `heap` lines at every change of scene and at the end (census.h); 2 also gives the game's heaps more room than there is.
@@ -240,6 +240,10 @@ int main(int argc, char** argv) {
     const auto seconds = [&k] { return static_cast<double>(k.now) / 1e9; };
     int reads = 0;
     double last_point = 0;
+    const auto is_time = [&] {
+        const double from = until.point[0] ? reached(until.point) : 0;
+        return from >= 0 && seconds() >= from + until.seconds;
+    };
     const auto point = [&](const std::string& name) {
         if (!points.emplace(name, std::pair(seconds(), reads)).second) return;
         last_point = seconds();
@@ -405,7 +409,7 @@ int main(int argc, char** argv) {
     gpu.work_begins = [&](const Gpu::Work& w) {
         // A picture that nobody asked for still matters where it copies the screen into a texture: later ones may use it. While it
         // isn't pushed to its end, nobody knows yet.
-        if (judged && !judge_from && (!until.point[0] || reached(until.point) >= 0)) {
+        if (judged && !judge_from && is_time()) {
             k.store<u32>(k.symbol("gxb_gx_tells"), 1);
             judge_from = gpu.flips + 4;  // a picture or two are pushed already, and the first words after this may be late
         }
@@ -480,9 +484,10 @@ int main(int argc, char** argv) {
         const auto started = std::chrono::steady_clock::now();
         k.run([&] {
             if (!no_stage.empty()) return true;
-            const double from = until.point[0] ? reached(until.point) : 0;
-            if (from >= 0) return seconds() >= from + until.seconds;
-            if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
+            if (is_time()) {
+                if (!judged || (judge_from && gpu.flips >= judge_from + (judged - 1) * judge_every)) return true;
+                if (seconds() > last_point + until.seconds + 60 + judged * judge_every / 10.0) throw Fault("the pictures to judge don't come");
+            } else if (patience > 0 && seconds() > last_point + patience) throw Fault("nothing new for too long");
             if (wall > 0 && std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() > wall) throw Fault("this computer's time is up");
             return false;
         }, patience > 0 ? 1ull << 62 : 600'000'000'000ull);

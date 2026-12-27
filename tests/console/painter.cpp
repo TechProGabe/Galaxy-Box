@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <numeric>
 
 #include "../nv2a/chip.h"
 
@@ -1269,7 +1270,7 @@ void Painter::draw(u32 primitive) {
     } else {
         workers_.each(bands, band);
     }
-    if (p.judge) judge->end(judged);
+    if (judge && judging && drawing) judge->end(judged, std::accumulate(done.begin(), done.end(), u64{0}));
     for (const u64 n_pixels : done) pixels += n_pixels, counted += counting ? n_pixels : 0;
 }
 

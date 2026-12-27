@@ -25,7 +25,7 @@ class GxJudge final : public Judge {
     bool begin(const u32* registers) override;
     Pixel pixel(const f4 texels[4], const f4 colors[2]) const override;
     void count(Count& to, const u8 ours[4], const u8 theirs[4], const Pixel& p, bool other_test) const override;
-    void end(const std::vector<Count>& counts) override;
+    void end(const std::vector<Count>& counts, u64 pixels) override;
 
     void print() const;  // for tools/owner/colors.py
 
@@ -34,12 +34,17 @@ class GxJudge final : public Judge {
         GxbGxTold first;  // as it was drawn at the pixel furthest off
         Count count;
         u32 draws = 0;
+        bool gray = false;
     };
     std::map<u32, GxbGxTold> waiting_;
     GxbGxTold now_{};
     bool known_ = false;
+    enum { kGray = 4 };                          // in place of a texture without a unit
+    bool gray_ = false;                          // now_ reads that
     gxb::tev::State state_{};                    // of now_, its textures by the units that read them
     std::map<std::string, Material> materials_;  // by state and name
+    std::map<std::string, Material> left_;       // more than one pass: only their first one's pixels are counted
+    bool leave_ = false;                         // now_ is one
     u32 judged_ = 0, passes_ = 0, foreign_ = 0;
 };
 

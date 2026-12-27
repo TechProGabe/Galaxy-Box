@@ -180,9 +180,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.wrote.append(rest)
                 elif kind == "judged":
                     result.judged = {key: int(value) for key, value in (n.split("=") for n in rest.split())}
-                elif kind == "material":
+                elif kind in ("material", "left"):
                     numbers, _, name = rest.partition(" name=")
-                    result.materials.append({**dict(n.split("=") for n in numbers.split()), "name": name})
+                    result.materials.append({**dict(n.split("=") for n in numbers.split()), "name": name, "judged": kind == "material"})
                 elif kind == "near":
                     result.near.append(rest)
                 elif kind == "stage":
