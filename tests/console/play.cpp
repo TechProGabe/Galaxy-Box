@@ -354,10 +354,10 @@ int main(int argc, char** argv) {
                                  "JKRExpHeap::CMemBlock::initiate(JKRExpHeap::CMemBlock*, JKRExpHeap::CMemBlock*, unsigned long, unsigned char, unsigned char)"}) {
             if (!k.has(name)) continue;
             k.observe_too(name, [&, calls = 0u](Thread& t) mutable {
-                if (calls++ % 23) return;
+                if (calls++ % 11) return;
                 census->print("changing", false);
                 const u32 back = k.load<u32>(t.cpu.r[ESP]);
-                if (makers.insert(back).second) k.observe_at_too(back, [&, returns = 0u](Thread&) mutable { if (returns++ % 23 == 0) census->print("changing", false); });
+                if (makers.insert(back).second) k.observe_at_too(back, [&, returns = 0u](Thread&) mutable { if (returns++ % 11 == 0) census->print("changing", false); });
             });
         }
     }
