@@ -87,6 +87,9 @@ def stage_line(text):
     return f"title stage {name} {scenario or 1}\n"
 
 
+BASE = 0x10000  # where every XBE is in memory
+
+
 class Played:
     def __init__(self):
         self.log, self.points, self.pictures, self.notes, self.lines = [], {}, [], {}, []
@@ -254,11 +257,15 @@ def wav(path, rate, samples):
         file.writeframes(samples)
 
 
-def counters(result):
-    """The file of counters as tools/pgo.py wants it, or nothing."""
+def counters(result, build):
+    """The file of counters as tools/pgo.py wants it, or nothing. The made-up console doesn't write main's line about the build, so its map says it."""
     start, end, data = result.counters
-    build = next((line for line in result.log if "build " in line and ", marks " in line), "")
-    return f"GXBPGO1 {build}, counters {start:08x}-{end:08x}".encode().ljust(256, b"\0") + data if data and build else b""
+    if not data:
+        return b""
+    symbols = sym.Map((build / "default.map").read_text(encoding="utf-8", errors="replace"))
+    marks = " ".join(f"{symbols.places[name] + BASE:08x}" for name in sym.MARKS)
+    head = f"GXBPGO1 build {symbols.build}, image {BASE:08x}-{end:08x}, marks {marks}, counters {start:08x}-{end:08x}".encode()
+    return head.ljust(256, b"\0") + data
 
 
 def outside(path):
@@ -310,7 +317,7 @@ def main():
         if result.voices and result.voices[0]:
             wav(out / "sound.wav", *result.sound)
     for name, data in (("state.bin", result.states), ("state.txt", result.details), ("prof.bin", result.profile),
-                       ("pgo.bin", counters(result))):
+                       ("pgo.bin", counters(result, options.build))):
         (out / name).unlink(missing_ok=True)
         if data:
             (out / name).write_bytes(data)
