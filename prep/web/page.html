@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Turns your own copy of the disc into files for your original Xbox, on your own computer. Nothing is uploaded.">
+<meta name="description" content="Turns your own copy of the disc into files for your original Xbox, in your browser. Nothing leaves your PC.">
 <title>Galaxy-Box: make your Xbox files</title>
 <!-- Galaxy-Box, GPL-3.0-only. Built by prep/web/build.py; version {{version}}. -->
 <link rel="icon" href="data:image/png;base64,{{icon}}">
@@ -17,7 +17,8 @@
   <img src="data:image/png;base64,{{logo}}" width="1024" height="256" alt="Galaxy-Box">
   <h1>Make your Xbox files</h1>
   <p>Drop in your copy of the disc, wait a few minutes, and get one folder to copy to your Xbox.</p>
-  <p class="promise"><strong>Nothing is uploaded or installed.</strong> All the work happens on this computer, and your game stays on it.</p>
+  <p class="promise"><strong>Everything runs in your browser. Nothing leaves your PC.</strong>
+    This page reads, checks and converts your game right here on your computer. Your game is never uploaded, and this page installs nothing.</p>
   <p id="on-phone">You need a computer for this: the game is too big for a phone. Open this page there.</p>
 </header>
 
@@ -39,27 +40,20 @@
   <h2 id="choose-title" tabindex="-1">Choose your copy of the disc</h2>
   <p id="choose-note" role="status"></p>
   <div id="drop">
-    <p class="big">Drop the file here</p>
+    <p class="big">Drop your .rvz file here</p>
     <p>or</p>
     <p class="buttons">
       <button type="button" id="pick-file">Choose a file</button>
     </p>
   </div>
-  <p>It has to be the <strong>USA version</strong> of Super Mario Galaxy, from your own disc. An <strong>.rvz</strong> file is the
-    easiest: it needs nothing else. An .iso or .wbfs needs your own Wii's common key.</p>
-  <details>
-    <summary>I have an .iso or .wbfs file</summary>
-    <p>Drop it above like any other. It is encrypted, so this page then asks for your own Wii's common key. You can paste it or choose a
-      key file.</p>
-    <p><strong>No key?</strong> Then turn your file into an .rvz with Dolphin. That is free, and takes a few minutes:</p>
-    <ol id="dolphin">
-      <li>Get Dolphin from <strong>dolphin-emu.org</strong> and open it.</li>
-      <li>Drag your file's folder into Dolphin's window, or add it under Config, Paths. The game appears in the list.</li>
-      <li>Right-click the game and choose <strong>Convert File</strong>.</li>
-      <li>Set the format to <strong>RVZ</strong>, leave the rest as it is, and press Convert.</li>
-      <li>Drop the new file here.</li>
-    </ol>
-  </details>
+  <p>It has to be the <strong>USA version</strong> of Super Mario Galaxy, from your own disc.</p>
+  <div class="tip">
+    <p><strong>Is yours an .iso or .wbfs?</strong> Turn it into an .rvz with Dolphin first. Dolphin is free, and it takes a few minutes.</p>
+    <details>
+      <summary>Show me how</summary>
+      <div class="dolphin"></div>
+    </details>
+  </div>
   <details>
     <summary>I have a folder with the disc's files</summary>
     <p>The folder that Dolphin's "Extract Entire Disc" makes works too. Drop it above, or choose it here. Your browser may call that an
@@ -144,19 +138,20 @@
   <p id="problem-text" class="alert" role="alert"></p>
   <p id="problem-next"></p>
   <div id="give-key" hidden>
-    <p class="tip"><strong>Do you have an .rvz file of the game?</strong> Then skip this: drop it here instead. It needs no key.</p>
-    <label id="key-label" for="key-text">Paste your own Wii's common key here</label>
-    <p class="buttons">
-      <input type="text" id="key-text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32 characters: 0 to 9, A to F">
-      <button type="button" id="use-key">Use this key</button>
-      <button type="button" id="add-key" class="quiet">Choose a key file</button>
-    </p>
-    <p id="key-problem" class="alert" role="alert"></p>
-    <p>A key file is often called common-key.bin, or keys.bin in a backup of your console. The key is used once, on this computer, and not kept. Galaxy-Box has no keys in it and can't give you one.</p>
-    <details>
-      <summary>I don't have a key</summary>
-      <p>Then turn your file into an .rvz with Dolphin. That is free, and takes a few minutes:</p>
-      <ol id="dolphin-again"></ol>
+    <p id="convert-first">Your file is encrypted, as every .iso and .wbfs is. <strong>Dolphin</strong>, a free program, turns it into an .rvz that works here. You
+      do this once, and it takes a few minutes.</p>
+    <div class="dolphin"></div>
+    <details id="with-key">
+      <summary>I have my own Wii's common key instead</summary>
+      <label id="key-label" for="key-text">Paste the key here</label>
+      <p class="buttons">
+        <input type="text" id="key-text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="32 characters: 0 to 9, A to F">
+        <button type="button" id="use-key" class="quiet">Use this key</button>
+        <button type="button" id="add-key" class="quiet">Choose a key file</button>
+      </p>
+      <p id="key-problem" class="alert" role="alert"></p>
+      <p>A key file is often called common-key.bin, or keys.bin in a backup of your console. The key is used once, on this computer, and not
+        kept. Galaxy-Box has no keys in it and can't give you one.</p>
     </details>
   </div>
   <p class="buttons">
@@ -165,6 +160,17 @@
   </p>
 </section>
 
+<template id="dolphin">
+  <ol>
+    <li>Get Dolphin from <strong>dolphin-emu.org</strong> and open it.</li>
+    <li>Double-click the empty list in the middle, and pick the folder that your file is in. The game appears.</li>
+    <li>Right-click the game and choose <strong>Convert File</strong>.
+      <span class="mock" aria-hidden="true"><span class="row">Super Mario Galaxy</span><span class="menu"><span>Properties</span><span class="here">Convert File...</span><span>Open Containing Folder</span></span></span></li>
+    <li>The format has to be <strong>RVZ</strong>. Leave the rest as it is, press <strong>Convert</strong>, and save the new file.
+      <span class="mock" aria-hidden="true"><span class="row">Format: <span class="here">RVZ</span></span><span class="row end"><span class="here">Convert...</span></span></span></li>
+    <li><strong>Drop the new .rvz file here</strong>, on this page.</li>
+  </ol>
+</template>
 <input type="file" id="file" aria-label="Disc image, and key file if it needs one" multiple hidden>
 <input type="file" id="folder" aria-label="Folder of an extracted disc" webkitdirectory hidden>
 <input type="file" id="key" aria-label="Key file" hidden>

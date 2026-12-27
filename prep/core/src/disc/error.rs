@@ -116,9 +116,7 @@ impl fmt::Display for DiscError {
             ),
             Self::NeedsKey(format) => write!(
                 f,
-                "This {format} file is encrypted, and no key was given. Add your own Wii's common key, or do without one: {}{}",
-                CONVERT[..1].to_ascii_lowercase(),
-                &CONVERT[1..]
+                "This {format} file is encrypted. {CONVERT} Or add your own Wii's common key."
             ),
             Self::BadKeyFile => write!(
                 f,

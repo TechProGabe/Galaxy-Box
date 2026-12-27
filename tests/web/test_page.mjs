@@ -488,10 +488,12 @@ onPage("a wrong disc is named before a key is asked for", { path: () => GXB_PAGE
 
 onPage("an encrypted dump asks for the player's key: from a file", {}, async (page) => {
   await page.locator("#file").setInputFiles(disc("disc.iso"));
-  await heading(page, "This file needs a key");
-  await page.getByText("Do you have an .rvz file of the game?").waitFor();
-  assert.equal(await page.locator("#dolphin-again li").count(), 5); // how to do without one
-  assert.match(await problem(page), /^This ISO file is encrypted, and no key was given\. Add your own Wii's common key, or do without one: open it in Dolphin/);
+  await heading(page, "Turn this file into an .rvz first");
+  // The way with Dolphin is what players see. The key is for those who look for it, and nothing is called wrong yet.
+  assert.equal(await page.locator("#problem .dolphin li:visible").count(), 5);
+  assert.ok(await page.locator("#problem-text").isHidden());
+  assert.ok(await page.locator("#key-text").isHidden());
+  assert.match(await problem(page), /^This ISO file is encrypted\. Open it in Dolphin, right-click it, choose Convert File, pick RVZ/);
   await page.locator("#key").setInputFiles(disc("wrong.key"));
   await page.getByText("That key doesn't open this disc.").waitFor();
   await page.locator("#key").setInputFiles(disc("dol.sha1"));
@@ -501,12 +503,13 @@ onPage("an encrypted dump asks for the player's key: from a file", {}, async (pa
 });
 
 onPage("an encrypted dump asks for the player's key: pasted", {}, async (page) => {
-  const field = page.getByLabel("Paste your own Wii's common key here");
+  const field = page.getByLabel("Paste the key here");
   const use = page.getByRole("button", { name: "Use this key" });
   const key = readFileSync(disc("test.key"));
   const hex = key.length === 16 ? key.toString("hex") : key.toString("latin1").trim();
   await page.locator("#file").setInputFiles(disc("disc.iso"));
-  await heading(page, "This file needs a key");
+  await heading(page, "Turn this file into an .rvz first");
+  await page.getByText("I have my own Wii's common key instead").click();
   for (const [text, answer] of [
     ["", "Paste the key into the field first."],
     [hex.slice(1), "it has 31 characters instead of 32"],
@@ -604,7 +607,7 @@ async function drop(page, paths) {
   const cdp = await page.context().newCDPSession(page);
   const data = { items: [], files: paths, dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "drop"]) {
-    await cdp.send("Input.dispatchDragEvent", { type, x: x + width / 2, y: y + height / 2, data });
+    await cdp.send("Input.dispatchDragEvent", { type, x: x + width / 2, y: Math.min(y + height / 2, page.viewportSize().height - 10), data });
   }
 }
 
@@ -615,8 +618,17 @@ onPage("dropping an image with its key", {}, async (page) => {
 
 onPage("dropping a file that needs no key, where a key is asked for", {}, async (page) => {
   await page.locator("#file").setInputFiles(disc("disc.iso"));
-  await heading(page, "This file needs a key");
+  await heading(page, "Turn this file into an .rvz first");
   await drop(page, [disc("disc.rvz")]);
+  await good(page);
+});
+
+onPage("the button for the new .rvz opens the window for files at once", {}, async (page) => {
+  await page.locator("#file").setInputFiles(disc("disc.iso"));
+  await heading(page, "Turn this file into an .rvz first");
+  const asks = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Choose the .rvz file" }).click();
+  await (await asks).setFiles(disc("disc.rvz"));
   await good(page);
 });
 
@@ -631,7 +643,7 @@ onPage("dropping the keys.bin of a console's backup", {}, async (page) => {
     await good(page);
     await page.reload();
     await page.locator("#file").setInputFiles(disc("disc.iso"));
-    await heading(page, "This file needs a key");
+    await heading(page, "Turn this file into an .rvz first");
     await drop(page, [path]); // afterwards
     await good(page);
   } finally {
@@ -904,8 +916,10 @@ for (const [look, options] of Object.entries({
     for (const line of await page.locator("#choose summary").all()) await line.click();
     await inspect("choose-open");
     await page.locator("#file").setInputFiles(disc("short.iso"));
-    await page.getByText("no key was given").waitFor();
+    await heading(page, "Turn this file into an .rvz first");
     await inspect("key");
+    await page.getByText("I have my own Wii's common key instead").click();
+    await inspect("key-open");
     await page.locator("#key").setInputFiles(disc("test.key"));
     await page.getByText("cut short").waitFor();
     await inspect("problem");

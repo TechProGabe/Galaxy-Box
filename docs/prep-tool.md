@@ -89,8 +89,9 @@ WebAssembly is written by hand (`src/abi.rs`, `src/worker/core.js`).
   - *Safari's workers can't read files*, so there the page copies the dump into that place first, and removes the copy before the player saves. The page tries
     whether a worker can read; it doesn't go by the browser's name.
   - A part's header, and an image's directory, are written at the very end. Until then there are zeros, which nothing takes for a pack or a disc.
-- **Messages** from the core are shown whole and unchanged. A dump that needs a key brings a field to paste it and a button for a file.
-  The key is used once and not kept. Under that are the steps to an RVZ with Dolphin, for players without one.
+- **Messages** from the core are shown whole and unchanged. For a dump that needs a key, the page shows the steps to an RVZ with
+  Dolphin, with drawings of what to click, and waits for the new file. Players with their own console's key find a field and a button for it under that. It is
+  used once and not kept.
 - **Staying awake**: while it works, the page asks the browser to keep the screen on, where the browser can do that.
 - **Tests**: `tests/web/test_page.mjs` opens the built page from `file://` and fails on any request or console message: everything in Chromium, and making,
   saving, cancelling and clearing up in Firefox and WebKit too. Those say NOT RUN if they aren't installed. A test can't click the browser's folder window, nor let

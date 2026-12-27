@@ -338,7 +338,7 @@ fn says_what_the_key_is_for() {
     let advice = &[
         "encrypted",
         "your own Wii's common key",
-        "do without one: open it in Dolphin, right-click it",
+        "Open it in Dolphin, right-click it",
         CONVERT,
     ];
     has(fails(image(made.iso()), None, &t), advice);

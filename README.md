@@ -53,7 +53,7 @@ It's a Wii game with 88 MB of memory to live in, on a console from 2001 with 64.
 ## What you need
 
 - An original Xbox that runs homebrew (softmod or modchip). 64 MB is enough, and a 128 MB console uses only its first 64
-- Your own dump of **Super Mario Galaxy, USA** (game ID `RMGE01`). No other region or version works
+- Your own dump of **Super Mario Galaxy, USA** (game ID `RMGE01`), as an **`.rvz` file**. No other region or version works. If yours is an `.iso` or `.wbfs`, turn it into an `.rvz` with [Dolphin](https://dolphin-emu.org) first: right-click the game, **Convert File**, format RVZ, **Convert**
 - About 4 GB free on the Xbox
 - A way to copy files to it. Most dashboards of modded consoles have an FTP server
 - A normal Xbox controller. No Wii Remote
@@ -64,7 +64,7 @@ Nothing from Nintendo comes with this, so please don't ask me for the game.
 
 `gxprep` checks your dump and turns it into files that the Xbox can load. It runs on your computer and uploads nothing.
 
-The easiest dump is an `.rvz` made with [Dolphin](https://dolphin-emu.org). For an `.iso` or `.wbfs` you also need your own Wii's common key: add `--key FILE`.
+It takes an `.rvz` as it is. An `.iso` or `.wbfs` works only with your own Wii's common key: add `--key FILE`.
 
 With [Rust](https://rustup.rs) 1.85 or newer installed:
 

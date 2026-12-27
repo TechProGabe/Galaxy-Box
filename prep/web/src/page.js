@@ -189,7 +189,7 @@ function finish({ files, root, folder, name, count, skipped }, forImage) {
   show("done");
 }
 
-const TITLES = { check: "This file can't be used", build: "Your files couldn't be made", key: "This file needs a key", pick: "That can't be used" };
+const TITLES = { check: "This file can't be used", build: "Your files couldn't be made", key: "Turn this file into an .rvz first", pick: "That can't be used" };
 
 function fail({ message, key, bug, saving }, during) {
   job?.stop();
@@ -198,6 +198,9 @@ function fail({ message, key, bug, saving }, during) {
   $("problem-title").textContent = TITLES[key ? "key" : during];
   $("problem-text").textContent = message;
   $("give-key").hidden = !key;
+  // Without a key there is nothing wrong yet, only one more step. With one, the message is about it.
+  $("problem-text").hidden = !!key && !dump?.key;
+  $("with-key").open = !!key && !!dump?.key;
   $("key-text").value = $("key-problem").textContent = "";
   // Messages about the dump already say what to do next.
   $("problem-next").textContent = bug
@@ -206,7 +209,8 @@ function fail({ message, key, bug, saving }, during) {
       ? "Nothing was left behind."
       : "";
   $("again").hidden = !!key || !dump;
-  $("another").classList.toggle("quiet", !!key || !!dump);
+  $("another").classList.toggle("quiet", !key && !!dump);
+  $("another").textContent = key ? "Choose the .rvz file" : "Choose another file";
   show("problem", during === "build" ? 2 : during === "pick" ? 0 : 1);
 }
 
@@ -266,7 +270,7 @@ function start() {
   $("pick-file").onclick = () => $("file").click();
   $("pick-folder").onclick = () => $("folder").click();
   $("add-key").onclick = () => $("key").click();
-  $("dolphin-again").append(...[...$("dolphin").children].map((step) => step.cloneNode(true)));
+  for (const place of document.querySelectorAll(".dolphin")) place.append($("dolphin").content.cloneNode(true));
   $("use-key").onclick = useKey;
   $("key-text").onkeydown = (e) => e.key === "Enter" && useKey();
   $("file").onchange = $("folder").onchange = (e) => e.target.files.length && chosen((async () => fromInput(e.target))());
@@ -279,7 +283,8 @@ function start() {
     }
   };
   $("again").onclick = check;
-  $("another").onclick = $("restart").onclick = $("not-this").onclick = () => restart("");
+  $("restart").onclick = $("not-this").onclick = () => restart("");
+  $("another").onclick = () => (isKeyWanted ? $("file").click() : restart(""));
   $("build").onclick = build;
   $("as-files").onchange = $("as-image").onchange = showKind;
   $("pack-only").hidden = hasOwn();
