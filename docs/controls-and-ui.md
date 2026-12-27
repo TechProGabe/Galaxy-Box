@@ -457,6 +457,19 @@ short. They run without the black bars of `CinemaFrame` (`DemoDirector::_38`), w
 bars and is skippable, Rosetta's is a book that the player opened to read. **Left out for now:** getting a star, which is short and has the save behind it, and
 the staff roll, which goes with its music.
 
+**Design, work in progress** (nothing of it is built or tested):
+
+- The same game steps, many for each picture. The loop in `GameSystem::frameLoop` asks after each step how many are left, so it can stop in the step in which
+  the demo ends. The last step before a picture always counts as drawn, because it does the work that undrawn steps put off (`src/port/frame_skip.cpp`).
+- After each step, a file built with the game's headers looks at `DemoDirector` (`mIsActive`, `_38`, the name) and calls `gxb_skip()`. A demo with another name
+  or starter is a new scene and needs a new press.
+- The picture is covered with black and a small sign in `gxb_frame_before_show`. The sound's master volume is 0 and the motor stays off meanwhile.
+- Demos that have the bars and still aren't skipped, by name: ordinary talks (`TalkDirector::prepTalk`), the ghost race's start and end (`GhostPlayer`), the
+  staff roll. To be looked at one by one: `Syati`, `PenguinSkater`, `TicoFat`, the epilogue.
+- Talks inside a demo: the skip holds A for 14 steps and lets go for 2, only while a talk waits for it. At a choice the normal speed comes back.
+- Proof: without talks, all parts of the state hash but `pad` are equal in every step. With talks the number of steps differs, so the actors and the save
+  are compared afterwards.
+
 ## Wii parts the game no longer has
 
 Card D09. All of it is cut by patches in `port/patches/` (`GXB_PORT`), and none of its files are loaded.
