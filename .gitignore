@@ -7,6 +7,7 @@
 *.gxp
 *.gxp.*
 GALAXY.*
+!/port/pgo/galaxy.profdata
 *.dol
 *.arc
 *.szs
