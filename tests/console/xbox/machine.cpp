@@ -289,6 +289,10 @@ void Machine::load_program(const std::string& build) {
     for (u32 i = 0; i < sections; ++i) {
         const size_t s = table + 0x38 * i;
         const u32 to = at(s + 4), from = at(s + 12), bytes = at(s + 16);
+        if (!(at(s) & 2)) {  // not in memory while the program runs: the picture for the dashboard. A console stops who reads it
+            memset(memory + to, 0xCC, at(s + 8));
+            continue;
+        }
         memcpy(memory + to, xbe.data() + from, bytes);
         if (at(s) & 4) code_.push_back({to, to + at(s + 8)});  // executable: ours and one for each library
     }
@@ -1111,5 +1115,9 @@ void Machine::kernel() {
     data(164, 4, [this](u32 at) { store<u32>(at, 0); });
     data(322, 8, [this](u32 at) { store<u32>(at, 0x202); store<u32>(at + 4, 0xA1D3); });
     data(324, 8, [this](u32 at) { store<u16>(at, 1); store<u16>(at + 4, 5838); });
-    data(326, 8, [this](u32 at) { store<u32>(at, 0); });
+    data(326, 64, [this](u32 at) {  // XeImageFileName
+        const std::string name = "\\Device\\Harddisk0\\Partition1\\default.xbe";
+        store<u16>(at, static_cast<u16>(name.size())), store<u16>(at + 2, static_cast<u16>(name.size() + 1)), store<u32>(at + 4, at + 8);
+        memcpy(memory + at + 8, name.c_str(), name.size() + 1);
+    });
 }
