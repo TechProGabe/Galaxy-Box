@@ -92,6 +92,7 @@ class Played:
         self.tables, self.wrote = 0, []  # tables of numbers in memory at most, and those that the game wrote to, with the option heaps=
         self.near = []  # files that a failed run was busy with, with the option heaps=
         self.callers = []  # (scene, heap, asked, running or made, bytes, blocks, function), with the option heaps=
+        self.late = []  # (heap, bytes, times, functions): asked of a heap that outlives the scenes, after the start; with heaps=
         self.stages = {}  # name: number of stars, with the option heaps=
         self.judged, self.materials = {}, []  # what tests/console/judge.h counted, with the option judge=
         self.heaps, self.pools = [], []  # (scene, id, {name: number}), with the option heaps=
@@ -185,6 +186,9 @@ def play(exe, build, pack, until, every, script, image=None, options=()):
                     result.materials.append({**dict(n.split("=") for n in numbers.split()), "name": name, "judged": kind == "material"})
                 elif kind == "near":
                     result.near.append(rest)
+                elif kind == "late":
+                    size, times, heap, functions = rest.split(" ", 3)
+                    result.late.append((heap, int(size), int(times), functions))
                 elif kind == "stage":
                     stars, name = rest.split()
                     result.stages[name] = int(stars)

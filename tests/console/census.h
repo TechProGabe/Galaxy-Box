@@ -26,6 +26,9 @@ class Census {
     // running: a thread of the game calls it. Else the program was stopped somewhere, maybe in the middle of a change to a heap.
     void print(const std::string& scene, bool running = true);
     void print_stages() const;
+    // Who asked for memory of a heap that outlives the scenes after the game had shrunk the two always-loaded heaps to what is in them. Such a
+    // block needs room that nobody counted, or stays for good.
+    void print_late() const;
     // Files that the running thread had to do with: its registers and the innermost part of its stack lead into them.
     void print_near() const;
     // Nobody may use these bytes from now on. For who fills them before the heap hears of it.
@@ -43,6 +46,7 @@ class Census {
         s64 has = 0;
         u32 peak = 0, peak_files = 0, files = 0, allocations = 0;
         u64 peak_number = 0;  // of the newest block at that time
+        u32 first_size = 0;   // when it was made
     };
     struct Pool {
         u32 size, peak;
@@ -62,6 +66,7 @@ class Census {
     void gave(u32 from, u32 to);  // every block that begins there
     void filled(u32 at);
     void look();
+    std::vector<std::string> names_of(const std::vector<u32>& functions) const;  // without the heaps' own at the front
     u32 in_use(u32 heap) const;
     bool runs(const Thread& t, const std::set<u32>& functions) const;  // one of them
     void finished(u32 heap);
@@ -92,6 +97,12 @@ class Census {
     std::set<u32> returns_;
     std::map<std::vector<u32>, u32> chains_;  // the functions that were running, the innermost first
     u64 number_ = 0;
+    struct Late {
+        u64 bytes = 0;
+        u32 blocks = 0;
+    };
+    std::map<std::pair<std::string, u32>, Late> late_;  // by heap and chain
+    bool shrunk_ = false;
     bool more_ = false;
     std::map<std::string, u32> budgets_;       // as the ledger has them
     std::map<u32, std::string> asked_budget_;  // by where the answer goes to

@@ -50,6 +50,7 @@
 //                                 since the change of scene before. has: what it has on a console, piece: the largest free one
 //   near PATH, byte N      when it failed: a file that the running thread has the address of. At most three
 //   stage STARS NAME       every stage that the pack's tables have
+//   late BYTES TIMES HEAP FUNCTION < FUNCTION...    asked of a heap that outlives the scenes, after the start; the innermost function first
 //   pool SCENE size= peak= count= full_size= full_peak= name=WORDS    all of a kind together, how many there are, and the fullest of them
 //   methods NUMBER                how many different ones there were
 //   states BYTES, and the bytes: what a developer build has in state.bin (src/port/autopad.cpp), to the last step
@@ -514,7 +515,7 @@ int main(int argc, char** argv) {
     }
     log();
     if (judged) judge.print();
-    if (census) census->print("now", false), census->print_stages();
+    if (census) census->print("now", false), census->print_stages(), census->print_late();
     if (census && code) census->print_near();
     for (const auto& [words_of, times] : painter.notes) printf("note %u %s\n", times, words_of.c_str());
     if (gxb_audio_is_open() && !mute) {

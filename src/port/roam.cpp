@@ -14,6 +14,7 @@
 
 #if GXB_DEVELOPER
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 #define private public
@@ -101,7 +102,10 @@ int upto(int n) { return static_cast<int>(any() % static_cast<u32>(n)); }
 f32 part() { return static_cast<f32>(any() & 0xFFFF) / 65536.0f; }
 int seconds(int from, int to) { return from * kSecond + upto((to - from) * kSecond); }
 
-bool finite(const TVec3f& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+// Petari's <cmath> has little of its own
+f32 long_of(f32 x, f32 y) { return __builtin_sqrtf(x * x + y * y); }
+f32 wave(f32 x) { return static_cast<f32>(sin(static_cast<double>(x))); }
+bool finite(const TVec3f& v) { return __builtin_isfinite(v.x) && __builtin_isfinite(v.y) && __builtin_isfinite(v.z); }
 
 const AllLiveActorGroup* actors() { return MR::isExistSceneObj(SceneObj_AllLiveActorGroup) ? MR::getAllLiveActorGroup() : nullptr; }
 const LiveActor* actor(int i) {
@@ -124,7 +128,7 @@ const char* name_of(Kind kind) {
 bool can_be_goal(const LiveActor* a, const TVec3f& mario) {
     const TVec3f& p = a->mPosition;
     if (a->mFlag.mIsDead || is(a, _ZTV10MarioActor) || !finite(p) || (p.x == 0.0f && p.y == 0.0f && p.z == 0.0f)) return false;
-    if (std::fabs(p.x) > kFarthest || std::fabs(p.y) > kFarthest || std::fabs(p.z) > kFarthest) return false;
+    if (__builtin_fabsf(p.x) > kFarthest || __builtin_fabsf(p.y) > kFarthest || __builtin_fabsf(p.z) > kFarthest) return false;
     if (kind_of(a) == kStar && self.steps < kStarAfter) return false;
     return p.distance(mario) > 60.0f;
 }
@@ -184,10 +188,10 @@ void steer(const TVec3f& way, f32 turned) {
     MR::calcPlayerWorldPadDir(&up, 0.0f, 1.0f);
     mario->_398 = smooth;
     f32 x = way.dot(right), y = way.dot(up);
-    const f32 long_ = std::hypot(x, y);
-    if (!(long_ > 0.001f)) x = part() - 0.5f, y = part() - 0.5f;
-    else x /= long_, y /= long_;
-    const f32 c = std::cos(turned), s = std::sin(turned);
+    const f32 all = long_of(x, y);
+    if (!(all > 0.001f)) x = part() - 0.5f, y = part() - 0.5f;
+    else x /= all, y /= all;
+    const f32 c = wave(1.5707963f + turned), s = wave(turned);
     self.pad.stick[0] = x * c - y * s, self.pad.stick[1] = x * s + y * c;
 }
 
@@ -195,7 +199,7 @@ void point_at(const TVec3f& at) {
     TVec2f screen;
     const TVec2f* const pointer = MR::getStarPointerScreenPosition(0);
     if (!pointer || !MR::calcScreenPosition(&screen, at)) return;
-    const f32 x = screen.x - pointer->x, y = pointer->y - screen.y, far = std::hypot(x, y);
+    const f32 x = screen.x - pointer->x, y = pointer->y - screen.y, far = long_of(x, y);
     if (!(far > 12.0f)) return;
     const f32 push = far > 120.0f ? 1.0f : 0.5f;
     self.pad.stick[2] = x / far * push, self.pad.stick[3] = y / far * push;
@@ -280,7 +284,7 @@ void play() {
     self.pad = GxbScriptPad{};
     if (!gxb_autopad_runs() || !MR::isEqualSceneName("Game")) return;
     const SceneControlInfo& scene = SingletonHolder<GameSystem>::get()->mSceneController->mCurrSceneControlInfo;
-    if (std::strcmp(scene.mStage, self.stage)) {  // after a star, or the last life
+    if (strcmp(scene.mStage, self.stage)) {  // after a star, or the last life
         if (gxb_stage_list_can_leave() && gxb_stage_list_start(self.stage, self.scenario) == 1) ++sum.returns, gxb_log("[roam] step %d: back from %s", self.steps, scene.mStage);
         else wait_for_the_game();
         now.goal = -1;
@@ -316,7 +320,7 @@ void play() {
     now.quiet = 0;
     if (bound) {  // a launch star's flight, a pipe, a cannon, a pull star, somebody's grip
         if (self.steps % 30 < 5) self.pad.buttons |= upto(4) ? GXB_PAD_X : GXB_PAD_A;
-        self.pad.stick[0] = std::sin(static_cast<f32>(self.steps) * 0.02f), self.pad.stick[1] = std::cos(static_cast<f32>(self.steps) * 0.013f);
+        self.pad.stick[0] = wave(static_cast<f32>(self.steps) * 0.02f), self.pad.stick[1] = wave(1.5707963f + static_cast<f32>(self.steps) * 0.013f);
         if (now.goal >= 0 && now.kind == kPull) {
             self.pad.buttons |= GXB_PAD_A;
             if (++now.busy > 12 * kSecond) self.pad.buttons = GXB_PAD_L, visited(now.goal), now.goal = -1;
@@ -354,7 +358,7 @@ void play() {
     if (now.spin) --now.spin, self.pad.buttons |= GXB_PAD_X;
     if (upto(400) == 0) self.pad.buttons |= GXB_PAD_R;
     if (self.steps % 600 > 520) self.pad.buttons |= self.steps % 1200 > 600 ? GXB_PAD_LEFT : GXB_PAD_WHITE;  // the camera
-    if (now.kind != kPull) self.pad.stick[2] = std::sin(static_cast<f32>(self.steps) * 0.031f), self.pad.stick[3] = std::cos(static_cast<f32>(self.steps) * 0.023f);
+    if (now.kind != kPull) self.pad.stick[2] = wave(static_cast<f32>(self.steps) * 0.031f), self.pad.stick[3] = wave(1.5707963f + static_cast<f32>(self.steps) * 0.023f);
     now.was = mario;
 }
 
@@ -383,7 +387,7 @@ void gxb_roam(int seed, int warps) {
     self.scenario = static_cast<int>(scene.mScenarioNo);
     now = {}, sum = {};
     now.next_warp = seconds(20, 40), now.next_pause = seconds(15, 60), now.next_options = seconds(30, 120), now.next_miss = seconds(90, 200);
-    memset(visits, 0, sizeof visits);
+    for (u8& seen : visits) seen = 0;
     gxb_log("[roam] seed %d in %s:%d%s", seed, self.stage, self.scenario, warps ? ", with warps" : "");
 }
 
