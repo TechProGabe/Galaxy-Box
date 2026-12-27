@@ -60,6 +60,10 @@ u32 room_in(JKRHeap* heap, u32 align) {
 
 constexpr u32 kRequests = 0x140;  // FileLoader::FileLoader
 
+// What RequestFileInfo::_88 says. The Wii's game has the first three.
+enum : u32 { kWaits = 0, kLoads = 1, kLoaded = 2, kWritten = 3, kWanted = 4 };  // kWritten: the request is being filled in; kWanted: it waits, and a thread for it
+bool waits(const RequestFileInfo& info) { return info._88 == kWaits || info._88 == kWanted; }
+
 // What the scene's files that wait for their turn will take at most, the largest first. Without a lock, as the loader's thread may take none:
 // a request that is being written is left out or counted for a moment too long, and either way only the choice is a little worse.
 u32 look_at_waiting(uint32_t* most) {
@@ -67,7 +71,7 @@ u32 look_at_waiting(uint32_t* most) {
     u32 count = 0;
     for (s32 i = 0; loader && i < loader->mRequestedFileCount && count < kRequests; ++i) {
         const RequestFileInfo& info = loader->mRequestFileInfos[i];
-        if (info._0 == 2 || info._88 != 0 || !info.mFileEntry || !info.mMostBytes) continue;
+        if (info._0 == 2 || !waits(info) || !info.mFileEntry || !info.mMostBytes) continue;
         const u32 bytes = info.mMostBytes;
         u32 at = count++;
         for (; at && most[at - 1] < bytes; --at) most[at] = most[at - 1];
@@ -218,6 +222,31 @@ u32 gxbSceneFileMost(const char* path, const JKRHeap* heap) {
     GxbPackFile file;
     if (!heaps || !heap || heap != heaps->mFileCacheHeap || !gxb_pack_find(path, &file)) return 0;
     return gxb_pack_sectors(file.sector) * 2048;
+}
+
+// FileLoader.cpp. A stage asks for up to 200 files at once and then makes its objects, each of which waits for its own. The Wii loaded them as they
+// were asked for. So does this, but one that a thread waits for goes before the rest: when the objects come in another order, or when one more file
+// is needed at once while many load for later (tests/disk/). On a slow disk that was seconds.
+void gxbRequestReady(RequestFileInfo* info, bool first) { __atomic_store_n(&info->_88, first ? kWanted : kWaits, __ATOMIC_RELEASE); }
+
+void gxbRequestWanted(const RequestFileInfo* info) {
+    const BOOL level = OSDisableInterrupts();  // the loader's thread may just be taking it
+    if (info->_88 == kWaits) const_cast<RequestFileInfo*>(info)->_88 = kWanted;
+    OSRestoreInterrupts(level);
+}
+
+// FileLoaderThread.cpp, once for each message, and load.cpp, to know what comes next. Null: none waits. That can also be so when a message came: its request
+// was found through the one before it.
+RequestFileInfo* gxbNextRequest() {
+    const FileLoader* loader = SingletonHolder<FileLoader>::get();
+    RequestFileInfo* next = nullptr;
+    for (s32 i = 0; loader && i < loader->mRequestedFileCount && i < static_cast<s32>(kRequests); ++i) {
+        RequestFileInfo& info = loader->mRequestFileInfos[i];
+        const u32 state = __atomic_load_n(&info._88, __ATOMIC_ACQUIRE);
+        if (state == kWanted) return &info;
+        if (state == kWaits && !next) next = &info;
+    }
+    return next;
 }
 
 // HeapMemoryWatcher.cpp, before the message that names the heap: what the game makes of the files (models, pictures' headers) lies beside

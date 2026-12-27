@@ -169,7 +169,8 @@ struct Console : Machine {
         if (has("gxb_autopad_start")) s.call("gxb_autopad_start");  // from gxb_pad_start(); a developer build
         if (files.count("prof.txt")) s.call("gxb_prof_start");
         if (!s.call("gxb_mem_arena_open")) throw Stopped("no memory for the game");
-        const u32 screen = s.room(20);
+        const u32 screen = s.room(24);  // a GxbBootScreen
+        store<u32>(screen + 20, 0);
         bool splash = false;
         store<u32>(screen, function([this](Script& t) {
             if (t.arg(2)) throw Stopped("boot: " + string(t.arg(2)));
@@ -190,6 +191,7 @@ struct Console : Machine {
             if (splash) {
                 store<u8>(symbol("(anonymous namespace)::splash"), 1);
                 store<u32>(screen + 16, symbol("gxb::splash::damaged(int)"));
+                if (has("(anonymous namespace)::may_ask()")) store<u32>(screen + 20, symbol("(anonymous namespace)::may_ask()"));
             }
             for (u32 i = 0; i < 2 && !splash; ++i) s.call(show, {s.string("READY"), 0, 0});
         }

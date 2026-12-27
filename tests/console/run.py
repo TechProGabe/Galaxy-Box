@@ -549,7 +549,7 @@ def the_loading_music(s):
     played, said = boot(f"music={song}")
     checked = next((int(m[1]) / 1000 for line in played.log if (m := re.search(r"checked \d+ MiB in (\d+) ms", line))), 0)
     logo = played.points["logo"]
-    level = 12000 * 0.32
+    level = 12000 * 0.32 * 10 ** (-4 / 20)  # kRoom of gxb/audio_core.h
     s.say(f"the loading screen's music: {said}, a check of {checked:.1f} s, the logo after {logo:.1f} s")
     if said != ["loading music: 3 pieces"] or checked < 18.5:
         s.fail("the music didn't play, or not long enough to begin anew")
@@ -900,8 +900,8 @@ def scene_heaps(s):
 
 @step("sampled", developer=True)
 def sampled_stage(s):
-    """The profiler in the stage."""
-    sampled, difference = s.state("prof=0 60", "cpu=24")
+    """The profiler in the stage, and the counts of play.py --costs."""
+    sampled, difference = s.state("prof=0 60", "cpu=24", "costs=0.5")
     profile = prof.Profile(sampled.profile)
     symbols = sym.Map((s.suite.options.build / "default.map").read_text(encoding="utf-8", errors="replace"))
     names = {prof.function_of(symbols, sample)[0] for sample in profile.samples if sample[1] == prof.GAME}
@@ -918,6 +918,11 @@ def sampled_stage(s):
     s.say(f"  {jumps} samples in the linker's jumps to the kernel, {(symbols.jumps[1] - symbols.jumps[0]) // 6} of them, which the map doesn't name")
     if jumps > len(profile.samples) / 100 or (symbols.jumps[1] - symbols.jumps[0]) % 6:
         s.fail("that is more than such jumps can take, or something else is behind the last function")
+    pictures, steps = sampled.counted or (0, 0)
+    counted = {symbols.find(at)[1] for at, *_ in sampled.costs if symbols.find(at)}
+    s.say(f"  in the last {pictures} pictures {sum(cost[1] for cost in sampled.costs):,} instructions of {len(counted)} functions")
+    if not 10 <= pictures <= steps or len(counted) < 500 or "PSMTXConcat" not in counted or max(sampled.under.values(), default=0) < 0.5:
+        s.fail("--costs counts too little")
 
 
 @step("visits", developer=True)
@@ -1008,8 +1013,10 @@ def owners_save(s):
         def drive():
             return {path.name: path.read_bytes() for path in Path(folder).iterdir()}
         # The save comes from the game itself, on its way out of the stage, because this run's list doesn't switch the saves off. So it is
-        # also the proof that a save written there gets noticed
-        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+3", script=THE_WHOLE_WAY, pack="stage")
+        # also the proof that a save written there gets noticed. It closes the list and stays in the title until the list of shaders is saved too,
+        # 300 pictures after the last change of scene (src/port/shaders.cpp): the second run would do that otherwise
+        stay = THE_WHOLE_WAY[:THE_WHOLE_WAY.index("list2+9 ")]
+        first, _, took = s.run(0, "hand=1", f"drive={folder}", "unguarded=1", until="list2+14", script=stay, pack="stage")
         before = drive()
         if not any(name.startswith("saves") and any(data) for name, data in before.items()) or any("[save] left out" in line for line in first.log):
             s.fail("without the guard the game writes no save, so the test of the guard says nothing")

@@ -15,6 +15,7 @@
 // Pictures that are in memory already aren't loaded again: shared.h.
 //
 // Memory: about 900 bytes of the calling thread's stack.
+#include <Game/System/FileLoader.hpp>
 #include <Game/Util/MemoryUtil.hpp>
 #include <JSystem/JKernel/JKRArchive.hpp>
 #include <JSystem/JKernel/JKRHeap.hpp>
@@ -58,6 +59,8 @@ GXB_SAME(SDIFileEntry, Entry, mFileData, data);
 GXB_SAME(SDIFileEntry, Entry, mFileID, id);
 GXB_SAME(SDIFileEntry, Entry, mFlag, attr);
 #undef GXB_SAME
+
+RequestFileInfo* gxbNextRequest();  // scene_files.cpp
 
 // Null until gxbLoadProgramData, which FileRipper::setup calls as soon as there are heaps.
 extern const u8 (*gxbStoryProgressTable)[1];
@@ -190,6 +193,13 @@ gxb::dvd::There look_at_pictures(const char* name, const List& head, const File&
     return there;
 }
 
+// The disk needs nothing more from this load, and the CPU still does. Meanwhile the next file's first piece comes into the pack's buffer.
+void read_next() {
+    const RequestFileInfo* next = gxbNextRequest();
+    GxbPackFile file;
+    if (next && next->_0 != 2 && gxb_pack_find(next->mFileName, &file)) gxb_pack_soon(file.sector);
+}
+
 // `gpu`: the parts of a file that isn't in an archive, their addresses still sectors.
 void* load_file(const char* name, const File& file, const GpuParts* parts, u8* to, JKRHeap* heap, bool from_front) {
     const uint64_t start = gxb_time_ns();
@@ -246,6 +256,7 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     OSRestoreInterrupts(level);
 
     const char* wrong = load.wrong;
+    if (!parts) read_next();
     if (!wrong && !load.cancel && file.archive) wrong = fill_archive(reinterpret_cast<List*>(block), file.size, physical);
     if (!wrong && !load.cancel && parts) {
         u8* part = block + bytes - gpu;
@@ -257,6 +268,7 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
             part += room_for(parts->size[i], kAlignGpu);
             load.bytes += parts->size[i];
         }
+        read_next();
         wrong = fill_file(block, file.size, there);
     }
     gxb_watchdog_loading(0);
@@ -272,6 +284,9 @@ void* load_file(const char* name, const File& file, const GpuParts* parts, u8* t
     gxb_log("[load] %s: %llu bytes in %lu files, %u disk reads, %u ms", name, load.bytes, load.files, after.disk_reads - before.disk_reads,
             static_cast<unsigned>((gxb_time_ns() - start) / 1000000u));
     if (borrowed) gxb_log("[load] %s: %lu pictures were there already, %lu bytes", name, borrowed, borrowed_bytes);
+    // One line about the disk for a stage or the start, when the last file is there, and none for a few files in between
+    static u32 many;
+    if (++many >= 20 && !gxbNextRequest()) many = 0, gxb_pack_report(name);
     return block;
 }
 

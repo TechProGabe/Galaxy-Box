@@ -266,7 +266,8 @@ error texts. Tests: `python3 tests/pack/run.py`.
 - One thread reads, at most 128 KB at a time, past the file cache. Between two reads it takes the most urgent request: streams, then loads, then
   background. So a stream waits for one read at most.
 - Whole sectors go straight into memory on a 32-byte boundary. The rest, and small files, are copied from a 128 KB buffer that reads ahead, so an archive's files
-  read one after another cost few disk reads: 33 for the 1,906 files of the `stage` pack, where 32 is the least possible.
+  read one after another cost few disk reads. It reads on to the end of the archive or file and not past it, unless that is 16 KB or smaller: what lies behind is seldom wanted next.
+- `gxb_pack_soon()` names the place that will be wanted next. When nobody wants anything, its first 128 KB at most come into that buffer. A load that is quicker cancels it.
 - A failed read is tried four times, then named: the log and the crash report have the file's path, looked up in the names on the disk. It also takes away the
   mark that a full check passed, so the next start checks everything and says which part to copy again.
 - Single reads aren't hashed: the format's hashes are per 1 MiB, so checking a small file would mean reading all of its MiB. `gxb_pack_check` does that for one file
@@ -308,7 +309,9 @@ Tests: `python3 tests/dvd/test_dvd.py`, which needs a program built with `GXB_ST
 - **A scene that ends** while its files are loading: `FileLoader` gives those loads up, waits until the disk is done with their memory, and only then
   lets the heap go.
 - **Damage** in a list stops the program with the archive's name. No number in a list is used before it was checked.
-- `boot.log` has a line for each load: `[load] name: bytes, files, disk reads, ms`.
+- **Order**: files load as they were asked for, but one that a thread waits for goes before the rest (`gxbNextRequest`, in `scene_files.cpp`).
+- `boot.log` has a line for each load: `[load] name: bytes, files, disk reads, ms`. The time is all of the load, with memory, checks and addresses, and with what streams read meanwhile. Nothing is unpacked in it.
+- After a stage's loads there is one for the disk: `[disk] name: KB in reads and ms, KB/s, ms a read, the longest`. See [performance.md](performance.md#the-hard-disk).
 
 ### Later
 

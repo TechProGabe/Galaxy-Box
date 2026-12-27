@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "gxb/audio_core.h"
 #include "../audio/bridge.h"
 #include "../audio/chip.h"
 #include "../audio/drive.h"
@@ -534,7 +535,7 @@ void is_the_sound() {
         }
         const double loud = sqrt(2 * all / static_cast<double>(x.size())) * 32768, noise = 10 * log10(all / rest);
         printf("  %s: %.2f Hz of %.0f, as loud as %.0f of %.0f, %.1f dB above what isn't it\n", side ? "right" : "left", heard, hz, loud, top, noise);
-        CHECK(fabs(heard / hz - 1) < 5e-4 && fabs(loud / top - 1) < 0.03 && noise > 30, "the sound is another");
+        CHECK(fabs(heard / hz - 1) < 5e-4 && fabs(loud / top / pow(10, -gxb::core::kRoom / 2000.0) - 1) < 0.03 && noise > 30, "the sound is another");
     }
 }
 

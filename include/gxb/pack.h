@@ -66,6 +66,9 @@ typedef struct GxbPackInfo {
     char tool[17];
 } GxbPackInfo;
 void gxb_pack_info(GxbPackInfo* info);
+/* A line in the log about the disk since the last one: how much, how fast, the longest read. The model of a stock
+ * disk in tests/disk/ has 10 to 14 ms a read, that of a newer one 5 to 6. The time is that of the whole request, so what others wanted from the disk meanwhile is in it. */
+void gxb_pack_report(const char* what);
 
 /* --- files ------------------------------------------------------------------------------------------------------------- */
 
@@ -128,6 +131,10 @@ int gxb_pack_wait(GxbPackRead* read);
 /* Asks for an end and returns at once. The memory is the caller's again after gxb_pack_wait or `done`, a few milliseconds later. A
  * read that was just finishing may still end as DONE. */
 void gxb_pack_cancel(GxbPackRead* read);
+
+/* The file at this sector will be loaded next. When nobody wants anything, its first 128 KB are read into the reader's own buffer, so the
+ * disk works while the CPU finishes the last load. Only a hint: the last one counts, and nothing has to follow. */
+void gxb_pack_soon(unsigned sector);
 
 /* The simple way: reads and waits. A disk error ends the program with the file's name. */
 void gxb_pack_read_now(unsigned sector, unsigned offset, void* to, unsigned size);

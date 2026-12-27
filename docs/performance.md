@@ -157,6 +157,77 @@ share of the time, measured on that console. The switches aren't in it: compare 
 
 `tests/console/run.py` proves it with a load of known shares (`test_prof.cpp`) and with a stage, whose state hash stays the same.
 
+## What a step costs
+
+`tools/play.py --costs 5` counts, in the last five seconds of a run on the made-up console, what each function does with the processor: instructions, divisions and roots, and
+the lines of memory that aren't in the caches. The caches are a model (`tests/console/xbox/costs.h`: 16 KB and 16 KB, then 128 KB, 32 bytes a line). Every run of the same
+program and script gives the same counts, so a change of a tenth of a percent can be seen.
+
+```
+python3 tools/play.py --pack GALAXY.GXP --stage CosmosGardenGalaxy --until stage+20 --costs 5 --every 0 --out ~/before
+python3 tools/costs.py ~/before                  # the dearest functions
+python3 tools/costs.py ~/before ~/after          # what a change did
+```
+
+The milliseconds in the report are made from the counts with four numbers that nobody measured: 1 cycle an instruction, 20 more for a division, 8 for a line from the second
+cache, 80 for a line from memory. They say which function to look at. How long a picture takes only a console can say.
+
+**A heavy made-up scene**: `HeavensDoorGalaxy` of the made-up pack with four times its crowd, seconds 2 to 4, two steps a picture. "Samples" are `tools/prof.py`'s
+of the same scene, seconds 1 to 5, which know nothing of the caches.
+
+| | share | samples | instructions a picture | lines from memory |
+|---|---|---|---|---|
+| `PSMTXConcat` | 5.4% | 7.7% | 689,471 | 4,094 |
+| `draw_part` | 4.2% | 5.8% | 480,998 | 970 |
+| `XanimeCore::calc` | 4.2% | 4.1% | 345,002 | 5,497 |
+| `SensorHitChecker::movement` | 4.1% | 5.3% | 451,046 | 3,093 |
+| `PSMTXQuat` | 2.8% | under 1.8% | 180,152 | 3,898 |
+| `send_pass` | 2.4% | 2.9% | 242,166 | 727 |
+| `CollisionCategorizedKeeper::checkStrikeBall` | 2.1% | 3.4% | 322,471 | 410 |
+| `gxb_mtx_concat_array` | 2.0% | under 1.8% | 152,628 | 2,968 |
+| `gxb_mtx_concat_madd` | 1.7% | 2.9% | 298,620 | 130 |
+| `SensorHitChecker::doObjColGroup` | 1.7% | 2.6% | 238,351 | 784 |
+| all | | | 8,889,440 | 99,597 |
+
+**What was saved there.** The state hash, all pictures and the size of the program (6,582,272 bytes) stayed the same.
+
+| | instructions a picture | about |
+|---|---|---|
+| before | 8,889,440 | 26.07 ms |
+| collision parts: how far away one is, is asked before the filter, and its place is read where it lies | -342,522 | -0.49 ms |
+| sensors: four at a time | -426,331 | -1.00 ms |
+| products of matrices: four at a time | -684,599 | -0.99 ms |
+| after | 7,435,988 | 23.59 ms |
+
+In the ordinary made-up stage it is less, since there the crowd is small: 3,246,100 to 2,967,667 instructions, 11.78 to 11.35 ms.
+
+A late picture has up to four steps, three of them undrawn, so what an undrawn step costs counts more than the rest. The same scene on a made-up console that is three times as
+slow (`cpu=6`, about four steps a picture) tells them apart:
+
+| about, in ms | an undrawn step | a picture with its own step |
+|---|---|---|
+| sensors | 0.67, now 0.26 | 0.82, now 0.27 |
+| collision parts | 0.52, now 0.29 | 0.55, now 0.30 |
+| products of matrices | 0.34, now 0.14 | 2.03, now 1.27 |
+| all | 7.98, now 7.07 | 18.08, now 16.52 |
+
+So a picture with four steps went from 42.0 to 37.7 ms by these numbers, and from 14.0 to 11.4 million instructions.
+
+- **Sensors** (`src/port/sensor_hits.cpp`). The game asks for every pair of sensors in every step whether they touch, so this grows with the square of the actors. Each
+  sensor still hears of the same others in the same order: a list that is full takes nobody more, so the order decides.
+- **Collision parts.** `checkStrikeBall` and the others go through all parts of a zone. The filters only read, so it doesn't matter whether one is asked before or after.
+- **Products of matrices** (`src/math/mtx.c`). The compiler packed the plain sums by itself, and so badly that half of `PSMTXConcat` moved things to the stack and back, with the
+  slowest kind of move: 337 micro-operations a call by Agner Fog's table for the Pentium III, now 113.
+- `tests/touch/run.py` asks Petari's original loops and ours the same, with made-up sensors and parts. `tests/math` has the products.
+
+**What didn't help and isn't in:**
+- No packing by the compiler anywhere (`-vectorize-slp=false` for the linker): 1.2% fewer instructions, the same time, 70 KB more program. The bad packing was in the products only.
+- Petari's `NO_INLINE` marks, which are there to match the Wii's program, off everywhere: 3.7% fewer instructions, but 36 KB more program, and half of it was the collision parts'
+  loop, which is better now anyway. Off for the vectors and matrices only, after the savings above: 0.4% fewer instructions, 11,000 lines more from the second cache, 8 KB more program.
+
+**What is left** is spread thin: after the first two, no function has more than 3.5%. Nearly half of the estimated time is waiting for memory, 96,600 lines a picture, if a line
+takes 80 cycles.
+
 ## Hand-written code
 
 Only after the profiler points there. Each has a plain C version and a test that compares both.
@@ -248,6 +319,62 @@ memory, overlaps, and a difference at every place. It also reads the map: nobody
 | Lower detail models sooner | the game has `LodCtrl` |
 | Bloom, fur and shadow cost | set by GPU time measured per scene |
 | Distant actors step at 30 Hz | last resort: changes behavior |
+
+## The hard disk
+
+Many consoles still have the disk they were sold with: 8 or 10 GB, 5,400 turns a minute, UDMA mode 2. Reading in one go it is fast enough for everything here. Seeks are what it can't afford, 15 to 20 ms each.
+
+**Who uses it while the game runs**
+
+| who | how | who waits |
+|---|---|---|
+| Stage files, `src/sdk/dvd/load.cpp` | about 200 files a stage, all over the pack, up to 128 KB a read | the threads that build the scene; the loading picture goes on |
+| Music, `src/sdk/ax/` | a row of 0.56 s for each stream, 5 to 10 rows ahead | nobody, unless the rows run out |
+| Sound waves | pieces of 32 KB, up to three at once | one sound starts late |
+| Movies, `src/sdk/thp/` | 20 pictures ahead, 8 in one go | nobody, unless they run out |
+| `boot.log`, `src/hw/log.cpp` | a write and a flush | nobody |
+| `blackbox.txt` | 512 bytes a second | nobody |
+| Shader list, `src/port/shaders.cpp` | 46 KB, written, flushed and read back, after a stage with new programs | nobody. Not in a stage's first 300 pictures |
+| Settings, saves | when the menu closes, when the game saves | the settings' thread, the NAND's thread |
+| Full check of the pack | in order, two buffers | the player, once |
+
+The pack's reads go through one thread with three priorities: streams, loads, background ([prep-tool.md](prep-tool.md#reading-it-on-the-console)).
+
+**The model**, `python3 tests/disk/run.py`: the real pack reader, log buffer and movie code on a made-up disk in made-up time, with a made-up pack. The loader, the music and the waves around them are
+modelled after the real ones. The numbers are the same on every computer, and the test fails if they get much worse.
+
+| disk | rate | turn | seek, next track to all across | from |
+|---|---|---|---|---|
+| stock | 20 MB/s | 11.1 ms | 2 to 25 ms | assumed as in [audio.md](audio.md). Data sheets of that time: Seagate U Series 5 has 1.2 ms to the next track and 9.9 ms on average, WD Protégé 2.0 ms and 28.5 ms across |
+| fast | 33 MB/s | 8.3 ms | 0.5 to 14 ms | assumed: a later 7,200 rpm disk behind UDMA mode 2 |
+
+| in the model | fast, before | fast, now | stock, before | stock, now |
+|---|---|---|---|---|
+| start of the game, 156 files | 3.0 s | 1.2 s | 9.2 s | 2.3 s |
+| start of a stage, 211 files | 4.7 s | 2.4 s | 14.1 s | 4.9 s |
+| seeks in it | 564 | 308 | 705 | 295 |
+| longest wait for a file in play | 30 ms | 26 ms | 124 ms | 61 ms |
+| the same, while 100 others load for later | 1,771 ms | 28 ms | 6,220 ms | 102 ms |
+| slowest music row in stage starts | 43 ms | 40 ms | 135 ms | 125 ms |
+| latest sound in play | 23 ms | 15 ms | 68 ms | 63 ms |
+| seeks in a minute of play | 1,005 | 652 | 1,010 | 665 |
+| music dry, sounds missed, movie pictures dropped | 0 | 0 | 0 | 0 |
+
+**What did it**, largest first:
+
+- **The log** was written and flushed up to 20 times a second, and each time the disk went to `E:` and back. Now every two seconds, or when half of its buffer is full. **This gain rests on an assumption**: that a flush moves the
+  head. Without any log in the model, the other changes alone take a stage's start from 5.4 to 4.3 s on the stock disk, and from 2.9 to 2.2 s on the fast one.
+- **Reading ahead** went past the end of each file: 172 MB read for 95 MB wanted. It stops there now.
+- **The next file's first piece** is read while the CPU works on the last one.
+- **What somebody waits for goes first**, else the order of asking. Sorting by place in the pack saves seeks, but made stage starts slower on the fast disk: the scene waits for one file while others load.
+
+**One console**, the owner's Xbox with a fast disk, before these changes: 36.0 MB in 623 reads and 5.8 s, 49.3 MB in 880 reads and 6.2 s, so 6 to 8 MB/s and 7 to 9 ms a read; the slowest file took 178 ms. The start
+took 1.8, 2.1 and 3.2 s. Music rows never ran dry, the slowest took 12 to 27 ms, sounds came at most 20 to 55 ms late. The model's fast disk is close to that. No console with a stock disk was measured yet.
+
+**In a player's log** the `[disk]` lines tell: about 10 to 14 ms a read in the model of a stock disk, 5 to 6 in that of the fast one. The times are those of whole requests, so a disk that is busy with something else shows too.
+
+**Not done: a pack in the order of scenes.** `gxprep pack --scenes` can already put a stage's files side by side. With three quarters of them in place, the model's stage start gets 15% shorter on the stock disk and 19% on the
+fast one, the start of the game 17% and 28%. The price: everybody makes the pack again, and somebody has to make the list of what each stage loads.
 
 ## 60 fps mode, after 1.0 quality is reached
 

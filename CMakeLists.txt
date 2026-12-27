@@ -65,8 +65,8 @@ include(cmake/xbe.cmake)
 
 # These read Petari's headers, so they are built like the game.
 set(GXB_GAME_SIDE ${GXB_SOURCES})
-list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
-list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
+list(FILTER GXB_GAME_SIDE INCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
+list(FILTER GXB_SOURCES EXCLUDE REGEX "^src/sdk/|^src/port/(layout_asserts|sensor_hits|autopad_game|options/skin|stage_list_game|roam|statehash)\\.cpp$")
 
 # --- flags -----------------------------------------------------------------------------------------
 # Never add -ffreestanding or -fno-builtin: they turn every sqrtf, fabsf and small copy into a call.
