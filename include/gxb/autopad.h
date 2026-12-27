@@ -10,6 +10,8 @@
 #endif
 
 #if GXB_DEVELOPER
+#include "gxb/stages.h"
+
 extern "C" {
 void gxb_autopad_start(void);  // reads D:\script.txt. Without the file everything is as in a normal build
 int gxb_autopad_on(void);      // a script plays. Then the saves are in memory only, and start empty
@@ -22,13 +24,10 @@ struct GxbScriptPad {
 const struct GxbScriptPad* gxb_autopad_read(void);
 
 // Between the port's part (autopad.cpp) and the game's (autopad_game.cpp)
-void gxb_autopad_step(void);                          // the game's next step begins
 void gxb_autopad_place(const char* name);             // the game is there. The first time counts
 void gxb_autopad_again(const char* name);             // the same for what comes again: name1, name2 and so on
-int gxb_autopad_stage(const char* name, int scenario);  // 1: asked for. 0: not now. -1: there is no such stage
 void gxb_autopad_miss(void);                          // Mario loses a life, as if he had fallen out of the stage
 void gxb_autopad_star(void);                          // the star that the stage is played for is won, and the stage left for it
-int gxb_autopad_runs(void);                           // a scene runs: nothing is being loaded
 
 // Plays by itself from here on (Q03, src/port/roam.cpp)
 enum { GXB_ROAM_WARPS = 1,   // Mario is also set down at places he hasn't been at
@@ -49,9 +48,6 @@ int gxb_autopad_float(unsigned* control, unsigned* tags, unsigned* sse);
 // For the game's file loader: something is about to be read from the disk. While a scene runs that makes the picture wait, so it is
 // logged: "[late] <stage> <file>" (docs/memory.md, "What loads when"). Any thread
 void gxb_late_file(const char* path);
-
-// The list of stages (H08, src/port/stage_list.h). Every change of the scene (the patch of GameSequenceProgress.cpp). 1: it isn't carried out, the list opens instead
-int gxb_stage_list_move(unsigned type, const char* stage, int scenario);
 
 // The state hash (H04): src/port/statehash.cpp makes it, autopad.cpp keeps it in the file state.bin
 enum { GXB_STATE_PAD, GXB_STATE_RANDOM, GXB_STATE_GAME, GXB_STATE_PLAYER, GXB_STATE_PLACES, GXB_STATE_SPEEDS, GXB_STATE_STATES, GXB_STATE_CAMERA,

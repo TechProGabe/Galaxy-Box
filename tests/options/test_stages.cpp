@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The list of stages (src/port/stage_list.h, developer builds): its buttons, what it looks like, and the way of a visit from the list to
+// The list of stages (src/port/stage_list.h): its buttons, what it looks like, and the way of a visit from the list to
 // the list, with a made-up game behind it. tests/console/run.py has the real one.
 #include <cstdarg>
 #include <cstdio>

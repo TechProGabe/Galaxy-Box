@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The list of stages (H08), only in developer builds. With "Debug mode" on in the options, X and Y together at the title open it over the game. A stage that was started from
+// The list of stages (H08). With "Debug mode" on in the options, X and Y together at the title open it over the game. A stage that was started from
 // it comes back to it, however it ends. docs/testing.md, "The list of stages".
 //
 // Three parts, all with built-in types here, so that files on either side can include it:
@@ -9,11 +9,8 @@
 //   stage_list_game.cpp   what it has to know of the game, and to ask of it
 #pragma once
 
-#include "gxb/autopad.h"
-
-#if GXB_DEVELOPER
-
 #include "gxb/options.h"
+#include "gxb/stages.h"
 
 namespace gxb {
 
@@ -85,11 +82,10 @@ void gxb_stage_list_install(void);
 int gxb_stage_list_rows(gxb::StageRow* rows, int most);
 void gxb_stage_list_names(const char* stage, int scenario, char* galaxy, char* name, unsigned size);
 int gxb_stage_list_can_leave(void);  // a scene runs, and nothing is being changed or saved
-int gxb_stage_list_start(const char* stage, int scenario);  // as gxb_autopad_stage()
+int gxb_stage_list_start(const char* stage, int scenario);  // as gxb_stages_start()
 void gxb_stage_list_player(int luigi);  // whose game it is, only in memory. Before the start: the next scene loads his files
 void gxb_stage_list_title(void);
 
 // src/sdk/nand/nand.cpp: from now on the game's saves are read, and never written. For good
 void gxb_save_off(void);
 }
-#endif

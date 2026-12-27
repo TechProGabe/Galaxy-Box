@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // What the list of stages looks like: the plain look of the options screen (src/port/options/draw.cpp), whose text comes from the loading
-// screen in the same way. 640x480, all of it inside the safe borders. Only in developer builds.
+// screen in the same way. 640x480, all of it inside the safe borders.
 #include "port/stage_list.h"
 
-#if GXB_DEVELOPER
 #include <stdio.h>
 
 #define gxb gxb_stage_text
@@ -76,4 +75,3 @@ void stage_list_hint(uint32_t* pixels, uint32_t pitch, bool title, bool saves_of
 }
 
 }  // namespace gxb
-#endif

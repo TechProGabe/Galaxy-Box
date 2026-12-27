@@ -428,6 +428,43 @@ for (const [broken, why] of [["gone", "answer 404"], ["other", "other bytes than
   });
 }
 
+// The hidden box at the bottom: a small file more in the folder, in the ISO and in the update
+const DEBUG = /^While this file is beside default\.xbe, Galaxy-Box starts with Debug mode on\./;
+const tickDebug = async (page) => {
+  assert.equal(await page.locator("#debug-mode").isVisible(), false);
+  await page.getByText("Extras").click();
+  await page.getByLabel("Debug mode").check();
+};
+onSite("debug mode, for those who look for it: the folder", fakePicker, async (page) => {
+  await tickDebug(page);
+  await inputs.RVZ(page);
+  await good(page);
+  await build(page);
+  const { ["Galaxy-Box/debugmode.txt"]: more, ...rest } = await savedFiles(page);
+  assert.match(String(more), DEBUG);
+  sameFolder(rest, 1);
+});
+onSite("debug mode: the ISO", fakePicker, async (page) => {
+  await tickDebug(page);
+  await inputs.RVZ(page);
+  await good(page);
+  await asImage(page);
+  await build(page, "Your Xbox ISO is ready");
+  assert.ok((await savedFiles(page))["Galaxy-Box.iso"].includes("debugmode.txt"));
+});
+onSite("debug mode: only the new version, and unticked again", null, async (page) => {
+  await tickDebug(page);
+  await page.getByText("only want the new version").click();
+  for (const there of [true, false]) {
+    await page.getByLabel("Debug mode").setChecked(there);
+    const waiting = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Save the new version" }).click();
+    const files = insideZip(readFileSync(await (await waiting).path()));
+    assert.equal("Galaxy-Box/debugmode.txt" in files, there);
+    if (there) assert.match(String(files["Galaxy-Box/debugmode.txt"]), DEBUG);
+  }
+});
+
 onSite("only the new version", null, async (page, site) => {
   await page.getByText("only want the new version").click();
   const waiting = page.waitForEvent("download");

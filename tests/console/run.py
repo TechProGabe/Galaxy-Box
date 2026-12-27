@@ -52,6 +52,7 @@ It needs a program that starts the game: GXB_DEVELOPER=1 python3 tools/build.py.
 "Pictures without a console". CXX picks the compiler. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import argparse
+import functools
 import array
 import hashlib
 import math
@@ -94,9 +95,9 @@ WAY = play.stage_line("AstroDome:1") + "stage+1 roam 1\n"
 # Files that may be loaded while a scene runs, and why the picture may wait for them. Everything else has to be asked for before, or it
 # is a hitch: in the lists of NameObjFactory.cpp, or in kExtra of src/sdk/dvd/scene_files.cpp
 LATE = {}
-# Begins with a camera that flies around, and then Mario flies in, 9 s together. SKIP holds Start in both of them
+# Begins with a camera that flies around, and then Mario flies in, 9 s together. HELD holds Start in both of them
 WATCH = play.stage_line("EggStarGalaxy:4") + "stage+13 state\n"
-SKIP = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
+HELD = WATCH.replace("stage+13", "stage+1 press START\nstage+2.2 release START\nstage+3.1 press START\nstage+4.4 release START\nstage+13")
 # The right stick as the camera (I05), chosen in the options, before any star bit is in reach. Then into Mario's eyes, where the left stick doesn't walk, out again, and
 # round to a pull star that was behind the camera. There the stick is the pointer, and A holds on
 def right_stick_is(*rows):
@@ -615,8 +616,7 @@ def languages(s):
         if not any(line.startswith("[options] drawn") for line in opened.log):
             s.fail(f"{name}: the options aren't drawn by the game")
         screen = images[max(n for n in images if isinstance(n, int))]
-        if s.suite.developer:  # the players' build has no row "Debug mode" yet: U11
-            s.compare(f"options-{name}", screen)
+        s.compare(f"options-{name}", screen)
         s.save(f"options-{name}", screen)
         plain, more, again = s.run(1, option, until="logo+1.4", script="logo+0.2 tap BACK\nlogo+0.5 tap L\n")
         screens = [more[number] for number, _ in plain.stills]
@@ -993,6 +993,21 @@ def visits(s):
     s.say(f"{VISITS} visits from the list of stages, one with the end of the lives, in {took:.1f} s")
 
 
+@step("debug")
+def debug_mode(s):
+    """debugmode.txt beside the program, from the prep page: the list of stages opens in every build, and starts one. Without the file X and Y do nothing."""
+    script = "title+0.5 press X Y\ntitle+1 release X Y\n"
+    plain, _, took = s.run(0, "hand=1", until="title+4", script=script, pack="stage")
+    if "title-end" in plain.points or any(line.startswith("[stages]") for line in plain.log):
+        s.fail("without Debug mode the title answers to X and Y")
+    result, images, more = s.run(2, "hand=1", "debug=file", until="visit1+1", script=script + "title+2 tap A\n", pack="stage")
+    if not any("debugmode.txt is there" in line for line in result.log) or "list1" not in result.points:
+        s.fail(f"with debugmode.txt there is no list of stages: {result.points}")
+    shown = [n for n, at, *_ in result.pictures if n in images and result.points["title"] < at < result.points["list1"]]
+    s.save("debug", images[shown[-1]])
+    s.say(f"debugmode.txt turns Debug mode on, the list opens and starts a stage, and without the file there is none, in {took + more:.1f} s")
+
+
 @step("music", developer=True)
 def list_with_a_controller(s):
     """The list of stages without a script, and what is heard while it is open."""
@@ -1019,102 +1034,88 @@ def actors(details):
 
 @step("skip", developer=True)
 def skip(s):
-    """The camera and the flight that a galaxy begins with, watched and skipped with Start: afterwards everything is the same."""
+    """A galaxy's first camera and flight aren't skipped: with Start held in both, everything is as without, and there is no hint."""
     watched, _, took = s.run(0, "heaps=1", until="stage+13.2", script=WATCH)
-    skipped, images, more = s.run(6, "heaps=1", until="stage+13.2", script=SKIP)
-    times = [sum(line.startswith("[skip] ") for line in run.log) for run in (watched, skipped)]
-    if times != [0, 2]:
-        s.fail(f"{times[0]} skips without the button and {times[1]} with it, not 0 and 2")
-    start = skipped.points["stage"]
-    # "Hold Start to skip", at the bottom right. While Start is held its words turn gold from the left. They
-    # come with that press here, and are too faint in the first fifth of a second. A picture is looked at every fifth of a second: three or four
-    fills = []
-    for number, at, *_ in skipped.pictures:
-        if number in images and start + 1.25 < at < start + 1.95:
-            rows = [images[number][2][y * 640 * 3:(y + 1) * 640 * 3] for y in range(390, 425)]
-            last = number
-            gold = [x for line in rows for x in range(220, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
-            fills.append(max(gold, default=0))
-    if len(fills) < 3 or 0 in fills or fills != sorted(set(fills)):
-        s.fail(f"the hint isn't there or doesn't fill: gold up to {fills}")
-    else:
-        s.save("skip", images[last])
-    a, b = actors(watched.details), actors(skipped.details)
-    if [one[:2] for one in a] != [one[:2] for one in b]:
-        s.fail(f"after skipping, other actors are there, or they are otherwise: {set(x[:2] for x in a) ^ set(x[:2] for x in b)}")
-    # Skipped, the flight lets go of Mario where it would have ended, standing. Watched, he comes out of it with a small jump
-    far = {name: max(abs(p - q) for p, q in zip(at, to)) for (name, _, at), (_, _, to) in zip(a, b)}
-    if not a or max(far.values()) > 100:
-        s.fail(f"after skipping, something is elsewhere: {far}")
-    used = [{name: (numbers["used"], numbers["blocks"]) for scene, name, numbers in run.heaps if scene == "now"} for run in (watched, skipped)]
-    if used[0] != used[1] or not used[0]:
-        s.fail(f"after skipping, other memory is in use: {used}")
-    s.say(f"a galaxy's first camera and flight, watched and skipped: {len(a)} actors and {len(used[0])} heaps are the same, in {took + more:.1f} s")
+    held, images, more = s.run(6, "heaps=1", until="stage+13.2", script=HELD)
+    told = [line for run in (watched, held) for line in run.log if line.startswith("[skip] ")]
+    if told:
+        s.fail(f"something was skipped: {told}")
+    if hints := [n for n, image in images.items() if glyph_at(image)]:
+        s.fail(f"the hint is in pictures {hints}")
+    a, b = actors(watched.details), actors(held.details)
+    if not a or a != b:
+        s.fail(f"with Start held, other actors are there, or elsewhere: {set(a) ^ set(b)}")
+    s.say(f"a galaxy's first camera and flight, watched and with Start held: {len(a)} actors are the same, and there is no hint, in {took + more:.1f} s")
 
 
 # Scenes that the game plays itself: the stage, how long to look at it, what the script does besides, and what the button does in each scene. The
 # stages are in tests/fixtures/gen/lists/scenes.txt, the prologue in planet.txt and the way back with a star in observatory.txt
 SCENES = {
-    # A scene with a table; one that an actor starts; "that was all of them"; a star that comes out
-    "scenes with bars, and a star's appearance": ("HoneyBeeKingdomGalaxy:1", 14, "", ["fast, with a table", "fast", "fast", "fast"]),
-    # A scene with a table that waits until somebody has said three pages
-    "a scene with a talk in it": ("HoneyBeeKingdomGalaxy:2", 10, "", ["fast, with a table"]),
-    # The book, with two pages, and the letter are one scene, and Mario's arrival is the next
-    "the prologue": ("PeachCastleGardenGalaxy:1", 28, "", ["fast", "fast"]),
+    # A long scene with a table; one that an actor starts; "that was all of them"; a star that comes out. Only the first is skipped
+    "scenes": ("a long scene, and short ones after it", "HoneyBeeKingdomGalaxy:1", 24, "", ["fast, with a table", "not skipped", "not skipped", "not skipped"]),
+    # A long scene with a table that waits until somebody has said three pages
+    "scenes-talk": ("a scene with a talk in it", "HoneyBeeKingdomGalaxy:2", 20, "", ["fast, with a table"]),
+    # The book, with two pages, and the letter are one scene, and Mario's arrival is the next, a short one
+    "scenes-prologue": ("the prologue", "PeachCastleGardenGalaxy:1", 28, "", ["fast", "not skipped"]),
     # The flight to the observatory, and the window with the numbers, which holds the scene's time until A. Then the game saves,
     # and the button does nothing
-    "the way back with a star": ("HeavensDoorGalaxy:2", 24, "stage+2 star\n", ["fast, with a table", "not skipped"]),
+    "scenes-return": ("the way back with a star", "HeavensDoorGalaxy:2", 28, "stage+2 star\n", ["fast, with a table", "not skipped"]),
 }
 
 
-@step("scenes", developer=True)
-def skipped_scenes(s):
-    """Scenes that the game plays itself, skipped: they run fast to their end, and each step is the same as at their usual speed."""
-    for name, (stage, seconds, script, ways) in SCENES.items():
-        images, started = {}, time.monotonic()
-        usual, fast = scenes.both(s.suite.exe, s.suite.options.build, s.suite.pack("stage"), stage, seconds,
-                                  script + scenes.held(range(1, len(ways) + 1)),
-                                  lambda number, *image: images.__setitem__(number, image), 1)
-        if usual.failed or fast.failed:
-            raise RuntimeError(f"{name}: the game stopped: " + "\n".join((usual.failed or fast.failed).splitlines()[:30]))
-        wrong, steps = scenes.differences(usual, fast)
-        s.problems += [f"{name}: skipped, it is otherwise than at the usual speed: {line}" for line in wrong]
-        found = scenes.scenes_of(fast)
-        if [one.how for one in found] != ways or any(one.end.startswith("is over, after ") == (one.how == "not skipped") for one in found) or steps < seconds * 59:
-            s.fail(f"{name}: {steps} steps, and these scenes: {[(one.how, one.end) for one in found]}")
-        # Nothing of a scene is seen while it runs fast: black, and the words in their gold
-        black = [n for n, (_, _, data) in images.items() if n > 300 and not any(data[:640 * 3 * 370]) and max(data[640 * 3 * 370:]) > 200]
-        if not black:
-            s.fail(f"{name}: no black picture with the hint")
-        else:
-            s.save("scenes", images[black[0]])
-        s.say(f"{name}, skipped: {', '.join(one.end.removeprefix('is over, after ') or one.how for one in found)}; all {steps} steps are the same as at the usual speed; "
-              f"{len(black)} black pictures; {time.monotonic() - started:.1f} s")
+def skipped_scenes(s, name, stage, seconds, script, ways):
+    """Long scenes that the game plays itself, skipped: they run fast to their end, and each step is the same as at their usual speed."""
+    images, started = {}, time.monotonic()
+    usual, fast = scenes.both(s.suite.exe, s.suite.options.build, s.suite.pack("stage"), stage, seconds,
+                              script + scenes.held(range(1, len(ways) + 1)),
+                              lambda number, *image: images.__setitem__(number, image), 2)
+    if usual.failed or fast.failed:
+        raise RuntimeError(f"{name}: the game stopped: " + "\n".join((usual.failed or fast.failed).splitlines()[:30]))
+    wrong, steps = scenes.differences(usual, fast)
+    s.problems += [f"{name}: skipped, it is otherwise than at the usual speed: {line}" for line in wrong]
+    found = scenes.scenes_of(fast)
+    if [one.how for one in found] != ways or any(one.end.startswith("is over, after ") == (one.how == "not skipped") for one in found) or steps < seconds * 59:
+        s.fail(f"{name}: {steps} steps, and these scenes: {[(one.how, one.end) for one in found]}")
+    # "Hold Start to skip", at the bottom right, comes with that press. While Start is held its words turn gold from the left. They are too
+    # faint in the first fifth of a second
+    start = fast.points["demo1"] + scenes.HOLD
+    fills = []
+    for number, at, *_ in fast.pictures:
+        if number in images and start + 0.25 < at < start + 0.95:
+            rows = [images[number][2][y * 640 * 3:(y + 1) * 640 * 3] for y in range(390, 425)]
+            gold = [x for line in rows for x in range(220, 600) if line[x * 3] > 230 and 190 < line[x * 3 + 1] < 225 and line[x * 3 + 2] < 90]
+            fills.append(max(gold, default=0))
+    if len(fills) < 3 or not fills[-1] or fills[0] >= fills[-1] or fills != sorted(fills):
+        s.fail(f"{name}: the hint isn't there or doesn't fill: gold up to {fills}")
+    # Nothing of a scene is seen while it runs fast: black, and the words in their gold
+    black = [n for n, (_, _, data) in images.items() if n > 300 and not any(data[:640 * 3 * 370]) and max(data[640 * 3 * 370:]) > 200]
+    if not black:
+        s.fail(f"{name}: no black picture with the hint")
+    else:
+        s.save("scenes-" + stage.replace(":", "-"), images[black[0]])
+    # And in the short ones there is no hint, though Start is held
+    for number, one in enumerate(found, 1):
+        held = fast.points[f"demo{number}"] + scenes.HOLD if f"demo{number}" in fast.points else 0
+        if one.how == "not skipped" and any(n in images and held + 0.25 < at < held + 0.95 and glyph_at(images[n]) for n, at, *_ in fast.pictures):
+            s.fail(f"{name}: the hint is in scene {number}, which isn't skipped")
+    s.say(f"{name}, skipped: {', '.join(one.end.removeprefix('is over, after ') or one.how for one in found)}; all {steps} steps are the same as at the usual speed; "
+          f"{len(black)} black pictures; {time.monotonic() - started:.1f} s")
+
+
+for key, scene in SCENES.items():
+    step(key, developer=True)(functools.partial(skipped_scenes, name=scene[0], stage=scene[1], seconds=scene[2], script=scene[3], ways=scene[4]))
 
 
 @step("talks", developer=True)
 def talks(s):
-    """Somebody talks to Mario: Start turns the pages. A question is left to the player."""
-    says, answers = "stage+2 press A\nstage+2.3 release A\n", "stage+10 tap RIGHT\nstage+11 press A\nstage+11.3 release A\n"
-    script = play.stage_line("HoneyBeeKingdomGalaxy:3") + says + says.replace("+2", "+6") + answers + scenes.held((1, 2)) + "stage+13 press START\nstage+14.2 release START\n"
-    result, images, took = s.run(6, until="stage+16", script=script, pack="stage")
-    words = [line.removeprefix("[skip] ").partition(",")[0] for line in result.log if line.startswith("[skip] ")]
-    if words != ["Start was held", "the scene is over", "Start was held", "the scene waits for the player", "Start was held", "the scene is over"]:
-        s.fail(f"a talk, one with a question, and what comes after the answer: {words}")
-    if any(line.startswith("[demo] ") and not line.endswith(": a talk") for line in result.log):
-        s.fail("a talk is taken for another scene")
-    if "demo-end2" not in result.points or not 11 < result.points["demo-end2"] - result.points["stage"] < 16:
-        s.fail(f"the question isn't open until the player answers: {result.points}")
-    # Who turns a page with A isn't told of the button
-    plain, seen, more = s.run(3, until="stage+7", pack="stage", script=play.stage_line("HoneyBeeKingdomGalaxy:3") + "".join(
-        f"stage+{at} press A\nstage+{at + 0.4:.1f} release A\n" for at in (2, 3, 4, 5)))
-    start = plain.points["stage"]
-    told = [n for n, at, *_ in plain.pictures if n in seen and at > start + 2.1 and glyph_at(seen[n])]
-    if told or "demo-end1" not in plain.points:
-        s.fail(f"a talk read with A has the hint in pictures {told}, or doesn't end")
-    if not any(glyph_at(image) for image in images.values()):
-        s.fail("the hint isn't found with Start held either")
-    s.say(f"a talk ends on the button, a question stays open until it is answered, and A alone brings no hint, in {took + more:.1f} s")
+    """Somebody talks to Mario: the button does nothing there, and nothing tells of it."""
+    script = play.stage_line("HoneyBeeKingdomGalaxy:3") + "stage+2 press A\nstage+2.3 release A\n" + scenes.held((1,))
+    result, images, took = s.run(3, until="stage+7", script=script, pack="stage")
+    if [line for line in result.log if line.startswith("[skip] ")] or "demo1" not in result.points or "demo-end1" in result.points:
+        s.fail(f"a talk ends on the button, or never began: {result.points}")
+    if told := [n for n, image in images.items() if glyph_at(image)]:
+        s.fail(f"a talk has the hint in pictures {told}")
+    s.say(f"a talk stays open with Start held, and has no hint, in {took:.1f} s")
 
 
 def glyph_at(image):

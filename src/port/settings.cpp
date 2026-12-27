@@ -26,6 +26,7 @@
 #endif
 
 #define GXB_SETTINGS_INI "E:\\UDATA\\" GXB_TITLE_ID_TEXT "\\settings.ini"
+#define GXB_DEBUG_MODE_FILE "D:\\debugmode.txt"  // the page puts it beside the game (prep/web/src/save/own.js)
 #define GXB_SETTINGS_OLD "E:\\UDATA\\" GXB_TITLE_ID_TEXT "\\settings.bad.ini"
 #define GXB_SETTINGS_SPARE "E:\\TDATA\\" GXB_TITLE_ID_TEXT "\\settings.bak"
 
@@ -72,7 +73,7 @@ const SettingInfo kTable[] = {
     {GXB_RANGE("remote_sounds", 0, 100, 10, 100, "%"), kSound, false, true, "Remote sounds", "The Remote's speaker, on the TV."},
     // First on its page, the last one: Back, then L leads to it, whatever the words around it say
     {GXB_CHOICE4("language", 0, "xbox", "english", "french", "spanish"), kSystem, true, true, "Language", "Xbox setting: the dashboard's language."},
-    {GXB_SWITCH("debug_mode", 0), kSystem, false, GXB_DEVELOPER != 0, "Debug mode", "X and Y together at the title: the list of stages."},
+    {GXB_SWITCH("debug_mode", 0), kSystem, false, true, "Debug mode", "X and Y together at the title: the list of stages."},
     {GXB_SWITCH("log_file", 1), kSystem, false, false, "Log file", "Writes boot.log."},
 };
 static_assert(sizeof kTable / sizeof kTable[0] == GXB_SETTINGS, "one line for each GxbSetting");
@@ -406,6 +407,11 @@ void gxb_settings_load(void) {
     } else if (!spared || head.marked || head.bytes != text_bytes || memcmp(next, text, text_bytes)) {
         memcpy(next, text, text_bytes);  // a person changed it: the spare copy follows
         write_spare(text_bytes, false);
+    }
+    char some[4];
+    if (settings_io::read(GXB_DEBUG_MODE_FILE, some, sizeof some, size) == Io::kOk) {
+        gxb_log("[settings] debugmode.txt is there: Debug mode is on");
+        values[GXB_SET_DEBUG_MODE] = stored[GXB_SET_DEBUG_MODE] = 1;
     }
     gxb_log("[settings] loaded, %d problems", problems);
 }

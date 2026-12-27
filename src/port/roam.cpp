@@ -413,7 +413,7 @@ bool leaves(const TVec3f& mario) {
 void play() {
     self.pad = GxbScriptPad{};
     static bool ran;
-    const bool runs = gxb_autopad_runs();
+    const bool runs = gxb_stages_run();
     if (gxbRemoteInMenu() && (!runs || !MR::isStageFileSelect())) {
         ran = runs;
         return choose_in_menu();
@@ -429,7 +429,7 @@ void play() {
     ran = true;
     const bool files = MR::isStageFileSelect();
     if (files || (self.home && strcmp(scene.mStage, self.stage))) {  // after a star, the last life, or the pause menu
-        if (++now.away > (files ? 8 : 2) * kSecond && gxb_stage_list_can_leave() && gxb_autopad_stage(self.stage, self.scenario) == 1) {
+        if (++now.away > (files ? 8 : 2) * kSecond && gxb_stage_list_can_leave() && gxb_stages_start(self.stage, self.scenario) == 1) {
             ++sum.returns, now.away = 0;
             gxb_log("[roam] step %d: back from %s", self.steps, scene.mStage);
         } else if (!files) {
@@ -545,9 +545,9 @@ void gxb_roam_step() {
     if (!self.on) return;
     self.reads = 0;
     ++self.steps;
-    if (self.leaks && gxb_autopad_runs()) SingletonHolder<HeapMemoryWatcher>::get()->mSceneHeapNapa->alloc(64, 4);
+    if (self.leaks && gxb_stages_run()) SingletonHolder<HeapMemoryWatcher>::get()->mSceneHeapNapa->alloc(64, 4);
     play();
-    if (self.steps % kReport == 0 && gxb_autopad_runs() && MR::isExistSceneObj(SceneObj_MarioHolder)) report();
+    if (self.steps % kReport == 0 && gxb_stages_run() && MR::isExistSceneObj(SceneObj_MarioHolder)) report();
 }
 
 int gxb_roam_pad(GxbScriptPad* pad) {

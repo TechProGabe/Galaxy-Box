@@ -80,6 +80,17 @@ static void basics() {
             CHECK(values() == want && !gxb_settings_problems());
         }
     }
+    // Beside the game lies debugmode.txt, from the page: Debug mode is on at every start, whatever settings.ini says, and nothing is written
+    gxb_settings_defaults();
+    gxb_settings_save();
+    io::debug_file = "Debug mode is on.";
+    d.written.clear();
+    load();
+    CHECK(gxb_setting(GXB_SET_DEBUG_MODE) == 1 && !gxb_settings_dirty() && !gxb_settings_problems() && d.written.empty());
+    CHECK(has(file(INI), "debug_mode = off"));
+    io::debug_file = nullptr;
+    load();
+    CHECK(values() == defaults());
     gxb_setting_set(GXB_SET_RUMBLE, 1000);
     CHECK(gxb_setting(GXB_SET_RUMBLE) == 100);
     gxb_settings_defaults();

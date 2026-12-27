@@ -4,11 +4,11 @@
 //
 // None is cut. Its flags, switches, places and music hang on steps in its middle and on the ends of its animations, so it runs to its end, only
 // fast: the same steps, many of them for each picture, behind black and in silence. What a step does doesn't depend on that, so everything is as if
-// it had been watched. Where it waits for A (a talk, a letter, the window with the stars) we press A, as a player who doesn't read would. A
+// it had been watched. Where it waits for A (somebody talks, a letter, the window with the stars) we press A, as a player who doesn't read would. A
 // question is never answered: the scene is seen again as long as the game asks something.
 //
-// Which demos: those with the game's black bars, which it puts around what is only watched, and two without. docs/controls-and-ui.md has the list,
-// and the reasons of the others.
+// Which demos: only the long ones, by the time in their tables, and the prologue. In a galaxy the hint would be on the screen all the time: its
+// scenes are many and short. docs/controls-and-ui.md has the list.
 #ifndef GXB_HOST
 #define private public  // the game has no way to ask whether a demo waits
 #define protected public
@@ -58,23 +58,16 @@ bool gxbRemoteInMenu();               // src/sdk/wpad/game.cpp
 namespace {
 
 // The game's names for its demos are Japanese, in Shift-JIS.
-constexpr char kTalk[] = "\x89\xef\x98\x62";                                                 // a talk with somebody who stands there
 constexpr char kPictureBook[] = "\x83\x76\x83\x8d\x83\x8d\x81\x5b\x83\x4f\x83\x66\x83\x82";  // the prologue's, and the letter after it
-constexpr char kStarAppears[] = "\x83\x70\x83\x8f\x81\x5b\x83\x58\x83\x5e\x81\x5b\x8f\x6f\x8c\xbb";
-// With bars, and not only watched
-const char* const kNever[] = {
-    "\x83\x8c\x81\x5b\x83\x58\x8f\x80\x94\xf5",          // the ghost race counts down
-    "\x83\x8c\x81\x5b\x83\x58\x8f\x49\x97\xb9",          // and is over: the star, or a life lost
-    "\x83\x8d\x83\x5b\x83\x62\x83\x5e\x98\x4e\x93\xc7",  // Rosalina's book, which the player opened to read
-    "StaffRoll",
-};
+constexpr char kReading[] = "\x83\x8d\x83\x5b\x83\x62\x83\x5e\x98\x4e\x93\xc7";          // Rosalina's book, which the player opened to read
 
+constexpr int kLong = 60 * 12;                          // steps, without what is waited for
 constexpr int kMostSteps = 60 * 60 * 5;                 // the longest scene is far shorter. Something waits for what doesn't come
 constexpr unsigned long long kMostTime = 40000000000ull;  // ns
 constexpr float kLouder = 1.0f / 20;                    // a step, afterwards
 
 struct {
-    int how;  // GXB_SKIP_
+    bool on;
     const char* name;
     const NameObj* starter;
     int steps;
@@ -92,15 +85,17 @@ bool plays() {
            MR::isEqualSceneName("Game") && MR::isExistSceneObj(SceneObj_DemoDirector);
 }
 
-int kind(const DemoDirector& demo) {
-    if (!demo.mIsActive || !demo._30) return GXB_SKIP_NOT;
-    if (is(demo._30, kTalk)) return GXB_SKIP_TALK;
-    if (is(demo._30, kPictureBook) || is(demo._30, kStarAppears)) return GXB_SKIP_FAST;
-    if (!demo._38) return GXB_SKIP_NOT;
-    for (const char* name : kNever) {
-        if (is(demo._30, name)) return GXB_SKIP_NOT;
-    }
-    return GXB_SKIP_FAST;
+int length(const DemoTimeKeeper& time) {
+    int steps = 0;
+    for (int i = 0; i < time.mNumPartInfos; ++i) steps += time.mMainPartInfos[i].mTotalStep;
+    return steps;
+}
+
+bool can_be_skipped(const DemoDirector& demo) {
+    if (!demo.mIsActive || !demo._30) return false;
+    if (is(demo._30, kPictureBook)) return true;
+    // _38: with the game's black bars, which it puts around what is only watched
+    return demo._38 && demo.mExecutor && demo.mExecutor->mTimeKeeper && length(*demo.mExecutor->mTimeKeeper) >= kLong && !is(demo._30, kReading);
 }
 
 TalkDirector* talks() { return MR::isExistSceneObj(SceneObj_TalkDirector) ? MR::getSceneObj<TalkDirector>(SceneObj_TalkDirector) : nullptr; }
@@ -120,9 +115,9 @@ bool waits_for_a(const DemoDirector& demo) {
     return is(demo._30, kPictureBook);
 }
 
-void begin(const DemoDirector& demo, int how) {
-    run = {how, demo._30, demo._2C, 0, gxb_time_ns()};
-    gxb_skip_run(gxb_scenes_slow ? GXB_SKIP_TALK : how);
+void begin(const DemoDirector& demo) {
+    run = {true, demo._30, demo._2C, 0, gxb_time_ns()};
+    gxb_skip_run(gxb_scenes_slow ? GXB_SKIP_SLOW : GXB_SKIP_FAST);
     if (!gxb_skip_fast()) return;
     gxb_frame_fast(1);
     loud = 0.0f;
@@ -137,7 +132,7 @@ void begin(const DemoDirector& demo, int how) {
 
 void end(const char* why) {
     gxb_log("[skip] %s, after %d steps in %u ms", why, run.steps, static_cast<unsigned>((gxb_time_ns() - run.since) / 1000000));
-    run.how = GXB_SKIP_NOT;
+    run.on = false;
     gxb_skip_run(GXB_SKIP_NOT);
     gxb_frame_fast(0);
 }
@@ -159,8 +154,7 @@ void watch(const DemoDirector* demo) {
     for (int i = 0; name[i] && i < 48; ++i) {
         for (int j = 0; j < 2; ++j) hex[2 * i + j] = "0123456789abcdef"[static_cast<unsigned char>(name[i]) >> (j ? 0 : 4) & 15];
     }
-    static const char* const how[] = {"not skipped", "a talk", "fast"};
-    gxb_log("[demo] %s: %s%s", hex, how[kind(*demo)], demo->mExecutor ? ", with a table" : "");
+    gxb_log("[demo] %s: %s%s", hex, can_be_skipped(*demo) ? "fast" : "not skipped", demo->mExecutor ? ", with a table" : "");
     gxb_autopad_again("demo");
 }
 #endif
@@ -174,21 +168,21 @@ extern "C" void gxb_scenes_step() {
 #if GXB_DEVELOPER
     watch(demo);
 #endif
-    if (run.how == GXB_SKIP_NOT && loud < 1.0f) {
+    if (!run.on && loud < 1.0f) {
         loud = loud + kLouder < 1.0f ? loud + kLouder : 1.0f;
         gxbDspQuiet(loud);
     }
-    const int how = demo ? kind(*demo) : GXB_SKIP_NOT;
-    if (run.how) {
+    const bool can = demo && can_be_skipped(*demo);
+    if (run.on) {
         ++run.steps;
         // The next one with the same name, by the same actor, is the same scene going on: one part of it after the other
-        if (how != run.how || demo->_30 != run.name || demo->_2C != run.starter) return end("the scene is over");
+        if (!can || demo->_30 != run.name || demo->_2C != run.starter) return end("the scene is over");
         if (taken()) return end("the scene waits for the player");
         if (run.steps >= kMostSteps || (!gxb_scenes_slow && gxb_time_ns() - run.since >= kMostTime)) return end("the scene doesn't end");
         return gxb_skip_press_a(waits_for_a(*demo));
     }
-    if (how == GXB_SKIP_NOT || taken()) return;
+    if (!can || taken()) return;
     // Where A turns pages, it alone doesn't bring the hint
-    if (how == GXB_SKIP_TALK || waits_for_a(*demo) ? gxb_skip_talk() : gxb_skip()) begin(*demo, how);
+    if (waits_for_a(*demo) ? gxb_skip_talk() : gxb_skip()) begin(*demo);
 }
 #endif

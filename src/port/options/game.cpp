@@ -113,17 +113,15 @@ void between() {
     gxb_shaders_picture();
 #if GXB_DEVELOPER
     gxb_shot_between();  // before anything is drawn over the picture
-    gxb_stage_list_between(&kGame);
 #endif
+    gxb_stage_list_between(&kGame);
     wanted = gxb_options_wanted() || wanted;
     if (!wanted || gxb_save_busy() || gxb_skip_fast()) return;  // during a save, or while a scene is skipped, it opens afterwards
     wanted = false;
     const bool skin = gxb_skin_open();
     gxb_options_hold(skin ? &kSkin : &kGame);
     if (skin) gxb_skin_close();
-#if GXB_DEVELOPER
     gxb_stage_list_held();
-#endif
     if (!skin) gxb_video_borders();
 }
 
@@ -140,8 +138,6 @@ extern "C" void gxb_options_install_game() {
     gxb_shaders_writer([] { SetEvent(work); });
     gxb::remote_hooks.buttons = gxb_options_watch;
     gxb_frame_between(between);
-#if GXB_DEVELOPER
     gxb_stage_list_install();
-#endif
 }
 #endif

@@ -170,7 +170,7 @@ void seed() {
 extern "C" {
 
 void gxb_statehash_step() {
-    const bool now = gxb_autopad_runs();
+    const bool now = gxb_stages_run();
     if (now != running) {
         running = now;
         if (now) {

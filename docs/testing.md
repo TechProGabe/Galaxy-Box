@@ -57,7 +57,7 @@ The same input gives the same pictures to the byte: time is counted in instructi
 don't depend on `--every`, the computer's speed or its number of processors. Pictures that nobody saves are only drawn if they copy the screen.
 
 **Places in the game**, for `--until` and scripts: `logo`, `title`, `title-end`, `file-select`; after a script's `stage` line also `stage` and the
-stage's own name. `--until` knows `file-select-loads` too. More go into `src/port/autopad_game.cpp`, for normal builds also into `kPoints` in
+stage's own name. `--until` knows `file-select-loads` too. More go into `src/port/stages_game.cpp`, for normal builds also into `kPoints` in
 `tests/console/play.cpp`.
 
 ### Pad scripts
@@ -111,7 +111,8 @@ too, with one line. `[bind] the most steps so far` shows how far real movements 
 #### The list of stages
 
 For trying levels on a real console. **X and Y together at the title** open it, once **Debug mode** is on: Back, then L, the second row. In `settings.ini` it is
-`debug_mode = on`. It is off by default, and then nothing at the title says that there is a list. With it on, small letters there do. A script needs no setting. It has every
+`debug_mode = on`. A file `debugmode.txt` beside `default.xbe` turns it on at every start; the prep page adds it when "Debug mode" is ticked, under "Extras" at
+its bottom. It is off by default, and then nothing at the title says that there is a list. The list is in every build. With it on, small letters there do. A script needs no setting. It has every
 stage of the disc's own table, by name, with the disc's title and star names for the one under the cursor.
 
 | Button | does |
@@ -139,7 +140,7 @@ stage of the disc's own table, by name, with the disc's title and star names for
 `src/port/stage_list.h` has the overview of its files. The patch in `GameSequenceProgress.cpp`, through which every change of scene goes, sends the game back to
 the list.
 
-`src/port/autopad.cpp` is the script, and `src/port/autopad_game.cpp` asks the game for it. `tools/checks/run.py developer` fails if any of it, of the list or of
+`src/port/autopad.cpp` is the script, and `src/port/stages_game.cpp` asks the game for it and for the list. `tools/checks/run.py developer` fails if the script or
 `src/port/statehash.cpp`, is in a build; it is part of `binary`, so don't expect a developer build to pass that.
 
 ### The test
@@ -163,7 +164,8 @@ When several people test on one computer, its steps can be shared out that way. 
   (`movie.py`, `movie.cpp`);
 - in a developer build: with the right stick as the camera, chosen in the options, it doesn't get into first person and out, or doesn't turn to a pull
   star behind the camera that the pointer then takes hold of, or star bits near Mario don't come, or far ones do; or any of that happens with "pointer";
-- in a developer build: a galaxy's first camera and flight, skipped with Start, leave other actors, places or memory than watched;
+- in a developer build: Start, held in a galaxy's first camera and flight or in a talk, changes anything or shows the hint; or a long scene that was skipped
+  leaves another state than watched, or a short one shows the hint;
 - in a developer build: ten rounds between the made-up observatory and the stage leave more or less memory in use from one to the next, or other files
   loaded, or a file is loaded while a scene runs (`[late]` in the log);
 - in a developer build: Mario doesn't get into the made-up pack's stage, doesn't look like `stage.txt` as he jumps, or two runs differ; the state hash

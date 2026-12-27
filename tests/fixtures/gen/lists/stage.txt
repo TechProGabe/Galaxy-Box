@@ -274,7 +274,7 @@ archives ObjectData DemoSheet
   # The way back to the observatory with a star (lists/observatory.txt): the flight, then the window with the numbers, which holds the time
   table DemoStarReturnTime.bcsv PartName:s TotalStep:i SuspendFlag:i
     | sjis:88da93ae 240 0
-    | sjis:8345834683438367 240 0
+    | sjis:8345834683438367 420 0
     | After 60 0
   table DemoStarReturnPlayer.bcsv PartName:s PosName:s BckName:s
   table DemoStarReturnCamera.bcsv PartName:s CameraTargetName:s CameraTargetCastID:i AnimCameraName:s AnimCameraStartFrame:i AnimCameraEndFrame:i IsContinuous:i
@@ -282,11 +282,12 @@ archives ObjectData DemoSheet
   table DemoStarReturnAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
     | sjis:88da93ae StarReturnDemoStarter -1 0 - -
   table DemoStarReturnWipe.bcsv PartName:s WipeName:s WipeType:i WipeFrame:i
+  # 12 s: only a long scene can be skipped
   # Those in lists/scenes.txt: SkipScene puts coins out in its middle and holds Mario; in SkipTalk somebody talks, and it goes on after that
   table DemoSkipSceneTime.bcsv PartName:s TotalStep:i SuspendFlag:i
     | Before 60 0
     | sjis:8352834383938f6f8cbb 60 0
-    | After 60 0
+    | After 600 0
   table DemoSkipScenePlayer.bcsv PartName:s PosName:s BckName:s
     | Before - Wait
   table DemoSkipSceneAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s
@@ -294,7 +295,7 @@ archives ObjectData DemoSheet
   table DemoSkipTalkTime.bcsv PartName:s TotalStep:i SuspendFlag:i
     | sjis:90d482a28358835e815b5b8a4a8e6e5d 60 0
     | Talk 10 0
-    | After 60 0
+    | After 650 0
   table DemoSkipTalkPlayer.bcsv PartName:s PosName:s BckName:s
     | sjis:90d482a28358835e815b5b8a4a8e6e5d - Wait
   table DemoSkipTalkAction.bcsv PartName:s CastName:s CastID:i ActionType:i PosName:s AnimName:s

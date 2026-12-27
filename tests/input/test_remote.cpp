@@ -654,7 +654,7 @@ static void scenes() {
     play(0, true, 200);
     play(GXB_PAD_START, true, 60); CHECK(asked == 1 && !others);
     // On its way: whatever the player does, the game sees only our A, and that only where it waits for one
-    const int ways[] = {GXB_SKIP_TALK, GXB_SKIP_FAST};
+    const int ways[] = {GXB_SKIP_SLOW, GXB_SKIP_FAST};
     for (const int how : ways) {
         gxb_skip_run(how);
         CHECK(gxb_skip_fast() == (how == GXB_SKIP_FAST));

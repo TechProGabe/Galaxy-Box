@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The list of stages: what it has to know of the game, and to ask of it. Built with the game's headers. Only in developer builds.
+// The list of stages: what it has to know of the game, and to ask of it. Built with the game's headers.
 #include "port/stage_list.h"
 
-#if GXB_DEVELOPER
 #include "Game/System/GalaxyStatusAccessor.hpp"
 #include "Game/System/GameDataFunction.hpp"
 #include "Game/System/GameDataHolder.hpp"
@@ -53,13 +52,13 @@ void gxb_stage_list_names(const char* stage, int scenario, char* galaxy, char* n
 }
 
 int gxb_stage_list_can_leave() {
-    return gxb_autopad_runs() && !gxb_save_busy() && !GameSequenceFunction::isActiveSaveDataHandleSequence();
+    return gxb_stages_run() && !gxb_save_busy() && !GameSequenceFunction::isActiveSaveDataHandleSequence();
 }
 
 int gxb_stage_list_start(const char* stage, int scenario) {
     // A star of the visit before would be celebrated in the observatory
     GameSequenceFunction::resetStageResultSequenceParam();
-    return gxb_autopad_stage(stage, scenario);
+    return gxb_stages_start(stage, scenario);
 }
 
 // The save's name says whose it is
@@ -74,4 +73,3 @@ void gxb_stage_list_title() {
 }
 
 }  // extern "C"
-#endif

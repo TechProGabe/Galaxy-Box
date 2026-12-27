@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Scripted input (H03): what it has to know of the game, and the stage select. Built with the game's headers.
+// Where the game is, and the stage select (gxb/stages.h): for the list of stages (H08), and for scripts (H03), which are only in developer
+// builds. Built with the game's headers.
 //
 // A stage starts as the game's own stage select did it: requestChangeStageInGameWithSyncGameData() gives the player the stars that
 // open the stage, in the user file in memory, and asks for the scene change. That needs a scene to change from, so it is done in the
 // file select or in another stage, never in the logo.
 #include "gxb/autopad.h"
 #include "gxb/log.h"
+#include "gxb/stages.h"
 #include "port/stage_list.h"
 
-#if GXB_DEVELOPER
 #define private public  // the game has no way to ask how far its title is
 #include "Game/Map/FileSelector.hpp"
 #include "Game/NameObj/NameObjHolder.hpp"
@@ -71,32 +72,42 @@ FileSelector* find_select() {
     return nullptr;
 }
 
+#if GXB_DEVELOPER
+void place(const char* name) { gxb_autopad_place(name); }
+void begins(const char* stage, int scenario) { gxb_autopad_begins(stage, scenario); }
+#else
+void place(const char*) {}
+void begins(const char*, int) {}
+#endif
+
 }  // namespace
 
 extern "C" {
 
-int gxb_autopad_runs() { return runs(); }
+int gxb_stages_run() { return runs(); }
 
+#if GXB_DEVELOPER
 void gxb_late_file(const char* path) {
     if (!runs() || !MR::isEqualSceneName("Game")) return;  // the logo scene is there to load
     const SceneControlInfo& now = controller()->mCurrSceneControlInfo;
     gxb_log("[late] %s %s", now.mStage, path);
 }
+#endif
 
-void gxb_autopad_step() {
+void gxb_stages_step() {
     if (!runs()) {
         select = nullptr;
         running = false;
         return gxb_stage_list_step(0);
     }
-    if (MR::isEqualSceneName("Logo")) return gxb_autopad_place("logo");
+    if (MR::isEqualSceneName("Logo")) return place("logo");
     if (!MR::isEqualSceneName("Game")) return;
     if (wanted[0] && MR::isEqualStageName(wanted)) {
-        gxb_autopad_place("stage");
-        gxb_autopad_place(wanted);
+        place("stage");
+        place(wanted);
         wanted[0] = 0;
     }
-    if (!running) gxb_autopad_begins(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
+    if (!running) begins(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
     if (!running) gxb_stage_list_scene(controller()->mCurrSceneControlInfo.mStage, controller()->mCurrSceneControlInfo.mScenarioNo);
     running = true;
     if (!MR::isStageFileSelect()) return gxb_stage_list_step(0);
@@ -104,12 +115,13 @@ void gxb_autopad_step() {
     if (!select) return;
     // "Press A and B" itself is never put away: the game goes on to the files before the title's last step
     const bool title = select->mTitle && select->mTitle->isActive() && !MR::isDead(select->mTitle->mPressStartLayout);
-    if (title) gxb_autopad_place("title");
+    if (title) place("title");
     gxb_stage_list_step(title ? 1 : 2);
-    if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd))) gxb_autopad_place("title-end");
-    if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvFileSelect))) gxb_autopad_place("file-select");
+    if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvTitleEnd))) place("title-end");
+    if (select->isNerve(GET_NERVE(FileSelector, FileSelectorNrvFileSelect))) place("file-select");
 }
 
+#if GXB_DEVELOPER
 void gxb_autopad_miss() {
     if (runs()) MR::forceKillPlayerByAbyss();
 }
@@ -120,8 +132,9 @@ void gxb_autopad_star() {
     MR::sendStageResultSequenceParam(MR::getCurrentScenarioNo());
     MR::requestChangeStageAfterStageClear();
 }
+#endif
 
-int gxb_autopad_stage(const char* name, int scenario) {
+int gxb_stages_start(const char* name, int scenario) {
     if (!runs() || !MR::isEqualSceneName("Game") || wanted[0]) return 0;
     if (GameSequenceFunction::isActiveSaveDataHandleSequence()) return 0;
     for (ScenarioDataIter iter = MR::makeBeginScenarioDataIter(); !iter.isEnd(); iter.goNext()) {
@@ -137,4 +150,3 @@ int gxb_autopad_stage(const char* name, int scenario) {
 }
 
 }  // extern "C"
-#endif

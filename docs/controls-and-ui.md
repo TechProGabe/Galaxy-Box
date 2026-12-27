@@ -15,7 +15,7 @@
 | White or Left stick click | center the camera | C |
 | D-pad | turn the camera, first person; jump between buttons in menus | D-pad |
 | Start | pause | + |
-| Start, held for a second | skip a movie and some cutscenes ([below](#skipping-u10)) | |
+| Start, held for a second | skip a movie or a long cutscene ([below](#skipping-u10)) | |
 | Back | port options | - |
 | B | cancel in menus, spin in play | B, shake |
 | L + R + Back + Black | quit to the dashboard | HOME |
@@ -436,26 +436,22 @@ held. Where the game can't draw for 15 pictures in a row, as in a movie, a plain
 
 Code: `src/port/skip.cpp`, `include/gxb/skip.h`. A scene asks `gxb_skip()` in every step in which it could end. While it asks, and until Start is
 let go afterwards, the game doesn't see Start: held on, it would open the pause menu. After a skip the next scene needs a new press.
-Tests: `tests/input/run.py` (the button), `tests/console/movie.py` (movies), the steps `skip` (camera and flight), `scenes` and `talks` of
+Tests: `tests/input/run.py` (the button), `tests/console/movie.py` (movies), the steps `scenes` (four), and `skip` and `talks`, where it does nothing, of
 `tests/console/run.py`.
-Compared once by hand on the made-up console: the save written after a stage whose camera and flight were skipped is the save after watching them, but for
-the time of saving.
 
 A movie that is stopped while a read of it is under way keeps its buffer (in the movies' own heap, which nothing else uses) until the next movie opens or the
 scene ends: the disk still writes there. Everything else is given back at once.
 
-### Step 1, built: movies, a galaxy's camera and the flight
+### Movies
 
-| scene | how it ends |
-|---|---|
-| Movies, all seven of `MoviePlayingSequence` | `isSkipped()` there: the player stops, a subtitle goes, the wipe closes at once, then the nerve `EndWait`, which is where the game does all that follows a movie (next stage, wipe, music, sounds, pointer, Mario). Their flags are set when they begin. From the moment the file is opened; not in the short black before it, which waits for the music to fade |
-| The camera that shows a galaxy first (`GameSceneScenarioOpeningCameraState`) | as with the game's own A |
-| The flight into a galaxy (`ScenarioStarter`) | as with the game's own A. Mario then stands where he begins; watched, he comes out of the flight with a small jump |
+All seven of `MoviePlayingSequence`: `isSkipped()` there. The player stops, a subtitle goes, the wipe closes at once, then the nerve `EndWait`, which is
+where the game does all that follows a movie (next stage, wipe, music, sounds, pointer, Mario). Their flags are set when they begin. From the moment the
+file is opened; not in the short black before it, which waits for the music to fade.
 
-The game has skips of its own, and they stay: A for the last two when the stage was visited before, A for the movie FinalBattle when its stage was.
-There is no general "seen before".
+The game has skips of its own, and they stay: A for a galaxy's first camera and the flight into it when the stage was visited before, A for the movie
+FinalBattle when its stage was. There is no general "seen before".
 
-### Steps 2 and 3, built: the scenes that the game plays itself
+### The scenes that the game plays itself
 
 These are the demos of `DemoDirector`: those with a table of parts (`DemoExecutor`, `DemoTimeKeeper`), and those that an actor starts and ends.
 `src/port/scenes_game.cpp` looks at it after every step.
@@ -465,15 +461,16 @@ jump to the end would lose some of them. Everything in a demo counts steps, noth
 60 of them, or 200 ms, for each picture, until the game ends the scene by itself. Meanwhile the picture is black with the golden hint, the sound is off and
 the motor too. The sound comes back within 20 steps.
 
+**Only the long ones.** At first nearly every scene could be skipped, and in a galaxy the hint was on the screen all the time (the owner, after a level on the
+console). Now it is a scene with the game's black bars whose table (`DemoTimeKeeper`) has at least 12 seconds, without what it waits for, and the prologue,
+which has no table:
+
 | scene | how it ends |
 |---|---|
-| The prologue: the book and the letter are one scene, the arrival at the castle the next | fast, A turns the pages |
-| Coming back with a star, a grand star too, and what Rosalina, the butler and the Lumas say then | fast, A closes the windows with the numbers. Each demo in the row is a scene, with a hold of its own |
-| Bosses: how they come in, change and fall | fast |
-| A star that comes out, "that was all of them", things that appear with a camera of their own | fast |
-| People: rabbits, penguins, the hungry Luma, what someone says when a task begins or is done | fast, A turns the pages |
-| Galaxies that open | fast |
-| A talk with somebody who stands there | at its usual speed, seen and heard, and A turns the pages. A alone brings no hint here: it is the button for reading |
+| The prologue: the book and the letter | fast, A turns the pages |
+| The first planet, where the game is explained | fast |
+| Coming back with a grand star, and Rosalina's first talk | fast, A closes the windows with the numbers. Each demo in the row is a scene, with a hold of its own |
+| Bowser: how he comes in and falls. The epilogue | fast |
 
 - **A question is the player's.** At a choice, a map, a save or a movie the scene is seen again at its usual speed, and `boot.log` says "the scene waits for the
   player". After the answer, Start can be held once more.
@@ -481,20 +478,13 @@ the motor too. The sound comes back within 20 steps.
 - **How long it takes** is in `boot.log`: `[skip] the scene is over, after 966 steps in 254 ms`, here on a Mac. A console needs longer for a step, by
   estimate 3 to 8 ms, which makes a skipped scene three to five times as fast as a watched one. Not measured on a console yet.
 
-**What doesn't end on the button**, and shows no hint:
-
-| scene | why |
-|---|---|
-| Getting a star | Short, and the save comes right behind it. It is a state of the scene, not a demo |
-| The staff roll | Goes with its music, and a save comes after it |
-| Rosalina's book in the library | The player opened it to read |
-| The start and the end of a race, against a ghost too; the cleaning; Toads that aim; the snow bunnies' game | Play, or the countdown to it |
-| Saves | Need their real time |
-| First-time notices, Mario's transformations, growing plants, cages that break, switches and pipes with a camera, the dome's lecture | A few seconds, without the black bars of `CinemaFrame` (`DemoDirector::_38`), which is the test for what is only watched |
+**What doesn't end on the button**, and shows no hint: everything shorter, and what an actor starts without a table. So in a galaxy: its first camera, the
+flight, talks, stars and other things that appear, most bosses, what the hungry Luma does. In the observatory: the way back with an ordinary star, and the short
+explanations. Also Rosalina's book in the library, which is long, but the player opened it to read. Saves, races and first-time notices never could.
 
 **Tests.** The line `0 slow` in a script makes a skipped scene run at its usual speed, with all else the same, the presses of A too. So the state hash can be
-compared in every step. The steps `scenes` and `talks` of `tests/console/run.py` do that with scenes of the made-up pack: with a table, by an actor, "all of
-them", a star's appearance, with a talk in it, the prologue, the way back with a star, its window and the save after it; and a question. `tools/owner/scenes.py` does it with the owner's pack: [testing](testing.md).
+compared in every step. The four steps `scenes` of `tests/console/run.py` do that with scenes of the made-up pack: a long one
+and short ones after it, one with a talk in it, the prologue, and the way back with a star, its window and the save after it. `tools/owner/scenes.py` does it with the owner's pack: [testing](testing.md).
 
 ## Wii parts the game no longer has
 

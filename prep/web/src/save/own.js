@@ -3,6 +3,9 @@
 // without them makes the pack alone.
 
 const FOLDER_NAME = "Galaxy-Box";
+// The game looks for it at every start (src/port/settings.cpp). What is in it doesn't matter.
+const DEBUG_FILE = "debugmode.txt";
+const DEBUG_TEXT = "While this file is beside default.xbe, Galaxy-Box starts with Debug mode on.\r\nX and Y together at the title open the list of all stages. Delete this file to turn it off.\r\n";
 
 const ownElements = () => [...document.querySelectorAll("script[data-own]")];
 // On the website: [{ name, at, sha256 }]. Else null.
@@ -40,9 +43,13 @@ function loadOwn() {
 }
 
 // [{ name, bytes }], default.xbe first. A name can have a folder in it. Made anew every time: whoever gets them may give them away.
-const ownFiles = async () =>
-  (await loadOwn())?.map(({ name, bytes }) => ({ name, bytes: bytes.slice() })) ??
-  ownElements().map((e) => ({ name: e.dataset.own, bytes: fromBase64(e.textContent) }));
+async function ownFiles() {
+  const files =
+    (await loadOwn())?.map(({ name, bytes }) => ({ name, bytes: bytes.slice() })) ??
+    ownElements().map((e) => ({ name: e.dataset.own, bytes: fromBase64(e.textContent) }));
+  if (files.length && $("debug-mode").checked) files.push({ name: DEBUG_FILE, bytes: new TextEncoder().encode(DEBUG_TEXT) });
+  return files;
+}
 
 // An Xbox ISO has one folder, and only what the console reads.
-const ownForImage = async () => (await ownFiles()).filter(({ name }) => /^[^/]+\.(xbe|gxm)$/i.test(name));
+const ownForImage = async () => (await ownFiles()).filter(({ name }) => /^[^/]+\.(xbe|gxm)$/i.test(name) || name === DEBUG_FILE);

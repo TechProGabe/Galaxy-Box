@@ -16,13 +16,13 @@ extern "C" {
 /* Asked by a scene in each step in which it could end now. 1, once: it must. */
 int gxb_skip(void);
 
-/* The same for a talk, where A turns the pages: A alone doesn't bring the hint. */
+/* The same while somebody talks and A turns the pages: A alone doesn't bring the hint. */
 int gxb_skip_talk(void);
 
 /* A scene of the game that is on its way to its end by itself (src/port/scenes_game.cpp). Until this is off again the game sees nothing of the
- * first player's buttons, and the hint stays, full. In a talk we turn the pages. Fast, all else happens too: many steps for each picture, which
- * is black, no sounds but the music, which can't be heard, and no rumble. */
-enum { GXB_SKIP_NOT, GXB_SKIP_TALK, GXB_SKIP_FAST };
+ * first player's buttons, and the hint stays, full. Fast: many steps for each picture, which is black, no sounds but the music, which can't be
+ * heard, and no rumble. Slow, for scripts: seen and heard. */
+enum { GXB_SKIP_NOT, GXB_SKIP_SLOW, GXB_SKIP_FAST };
 void gxb_skip_run(int how);
 int gxb_skip_fast(void);
 

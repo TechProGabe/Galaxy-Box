@@ -70,7 +70,7 @@ unsigned scenes, steps;
 
 void step() {
     ++steps;
-    gxb_autopad_step();
+    gxb_stages_step();
     if (!on) return;
     const unsigned long long before = gxb_time_ns();
     gxb_statehash_step();
@@ -86,7 +86,7 @@ int reached(const char* name) {
 }
 
 bool stage(const char* name, int scenario) {
-    const int answer = gxb_autopad_stage(name, scenario);
+    const int answer = gxb_stages_start(name, scenario);
     if (answer < 0) gxb_log("[script] there is no stage %s with a star %d: the line is left out", name, scenario);
     return answer != 0;
 }

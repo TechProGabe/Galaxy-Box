@@ -6,13 +6,13 @@
 // the scene, so nothing is loaded in between. While the list is open it holds the game's main thread between two pictures, as the options
 // screen does: no step runs, the other threads and the music go on, and the watchdog hears of every wait.
 //
-// Memory: 1 KB of statics, in developer builds only.
+// Memory: 1 KB of statics.
 #include "port/stage_list.h"
 
-#if GXB_DEVELOPER
 #include <stdio.h>
 #include <string.h>
 
+#include "gxb/autopad.h"
 #include "gxb/clock.h"
 #include "gxb/frame.h"
 #include "gxb/log.h"
@@ -22,6 +22,7 @@
 
 #include "gxb/video.h"
 #include "hw/video.h"
+#include "sdk/wpad/remote.h"
 
 extern "C" void GXDrawDone(void);
 #endif
@@ -114,8 +115,16 @@ unsigned lacks(const char* stage, int scenario) {
     return 0;
 }
 
+#if GXB_DEVELOPER
+bool scripted() { return gxb_autopad_on(); }
+void tell(const char* place) { gxb_autopad_again(place); }
+#else
+bool scripted() { return false; }
+void tell(const char*) {}
+#endif
+
 // A script needs no setting
-bool allowed() { return gxb_setting(GXB_SET_DEBUG_MODE) || gxb_autopad_on(); }
+bool allowed() { return gxb_setting(GXB_SET_DEBUG_MODE) || scripted(); }
 
 StageList list;
 StageRow rows[kStagesMost];
@@ -220,7 +229,7 @@ void hold(const GxbOptionsHost* host) {
                                   GXB_PAD_LEFT | GXB_PAD_RIGHT | GXB_PAD_L | GXB_PAD_R;
     const int count = gxb_stage_list_rows(rows, kStagesMost);
     gxb_log("[stages] the list is open, %d stages", count);
-    gxb_autopad_again("list");
+    tell("list");
     host->stop_rumble();
     OptionsInput input = {};
     host->poll(&input);
@@ -286,7 +295,7 @@ void gxb_stage_list_scene(const char* stage, int scenario) {
     else gxb_log("[stages] %u goes on in %s:%d", visit.number, stage, scenario);
     state = State::kPlaying;
     heaps("free", false);
-    gxb_autopad_again("visit");
+    tell("visit");
 }
 
 int gxb_stage_list_move(unsigned type, const char* stage, int scenario) {
@@ -344,8 +353,10 @@ static void hint() {
     stage_list_hint(back.pixels, back.pitch, opens, saves_off);
 }
 
-void gxb_stage_list_install() { gxb_frame_before_show(GXB_SHOW_STAGE_LIST, hint); }
+void gxb_stage_list_install() {
+    gxb_frame_before_show(GXB_SHOW_STAGE_LIST, hint);
+    if (!gxb::remote_hooks.step) gxb::remote_hooks.step = gxb_stages_step;  // else a developer build's script has it, and calls that too
+}
 #endif
 
 }  // extern "C"
-#endif

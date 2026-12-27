@@ -38,6 +38,7 @@ extern "C" void gxb_log(const char* format, ...) {
 namespace gxb::settings_io {
 namespace {
 constexpr unsigned kSector = Drive::kSectorBytes;
+[[maybe_unused]] const char* debug_file;  // what D:\\debugmode.txt has in it. D: is the game's own folder, not this drive
 }
 
 Io folder(const char* path) {
@@ -49,6 +50,12 @@ Io folder(const char* path) {
 }
 
 Io read(const char* path, void* to, unsigned room, unsigned& bytes) {
+    if (!std::strncmp(path, "D:", 2)) {
+        if (!debug_file) return Io::kMissing;
+        bytes = static_cast<unsigned>(std::strlen(debug_file));
+        std::memcpy(to, debug_file, bytes < room ? bytes : room);
+        return Io::kOk;
+    }
     Drive::Entry entry;
     unsigned sector, at;
     const int found = drive->find(path, entry, sector, at);

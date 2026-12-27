@@ -6,7 +6,7 @@ diff --git a/src/Game/System/GameSequenceProgress.cpp b/src/Game/System/GameSequ
  #include "Game/Util/StarPointerUtil.hpp"
  #include "Game/Util/StringUtil.hpp"
 +#ifdef GXB_PORT
-+#include "gxb/autopad.h"
++#include "gxb/stages.h"
 +#endif
  
  namespace {
@@ -15,7 +15,7 @@ diff --git a/src/Game/System/GameSequenceProgress.cpp b/src/Game/System/GameSequ
  }
  
  void GameSequenceProgress::requestGalaxyMove(const GalaxyMoveArgument& rMoveArg) {
-+#if GXB_DEVELOPER
++#ifdef GXB_PORT
 +    // A stage from the list of stages goes back to it (src/port/stage_list.h). After a reset the title is the only place there is.
 +    if (!isNerve(GET_NERVE_ANON(GameSequenceProgressResetProcessing)) &&
 +        gxb_stage_list_move(rMoveArg.mMoveType, rMoveArg.mStageName, rMoveArg.mScenarioNo)) {

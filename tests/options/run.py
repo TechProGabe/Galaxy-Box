@@ -11,7 +11,7 @@ settings   src/port/settings.cpp on the made-up FATX drive of tests/nand/: every
            byte and cut at every length, and the power going at every step of a save
 menu       src/port/options/ driven by scripted pads through every row and value, and what it draws: inside the TV-safe
            borders of 640x480. Once with today's rows and once with all of them
-stages     the list of stages of developer builds, src/port/stage_list*.cpp, with a made-up game behind it
+stages     the list of stages, src/port/stage_list*.cpp, with a made-up game behind it
 All with address and undefined-behaviour checks.
 """
 import argparse

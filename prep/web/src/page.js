@@ -289,7 +289,7 @@ function start() {
   $("as-files").onchange = $("as-image").onchange = showKind;
   $("pack-only").hidden = hasOwn();
   // Without Galaxy-Box there is nothing to start an ISO with, and nothing to update.
-  $("kinds").hidden = $("update").hidden = !hasOwn();
+  $("kinds").hidden = $("update").hidden = $("extras").hidden = !hasOwn();
   $("get-update").onclick = async () => {
     $("update-problem").textContent = "";
     $("get-update").disabled = true;

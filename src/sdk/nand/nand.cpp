@@ -49,14 +49,10 @@ bool started;
 OSMutex one_at_a_time;
 OSThreadQueue waiting;
 
-#if GXB_DEVELOPER
 // The list of stages (src/port/stage_list.h): the game's data in memory is no longer what the player reached, so what would change the
 // files is answered with "done", and left out. Reading goes on.
 bool off;
 bool left_out(Op op) { return off && (op == Op::kPrepare || op == Op::kWrite || op == Op::kErase); }
-#else
-constexpr bool left_out(Op) { return false; }
-#endif
 
 void finish(void*) {
     job.done = true;
@@ -236,14 +232,12 @@ s32 NANDWrite(NANDFileInfo* info, const void* from, u32 bytes) {
     return status == Status::kOk ? static_cast<s32>(bytes) : code(status);
 }
 
-#if GXB_DEVELOPER
 // Waits for a write that is under way, whole as it is
 void gxb_save_off(void) {
     if (started) OSLockMutex(&one_at_a_time);
     off = true;
     if (started) OSUnlockMutex(&one_at_a_time);
 }
-#endif
 
 bool gxb_save_busy(void) { return started && !job.done; }
 
