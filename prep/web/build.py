@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Builds the prep page: one HTML file with everything inside, which makes no network requests.
+"""Builds the prep page: one HTML file with everything inside, which makes no network requests. Or the same page for the website.
 
     python3 prep/web/build.py                 build-prep/Galaxy-Box Prep.html
     python3 prep/web/build.py --out x.html    somewhere else
     python3 prep/web/build.py --cargo PATH    a cargo that isn't on the PATH
     python3 prep/web/build.py --own FOLDER    with Galaxy-Box itself inside: all files of that folder, which holds default.xbe. The page
                                               then makes a folder that is ready for the Xbox. Players get only such a page
+    python3 prep/web/build.py --own FOLDER --site FOLDER
+                                              a website: index.html, light, and those files beside it, which it loads when somebody needs
+                                              them. To try it: python3 -m http.server --bind 127.0.0.1 --directory FOLDER
 
 Needs Rust with the wasm32-unknown-unknown target. On one kind of computer, the same sources, Cargo.lock and Rust version always give the
-same bytes, wherever the repo and cargo's folders are: no dates, no paths, no compression that depends on a library's version.
+same bytes, wherever the repo and cargo's folders are: no dates, no paths, no compression that depends on a library's version. (The
+website's files are compressed, so zlib's version shows in those. The page has the hashes of what is in them.)
 """
 
 import argparse
 import base64
+import gzip
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -30,9 +36,10 @@ TARGET = "wasm32-unknown-unknown"
 WORKER = ["discard.js", "worker/core.js", "worker/worker.js"]
 SCRIPT = ["discard.js", "save/own.js", "save/zip.js", "save/save.js", "save/folder.js", "save/place.js", "save/kept.js", "pick.js", "job.js", "page.js"]
 
-# Anything not listed is forbidden, and nothing listed reaches the network. Workers get the same policy from the page.
+# Anything not listed is forbidden, and nothing listed reaches the network. Workers get the same policy from the page. Only on the website it
+# may load the files beside it.
 CSP = ("default-src 'none'; script-src '{script}' 'wasm-unsafe-eval'; worker-src blob:; style-src '{style}'; img-src data:; "
-       "base-uri 'none'; form-action 'none'")
+       "{more}base-uri 'none'; form-action 'none'")
 
 
 def text(path):
@@ -74,9 +81,9 @@ def build_wasm(cargo):
 
 
 def own_files(folder):
-    """The scripts that carry Galaxy-Box itself, default.xbe first."""
+    """Galaxy-Box itself: names and contents, default.xbe first."""
     if not folder:
-        return ""
+        return []
     paths = sorted((p for p in folder.rglob("*") if p.is_file()), key=lambda p: (p.name != "default.xbe", p.relative_to(folder).as_posix()))
     names = [p.relative_to(folder).as_posix() for p in paths]
     if names[:1] != ["default.xbe"]:
@@ -84,25 +91,37 @@ def own_files(folder):
     for name in names:
         if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*", name):
             sys.exit(f"build.py: {name} isn't a name for a file of Galaxy-Box")
-    return "".join(f'<script type="text/plain" data-own="{name}">{encoded(path)}</script>\n' for name, path in zip(names, paths))
+    return [(name, path.read_bytes()) for name, path in zip(names, paths)]
 
 
-def build(cargo, own=None):
+def build(cargo, own=None, site=False):
+    """The page, and with `site` what lies beside it: contents by name."""
     version = re.search(r'^version = "([^"]+)"', text(PREP / "Cargo.toml"), re.M)[1]
+    files, beside, inside, listed = own_files(own), {}, "", None
+    if site:
+        listed = []
+        for name, content in files:
+            digest = hashlib.sha256(content).hexdigest()
+            # Named by what is in it: a new page never meets an old file that a browser has kept
+            listed.append({"name": name, "at": f"files/{digest[:16]}.gz", "sha256": digest})
+            beside[listed[-1]["at"]] = gzip.compress(content, 9, mtime=0)
+    else:
+        inside = "".join(f'<script type="text/plain" data-own="{name}">{base64.b64encode(content).decode("ascii")}</script>\n' for name, content in files)
     style, main = text(WEB / "page.css"), script(SCRIPT)
     parts = {
-        "csp": CSP.format(script=csp_hash(main), style=csp_hash(style)),
+        "csp": CSP.format(script=csp_hash(main), style=csp_hash(style), more="connect-src 'self'; " if site else ""),
         "version": version,
         "icon": encoded(ROOT / "assets" / "save_image.png"),
         "logo": encoded(ROOT / "assets" / "logo.png"),
         "style": style,
-        "own": own_files(own),
+        "own": inside,
+        "beside": json.dumps(listed),
         "wasm": encoded(build_wasm(cargo)),
         "worker": script(WORKER),
         "script": main,
     }
     # In one pass, so that nothing inside a part is taken for a place to fill.
-    return re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], text(WEB / "page.html")).encode("utf-8")
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: parts[m[1]], text(WEB / "page.html")).encode("utf-8"), beside
 
 
 def main():
@@ -110,14 +129,19 @@ def main():
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--cargo", default="cargo")
     parser.add_argument("--own", type=Path, metavar="FOLDER")
+    parser.add_argument("--site", type=Path, metavar="FOLDER")
     args = parser.parse_args()
+    if args.site and not args.own:
+        parser.error("--site needs --own")
     try:
-        page = build(args.cargo, args.own)
+        page, beside = build(args.cargo, args.own, args.site is not None)
     except (OSError, subprocess.CalledProcessError) as e:
         sys.exit(f"build.py: {e}\nbuild.py: this needs Rust 1.96.0 with the target {TARGET}; see .github/workflows/ci.yml")
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_bytes(page)
-    print(f"{args.out}: {len(page):,} bytes, SHA-256 {hashlib.sha256(page).hexdigest()}")
+    out = args.site / "index.html" if args.site else args.out
+    for path, content in [(out, page)] + [(out.parent / name, content) for name, content in beside.items()]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        print(f"{path}: {len(content):,} bytes, SHA-256 {hashlib.sha256(content).hexdigest()}")
 
 
 if __name__ == "__main__":

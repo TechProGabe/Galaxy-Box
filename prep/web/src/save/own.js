@@ -1,11 +1,14 @@
-// Galaxy-Box itself: the files that go to the Xbox beside the pack. tools/package.py has them put into the page that players get
-// (prep/web/build.py --own). A page built without them makes the pack alone.
+// Galaxy-Box itself: the files that go to the Xbox beside the pack. tools/package.py has them put into the page that players download
+// (prep/web/build.py --own). On the website they lie beside the page (--site), and are loaded only when somebody needs them. A page built
+// without them makes the pack alone.
 
 const FOLDER_NAME = "Galaxy-Box";
 
 const ownElements = () => [...document.querySelectorAll("script[data-own]")];
+// On the website: [{ name, at, sha256 }]. Else null.
+const ownBeside = () => JSON.parse(embedded("own-list"));
 
-const hasOwn = () => ownElements().length > 0;
+const hasOwn = () => ownElements().length > 0 || !!ownBeside();
 
 function fromBase64(text) {
   const bytes = new Uint8Array(Math.floor((text.length * 3) / 4) - (text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0));
@@ -17,8 +20,29 @@ function fromBase64(text) {
   return bytes;
 }
 
+async function loadOne({ name, at, sha256 }) {
+  const answer = await fetch(at);
+  if (!answer.ok) throw new Error(`answer ${answer.status}`);
+  const bytes = new Uint8Array(await new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hash !== sha256) throw new Error("other bytes than expected");
+  return { name, bytes };
+}
+
+// Loads them, once. After a failure it can be asked again.
+function loadOwn() {
+  const beside = ownBeside();
+  if (!beside) return Promise.resolve(null);
+  return (loadOwn.once ??= Promise.all(beside.map(loadOne)).catch((e) => {
+    loadOwn.once = undefined;
+    throw new Problem(`Galaxy-Box itself couldn't be loaded (${e.message}). Check your internet connection, then press the button again. If that doesn't help, reload this page.`);
+  }));
+}
+
 // [{ name, bytes }], default.xbe first. A name can have a folder in it. Made anew every time: whoever gets them may give them away.
-const ownFiles = () => ownElements().map((e) => ({ name: e.dataset.own, bytes: fromBase64(e.textContent) }));
+const ownFiles = async () =>
+  (await loadOwn())?.map(({ name, bytes }) => ({ name, bytes: bytes.slice() })) ??
+  ownElements().map((e) => ({ name: e.dataset.own, bytes: fromBase64(e.textContent) }));
 
 // An Xbox ISO has one folder, and only what the console reads.
-const ownForImage = () => ownFiles().filter(({ name }) => /^[^/]+\.(xbe|gxm)$/i.test(name));
+const ownForImage = async () => (await ownFiles()).filter(({ name }) => /^[^/]+\.(xbe|gxm)$/i.test(name));

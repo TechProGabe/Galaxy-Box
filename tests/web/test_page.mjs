@@ -2,7 +2,7 @@
 //
 //   python3 tests/web/run.py            builds everything this needs, then runs it
 //
-// GXB_PAGE, GXB_DISCS, GXB_OWN and GXB_PREP say where the page, the discs of discs.rs, the made-up Galaxy-Box in the page and gxprep are.
+// GXB_PAGE, GXB_DISCS, GXB_OWN and GXB_PREP say where the page, the discs of discs.rs, the made-up Galaxy-Box in the page, the same page as a website and gxprep are.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -15,14 +15,14 @@ import { dirname, join, relative, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
-import { chromium, firefox, webkit } from "playwright-core";
+import { chromium, devices, firefox, webkit } from "playwright-core";
 
-const { GXB_PAGE, GXB_DISCS, GXB_OWN, GXB_PREP, GXB_SHOTS } = process.env;
+const { GXB_PAGE, GXB_DISCS, GXB_OWN, GXB_PREP, GXB_SHOTS, GXB_SITE } = process.env;
 const disc = (name) => join(GXB_DISCS, name);
 // Firefox doesn't start with a profile behind a link, as /var is on a Mac.
 const work = mkdtempSync(join(realpathSync(tmpdir()), "gxb-page-"));
 
-let browser, testPage, smallParts, withProgram, packOnly;
+let browser, testPage, smallParts, withProgram, packOnly, sitePage;
 // Galaxy-Box itself, as the page has it, by name.
 const own = {};
 for (const e of readdirSync(GXB_OWN, { recursive: true, withFileTypes: true })) {
@@ -75,6 +75,7 @@ before(async () => {
   smallParts = makeTestPage(withSmallParts(html), "small parts.html");
   withProgram = makeTestPage(html, "with program.html", "01");
   packOnly = makeTestPage(html.replace(/<script type="text\/plain" data-own=[^>]*>[^<]*<\/script>/g, ""), "pack only.html");
+  sitePage = readFileSync(makeTestPage(withSmallParts(readFileSync(join(GXB_SITE, "index.html"), "utf8")), "site.html"));
   [1, 1936].forEach(gxprep);
   assert.ok(Object.keys(expected[1].files).length > 2);
   browser = await chromium.launch();
@@ -351,6 +352,93 @@ onPage("without Galaxy-Box in the page: the pack alone, and it says so", { path:
   await build(page);
   const files = await savedFiles(page);
   samePack(Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path.replace("Galaxy-Box/", ""), bytes])), 1936);
+});
+
+// The website: a server that only looks into a folder, and an address with a folder in it, as GitHub's has.
+async function serve(body) {
+  const site = { asked: [], broken: null, complains: false };
+  const server = createServer(({ url, method }, answer) => {
+    site.asked.push(url);
+    const name = /^\/galaxy-box\/((?:files\/[0-9a-f]+\.gz)?)$/.exec(url)?.[1];
+    if (name === "") return answer.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(sitePage);
+    if (method !== "GET" || !name || site.broken === "gone" || !existsSync(join(GXB_SITE, name))) return answer.writeHead(404).end();
+    const other = readdirSync(join(GXB_SITE, "files")).find((file) => !name.endsWith(file));
+    answer.writeHead(200, { "Content-Type": "application/gzip" }).end(readFileSync(join(GXB_SITE, site.broken === "other" ? `files/${other}` : name)));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  site.address = `http://127.0.0.1:${server.address().port}/galaxy-box/`;
+  try {
+    await body(site);
+    // Nothing of the player's goes there, and nothing else is asked for. Some browsers look for an icon.
+    assert.deepEqual(site.asked.filter((url) => !/^\/(galaxy-box\/(files\/[0-9a-f]{16}\.gz)?|favicon\.ico)$/.test(url)), []);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+function onSite(name, init, body) {
+  test(`website: ${name}`, { timeout: 120_000 }, () => serve(async (site) => {
+    const context = await browser.newContext({ acceptDownloads: true }), problems = [];
+    try {
+      context.on("console", (m) => problems.push(`${m.type()}: ${m.text()}`));
+      context.on("weberror", (e) => problems.push(String(e.error())));
+      if (init) await context.addInitScript(init);
+      const page = await context.newPage();
+      page.setDefaultTimeout(60_000);
+      await page.goto(site.address);
+      await body(page, site);
+      if (!site.complains) assert.deepEqual(problems, []);
+    } finally {
+      await context.close();
+    }
+  }));
+}
+const loaded = ({ asked }) => asked.filter((url) => url.includes("/files/")).length;
+
+onSite("Galaxy-Box is loaded once, and only for somebody with the right disc", fakePicker, async (page, site) => {
+  await page.locator("#file").setInputFiles(disc("european.iso"));
+  await heading(page, "This file can't be used");
+  assert.equal(loaded(site), 0);
+  await inputs.RVZ(page);
+  await good(page);
+  await build(page);
+  sameFolder(await savedFiles(page), 1);
+  await page.getByRole("button", { name: "Start again" }).click();
+  await inputs.RVZ(page);
+  await good(page);
+  await asImage(page);
+  await build(page, "Your Xbox ISO is ready");
+  sameImage((await savedFiles(page))["Galaxy-Box.iso"], 1);
+  assert.equal(loaded(site), Object.keys(own).length);
+});
+
+for (const [broken, why] of [["gone", "answer 404"], ["other", "other bytes than expected"]]) {
+  onSite(`files that are ${broken}: says so, leaves nothing, and goes on when they are back`, fakePicker, async (page, site) => {
+    site.complains = true; // the browser itself, about the 404
+    site.broken = broken;
+    await inputs.RVZ(page);
+    await good(page);
+    await start(page);
+    await page.getByText(`Galaxy-Box itself couldn't be loaded (${why}).`).waitFor();
+    assert.deepEqual(await savedFiles(page), {});
+    site.broken = null;
+    await build(page);
+    sameFolder(await savedFiles(page), 1);
+  });
+}
+
+onSite("only the new version", null, async (page, site) => {
+  await page.getByText("only want the new version").click();
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save the new version" }).click();
+  const files = insideZip(readFileSync(await (await waiting).path()));
+  for (const [name, bytes] of Object.entries(own)) assert.ok(bytes.equals(files[`Galaxy-Box/${name}`]), name);
+  assert.equal(loaded(site), Object.keys(own).length);
+});
+
+onPage("a phone is sent to a computer", { context: { ...devices["Pixel 7"] } }, async (page) => {
+  assert.ok(await page.getByText("You need a computer for this").isVisible());
 });
 
 onPage("a full disk says so and leaves nothing", { init: `(${fakePicker})(); window.failAt = 0` }, async (page) => {
@@ -659,19 +747,20 @@ for (const [name, kind] of Object.entries({ firefox, webkit })) {
     const profile = mkdtempSync(join(work, `${name}-`));
     const open = () => kind.launchPersistentContext(profile, { acceptDownloads: true, ...mine[name] });
     const address = pathToFileURL(smallParts).href;
-    const visit = async (context) => {
+    const visit = async (context, at = address) => {
       const page = await context.newPage();
       page.setDefaultTimeout(60_000);
       // WebKit says this when the page tries whether a worker can read, and it can't.
       page.on("console", (m) => /^Cannot load blob:null/.test(m.text()) || assert.fail(`${m.type()}: ${m.text()}`));
       page.on("pageerror", (e) => assert.fail(String(e)));
-      await page.goto(address);
+      await page.goto(at);
       return page;
     };
     let context = await open();
     try {
       await body(await visit(context), {
         another: () => visit(context),
+        visitAt: (at) => visit(context, at),
         reopen: async () => {
           await context.close();
           return visit((context = await open()));
@@ -681,6 +770,14 @@ for (const [name, kind] of Object.entries({ firefox, webkit })) {
       await context.close();
     }
   });
+  onKept("the website gives one ZIP file", (_page, { visitAt }) => serve(async (site) => {
+    const page = await visitAt(site.address);
+    await inputs.RVZ(page);
+    await good(page);
+    await build(page);
+    sameFolder(insideZip((await downloads(page))["Galaxy-Box.zip"]), 1);
+    assert.equal(loaded(site), Object.keys(own).length);
+  }));
   // What the page keeps on the disk.
   const kept = (page, places = ["galaxy-box-dump", "galaxy-box"]) => page.evaluate(async (places) => {
     const names = [];

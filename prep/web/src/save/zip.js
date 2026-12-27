@@ -121,7 +121,7 @@ class Zip {
 async function zipOfOwn() {
   const pieces = [];
   const zip = new Zip(async (offset, bytes) => void pieces.push({ offset, bytes }));
-  for (const { name, bytes } of ownFiles()) await zip.add(`${FOLDER_NAME}/${name}`, bytes);
+  for (const { name, bytes } of await ownFiles()) await zip.add(`${FOLDER_NAME}/${name}`, bytes);
   await zip.finish();
   return new Blob(pieces.sort((a, b) => a.offset - b.offset).map(({ bytes }) => bytes), { type: "application/octet-stream" });
 }

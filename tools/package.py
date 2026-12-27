@@ -13,8 +13,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 import argparse
 import base64
 import getpass
+import gzip
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -108,12 +110,12 @@ def make_files(pins, name, tagged, texts):
     }
 
 
-def make_zip(files):
+def make_zip(files, names=FILES):
     """The same bytes for the same files, on every system and with every Python: no dates, no rights, and stored, because what
     compression gives depends on zlib's version. The biggest file is music, which hardly gets smaller."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
-        for name in FILES:
+        for name in names:
             info = zipfile.ZipInfo(name, DATE)
             info.create_system = 3
             info.external_attr = 0o100644 << 16
@@ -121,16 +123,18 @@ def make_zip(files):
     return out.getvalue()
 
 
-def make_page(files, cargo):
-    """The page with everything else of the package inside, so that it is all a player needs."""
+def make_pages(files, cargo):
+    """The page with everything else of the package inside, so that it is all a player needs, and the files of the website, which is the same page."""
     folder = setup.temp_folder("own")
     try:
         for name, source_name in OWN.items():
             (folder / name).parent.mkdir(parents=True, exist_ok=True)
             (folder / name).write_bytes(files[source_name])
-        out = REPO / "build-prep" / PAGE
-        run(sys.executable, REPO / "prep" / "web" / "build.py", "--cargo", cargo, "--own", folder, "--out", out)
-        return out.read_bytes()
+        out, site = REPO / "build-prep" / PAGE, folder / "site"
+        build = (sys.executable, REPO / "prep" / "web" / "build.py", "--cargo", cargo, "--own", folder)
+        run(*build, "--out", out)
+        run(*build, "--site", site)
+        return out.read_bytes(), {path.relative_to(site).as_posix(): path.read_bytes() for path in sorted(site.rglob("*")) if path.is_file()}
     finally:
         setup.remove_tree(folder)
 
@@ -174,6 +178,30 @@ def personal(data, words):
 def carried(page):
     """The files that a page carries, by name."""
     return {match[1].decode(): base64.b64decode(match[2]) for match in re.finditer(rb'<script type="text/plain" data-own="([^"]+)">([A-Za-z0-9+/=]*)</script>', page)}
+
+
+def site_problems(site, files, words):
+    """Everything wrong with the website's files, beside a package that is good."""
+    page = site.get("index.html", b"")
+    listed = re.search(rb'id="own-list">([^<]*)<', page)
+    beside = json.loads(listed[1]) if listed else None
+    if not beside:
+        return ["the website's page has no list of Galaxy-Box's files"]
+    problems = []
+    if b'id="test-dol">null<' not in page:
+        problems.append("the website's page is one for tests, which takes a made-up disc")
+    if [one["name"] for one in beside] != ["default.xbe"] + sorted(set(OWN) - {"default.xbe"}):
+        problems.append("the website's page lists other files than the package has")
+    if set(site) != {"index.html"} | {one["at"] for one in beside}:
+        problems.append("the website has other files than its page lists")
+    for one in beside:
+        content = files.get(OWN.get(one["name"]))
+        if one["at"] in site and (gzip.decompress(site[one["at"]]) != content or hashlib.sha256(content or b"").hexdigest() != one["sha256"]):
+            problems.append(f"the website has another {one['name']} than the package")
+    found = personal(page, words)
+    if found:
+        problems.append(f"the website's page has a name or a folder of this computer in it: {found}")
+    return problems
 
 
 def program_problems(xbe, number, commit, made_at):
@@ -270,9 +298,11 @@ def main(argv=None):
         data = args.check.read_bytes()
     else:
         files = make_files(pins, name, args.tag is not None, notices.write(parts))
-        files[PAGE] = make_page(files, cargo)
+        files[PAGE], site = make_pages(files, cargo)
         data = make_zip(files)
     problems = problems_of(data, number, commit, xbe_header.commit_time(), pins["music"]["sha256"], personal_words(), [part.name for part in parts])
+    if not args.check:
+        problems += site_problems(site, files, personal_words())
     symbols = (BUILD / "default.map").read_bytes()
     found = personal(symbols, personal_words())
     if found:
@@ -290,6 +320,7 @@ def main(argv=None):
         page = z.read(PAGE)
     results = {f"Galaxy-Box-Prep-{name}.html": page,  # all that a player has to download
                f"Galaxy-Box-{name}.zip": data,  # the same page, and what it carries as files
+               f"Galaxy-Box-Site-{name}.zip": make_zip(site, sorted(site)),  # .github/workflows/pages.yml puts this on the website
                f"Galaxy-Box-{name}.map": symbols}  # tools/sym.py needs it for players' crash reports
     results["SHA256SUMS.txt"] = "".join(f"{hashlib.sha256(content).hexdigest()}  {file}\n" for file, content in results.items()).encode()
     for file, content in results.items():

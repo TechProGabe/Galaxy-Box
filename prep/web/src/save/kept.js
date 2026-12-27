@@ -17,7 +17,7 @@ async function openKept(isImage) {
     },
     async finish() {
       if (!isImage) {
-        for (const own of ownFiles()) await zip.add(`${FOLDER_NAME}/${own.name}`, own.bytes);
+        for (const own of await ownFiles()) await zip.add(`${FOLDER_NAME}/${own.name}`, own.bytes);
         await zip.finish();
       }
       await place.finishWriting();

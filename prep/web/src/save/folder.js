@@ -54,7 +54,7 @@ async function openFolder() {
     // The browser writes to a file of its own and puts it in place when it is closed; until then ours is empty. The first part comes
     // last: whatever happens in between, GALAXY.GXP has something in it only if everything is there.
     async finish() {
-      for (const { name, bytes } of ownFiles()) {
+      for (const { name, bytes } of await ownFiles()) {
         const path = name.split("/");
         made.add(path[0]);
         let inside = folder;

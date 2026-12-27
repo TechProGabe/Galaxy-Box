@@ -54,6 +54,8 @@ def main():
         make_own(own)
         build = [sys.executable, ROOT / "prep" / "web" / "build.py", "--own", own, "--out"]
         run(*build, page)
+        site = temp / "site"
+        run(sys.executable, ROOT / "prep" / "web" / "build.py", "--own", own, "--site", site)
         env = {**os.environ, "GXB_WEB_DISCS": str(discs)}
         if args.big:
             env["GXB_WEB_BIG"] = str(args.big)
@@ -61,7 +63,7 @@ def main():
         run("cargo", "build", "--quiet", "--locked", "--release", "-p", "gxprep", cwd=PREP)
         run("cargo", "test", "--quiet", "--locked", "--release", "-p", "gxprep-web", "--test", "discs", cwd=PREP, env=env,
             stdout=subprocess.DEVNULL)
-        env = {**os.environ, "GXB_PAGE": str(page), "GXB_DISCS": str(discs), "GXB_OWN": str(own),
+        env = {**os.environ, "GXB_PAGE": str(page), "GXB_DISCS": str(discs), "GXB_OWN": str(own), "GXB_SITE": str(site),
                "GXB_PREP": str(PREP / "target" / "release" / f"gxprep{EXE}")}
         if args.shots:
             args.shots.mkdir(parents=True, exist_ok=True)

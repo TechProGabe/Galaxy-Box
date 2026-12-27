@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
+<meta name="description" content="Turns your own copy of the disc into files for your original Xbox, on your own computer. Nothing is uploaded.">
 <title>Galaxy-Box: make your Xbox files</title>
 <!-- Galaxy-Box, GPL-3.0-only. Built by prep/web/build.py; version {{version}}. -->
 <link rel="icon" href="data:image/png;base64,{{icon}}">
@@ -16,8 +17,8 @@
   <img src="data:image/png;base64,{{logo}}" width="1024" height="256" alt="Galaxy-Box">
   <h1>Make your Xbox files</h1>
   <p>Drop in your copy of the disc, wait a few minutes, and get one folder to copy to your Xbox.</p>
-  <p class="promise"><strong>Nothing is uploaded or installed.</strong> All the work happens on this computer, and it works without
-    internet.</p>
+  <p class="promise"><strong>Nothing is uploaded or installed.</strong> All the work happens on this computer, and your game stays on it.</p>
+  <p id="on-phone">You need a computer for this: the game is too big for a phone. Open this page there.</p>
 </header>
 
 <main>
@@ -70,6 +71,7 @@
     <p>Keep the GALAXY files that are on your Xbox. This gives you a small ZIP file with the rest: open it with a double click, and copy
       what is inside over the old files.</p>
     <p class="buttons"><button type="button" id="get-update" class="quiet">Save the new version</button></p>
+    <p id="update-problem" class="alert" role="alert"></p>
   </details>
 </section>
 
@@ -101,6 +103,7 @@
   </div>
   <p class="if-downloads">This browser needs 11 GB of free space while it works, and at the end you save one file. In Chrome or Edge it
     is quicker and needs 4 GB.</p>
+  <p id="loading-own" role="status" hidden>Loading Galaxy-Box itself. This takes a moment.</p>
   <p id="ready-problem" class="alert" role="alert"></p>
   <p class="buttons">
     <button type="button" id="build"><span class="if-folder">Choose where to save, and start</span><span class="if-downloads">Start</span></button>
@@ -170,10 +173,11 @@
 
 <footer>
   <p>Galaxy-Box prep tool {{version}}. Free software under the GNU GPL, version 3 only: the license and the notices are in the folder it
-    makes. It isn't made or approved by Nintendo or Microsoft.</p>
+    makes. <a href="https://github.com/TechProGabe/galaxy-box" target="_blank" rel="noopener noreferrer">Source code</a>. It isn't made or approved by Nintendo or Microsoft.</p>
 </footer>
 
 <script type="application/json" id="test-dol">null</script>
+<script type="application/json" id="own-list">{{beside}}</script>
 {{own}}<script type="text/plain" id="wasm">{{wasm}}</script>
 <script type="text/plain" id="worker">{{worker}}</script>
 <script>{{script}}</script>

@@ -1,7 +1,9 @@
 """tools/package.py and tools/notices.py: made-up packages, each with one thing wrong. Needs no toolchain."""
 import base64
+import gzip
 import hashlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -116,6 +118,32 @@ class Looking(unittest.TestCase):
         self.assertEqual(list(package.OWN), ["about/README.txt", "default.xbe", "LOADING.GXM", "default.tbn", "about/LICENSE.txt", "about/NOTICE.txt", "about/LICENSES.txt"])
         self.one("carries another default.xbe than the package", **{package.PAGE: page({**good, package.XBE: xbe() + b"x"})})
         self.one("and carries nothing", **{package.PAGE: b'<script id="test-dol">null</script>'})
+
+    def test_the_website(self):
+        good = files()
+        names = ["default.xbe"] + sorted(set(package.OWN) - {"default.xbe"})
+
+        def site(change=lambda listed, beside: None, test_dol="null", more=""):
+            contents = {name: good[package.OWN[name]] for name in names}
+            listed = [{"name": n, "at": f"files/{i}.gz", "sha256": hashlib.sha256(c).hexdigest()} for i, (n, c) in enumerate(contents.items())]
+            beside = {one["at"]: gzip.compress(contents[one["name"]]) for one in listed}
+            change(listed, beside)
+            page = f'<script id="test-dol">{test_dol}</script><script id="own-list">{json.dumps(listed)}</script>{more}'
+            return package.site_problems({"index.html": page.encode(), **beside}, good, {"somebodyelse"})
+
+        self.assertEqual(site(), [])
+        for words, how in (
+            ("has another default.xbe", {"change": lambda listed, beside: beside.update({"files/0.gz": gzip.compress(b"x")})}),
+            ("has another default.xbe", {"change": lambda listed, beside: listed[0].update(sha256="0" * 64)}),
+            ("lists other files", {"change": lambda listed, beside: beside.pop(listed.pop()["at"])}),
+            ("other files than its page lists", {"change": lambda listed, beside: beside.update({"files/more.gz": b""})}),
+            ("no list", {"change": lambda listed, beside: listed.clear()}),
+            ("one for tests", {"test_dol": '"00"'}),
+            ("a name or a folder", {"more": "/home/somebodyelse/x"}),
+        ):
+            found = site(**how)
+            self.assertEqual(len(found), 1, (words, found))
+            self.assertIn(words, found[0])
 
     def test_a_license_is_missing(self):
         data = package.make_zip(files())

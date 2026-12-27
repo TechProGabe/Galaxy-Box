@@ -1,0 +1,57 @@
+name: Website
+
+# Puts the prep page of a published release on the website, with the files that the release has: nothing is built here. A draft, a test release
+# and a private repository change nothing. The website has to be turned on once by hand: docs/release.md.
+on:
+  release:
+    types: [published]
+  workflow_dispatch: # again, or back to an older one
+    inputs:
+      tag:
+        description: "The release, for example v0.2.0"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+# Every action is pinned to a commit; the comment names the release.
+
+jobs:
+  files:
+    if: github.event.repository.visibility == 'public' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the release's files
+    steps:
+      - name: Get the website's files from the release, and compare them with its list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern "Galaxy-Box-Site-*.zip" --pattern SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          unzip -q Galaxy-Box-Site-*.zip -d site
+          test -f site/index.html
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  website:
+    needs: files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # says to Pages which workflow this is
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

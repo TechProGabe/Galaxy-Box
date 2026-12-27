@@ -365,11 +365,11 @@ tools/petari.py check     # CI: patches apply cleanly and round-trip
 |---|---|---|
 | `ci.yml` | pushes to `dev` and `main` not marked `[skip ci]`; also Mac and Windows when build files changed since the last green run | two Linux jobs side by side: `linux` has checks, host build, debug and ThinLTO XBE, and the game's start; `tests` has the parts on models of the chips. Then prep tool tests. Uploads XBE and map for 14 days |
 | `release.yml` | tag `v*` | `tools/package.py`, then a draft release that a person publishes: [release.md](release.md) |
-| `pages.yml` | push to `main` touching `prep/` | publishes the prep tool to GitHub Pages |
+| `pages.yml` | a release is published | puts the prep page of that release on GitHub Pages: [release.md](release.md#the-website) |
 
 `ubuntu-24.04`, no Visual Studio, toolchain in `actions/cache` keyed by the pin file. Model the release and
 packaging steps on Prime-X's `build.yml`. Pages from a private repo needs a paid GitHub plan; until the
-repo is public, the page ships in the release zip, which works the same.
+repo is public, `pages.yml` does nothing.
 
 ## Checks
 

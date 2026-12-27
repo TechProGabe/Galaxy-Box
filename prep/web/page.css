@@ -110,6 +110,8 @@ legend { margin-bottom: 0.5rem; padding: 0; font-weight: 700; }
 label { display: flex; gap: 0.75rem; margin-bottom: 0.5rem; padding: 0.75rem 1rem; border: 2px solid var(--line); border-radius: 0.5rem; }
 label:has(:checked) { border-color: var(--main); }
 input[type="radio"] { flex: none; width: 1.25rem; height: 1.25rem; margin: 0.2rem 0 0; accent-color: var(--main); }
+#on-phone { display: none; padding: 0.75rem 1rem; border-radius: 0.5rem; background: var(--tint); font-weight: 700; }
+@media (pointer: coarse) and (max-width: 40rem) { #on-phone { display: block; } }
 .tip { padding: 0.75rem 1rem; border-left: 5px solid var(--main); border-radius: 0.25rem; background: var(--tint); }
 #key-label { display: block; margin: 0 0 0.5rem; padding: 0; border: 0; font-weight: 700; }
 #give-key .buttons { margin: 0 0 1rem; }

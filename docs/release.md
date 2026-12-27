@@ -11,8 +11,9 @@ There is no release yet.
 |---|---|
 | `Galaxy-Box-Prep-<version>.html` | for players, and all they need: the prep page with Galaxy-Box itself inside |
 | `Galaxy-Box-<version>.zip` | the same page, a text with the steps, and the program as files, for updates and for looking at |
+| `Galaxy-Box-Site-<version>.zip` | the same page as a website; `pages.yml` puts it on GitHub Pages |
 | `Galaxy-Box-<version>.map` | for us: `tools/sym.py` needs it to read a player's crash report |
-| `SHA256SUMS.txt` | the hashes of all three |
+| `SHA256SUMS.txt` | the hashes of all four |
 
 The zip:
 
@@ -63,7 +64,7 @@ checked out and built.
 - No game data, by the first bytes of each file, and no keys: the same rules as for the repo.
 - No home folder, no path of this checkout, no name or address from git's settings and no login name. In the page's encoded program too, and in the map.
 - The XBE is of this version and commit without changes, is a release build, starts the game, and has no developer parts.
-- The page carries the same files as the zip, and isn't the page for tests.
+- The page carries the same files as the zip, and isn't the page for tests. The same for the website.
 - `LOADING.GXM` is the pinned song.
 - `LICENSES.txt` has an entry and a text for every part.
 
@@ -113,6 +114,32 @@ The owner:
 8. Write into the notes what is new, what doesn't work yet, and whether the pack has to be made again. Click **Publish release**. Delete the draft of the test.
 
 If a release turns out bad: mark it as a pre-release and say in its notes what is wrong. Don't replace its files. Make a new version.
+
+## The website
+
+`https://techprogabe.github.io/galaxy-box/` will be the prep page for players who don't want to download it. It isn't on yet: with it everybody can get
+Galaxy-Box, so it starts with the first release and not before.
+
+- **The same page.** `prep/web/build.py --site` leaves Galaxy-Box itself out of the page and puts it beside it. So opening the page costs 0.7 MB.
+  The rest, 13 MB, is loaded once a player's disc has passed the check, and compared with the hashes in the page. The disc never leaves the player's computer:
+  the page's policy allows only its own address, and GitHub's server takes no files.
+- **Traffic.** GitHub asks for less than 100 GB a month: about 7,000 players who make their files, or 140,000 who only look. The page to download lies
+  under Releases, where that limit isn't.
+- **What goes there** is a file of the release, made and looked through by `tools/package.py`. `pages.yml` builds nothing. It does nothing for a draft,
+  for a test release (`-rc1`) or while the repository is private.
+
+Try it on your own computer, with a folder that holds `default.xbe` and what else belongs to it:
+
+    python3 prep/web/build.py --own <folder> --site build-prep/site
+    python3 -m http.server --bind 127.0.0.1 --directory build-prep/site 8000
+
+and open `http://127.0.0.1:8000`. Turning it on, once, by the owner, when the repository is public and before the first release is published:
+
+1. On GitHub: **Settings**, **Pages**, and under **Source** choose **GitHub Actions**.
+2. **Settings**, **Environments**, **github-pages**: under **Deployment branches and tags** add the tag rule `v*`. Without it GitHub refuses, because a
+   release belongs to a tag.
+
+To go back to an older version: **Actions**, **Website**, **Run workflow**, with its tag.
 
 ## The workflow
 

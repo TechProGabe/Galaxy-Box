@@ -96,6 +96,8 @@ async function check() {
     list($("notes"), notes);
     $("ready-problem").textContent = "";
     show("ready");
+    // This player has the right disc, so this is needed soon. A failure is told when it is.
+    loadOwn().catch(() => {});
   } catch (e) {
     if (job === mine) fail(e, "check");
   }
@@ -131,10 +133,16 @@ async function build() {
   $("build").disabled = true;
   try {
     save = await openSave(forImage);
-    if (!save) $("ready-problem").textContent = "Nothing was started. Press the button again, pick a folder, and say yes if the browser asks whether this page may save changes there.";
+    if (save) {
+      $("loading-own").hidden = false;
+      await loadOwn();
+    } else $("ready-problem").textContent = "Nothing was started. Press the button again, pick a folder, and say yes if the browser asks whether this page may save changes there.";
   } catch (e) {
+    await save?.abandon();
+    save = null;
     $("ready-problem").textContent = e instanceof Problem ? e.message : `The browser couldn't save there (${e.message}). Pick another folder.`;
   } finally {
+    $("loading-own").hidden = true;
     $("build").disabled = false;
   }
   // The player closed the window that asks for a folder, or chose another file while it was open.
@@ -143,7 +151,7 @@ async function build() {
   progress.show = startProgress("Making your Xbox files", "This takes a few minutes. Leave this page open, and don't let the computer sleep.");
   show("working", 2);
   try {
-    finish(await mine.build(save, forImage ? ownForImage() : null), forImage);
+    finish(await mine.build(save, forImage ? await ownForImage() : null), forImage);
   } catch (e) {
     if (job === mine) fail(e, "build");
   }
@@ -278,8 +286,18 @@ function start() {
   // Without Galaxy-Box there is nothing to start an ISO with, and nothing to update.
   $("kinds").hidden = $("update").hidden = !hasOwn();
   $("get-update").onclick = async () => {
+    $("update-problem").textContent = "";
+    $("get-update").disabled = true;
+    let zip;
+    try {
+      zip = await zipOfOwn();
+    } catch (e) {
+      return void ($("update-problem").textContent = e.message);
+    } finally {
+      $("get-update").disabled = false;
+    }
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(await zipOfOwn());
+    a.href = URL.createObjectURL(zip);
     a.download = `${FOLDER_NAME} update.zip`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000);

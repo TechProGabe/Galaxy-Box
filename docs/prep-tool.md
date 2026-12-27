@@ -13,7 +13,8 @@ One screen, large text, plain errors that say what to do next. It says clearly t
 
 The page carries Galaxy-Box itself (`build.py --own`, called by `tools/package.py`): `default.xbe`, the loading screen's song, the icon, the licenses and
 the notices. So the folder it makes is complete, and players download this one file and nothing else. It is about 27 MB for that. "I did this before" on the
-first screen gives the new version alone, as a small ZIP file. A page built without `--own` says so, makes only the pack, and is for developers.
+first screen gives the new version alone, as a small ZIP file. For the website (`--site`, [release.md](release.md#the-website)) those files lie beside the
+page instead, and are loaded after the check. A page built without `--own` says so, makes only the pack, and is for developers.
 
 ## Why a web page
 
