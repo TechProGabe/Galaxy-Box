@@ -20,7 +20,7 @@ are the reference: the mechanisms there were worked out on real consoles. Port t
 | Every boot | header, version, root hash is one the XBE accepts, all parts present with the right sizes, table of contents SHA-1 | target under 1 s |
 | First boot of a pack, or when asked | SHA-1 of every 1 MiB chunk, with progress on the loading screen | limited by the drive; about 100 s for 2 GB at 20 MB/s |
 
-A pass is recorded with the pack's root hash, size and write time, so it isn't repeated. **L + R + Y** at boot or an
+A pass is recorded with the pack's root hash, size and write time, so it isn't repeated. **L + R + Y** in the loading screen's first 2.4 s or an
 options row runs it again. **B** skips it for that boot.
 
 | found | the screen says |

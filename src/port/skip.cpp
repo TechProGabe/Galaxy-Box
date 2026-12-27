@@ -71,8 +71,10 @@ namespace {
 // For each picture, before it is shown. The game draws the hint itself (gxb/skin.h), but for the moments in which it can't
 void draw() {
     static bool drawn;
+    static int alone;  // pictures in a row that should have it, and the game didn't draw it: it can begin between two of its pictures
     const int part = gxb_skip_hint();
-    if (gxb_skin_hinted() || part < 0 || gxb_frame_held() || !gxb::video::device) {  // tests run the program without one
+    alone = gxb_skin_hinted() || part < 0 ? 0 : alone + 1;
+    if (alone < 15 || gxb_frame_held() || !gxb::video::device) {  // tests run the program without one
         if (drawn) gxb_video_borders();     // the hint can be below the game's picture, where nothing else clears it
         drawn = false;
         return;

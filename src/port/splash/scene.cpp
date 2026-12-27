@@ -694,6 +694,10 @@ uint32_t Scene::picture(const Look& look, const Surface& on, uint32_t* words) {
             const Flat* const begin = to;
             const uint32_t n = line_length(look.first);
             write(to, end, look.first, n, 320 - width_of(n, 15) / 2, 368, 15, 5.5f, rgb(0.70f, 0.95f, 0.76f), false);
+            if (look.first[n]) {
+                const uint32_t more = line_length(look.first + n + 1);
+                write(to, end, look.first + n + 1, more, 320 - width_of(more, 11) / 2, 424, 11, 4.2f, rgb(0.34f, 0.43f, 0.38f), false);
+            }
             said_counts_[0] = static_cast<uint32_t>(to - begin);
         }
         say();

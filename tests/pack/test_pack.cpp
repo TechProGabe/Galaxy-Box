@@ -627,7 +627,7 @@ static void test_errors(const Parts& parts) {
 // --- the start of the program -------------------------------------------------------------------------------------------
 
 static std::string shown, last_step;
-static int pictures, quick;
+static int pictures, quick, time_to_ask;
 static std::vector<int> burning;
 static std::function<unsigned()> press;
 static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> buttons) {
@@ -636,13 +636,15 @@ static bool boot(const Parts& parts, int starts_game, std::function<unsigned()> 
     press = buttons;
     sim::parts = parts;
     const GxbBootScreen screen = {[](const char* step, int progress, const char* error) {
+                                      if (!step && !error) return;  // while the player may ask
                                       CHECK(step && progress >= 0 && progress <= 1000, "%d", progress);
                                       CHECK(lines_of(step, 33) <= (error ? 1 : 2), "%s", step);
                                       CHECK(++pictures < 1000, "nobody answers: %s", error ? error : step);
                                       last_step = step;
                                       if (error) shown = error;
                                   },
-                                  [] { return press(); }, starts_game, quick, [](int progress) { burning.push_back(progress); }};
+                                  [] { return press(); }, starts_game, quick, [](int progress) { burning.push_back(progress); },
+                                  [] { return int(time_to_ask > 0 && time_to_ask--); }};
     return gxb_boot_check(&screen);
 }
 static bool logged(const char* text) { return sim::log.find(text) != std::string::npos; }
@@ -675,6 +677,14 @@ static void test_boot(const Parts& good) {
     close_all();
     CHECK(boot(good, 1, [n = 0]() mutable { return n++ ? 0u : unsigned(GXB_BOOT_CHECK); }) && pictures, "L + R + Y");
     close_all();
+    // Also a little later, while the loading screen's first line stands, but not after that
+    for (const int when : {20, 60}) {
+        time_to_ask = 40;
+        CHECK(boot(good, 1, [&, n = 0]() mutable { return ++n == when ? unsigned(GXB_BOOT_CHECK) : 0u; }) && !pictures == (when > 40) && !time_to_ask == (when > 40),
+              "L + R + Y after %d pictures: %d", when, pictures);
+        close_all();
+    }
+    time_to_ask = 0;
     Parts copied = good;
     copied.back().written = 2000;
     CHECK(boot(copied, 1, nothing) && pictures, "copied again");

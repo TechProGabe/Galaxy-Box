@@ -156,6 +156,7 @@ big. The sizes began as estimates. With the real files every scenario but one fi
 the peak of the start, and the scenes' lines are the least that a scene gets. In `stationed.napa` some of the peak is room that the game sets aside for the player, 5 MB or what is left.
 With the real pack, run on a computer with more room than a console, the peaks were 6,598,888 and 12,160,416 bytes at the title, before the second group of files below was moved. Without that group the second is 9,852,704, by adding up, not measured.
 Then a scene gets about 4.9 MB of `scene.napa`; the observatory needs 4,600,660 in its first scenario.
+So nothing that lives in them may ask for more later, not even for a few bytes: the console stopped at the first effect of the list of stars, whose pool did (2026-12-27). `tests/particle` has a heap that closes like this.
 
 The HOME menu's heap (524,288 on the Wii) went with D09. The heap for the Wii Remote library is the game's system heap, since ours
 asks for nothing. Each region's last heap pays for the headers of all its heaps. `JKRHeap` stays the game's allocator: its solid heaps free a whole scene at

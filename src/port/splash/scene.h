@@ -27,7 +27,7 @@ struct Look {
     const float* bad;   // damaged pieces of what is being checked, each by its progress: they burn red. At most kMostBad
     uint32_t bad_count;
     bool wide;          // the TV shows the picture 16:9
-    const char* first;  // stands alone under the cube until it has faded. May be null
+    const char* first;  // stands alone under the cube until it has faded, with a small second line behind '\n'. May be null
     float first_light;  // 1 to 0. Then on to -1, while the title and the step come
     const char* title;  // may be null
     const char* step;   // two lines, '\n' between them. Of the first, what is behind ", " stands on the right. May be null

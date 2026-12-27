@@ -144,6 +144,37 @@ void b_draw(void* manager, const float eye[3][4], const float light[3][4], int g
     of(manager)->draw(&info, group);
 }
 #ifndef GXB_EFFECTS_AS_ON_THE_WII
+// As both lasting heaps of the game: after the start they are as large as what they hold
+class Closing final : public JKRHeap {
+public:
+    Closing() : JKRHeap(nullptr, 0, nullptr, false) {}
+    bool closed = false;
+    void* do_alloc(u32 size, int) override {
+        if (closed) __builtin_printf("the closed heap was asked for %lu bytes\n", static_cast<unsigned long>(size)), __builtin_trap();
+        return malloc(size);
+    }
+    u32 getHeapType() override { return 'TEST'; }
+    bool check() override { return true; }
+    bool dump() override { return true; }
+    void do_destroy() override {}
+    void do_free(void*) override {}
+    void do_freeAll() override {}
+    void do_freeTail() override {}
+    void do_fillFreeArea() override {}
+    s32 do_resize(void*, u32) override { return -1; }
+    s32 do_getSize(void*) override { return -1; }
+    s32 do_getFreeSize() override { return closed ? 0 : 1 << 24; }
+    void* do_getMaxFreeBlock() override { return nullptr; }
+    s32 do_getTotalFreeSize() override { return do_getFreeSize(); }
+};
+void* b_open_closed(const void* jpc, int particles, int emitters) {
+    void* const manager = b_open(jpc, particles, emitters);
+    static Closing* heap;  // stays: the pool is in it
+    heap = new Closing;
+    of(manager)->gxbEffects = gxb_effects_open(heap, emitters);
+    heap->closed = true;
+    return manager;
+}
 void* b_open_with(const void* jpc, int particles, int emitters, int pool) {
     void* const manager = b_open(jpc, particles, emitters);
     of(manager)->gxbEffects = gxb_effects_open(nullptr, pool);

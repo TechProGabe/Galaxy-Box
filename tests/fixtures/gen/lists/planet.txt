@@ -66,7 +66,7 @@ archives StageData OceanFloaterLandGalaxy
   table jmp/Placement/Common/ObjInfo @object
     | PowerStar 2 1 -1 -1 -1 -1 -1 -1 -1 0 200 -1500 0 0 0 1 1 1 -1 ..
     | GCaptureTarget 3 -1 -1 -1 -1 -1 -1 -1 -1 -900 400 0 0 0 0 1 1 1 -1 ..
-    | StarPieceGroup 4 3 60 -1 -1 -1 -1 -1 -1 1150 100 -800 0 0 0 1 1 1 -1 ..
+    | StarPieceGroup 4 3 60 -1 -1 -1 -1 -1 -1 1150 100 -650 0 0 0 1 1 1 -1 ..
     | StarPieceGroup 5 3 60 -1 -1 -1 -1 -1 -1 1150 100 1500 0 0 0 1 1 1 -1 ..
   table jmp/Placement/Common/AreaObjInfo @object
   table jmp/Placement/Common/CameraCubeInfo @object

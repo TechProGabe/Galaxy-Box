@@ -33,7 +33,7 @@ Newest at the bottom. "Gabe" means the owner decided; "plan" means the planner d
 | D-27 | The game runs 59.94 steps a second (1001/60000 s each) by the clock, on 50 Hz consoles too: normally 2 steps per picture, at most 4. Below 15 pictures a second it slows down instead of catching up | lead | 59.94 is the Wii's own rate. A cap keeps one slow moment from causing the next. Details in [performance.md](performance.md), "Pacing" |
 | D-28 | The program never changes the light on the front, also not after a crash or a hang | Gabe | Many modchips use the light themselves, and the two got in each other's way |
 | D-29 | Right stick is the camera and star bits near Mario come by themselves, both by default. The pointer all the time, and sweeping up every star bit with it, are options. A `settings.ini` that has them already stays as it is | Replaced by D-30 |
-| D-30 | Right stick is the star pointer by default, and star bits near Mario come by themselves, from 1,250 units instead of 500. The right stick as the camera, and sweeping up every star bit with the pointer, are options. A `settings.ini` that has them already stays as it is | Gabe, 2026-12-27, after playing with D-29 | |
+| D-30 | Right stick is the star pointer by default, and star bits near Mario come by themselves, from 800 units instead of 500. The right stick as the camera, and sweeping up every star bit with the pointer, are options. A `settings.ini` that has them already stays as it is | Gabe, 2026-12-27, after playing with D-29 | |
 
 ## Note on D-02: using RXDK
 

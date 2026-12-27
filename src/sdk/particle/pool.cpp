@@ -5,8 +5,9 @@
 //
 // Each JPAEmitterManager has a pool, from the heap of its scene, which goes when the scene goes. An effect without emitters stays until
 // its place is needed; the one that had none for the longest time goes first. An effect with emitters never moves and never goes, as
-// emitters point into it. If all of them have emitters, the pool gets another piece from the scene's heap, and the log says so:
-// nothing is left out. What the game does with an emitter is the same as before, in the same order.
+// emitters point into it. If all of them have emitters, the pool gets another piece from the scene's heap, and the log says so. Only
+// if that heap is full, the new effect is left out, as the game does without a free emitter. The pool of the list of stars lives in a heap that is
+// closed to exactly what it holds after the start: it can't get more, and nothing here may wait for later to ask for memory. What the game does with an emitter is the same as before, in the same order.
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <JSystem/JParticle/JPABaseShape.hpp>
 #include <JSystem/JParticle/JPAChildShape.hpp>
@@ -144,27 +145,29 @@ struct GxbEffects {
     JKRHeap* heap;
     Piece* pieces;
     JPAResource* chains[kChains];  // by the number's last digits
-    u32* seen;                     // a bit for each effect that this scene had
+    u32 seen[128];                 // a bit for each effect that this scene had, for the log. The game has some 3,300
     u32 now;
     u32 held, held_bytes, live, live_bytes;
     // For the log
     u32 most_live, different, different_bytes;
     u32 emitters, made, made_ns;
     u32 picture, picture_made, picture_ns, most_made, most_ns, reported;
-    bool started;
+    bool started, full;  // full: the log has said that an effect was left out
 
     explicit GxbEffects(JKRHeap* from) : shelf(from), heap(from) {}
 };
 
 namespace {
 
-void add_piece(GxbEffects& e, u32 bytes) {
-    // Without room the game's heap ends in a report with its name; null only if someone turned that off
+bool add_piece(GxbEffects& e, u32 bytes) {
+    // Asked first: without room the game's heap stops the game
+    if (e.heap && e.heap->do_getFreeSize() < static_cast<s32>(bytes + 64)) return false;
     u8* const memory = new (e.heap, 8) u8[bytes];
-    if (!memory) gxb_fatal("The scene's heap has no %lu bytes for effects", static_cast<unsigned long>(bytes));
+    if (!memory) return false;
     Piece* const p = reinterpret_cast<Piece*>(memory);
     p->end = memory + bytes, p->first = nullptr, p->next = e.pieces;
     e.pieces = p, e.bytes += bytes;
+    return true;
 }
 
 // Takes the effect away that has been without emitters for the longest time. False if each one has some.
@@ -204,16 +207,20 @@ bool gap(GxbEffects& e, u32 bytes, Place& place) {
     return false;
 }
 
-Place find_place(GxbEffects& e, u32 bytes) {
-    Place place;
+// False: there is no room anywhere.
+bool find_place(GxbEffects& e, u32 bytes, Place& place) {
     while (!gap(e, bytes, place)) {
         if (evict(e)) continue;
         const u32 more = bytes + up(sizeof(Piece)) > kMore ? bytes + up(sizeof(Piece)) : kMore;
-        add_piece(e, more);
+        if (!add_piece(e, more)) {
+            if (!e.full) gxb_log("effects: all %lu in the pool have emitters, %lu bytes, and the heap is full: one is left out", static_cast<unsigned long>(e.held), static_cast<unsigned long>(e.live_bytes));
+            e.full = true;
+            return false;
+        }
         gxb_log("effects: all %lu in the pool have emitters, %lu bytes. The scene's heap gives %lu more, now %lu", static_cast<unsigned long>(e.held),
                 static_cast<unsigned long>(e.live_bytes), static_cast<unsigned long>(more), static_cast<unsigned long>(e.bytes));
     }
-    return place;
+    return true;
 }
 
 void report(GxbEffects& e) {
@@ -242,7 +249,11 @@ JPAResource* make(GxbEffects& e, const u8* file, u16 number) {
     for (u32 i = g->first; i < index; ++i) packed = end_of(packed);
     const u32 raw = static_cast<u32>(end_of(packed) - packed);
     const u32 most = most_bytes(packed, raw);
-    const Place place = find_place(e, most);
+    Place place;
+    if (!find_place(e, most, place)) {
+        OSUnlockMutex(&room.mutex);
+        return nullptr;
+    }
     e.shelf.at = place.at, e.shelf.end = place.at + most;
     // The objects point into the file's bytes, so those come along
     void* const bytes = e.shelf.do_alloc(raw, 4);
@@ -258,7 +269,7 @@ JPAResource* make(GxbEffects& e, const u8* file, u16 number) {
     const u32 size = static_cast<u32>(r->gxbEnd - r->gxbStart), took = static_cast<u32>(gxb_time_ns() - from);
     ++e.held, e.held_bytes += size;
     ++e.made, e.made_ns += took;
-    if (!(e.seen[index / 32] >> index % 32 & 1)) e.seen[index / 32] |= 1u << index % 32, ++e.different, e.different_bytes += size;
+    if (index / 32 < sizeof e.seen / sizeof e.seen[0] && !(e.seen[index / 32] >> index % 32 & 1)) e.seen[index / 32] |= 1u << index % 32, ++e.different, e.different_bytes += size;
     ++e.picture_made, e.picture_ns += took;
     if (e.picture_made > e.most_made) e.most_made = e.picture_made;
     if (e.picture_ns > e.most_ns) e.most_ns = e.picture_ns;
@@ -276,13 +287,13 @@ GxbEffects* gxb_effects_open(JKRHeap* heap, u32 emitters) {
     JKRHeap::setCurrentHeap(current), JKRHeap::setSystemHeap(system);
     e->pieces = nullptr;
     for (JPAResource*& chain : e->chains) chain = nullptr;
-    e->seen = nullptr;
+    for (u32& bits : e->seen) bits = 0;
     e->now = e->bytes = e->held = e->held_bytes = e->live = e->live_bytes = 0;
     e->most_live = e->most_live_bytes = e->different = e->different_bytes = 0;
     e->emitters = e->made = e->made_ns = e->picture_made = e->picture_ns = e->most_made = e->most_ns = 0;
     e->picture = e->reported = gxb_frame_pictures();
-    e->started = false;
-    add_piece(*e, emitters * kForEmitter + up(sizeof(Piece)));
+    e->started = e->full = false;
+    if (!add_piece(*e, emitters * kForEmitter + up(sizeof(Piece)))) gxb_log("effects: the heap has no room for a pool");
     return e;
 }
 
@@ -298,11 +309,6 @@ void gxb_effects_step(GxbEffects* effects) {
 JPAResource* gxb_effect_take(GxbEffects* effects, const JPAResourceManager* file, u16 number) {
     GxbEffects& e = *effects;
     if (!file || !file->gxbFile) return nullptr;
-    if (!e.seen) {
-        const u32 words = (reinterpret_cast<const Header*>(file->gxbFile)->resources + 31) / 32;
-        e.seen = new (e.heap, 4) u32[words];
-        for (u32 i = 0; i < words; ++i) e.seen[i] = 0;
-    }
     JPAResource* r = e.chains[number % kChains];
     while (r && r->mUsrIdx != number) r = r->gxbSame;
     if (!r) r = make(e, file->gxbFile, number);

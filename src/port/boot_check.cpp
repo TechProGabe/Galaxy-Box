@@ -197,7 +197,13 @@ extern "C" int gxb_boot_check(const GxbBootScreen* with) {
             gxb_log("[pack] this build has no list of roots, so any is accepted");
         }
     }
-    if (!error && strict && (asked || !gxb_pack_was_checked())) {
+    bool due = !error && strict && (asked || !gxb_pack_was_checked());
+    // Whoever wants the check has as long as the loading screen's first line stands. It takes that time anyway
+    while (!error && strict && !due && screen->may_ask && screen->may_ask()) {
+        screen->show(nullptr, 0, nullptr);
+        due = (screen->buttons() & GXB_BOOT_CHECK) != 0;
+    }
+    if (due) {
         started = gxb_time_ns();
         next_picture = 0;
         checking = &problem, bad_seen = problem.bad_chunks;

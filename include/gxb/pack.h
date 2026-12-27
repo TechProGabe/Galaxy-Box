@@ -160,6 +160,7 @@ typedef struct GxbBootScreen {
     int starts_game;            /* 0: a program that can do without a pack. Problems then are only lines in the log */
     int quick;                  /* show() never waits, but with an error. So it is called after every read of the check, else twice a second */
     void (*damaged)(int progress);  /* the check has found something, 0 to 1000 of its way. May be null */
+    int (*may_ask)(void);      /* 1 while the player still has time to ask for a check, with show(null, 0, null) meanwhile. May be null */
 } GxbBootScreen;
 
 /* Opens the pack, runs the full check when it is due or asked for, looks at the room for saves, and says on the screen what is wrong
