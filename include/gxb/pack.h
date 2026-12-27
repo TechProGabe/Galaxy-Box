@@ -79,6 +79,9 @@ typedef struct GxbPackFile {
 /* `path` as the game has it: capitals and leading slashes don't matter. 1 if found. Files inside archives are not: the archive's
  * list has their places. Any thread, no disk access. */
 int gxb_pack_find(const char* path, GxbPackFile* file);
+/* Sectors from a file that gxb_pack_find gave to the next one: its own, and for an archive all that is in it. No disk access, but it
+ * looks through the whole table. */
+unsigned gxb_pack_sectors(unsigned sector);
 
 /* --- reading ----------------------------------------------------------------------------------------------------------- */
 

@@ -254,6 +254,15 @@ class Reader {
         return true;
     }
 
+    uint32_t sectors(uint32_t from) const {
+        uint32_t next = running_ ? header_.data_sectors : from;
+        for (uint32_t i = 0; running_ && i < count_; ++i) {
+            const uint32_t at = table_[i].first_sector;
+            if (at > from && at < next) next = at;
+        }
+        return next > from ? next - from : 0;
+    }
+
     void read(GxbPackRead& r) {
         r.job = kRead;
         submit(r);
@@ -991,6 +1000,7 @@ int gxb_pack_is_open(void) { return gxb::pack::reader.is_open(); }
 void gxb_pack_close(void) { gxb::pack::reader.close(); }
 void gxb_pack_info(GxbPackInfo* info) { gxb::pack::reader.info(*info); }
 int gxb_pack_find(const char* path, GxbPackFile* file) { return gxb::pack::reader.find(path, *file); }
+unsigned gxb_pack_sectors(unsigned sector) { return gxb::pack::reader.sectors(sector); }
 void gxb_pack_read(GxbPackRead* read) { gxb::pack::reader.read(*read); }
 int gxb_pack_wait(GxbPackRead* read) { return gxb::pack::reader.wait(*read); }
 void gxb_pack_cancel(GxbPackRead* read) { gxb::pack::reader.cancel(*read); }

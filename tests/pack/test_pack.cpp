@@ -192,6 +192,8 @@ static void test_list(const std::string& folder, const std::string& list) {
     std::ifstream in(list);
     std::string line;
     uint32_t kept = 0, files = 0;
+    std::vector<std::pair<unsigned, unsigned>> places;  // of the files found by path, and of all: the first sector, and one past the last
+    unsigned end = 0;
     std::vector<uint8_t> memory;
     while (std::getline(in, line)) {
         std::istringstream row(line);
@@ -207,6 +209,8 @@ static void test_list(const std::string& folder, const std::string& list) {
         if (found) CHECK(file.sector == sector && file.size == size && file.kind == kind && file.gpu == static_cast<int>(flags & 1), "%s", path.c_str());
         kept += found;
         ++files;
+        if (found && size) places.push_back({sector, 0});
+        end = std::max(end, sector + (size + 2047) / 2048);
         // On a 32-byte boundary most of the time, as the game's heaps give it.
         memory.assign(size + 128, 0xAA);
         uint8_t* to = aligned(memory) + 32 + (files % 8 == 0 ? files % 32 : 0);
@@ -223,6 +227,11 @@ static void test_list(const std::string& folder, const std::string& list) {
         }
     }
     CHECK(files && files == info.files && kept == info.kept, "%u of %u files, %u of %u kept", files, info.files, kept, info.kept);
+    std::sort(places.begin(), places.end());
+    for (size_t i = 0; i < places.size(); ++i) {
+        const unsigned next = i + 1 < places.size() ? places[i + 1].first : end;
+        CHECK(gxb_pack_sectors(places[i].first) == next - places[i].first, "sector %u: %u, not %u", places[i].first, gxb_pack_sectors(places[i].first), next - places[i].first);
+    }
     GxbPackFile file;
     CHECK(!gxb_pack_find("no/such.file", &file) && !gxb_pack_find("", &file), "found a file that isn't there");
     GxbPackProblem problem;

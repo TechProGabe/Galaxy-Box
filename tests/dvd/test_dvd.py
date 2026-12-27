@@ -5,6 +5,7 @@
     GXB_START_GAME=1 python3 tools/build.py && python3 tests/dvd/test_dvd.py      needs clang++ (or CXX=...) and Rust's cargo
     python3 tests/dvd/test_dvd.py --trace                                         also prints every step of the start
 
+0. test_place.cpp: which of the scene's heaps a file goes to (src/sdk/dvd/place.h), for made-up stages in many orders.
 1. test_archive.cpp: src/sdk/dvd/archive.h with address and undefined-behavior checks, every archive of two made-up packs, then with
    damage of every kind.
 2. test_load.cpp: build-xbox/default.xbe itself, on a made-up console (tests/console/): an interpreter for its CPU, the few kernel calls we
@@ -197,10 +198,12 @@ def main():
         chip = ROOT / "tests" / "audio" / "chip.cpp"
         jobs = [[*flags, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", HERE / "test_archive.cpp",
                  "-o", temp / "test_archive"]]
+        jobs += [[*flags, "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all", HERE / "test_place.cpp", "-o", temp / "test_place"]]
         jobs += [[*flags, "-O2", *console, *more, HERE / f"{name}.cpp", "-o", temp / name] for name, more in (("test_load", []), ("test_start", [chip]))]
         with ThreadPoolExecutor() as pool:
             list(pool.map(packs.run, jobs))
 
+        print(packs.run([temp / "test_place"], env=ENVIRONMENT).strip())
         for name in ("tiny", "stage"):
             expected(temp / name, temp / f"{name}.txt")
             print(name, packs.run([temp / "test_archive", temp / name / "GALAXY.GXP", temp / f"{name}.txt", options.rounds],

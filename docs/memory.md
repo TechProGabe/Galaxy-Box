@@ -204,6 +204,13 @@ comes, so with a full stage a file could be sent to a heap without room for it. 
 5. Else `scene.napa`, if it fits.
 6. Else the game stops, with the file's name, its size and what is free in all three.
 
+**The files that still wait count too** (`src/sdk/dvd/place.h`). A stage asks for its files at once, and they come one after another, in an order that may differ from one start to the next.
+Placed one by one, a middling file went to `scene.gddr`, and then the largest of the stage fitted nowhere, with twice its size free in all. So before a file takes a place by the list above, the program tries
+in its head whether all that wait would still fit then, the largest first. If not, the file takes the next place in the list with which they do, first with the room for objects kept, then without it, then with files
+in `scene.napa`. The log says `[load] <file> makes room for <n> files that wait`. How large those are is known without reading them: an archive's files start on sectors of their own, so it takes no more memory than sectors in the
+pack. What they will borrow from others isn't known yet, so the guess is too high rather than too low. `tests/dvd/test_place.cpp` tries made-up stages that fill up to 98% of both heaps, in 48,000 orders: all fit, where one by
+one up to 7% of the orders didn't.
+
 What the game makes of the files lies beside them. If that doesn't fit, the log says `[load] the files of <stage> and what is made of them don't fit`, with the free bytes of both heaps and the last file, and the game stops with the heap's name.
 
 **`scene.napa` and `scene.gddr` help each other out.** A block of up to 1 MB that doesn't fit into one of them goes to the other (`src/sdk/mem/beside.cpp`, called by `JKRHeap::alloc`). The log says it once for each scene and direction:

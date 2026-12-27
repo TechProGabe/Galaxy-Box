@@ -557,6 +557,27 @@ u32 test_rooms(Script& s) {
             scene.end(false);
         });
     }
+    // Many are asked for at once, in any order. The other heap has room for the largest and hardly more, so it may not go to the ones before.
+    {
+        std::mt19937 order(3);
+        std::vector<const Archive*> asked(by_size.begin(), by_size.begin() + static_cast<long>(many));
+        u32 moved = 0;
+        for (int round = 0; round < 12; ++round) {
+            std::shuffle(asked.begin(), asked.end(), order);
+            if (round < 2) std::iter_swap(std::find(asked.begin(), asked.end(), by_size[0]), asked.end() - 1);  // the largest is the last
+            run([&](Scene& scene) {
+                scene.open(Scene::kFiles, sum - large + large / 16);
+                scene.start(large + large / 16);
+                const size_t said = scene.m.log.size();
+                for (const Archive* a : asked) scene.request(*a);
+                for (const Archive* a : asked) Game(scene.s).check(*a, scene.receive(*a));
+                for (size_t i = said; i < scene.m.log.size(); ++i) moved += scene.m.log[i].find(" makes room for ") != std::string::npos;
+                scene.end(false);
+            });
+        }
+        need(moved, "no archive ever made room for another: this shows nothing");
+        printf("rooms: %zu archives fit in 12 orders; %u times one made room for those that waited\n", asked.size(), moved);
+    }
     // Two wait, and there is room for one in each: a ninth of the first heap is kept free (scene_files.cpp). Then the same stage again, ten times over: what is in the first heap stays, the other comes
     // again, and nothing gets less.
     run([&](Scene& scene) {

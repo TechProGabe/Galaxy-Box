@@ -1,0 +1,11 @@
+diff --git a/include/Game/System/FileLoaderThread.hpp b/include/Game/System/FileLoaderThread.hpp
+--- a/include/Game/System/FileLoaderThread.hpp
++++ b/include/Game/System/FileLoaderThread.hpp
+@@ -9,6 +9,7 @@ struct RequestFileInfo {
+     /* 0x08 */ char mFileName[0x80];
+     /* 0x88 */ volatile u32 _88;
+     /* 0x8C */ FileHolderFileEntry* mFileEntry;
++    u32 mMostBytes;  // if it goes to one of the scene's heaps, else 0: src/sdk/dvd/scene_files.cpp looks at those that wait
+ };
+ 
+ class FileLoaderThread : public OSThreadWrapper {
