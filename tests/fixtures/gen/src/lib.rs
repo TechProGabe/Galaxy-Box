@@ -95,6 +95,7 @@ impl Size {
             Size::Dome => concat!(
                 include_str!("../lists/stage.txt"),
                 include_str!("../lists/planet.txt"),
+                include_str!("../lists/scenes.txt"),
                 include_str!("../lists/observatory.txt"),
                 include_str!("../lists/dome.txt")
             ),
