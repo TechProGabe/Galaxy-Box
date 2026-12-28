@@ -5,6 +5,7 @@
 timing tests/splash/test_splash.cpp # a made-up CPU speed to draw on the loading screen, not a clock
 timing src/hw/clock.cpp # the one place for our own QueryPerformanceCounter and the CPU speed shown at boot (S02)
 binary port/pgo/galaxy.profdata # compiler profile: function names, hashes and counts (docs/performance.md)
+binary assets/galaxy-box-theme.mp3 # the loading screen's song as an MP3, to listen to; ours, made with Suno (NOTICE)
 binary docs/loading-screen.png # our own loading screen for the README, a picture from tests/splash/test_splash.py --film
 
 # Read in the disassembly: D3D times vertical blanks in cycles only to fill TimeUntilSwapVBlank and

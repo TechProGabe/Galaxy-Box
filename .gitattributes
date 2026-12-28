@@ -2,4 +2,5 @@
 * text=auto eol=lf
 *.patch -text
 *.png binary
+*.mp3 binary
 *.profdata binary

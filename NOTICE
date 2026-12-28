@@ -17,7 +17,7 @@ It includes or adapts work from these projects, each under its own terms:
   OpenCrossing-Xbox, MIT: the idea and first form of src/hw/code_repair.cpp.
   Nebula Engine (keepvaibin), GPL-3.0-only: parts are or will be adapted here. Files that hold its code say so.
     https://github.com/keepvaibin/nebula
-  Loading screen music (LOADING.GXM, not in this repository): machine-made. It was generated with Suno, an AI music service, for
+  Loading screen music, the Galaxy-Box Theme (assets/galaxy-box-theme.mp3, and LOADING.GXM beside the game): machine-made. It was generated with Suno, an AI music service, for
     Galaxy-Box, on a paid plan. tools/loading_music.py puts any other song in its place.
 
 The Nebula Engine asks that its notice be kept. It follows, unchanged.

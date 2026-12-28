@@ -148,7 +148,7 @@ For testing I have a program that runs the real `default.xbe` on a computer and 
 
 I also reused things from my other ports, [Prime-X](https://github.com/TechProGabe/Prime-X), [Melee-X](https://github.com/TechProGabe/Melee-X) and [OpenCrossing-Xbox](https://github.com/TechProGabe/OpenCrossing-Xbox).
 
-The loading screen music was made with Suno, an AI music service. All licenses are in [NOTICE](NOTICE).
+The loading screen music is the [Galaxy-Box Theme](https://github.com/TechProGabe/Galaxy-Box/raw/main/assets/galaxy-box-theme.mp3) (MP3). It was made with Suno, an AI music service. All licenses are in [NOTICE](NOTICE).
 
 ## Legal
 
