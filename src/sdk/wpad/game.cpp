@@ -2,6 +2,8 @@
 #ifndef GXB_HOST
 #include "Game/AudioLib/AudSystem.hpp"
 #include "Game/AudioLib/AudWrap.hpp"
+#include "Game/MapObj/GCapture.hpp"
+#include "Game/Scene/SceneObjHolder.hpp"
 #include "Game/System/GameSequenceDirector.hpp"
 #include "Game/System/GameSequenceProgress.hpp"
 #include "Game/System/GameSystem.hpp"
@@ -36,6 +38,23 @@ bool gxbRemoteInPlay() {
         case StarPointerMode_CommandStream:
         case StarPointerMode_1PInvalid2PValid:  // on a ray
             return true;
+        default:
+            return false;
+    }
+}
+
+// Whether A would take hold of something with the pointer. Right trigger and A are then the same, and no star bit is lost by it: nobody
+// shoots at a pull star, and in the bubble the game doesn't let player 1 shoot.
+bool gxbRemoteGrabs() {
+    switch (pointer_mode()) {
+        case StarPointerMode_BlueStarReady:  // the pointer is on a pull star or a pod
+        case StarPointerMode_BigBubble:
+            return true;
+        case StarPointerMode_BlueStar: {  // held by a pull star: only on the next one, and elsewhere it shoots
+            if (!MR::isExistSceneObj(SceneObj_GCapture)) return false;
+            const GCapture* capture = MR::getSceneObj<GCapture>(SceneObj_GCapture);
+            return capture && capture->mTarget;
+        }
         default:
             return false;
     }

@@ -75,18 +75,20 @@ You can also pack an `.iso` or `.wbfs` directly if you have your own Wii's commo
 
 | Xbox | does |
 |---|---|
-| Left stick | move |
+| Left stick | move, or aim while you hang on a pull star |
 | Right stick | star pointer (click: back to the middle) |
 | A | jump, confirm, grab a pull star |
-| X or Y | spin |
+| X or Y | spin, once the game has taught you how (see below) |
 | B | back in menus, spin in play |
-| Right trigger | shoot Star Bits |
+| Right trigger | shoot Star Bits, or grab the pull star you point at |
 | Left trigger | crouch, ground pound |
 | White, or click the left stick | camera behind Mario |
 | D-pad | turn the camera, move in menus |
 | Start | pause, or hold it to skip a movie or a long cutscene |
 | Back | port options |
 | L + R + Back + Black | quit to the dashboard |
+
+Mario can't spin at the very start, just like on the Wii. X, Y and B do nothing for him until Rosalina gives him a Luma on the first planet, after you've caught the three bunnies.
 
 Star Bits near you get picked up automatically. You can turn that off, and you can also put the camera on the right stick and aim with a light pull on the right trigger. A second controller works as the co-star. The full list is in [docs/controls-and-ui.md](docs/controls-and-ui.md).
 

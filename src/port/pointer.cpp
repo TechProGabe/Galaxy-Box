@@ -29,6 +29,7 @@ struct Pointer {
     float pushed;         // seconds
     int unused, unmoved;  // steps since it was used in any way, and since the stick moved it
     bool moves;           // in this step
+    bool left_free;       // the left stick was in the middle since it moves the pointer
 
     // Jumps
     unsigned at;          // the target it was put on and stays on, 0: none
@@ -41,8 +42,8 @@ struct Pointer {
     float held, next;     // seconds
     unsigned buttons;
 };
-Pointer pointers[2] = {{{}, 0, {}, 0, 0, kNever, kNever, false, 0, 0, 0, 0, 0, kNowhere, kNowhere, false, 0, 0, 0},
-                       {{}, 0, {}, 0, 0, kNever, kNever, false, 0, 0, 0, 0, 0, kNowhere, kNowhere, false, 0, 0, 0}};
+Pointer pointers[2] = {{{}, 0, {}, 0, 0, kNever, kNever, false, false, 0, 0, 0, 0, 0, kNowhere, kNowhere, false, 0, 0, 0},
+                       {{}, 0, {}, 0, 0, kNever, kNever, false, false, 0, 0, 0, 0, 0, kNowhere, kNowhere, false, 0, 0, 0}};
 
 float clamped(float v, float low, float high) { return v < low ? low : v > high ? high : v; }
 
@@ -273,7 +274,9 @@ bool pointer_step(int player, const GxbPad& pad, float seconds, float& x, float&
 
     const bool dragging = p.scene.drag && (pad.held & GXB_PAD_A);
     float right = pad.rx, up = pad.ry;
-    if (p.scene.left || dragging) right += pad.lx, up += pad.ly;
+    // One that was steering Mario when he took hold of a pull star has to be let go first
+    p.left_free = p.scene.left && (p.left_free || (pad.lx == 0 && pad.ly == 0));
+    if (p.left_free || dragging) right += pad.lx, up += pad.ly;
     float push = hypotf(right, up);
     if (push > 1) right /= push, up /= push, push = 1;
     p.moves = push > 0;

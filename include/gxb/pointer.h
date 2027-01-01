@@ -57,7 +57,7 @@ struct PointerScene {
     bool magnet;            // targets pull
     bool jump;              // a menu: the D-pad goes from button to button
     bool drag;              // while A is held, something is pulled along: no magnet, no jumps, and the left stick moves it too
-    bool left;              // the left stick moves the pointer like the right one, though it isn't a menu, where kpad.cpp sees to it
+    bool left;              // the left stick moves the pointer like the right one, once it was in the middle. Not for menus, where kpad.cpp sees to it
     bool own_x, own_y;      // the screen itself uses left and right, or up and down
 };
 

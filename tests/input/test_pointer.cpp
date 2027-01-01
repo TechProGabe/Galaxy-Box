@@ -141,6 +141,29 @@ static void magnet() {
     CHECK(px() == W && fabsf(py() - H / 2 - 30) < 0.01f);  // and the left stick does it too
 }
 
+// Held by a pull star the left stick aims too. The one that was steering Mario when he took hold of it has to be let go first.
+static void left_stick() {
+    fresh(false);
+    pad.lx = 1, step(10);
+    CHECK(x == 0 && y == 0);  // it is Mario's
+    scene.left = true, step(30);
+    CHECK(x == 0 && y == 0);
+    pad.lx = 0, step(), pad.lx = 1, step(10);
+    const float left = x;
+    CHECK(left > 0.1f && y == 0);
+    pad.lx = 0, step(), put(W / 2, H / 2), pad.rx = 1, step(10);
+    CHECK(x == left);  // as fast as the right one,
+    pad.rx = 0, step(), put(W / 2, H / 2), pad.lx = pad.rx = 1, step(10);
+    CHECK(x == left);  // and no faster with both
+    pad.rx = 0, scene.left = false, step(5);
+    CHECK(x == left);  // let go of: Mario has it back at once,
+    scene.left = true, step(5);
+    CHECK(x == left);  // and the next star needs it in the middle again
+    // The right one never waits for that
+    pad.rx = 1, step(5);
+    CHECK(x > left);
+}
+
 static void grid() {
     fresh(true);
     // The six files, as two rows of three, and Back below them on the left
@@ -325,11 +348,12 @@ int main() {
     speed();
     at_rest();
     magnet();
+    left_stick();
     grid();
     moving();
     uneven();
     hiding();
     second();
-    printf("pointer: speed, rest, magnet, jumps, hiding, player 2: ok, %d steps\n", steps);
+    printf("pointer: speed, rest, magnet, left stick, jumps, hiding, player 2: ok, %d steps\n", steps);
     return 0;
 }

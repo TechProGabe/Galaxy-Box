@@ -31,6 +31,10 @@ struct RemoteHooks {
     // True while Mario can be moved: B then spins. Otherwise, and without this, it is the Remote's B, which cancels.
     bool (*in_play)();
 
+    // True while A would take hold of something with the pointer: a pull star or a pod under it, or the bubble. Player 1's right trigger
+    // is then A, so that the thumb can stay on the right stick, and shoots everywhere else.
+    bool (*grabs)();
+
     // True in menus. Player 1's left stick then moves the pointer, as the right one does, and the game doesn't get it.
     bool (*in_menu)();
 

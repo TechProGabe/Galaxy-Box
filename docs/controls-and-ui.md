@@ -4,13 +4,13 @@
 
 | Xbox | does | on the Wii |
 |---|---|---|
-| Left stick | move; in menus, move the pointer; aim the cannon; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
+| Left stick | move; in menus, move the pointer; aim the cannon, from a pull star, a pod and in the bubble; pull with A held; tilt for the ray-surfing and ball-rolling stages | Nunchuk stick, Remote tilt, Remote pointer |
 | Right stick | move the star pointer | Remote pointer |
 | Right stick click | center the pointer; as the camera, center the camera or leave first person | |
 | A | jump, confirm, grab a pull star | A |
-| X | spin | shake the Remote |
+| X | spin, [once Mario can](#no-spin-at-the-start) | shake the Remote |
 | Y | spin with the other hand | shake the Nunchuk |
-| Right trigger | shoot star bits | B |
+| Right trigger | shoot star bits; the same as A with the pointer on a pull star or a pod, and in the bubble | B, or A |
 | Left trigger | crouch, ground pound | Z |
 | White or Left stick click | center the camera | C |
 | D-pad | turn the camera, first person; jump between buttons in menus | D-pad |
@@ -24,6 +24,24 @@ Controller 2 works as the co-star pointer: right stick to aim, A and right trigg
 
 **Option: the right stick is the camera (D-30).** A light pull on the right trigger moves the pointer instead, and so does everything that can't do without
 it. Star bits near Mario are collected by themselves in either way, unless "Auto-grab bits" is off. [Below](#the-right-stick-as-the-camera-i05).
+
+### No spin at the start
+
+X, Y and B do nothing for Mario in a new game, and that is the game's own rule (issue 2). `GameSequenceProgress` calls `setPlayerSwingPermission(false)` in every
+scene until the story event for the spin has passed, and `MarioActor::isRequestRush()` then ignores the shake. The event comes with the window about the spin, when
+Rosalina gives him the Luma on the first planet. Skipping that scene with Start doesn't lose it: the scene runs to its end and the window gets its A.
+
+### Pull stars with one thumb on the stick
+
+Pointing with the right stick and holding A take the same thumb (issues 1 and 3). So there are two more ways, and A stays as it was.
+
+| | |
+|---|---|
+| Right trigger | Is A when it is pressed with the pointer on a pull star or a pod, and in the bubble (`gxbRemoteGrabs`). Everywhere else it shoots. What it was when pressed it stays until it is let go. Player 1 only. Webs are grabbed with A alone: the game doesn't say when the pointer is on one |
+| Left stick | Aims like the right one while Mario hangs on a pull star, waits in a pod or is in the bubble, where the game has no use for it. One that was steering him has to be let go first. He has it back as soon as he falls |
+
+Tests: `tests/input/run.py` (`remote`, `pointer`), and the step `pull` of `tests/console/run.py` on the game's own pull star. Pods and the bubble aren't in the
+made-up pack. Pull stars were played on the console on January 1, 2027; pods and the bubble not yet.
 
 ## The pads
 
@@ -76,9 +94,9 @@ A script (H03) defines `gxb_pad_poll` and `gxb_pad_get` in the host build.
 | Shake, Remote only | `JumpBranch`, `WaterPlant`, `WaterRoad` | X, B | yes |
 | Shoot star bits | `StarPieceDirector` 472 to 503 | right trigger | yes |
 | Collect star bits, point at things | `StarPiece` 1078, `StarPointerUtil` | right stick | yes |
-| Pull stars | `GCapture` 268 to 334: A holds, Z or a shake lets go | right stick, A, left trigger | yes |
-| Sling pods, cocoons, webs: grab, pull, let go | `SlingShooter` 500, `SpaceCocoon` 486, `StringSpider` 652, `SpiderCoin` | hold A, right stick | yes |
-| Blow the bubble | `BigBubble` 940; leave with Z, 596 | hold A, right stick; left trigger | yes |
+| Pull stars | `GCapture` 268 to 334: A holds, Z or a shake lets go | right or left stick, A or right trigger; left trigger | yes |
+| Sling pods, cocoons, webs: grab, pull, let go | `SlingShooter` 500, `SpaceCocoon` 486, `StringSpider` 652, `SpiderCoin` | hold A, or the right trigger for pods; either stick | yes |
+| Blow the bubble | `BigBubble` 940; leave with Z, 596 | hold A or right trigger, either stick; left trigger | yes |
 | Point and hold B: tiles, rings, butterflies, feeding | `RevolvingWay`, `SnowFloorTile`, `SpinDriverOperateRing`, `Butterfly`, `TicoFat` | right trigger, right stick | yes |
 | Turn the camera; look around, and back | `CameraLocalUtil` 297, 309; `CameraDirector` 665, 726; `MarioFpView` 156 | D-pad; the right stick with [the option](#the-right-stick-as-the-camera-i05) | yes |
 | Camera behind Mario | `CameraLocalUtil` 277, 285 | White, left stick click | yes |

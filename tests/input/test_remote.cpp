@@ -178,7 +178,7 @@ static void random_plugs() {
 
 // --- buttons and the stick, through the functions the game's actions call ---
 
-static bool can_spin, in_menu;
+static bool can_spin, in_menu, can_grab;
 // The game never asks for these two.
 static bool core_left(s32 chan) { return MR::getWPad(chan)->mButton->testButtonLeft(); }
 static bool core_right(s32 chan) { return MR::getWPad(chan)->mButton->testButtonRight(); }
@@ -253,6 +253,29 @@ static void buttons() {
     CHECK(MR::isCorePadSwing(0) && !MR::testCorePadButtonB(0));
     can_spin = false, step();
     CHECK(!MR::testCorePadButtonB(0));
+    quiet();
+
+    // The right trigger: A with the pointer on a pull star, for as long as it is held, and else the Remote's B
+    can_grab = true;
+    pads[0].held = GXB_PAD_R, step();
+    CHECK(MR::testCorePadButtonA(0) && MR::testCorePadTriggerA(0) && !MR::testCorePadButtonB(0));
+    can_grab = false, step(40);
+    CHECK(MR::testCorePadButtonA(0) && !MR::testCorePadTriggerA(0) && !MR::testCorePadButtonB(0));
+    pads[0].held = 0, step();
+    CHECK(!MR::testCorePadButtonA(0) && !MR::testCorePadButtonB(0));
+    pads[0].held = GXB_PAD_R, step();
+    CHECK(!MR::testCorePadButtonA(0) && MR::testCorePadTriggerB(0));
+    can_grab = true, step(5);  // shooting goes on when a star gets under the pointer
+    CHECK(!MR::testCorePadButtonA(0) && MR::testCorePadButtonB(0));
+    pads[0].held = GXB_PAD_R | GXB_PAD_A, step();
+    CHECK(MR::testCorePadTriggerA(0) && MR::testCorePadButtonB(0));
+    quiet();
+    // The co-star has no pull stars and always shoots
+    plug(1), gxb::remote_players(2), step(5);
+    pads[1].held = GXB_PAD_R, step();
+    CHECK(MR::testCorePadButtonB(1) && !MR::testCorePadButtonA(1));
+    pads[1].held = 0, gxb::remote_players(1), pull(1), step(5);
+    can_grab = false;
     quiet();
 }
 
@@ -681,6 +704,7 @@ int main() {
     holder = system->mObjHolder->mWPadHolder = new WPadHolder();
     gxb::remote_hooks.in_play = [] { return can_spin; };
     gxb::remote_hooks.in_menu = [] { return in_menu; };
+    gxb::remote_hooks.grabs = [] { return can_grab; };
     gxb::remote_hooks.pointer = gxb::pointer_step;
 
     connecting();

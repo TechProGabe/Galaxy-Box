@@ -42,6 +42,7 @@ extern "C" const char _ZTV9StarPiece[], _ZTV14GCaptureTarget[], _ZTV17AstroDomeB
 namespace {
 
 bool keeps_x, keeps_y;
+bool in_pod;  // Mario waits in one for A
 unsigned steps;
 
 bool is(const LiveActor* actor, const char* table) { return *reinterpret_cast<const char* const*>(actor) == table + 8; }
@@ -80,9 +81,10 @@ bool behind_wall(const StarPointerTarget* target) {
 
 // A pull star, or a pod with Mario in it or next to the Toad in it: A takes hold of it with the pointer, and nothing else does. A pull star
 // only asks while it is close enough.
-constexpr f32 kPodNear = 1000.0f;
+constexpr f32 kPodNear = 1000.0f, kInPod = 300.0f;
+bool is_pod(const LiveActor* actor) { return is(actor, _ZTV12SlingShooter) || is(actor, _ZTV11SpaceCocoon); }
 bool needs_pointer(const LiveActor* actor, bool star) {
-    return star || ((is(actor, _ZTV12SlingShooter) || is(actor, _ZTV11SpaceCocoon)) && actor->mPosition.distance(*MR::getPlayerCenterPos()) < kPodNear);
+    return star || (is_pod(actor) && actor->mPosition.distance(*MR::getPlayerCenterPos()) < kPodNear);
 }
 
 bool on_screen(const TVec2f& at) { return at.x >= 0.0f && at.y >= 0.0f && at.x <= MR::getScreenWidth() && at.y <= MR::getScreenHeight(); }
@@ -106,6 +108,7 @@ float gxb_pointer_ask(const LiveActor* actor, const StarPointerTarget* target, l
     }
     const bool star = is(actor, _ZTV14GCaptureTarget) || is(actor, _ZTV17AstroDomeBlueStar) || is(actor, _ZTV21BlueStarCupsulePlanet);
     if (star) flags |= gxb::kTargetStar;
+    if (channel == 0 && is_pod(actor) && MR::isPlayerInBind() && actor->mPosition.distance(*MR::getPlayerCenterPos()) < kInPod) in_pod = true;
 
     TVec3f world, view;
     TVec2f screen;
@@ -167,8 +170,13 @@ void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
         case StarPointerMode_SphereSelectorOnReaction:
         case StarPointerMode_SphereSelectorFinger:
         case StarPointerMode_CommandStream:  // a sling pod, a cocoon, a web
-        case StarPointerMode_BigBubble:
             scene->shown = scene->drag = true;
+            break;
+        case StarPointerMode_BigBubble:
+            scene->shown = scene->drag = scene->left = true;
+            break;
+        case StarPointerMode_BlueStar:  // he hangs on a pull star, and the left stick has nothing else to do
+            scene->shown = scene->left = true;
             break;
         case StarPointerMode_MarioLauncher:
             scene->shown = scene->left = true;
@@ -178,11 +186,12 @@ void gxb_pointer_scene(int player, gxb::PointerScene* scene) {
             scene->shown = true;
             break;
     }
+    if (player == 0 && in_pod) scene->shown = scene->left = true;
     if (player == 1) scene->left = false;
     if (player != 0) return;
     scene->jump = gxbRemoteInMenu();
     scene->own_x = keeps_x, scene->own_y = keeps_y;
-    keeps_x = keeps_y = false;
+    keeps_x = keeps_y = in_pod = false;
 }
 
 bool gxb_star_bit_near(const TVec3f& at) {

@@ -21,6 +21,7 @@
 #ifndef GXB_HOST
 void gxbRemoteQuit();
 bool gxbRemoteInPlay();
+bool gxbRemoteGrabs();
 bool gxbRemoteInMenu();
 #endif
 
@@ -57,6 +58,7 @@ struct Channel {
     unsigned held = 0, ignored = 0;  // `ignored`: held since before this pad became the player's
     int plus = 0, minus = 0;
     bool b_spins = false;
+    bool r_grabs = false;       // the right trigger is A, since it was pressed
     bool left_points = false;   // the left stick moves the pointer
     f32 x = 0.0f, y = 0.0f;
     gxb::Shake remote{gxb::Shake::kRemote}, nunchuk{gxb::Shake::kNunchuk};
@@ -90,7 +92,7 @@ void restart(Channel& ch) {
     ch.repeat_time = 0;
     ch.repeat_next = ch.repeat_delay;
     ch.plus = ch.minus = 0;
-    ch.b_spins = false;
+    ch.b_spins = ch.r_grabs = false;
     ch.remote.reset();
     ch.nunchuk.reset();
 }
@@ -186,12 +188,14 @@ u32 wii_buttons(Channel& ch, const GxbPad& pad) {
     ch.held = held;
 
     if (pressed & GXB_PAD_B) ch.b_spins = gxb::remote_hooks.in_play && gxb::remote_hooks.in_play();
+    // What it is when pressed it stays until it is let go: a star that is pulled isn't dropped when the pointer leaves it
+    if (pressed & GXB_PAD_R) ch.r_grabs = &ch == channels && gxb::remote_hooks.grabs && gxb::remote_hooks.grabs();
     if ((pressed & GXB_PAD_X) || ((pressed & GXB_PAD_B) && ch.b_spins)) ch.remote.press();
     if (pressed & GXB_PAD_Y) ch.nunchuk.press();
 
     u32 wii = 0;
-    if (held & GXB_PAD_A) wii |= WPAD_BUTTON_A;
-    if ((held & GXB_PAD_R) || ((held & GXB_PAD_B) && !ch.b_spins)) wii |= WPAD_BUTTON_B;
+    if ((held & GXB_PAD_A) || ((held & GXB_PAD_R) && ch.r_grabs)) wii |= WPAD_BUTTON_A;
+    if (((held & GXB_PAD_R) && !ch.r_grabs) || ((held & GXB_PAD_B) && !ch.b_spins)) wii |= WPAD_BUTTON_B;
     if (held & GXB_PAD_L) wii |= WPAD_BUTTON_Z;
     if ((held & GXB_PAD_LSTICK) || (held & (GXB_PAD_WHITE | GXB_PAD_BACK)) == GXB_PAD_WHITE) wii |= WPAD_BUTTON_C;  // with Back it is for gxb/shot.h
     if (held & GXB_PAD_UP) wii |= WPAD_BUTTON_UP;
@@ -286,6 +290,7 @@ void make_samples(s32 chan, Channel& ch, int count) {
         ch.nunchuk.reset();
     }
     set_buttons(ch, wii_buttons(ch, pad), count);
+    if (now.hold & WPAD_BUTTON_A) aim.held |= GXB_PAD_A;  // also when it is the right trigger that holds something
     now.ex_status.fs.stick.x = pad.lx;
     now.ex_status.fs.stick.y = pad.ly;
 
@@ -349,6 +354,7 @@ void KPADInit() {
     gxb::pointer_feel.aspect = SCGetAspectRatio() ? 16.0f / 9.0f : 4.0f / 3.0f;
 #ifndef GXB_HOST
     gxb::remote_hooks.in_play = gxbRemoteInPlay;
+    gxb::remote_hooks.grabs = gxbRemoteGrabs;
     gxb::remote_hooks.taken = gxb_skip_pad;
     gxb::remote_hooks.given = gxb_skip_given;
     gxb::remote_hooks.in_menu = gxbRemoteInMenu;
