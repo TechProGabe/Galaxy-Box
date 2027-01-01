@@ -428,11 +428,11 @@ for (const [broken, why] of [["gone", "answer 404"], ["other", "other bytes than
   });
 }
 
-// The hidden box at the bottom: a small file more in the folder, in the ISO and in the update
+// Debug mode, folded away below the steps: a small file more in the folder, in the ISO and in the update
 const DEBUG = /^While this file is beside default\.xbe, Galaxy-Box starts with Debug mode on\./;
 const tickDebug = async (page) => {
   assert.equal(await page.locator("#debug-mode").isVisible(), false);
-  await page.getByText("Extras").click();
+  await page.getByText("Want a level select?").click();
   await page.getByLabel("Debug mode").check();
 };
 onSite("debug mode, for those who look for it: the folder", fakePicker, async (page) => {

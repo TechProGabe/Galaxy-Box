@@ -16,7 +16,7 @@ the notices. So the folder it makes is complete, and players download this one f
 first screen gives the new version alone, as a small ZIP file. For the website (`--site`, [release.md](release.md#the-website)) those files lie beside the
 page instead, and are loaded after the check. A page built without `--own` says so, makes only the pack, and is for developers.
 
-At the very bottom, under "Extras", is a box "Debug mode". It adds a file `debugmode.txt` to the folder, the ZIP file, the update or the ISO, and the game
+Below the steps, under "Want a level select?", is a box "Debug mode". It adds a file `debugmode.txt` to the folder, the ZIP file, the update or the ISO, and the game
 starts with its [list of stages](testing.md#the-list-of-stages) on. The options' own file can't do that: it lies on `E:`, where nobody copies anything.
 
 ## Why a web page

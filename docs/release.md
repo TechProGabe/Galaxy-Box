@@ -99,7 +99,8 @@ The lead:
 
 1. All cards for this version are merged, and CI is green on `main`.
 2. Set the version in `CMakeLists.txt` and in `prep/Cargo.toml`, run `cargo check` in `prep` so that `Cargo.lock` follows, and commit. If the pack's
-   version changed since the last release, the notes have to say that players make the pack again.
+   version changed since the last release, the notes have to say that players make the pack again. Write what players get into the box "What's new" in
+   `prep/web/page.html`, in place of what the last version brought.
 3. Run `tools/package.py` once on your own computer. It finds nearly everything that the workflow would stumble over.
 4. Ask the owner. With a yes, tag the commit on `main`: first `v0.2.0-rc1`, for the test. The number has to be the one in `CMakeLists.txt`.
    `git tag v0.2.0-rc1`, then `git push origin v0.2.0-rc1`.

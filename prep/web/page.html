@@ -25,6 +25,17 @@
 <main>
 <p id="too-old">This page needs a newer browser with JavaScript turned on. Use the current Chrome or Edge.</p>
 
+<section id="news" aria-labelledby="news-title">
+  <h2 id="news-title">What's new</h2>
+  <ul>
+    <li>Pull stars are easier to use. Point at one and press the right trigger to grab it, so your thumb can stay on the stick. The A button still works
+      too.</li>
+    <li>While you hang on a pull star, you can aim with the left stick as well as the right one.</li>
+    <li>The blue picture that flashed up for a moment when you entered the observatory or one of its domes is gone.</li>
+  </ul>
+  <p>Already have Galaxy-Box on your Xbox? Open "I did this before" below to get only the new version.</p>
+</section>
+
 <div id="tool" hidden>
 <p id="test-page" hidden>This is a test version. It accepts a made-up disc.</p>
 <p id="pack-only" hidden>This page was built without Galaxy-Box itself. It makes only the game's files, for developers.</p>
@@ -160,6 +171,13 @@
   </p>
 </section>
 
+<details id="extras" hidden>
+  <summary>Want a level select? Turn on debug mode</summary>
+  <label><input type="checkbox" id="debug-mode"> <span><strong>Debug mode: adds a level select to the title screen</strong><br>Press X and Y together at the
+    title screen and pick any level from the list. Once you play a level from there, the game doesn't save until you restart it. Tick this before you
+    save your files. To turn it off later, delete debugmode.txt from the Galaxy-Box folder on your Xbox.</span></label>
+</details>
+
 <template id="dolphin">
   <ol>
     <li>Get Dolphin from <strong>dolphin-emu.org</strong> and open it.</li>
@@ -180,12 +198,6 @@
 <footer>
   <p>Galaxy-Box prep tool {{version}}. Free software under the GNU GPL, version 3 only: the license and the notices are in the folder it
     makes. <a href="https://github.com/TechProGabe/galaxy-box" target="_blank" rel="noopener noreferrer">Source code</a>. It isn't made or approved by Nintendo or Microsoft.</p>
-  <details id="extras" hidden>
-    <summary>Extras</summary>
-    <label><input type="checkbox" id="debug-mode"> <span><strong>Debug mode</strong><br>Adds a small file, debugmode.txt, to what you save. With it, X and Y
-      together at the title open a list of all stages. After you play from that list, the game saves nothing until you start it again. Tick this before
-      you save your files. To turn it off, delete debugmode.txt.</span></label>
-  </details>
 </footer>
 
 <script type="application/json" id="test-dol">null</script>
