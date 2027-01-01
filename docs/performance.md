@@ -36,6 +36,12 @@ These are targets, not measurements. Prime-X, for scale, draws 39 to 51 fps at 4
 - **A gap of more than 250 ms is a load or a pause.** The game goes on where it was, without a burst.
 - **While a scene is skipped** (U10, `gxb_frame_fast`) a picture gets as many steps as fit in 200 ms, 60 at most. It is black but for the hint. The watchdog
   counts pictures, and needs one in ten seconds.
+- **A step can ask for the picture right after it** (`gxb_frame_picture_next`), and the steps that were to follow are left out. The doors of the
+  observatory need that: in one step they ask for a copy of the screen and for the next scene. With another step before the picture, the copy was of
+  the black between two scenes, and the wipe closed over that.
+- **A step that draws keeps its picture back** (`gxb_frame_drawn_over`). The Wii has sent the finished picture on its way before the steps begin,
+  here it is shown after them. While the observatory and its domes load, a step draws the map to copy it (`GalaxyMapController::capture`), and that
+  flashed up in the black (issue 4). Now the picture before stays for one more. It is the only code of the game that draws in a step.
 - Only the clock decides, read once for each picture, so a 50 Hz console gets the same 59.94 steps. A picture starts on a vertical
   blank, or at once when it is late. It is handed over one blank after its start at the earliest, which keeps quick pictures from
   following slow ones too soon.

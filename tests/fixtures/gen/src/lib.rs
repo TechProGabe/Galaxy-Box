@@ -38,7 +38,7 @@ const PLANET: [&str; 2] = [
 ];
 
 /// What `Size::Dome` has in place of lines of `Size::Stage`.
-const DOME: [[&str; 2]; 5] = [
+const DOME: [[&str; 2]; 6] = [
     // One star is enough for a galaxy, and the first grand star is in the last of them
     [
         "    | EggStarGalaxy 7 1 Galaxy1\n",
@@ -53,6 +53,11 @@ const DOME: [[&str; 2]; 5] = [
     [
         "  table jmp/Placement/Common/ObjInfo @object\n    | AstroBaseC ",
         "    | Mario 1 0 0 200 0 0 0 0 1 1 1\n  table jmp/Placement/Common/ObjInfo @object\n    | AstroBaseC ",
+    ],
+    // Shows the map, which is drawn once while the observatory loads. Its list of stars needs a galaxy that is open
+    [
+        "    | VROrbit 30 ",
+        "    | ButlerMap 32 -1 -1 -1 -1 -1 -1 -1 -1 2000 3000 -7000 0 0 0 1 1 1 -1 ..\n    | VROrbit 30 ",
     ],
     // The way in, for whoever has the first grand star
     [

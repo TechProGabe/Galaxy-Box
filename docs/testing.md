@@ -72,6 +72,7 @@ stage+227f    state          # writes down every actor at this step, see "State 
 0             whole          # from here every step does all of its work, see "State hash", O07. Developer builds only
 0             slow           # a skipped scene (U10) runs at its usual speed, seen and heard. Developer builds only
 stage+1       roam 7 warps   # from here the game plays by itself, with 7 as the seed, see "Roaming". Developer builds only
+title+1       door           # the next stage line leaves through a door of the observatory: its wipe and still picture. Developer builds only
 title         luigi          # from here on the save is Luigi's. Before the stage line. Developer builds only
 stage+9       fault crash    # or hang, leak, speed: goes wrong on purpose, for the test of roam.py. After a roam line
 title+0.6     press A B          # held until released
@@ -111,8 +112,8 @@ too, with one line. `[bind] the most steps so far` shows how far real movements 
 #### The list of stages
 
 For trying levels on a real console. **X and Y together at the title** open it, once **Debug mode** is on: Back, then L, the second row. In `settings.ini` it is
-`debug_mode = on`. A file `debugmode.txt` beside `default.xbe` turns it on at every start; the prep page adds it when "Debug mode" is ticked, under "Extras" at
-its bottom. It is off by default, and then nothing at the title says that there is a list. The list is in every build. With it on, small letters there do. A script needs no setting. It has every
+`debug_mode = on`. A file `debugmode.txt` beside `default.xbe` turns it on at every start; the prep page adds it when "Debug mode" is ticked, under "Want a
+level select?" below the steps. It is off by default, and then nothing at the title says that there is a list. The list is in every build. With it on, small letters there do. A script needs no setting. It has every
 stage of the disc's own table, by name, with the disc's title and star names for the one under the cursor.
 
 | Button | does |

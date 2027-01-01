@@ -1,0 +1,23 @@
+diff --git a/src/Game/Screen/SystemWipeHolder.cpp b/src/Game/Screen/SystemWipeHolder.cpp
+--- a/src/Game/Screen/SystemWipeHolder.cpp
++++ b/src/Game/Screen/SystemWipeHolder.cpp
+@@ -5,6 +5,9 @@
+ #include "Game/Util.hpp"
+ #include <JSystem/J2DGraph/J2DPicture.hpp>
+ #include <JSystem/JUtility/JUTVideo.hpp>
++#ifdef GXB_PORT
++#include "gxb/frame.h"
++#endif
+ 
+ SystemWipeHolder::SystemWipeHolder() : WipeHolderBase(4, "システムワイプ保持"), _1C(false) {
+ }
+@@ -54,6 +57,9 @@ void SystemWipeHolder::setWipeRingCenter(const TVec3f& rCenter) {
+ void SystemWipeHolder::startGameScreenCapture() {
+     _1C = true;
+     MR::startToCaptureScreen("SystemWipe");
++#ifdef GXB_PORT
++    gxb_frame_picture_next();  // one more step would change the scene, and the copy would be of the black between two scenes
++#endif
+ }
+ 
+ void SystemWipeHolder::drawGameScreenCapture() const {

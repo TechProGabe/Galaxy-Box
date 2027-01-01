@@ -28,6 +28,7 @@ void gxb_autopad_place(const char* name);             // the game is there. The 
 void gxb_autopad_again(const char* name);             // the same for what comes again: name1, name2 and so on
 void gxb_autopad_miss(void);                          // Mario loses a life, as if he had fallen out of the stage
 void gxb_autopad_star(void);                          // the star that the stage is played for is won, and the stage left for it
+void gxb_autopad_door(void);                          // the next stage starts as through a door of the observatory: a wipe closes over a still picture
 
 // Plays by itself from here on (Q03, src/port/roam.cpp)
 enum { GXB_ROAM_WARPS = 1,   // Mario is also set down at places he hasn't been at

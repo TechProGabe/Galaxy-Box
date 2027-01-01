@@ -349,8 +349,8 @@ archives LayoutData MapTitle
   layout $ panes=MapTitle,Guidance texts=TextTitle
   move TitleWait TitleAppear TitleEnd
 archives LayoutData GalaxyDetail
-  layout $ panes=GalaxyDetail texts=ShaCoinNum
-  move Appear Wait End
+  layout $ panes=GalaxyDetail,CometPosition,Complete pictures=PicDummy texts=ShaCoinNum,Unknown,GalaxyName,StarIcon,TxtStarBase,CometName
+  move Appear Wait End CometWindow
 archives LayoutData ResultWindow
   layout $ panes=TotalStar,BestScore,TotalPiece,Coin,AButtonPosition pictures=PicResult texts=Result,ShaStarNum,ShaCoinNum,ShaTPieceLNum,ShaTPieceRNum
   move Appear Line Flash End
@@ -367,7 +367,7 @@ archives LayoutData MapDomeIcon
   layout $ pictures=AstroDome,Galaxy{1,2,3,4,5}
   move MapDomeIcon DomeColor AstroDome Status SelectIn Blink Wait
 archives LayoutData AllStarList
-  layout $ panes=PicBG,List1,List2,Belt,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
+  layout $ panes=PicBG,List1,List2,Belt,PicBelt{1,2,3,4},WinBelt4,Capture buttons=ArrowUpButton:BoxButton1_00,ArrowDownButton:BoxButton1_01,BoxTButton:BoxTButton texts=Title,Photo,PageNumber,BlosBase,TxtStarTotal
   move List1 List2 PicBG Belt Appear End2 End @button
 archives LayoutData PauseMenu
   layout $ panes=BG,Counter,Stars,Coin,Piece,CPosition{1,2,3},PPosition{1,2,3,4},ShaStar{A,B,C,D,E,F,G} pictures=PicStagebase,PicStagebase1,ShaStarA/PicStarA,ShaStarB/PicStarB,ShaStarC/PicStarC,ShaStarD/PicStarD,ShaStarE/PicStarE,ShaStarF/PicStarF,ShaStarG/PicStarG buttons=NBackUp:BoxButton1,NBackDown:BoxButton2,LetterButton:BoxButton3 texts=NBackDown/TxtBackDown,ShaStageTitle,ScenarioTitle,ShaStarNum,ShaMarioNum,ShaCoinNum,ShaPieceNum,ShaMario,ShaPiece
@@ -376,7 +376,7 @@ archives LayoutData MapGalaxyBG
   layout $ pictures=PicBg
   move Wait
 archives LayoutData MapGrandGalaxy
-  layout $ panes=AButtonPosition,Mario{1,2,3,4,5,6,7},Dome{1,2,3,4,5,6} texts=Star
+  layout $ panes=AButtonPosition,Mario{1,2,3,4,5,6,7},GMario{1,2,3,4,5,6},Dome{1,2,3,4,5,6},Base{1,2,3,4,5,6},Tico{1,2,3,4,5,6,7},Galaxy{1,2,3,4} texts=Star
   move DomeIn DomeOut
 archives LayoutData StarPieceTargetMeter
   layout $ panes=TargetMeter pictures=PicFrameShine texts=NumberMax,Number

@@ -27,6 +27,7 @@
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/PlayerUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
+#include "Game/Util/ScreenUtil.hpp"
 #include "Game/Util/SequenceUtil.hpp"
 #include "Game/Util/SingletonHolder.hpp"
 #include "Game/Util/StringUtil.hpp"
@@ -122,6 +123,9 @@ void gxb_stages_step() {
 }
 
 #if GXB_DEVELOPER
+static bool door;
+void gxb_autopad_door() { door = true; }
+
 void gxb_autopad_miss() {
     if (runs()) MR::forceKillPlayerByAbyss();
 }
@@ -143,6 +147,13 @@ int gxb_stages_start(const char* name, int scenario) {
         // The observatory has scenarios without a star, and some stages have none at all and are there all the same.
         if (scenario > 1 && scenario > galaxy.getScenarioNum()) return -1;
         MR::copyString(wanted, name, sizeof wanted);
+#if GXB_DEVELOPER
+        if (door) {  // as AstroChangeStageCube does
+            door = false;
+            MR::closeSystemWipeCircleWithCaptureScreen(110);
+            MR::setWipeCircleCenterPos(*MR::getPlayerCenterPos());
+        }
+#endif
         MR::requestChangeStageInGameWithSyncGameData(name, scenario);
         return 1;
     }

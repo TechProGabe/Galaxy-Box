@@ -296,6 +296,7 @@ public:
     ObjHolder* mObjHolder;
     Load load;
     unsigned draws, updates, calcs, since_draw, most_since_draw;
+    bool asked;  // this step wants the picture next
     bool fast, last_undrawn;  // fast: how many steps a picture has isn't known before
 };
 #include "frame_loop.inc"
@@ -322,7 +323,7 @@ void GameSystem::update() {
 // Of the steps before a picture only the last is seen (src/port/frame_skip.cpp). A worker's work is never left out.
 void GameSystem::check_undrawn() {
     last_undrawn = gxb_frame_undrawn() != 0;
-    if (!fast) check(last_undrawn == (since_draw < static_cast<unsigned>(gxb_frame_last_steps())), "step %u of %d", since_draw, gxb_frame_last_steps());
+    if (!fast && !asked) check(last_undrawn == (since_draw < static_cast<unsigned>(gxb_frame_last_steps())), "step %u of %d", since_draw, gxb_frame_last_steps());
     thread = &other_thread;
     check(!gxb_frame_undrawn(), "a worker leaves out work");
     thread = &main_thread;
@@ -566,6 +567,58 @@ void test_loop() {
         printf("  fast, a step of %2llu ms: %u steps in %u pictures\n", step / kMs, kTo - kFrom, pictures);
     }
     gxb_frame_after_step(nullptr);
+
+    // A step asks for the picture right after it: the first of two is then the only one and a drawn one. The next picture has its two again,
+    // also when the last step asked, and while the game runs fast the picture comes too
+    for (unsigned asks = 41; asks <= 42; ++asks) {
+        for (int runs_fast = 0; runs_fast < 2; ++runs_fast) {
+            const bool fast = runs_fast;
+            reset_world(ntsc);
+            w.gpu_work = 10 * kMs;
+            game = GameSystem();
+            game.mObjHolder = &holder;
+            holder.captures = 0;
+            static unsigned asking;
+            asking = asks;
+            game.load = {5 * kMs, 2 * kMs, 0, [](unsigned step) -> Ns {
+                if (step == asking) gxb_frame_picture_next(), game.asked = true;
+                return 0;
+            }};
+            gxb_frame_start();
+            while (game.updates < asks - (asks % 2 ? 1 : 2)) game.frameLoop();
+            if (fast) game.fast = true, gxb_frame_fast(1);
+            game.frameLoop();
+            check(game.updates == asks, "%u steps when step %u asked for the picture", game.updates, asks);
+            if (!fast) check(gxb_frame_last_steps() == static_cast<int>(game.since_draw), "%d steps told, %u were", gxb_frame_last_steps(), game.since_draw);
+            check(!game.last_undrawn, "the step that asked for the picture was left an undrawn one");
+            game.asked = false;
+            gxb_frame_fast(0);
+            game.fast = false;
+            game.frameLoop();
+            check(game.since_draw == 2, "%u steps after the picture that was asked for", game.since_draw);
+        }
+    }
+
+    // A step draws into the finished picture, as the observatory's map does while the stage loads: that picture isn't shown, all others are.
+    // The same call from the drawing itself changes nothing
+    reset_world(ntsc);
+    w.gpu_work = 10 * kMs;
+    game = GameSystem();
+    game.mObjHolder = &holder;
+    holder.captures = 0;
+    game.load = {5 * kMs, 2 * kMs, 0, [](unsigned step) -> Ns {
+        if (step == 41 || step == 60) gxb_frame_drawn_over();
+        return 0;
+    }};
+    gxb_frame_start();
+    for (unsigned i = 0, missing = 0; i < 60; ++i) {
+        const unsigned before = w.pictures;
+        game.frameLoop();
+        if (w.pictures == 0) holder.captures = 0;
+        else if (w.pictures == before) ++missing, --holder.captures, check(game.updates == 42 || game.updates == 60, "no picture after step %u", game.updates);
+        gxb_frame_drawn_over();  // no step runs
+        check(i < 59 || missing == 2, "%u pictures were kept back", missing);
+    }
 
     // The end of the game: the screen goes black, once, and nothing is left behind for the line to call.
     w.black_calls = 0;

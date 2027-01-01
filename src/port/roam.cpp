@@ -565,6 +565,7 @@ void gxb_roam_fault(const char* what) {
         for (volatile int i = 0;; i = i + 1) {
         }
     }
+    if (!strcmp(what, "door")) return gxb_autopad_door();
     if (!strcmp(what, "luigi")) {  // not a fault: the save's name says whose it is, and the next scene loads his files
         if (char* const name = strstr(GameDataFunction::getCurrentGameDataHolder()->mName, "mario")) memcpy(name, "luigi", 5);
     }

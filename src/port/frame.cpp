@@ -50,6 +50,9 @@ struct Frames {
     bool fast, burst;       // the game runs fast; this picture's steps do, or did until one of them ended it
     uint64_t steps_from;
     int burst_steps;
+    bool picture_next;      // the step that runs is the last before the picture
+    bool stepping;          // the picture is finished, and the steps run
+    bool drawn_over;        // one of them drew into it
 };
 Frames frames;
 uint32_t pictures;  // all of them
@@ -106,7 +109,8 @@ int gxb_frame_steps(void) {
         f.steps = f.pacer.least();
     }
     f.last_steps = f.held ? 0 : f.steps;
-    f.burst = false;
+    f.burst = f.picture_next = f.drawn_over = false;
+    f.stepping = f.last_steps > 0;
     f.burst_steps = f.last_steps;
     if (f.fast) {
         if (f.last_steps == 1) f.last_steps = 2;  // the last step is a drawn one, and then the picture follows
@@ -120,6 +124,10 @@ int gxb_frame_steps(void) {
 int gxb_frame_left(int left) {
     Frames& f = frames;
     if (after_step) after_step();
+    if (f.picture_next) {
+        if (!f.burst) f.report.steps -= static_cast<uint32_t>(left - 1), f.last_steps -= left - 1;
+        return 0;
+    }
     if (left == 1 || !(f.fast || f.burst)) return left - 1;
     // `left` counts nothing here: 2 is an undrawn step, 1 the drawn one before the picture
     if (f.burst) ++f.report.steps;
@@ -131,6 +139,11 @@ void gxb_frame_fast(int on) {
     frames.fast = on != 0;
     if (on) frames.steps_from = gxb_time_ns();
 }
+void gxb_frame_drawn_over(void) { frames.drawn_over = frames.drawn_over || frames.stepping; }
+void gxb_frame_picture_next(void) {
+    frames.picture_next = true;
+    gxb_frame_step(1);  // and so a drawn one: what it put off so far is made up for as in any other
+}
 void gxb_frame_after_step(void (*fn)(void)) { after_step = fn; }
 
 int gxb_frame_last_steps(void) { return frames.last_steps; }
@@ -141,6 +154,8 @@ unsigned gxb_frame_pictures(void) { return pictures; }
 
 void gxb_frame_show(void* xfb) {
     Frames& f = frames;
+    f.stepping = false;
+    if (f.drawn_over) return;
     // The flip comes with the first blank after the GPU gets here. Asked for too early, a quick picture between slower ones would
     // come a blank too soon.
     const uint32_t hold = static_cast<uint32_t>(f.pacer.least() - 1);

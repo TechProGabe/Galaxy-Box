@@ -192,6 +192,11 @@ struct Script {
             strcpy(to.stage, "luigi");
             return n == 2;
         }
+        if (!strcmp(words[1], "door")) {  // the next line `stage` leaves as a door of the observatory does
+            to.what = Line::FAULT;
+            strcpy(to.stage, "door");
+            return n == 2;
+        }
         if (n < 3) return false;
         if (!strcmp(words[1], "roam")) {
             to.what = Line::ROAM;

@@ -47,6 +47,14 @@ void gxb_frame_after_step(void (*fn)(void));
 /* In a step that another one follows before the next picture: nobody sees what it looks like. 0 on all threads but the game's main one. */
 int gxb_frame_undrawn(void);
 
+/* From within a step: what it asks for needs the picture as this step leaves it, so the picture comes next, however many steps were to follow.
+ * For copies of the screen that a change of scene comes right after. */
+void gxb_frame_picture_next(void);
+
+/* Something is about to draw into the finished picture to copy it from there. On the Wii that picture is on its way to the screen before the
+ * steps begin, here only after them. So within a step this keeps it from being shown: the one before it stays. While the game draws: nothing. */
+void gxb_frame_drawn_over(void);
+
 /* 1: every step does all of its work, as on the Wii. For comparing: a script's line `whole` (gxb/pad_script.h). */
 void gxb_frame_whole_steps(int on);
 

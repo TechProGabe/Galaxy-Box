@@ -39,6 +39,10 @@ fails, or stops with an error, doesn't keep the others from running. Checked:
   - the right stick as the camera, chosen in the options: it goes into Mario's eyes and out, turns to a pull star behind the camera, and there it
     is the pointer that takes hold of it; star bits near Mario come to him, far ones don't. With "pointer", the default, the same thumb does none of that,
     but the near star bits come all the same, until auto-grab is off
+  - with the right trigger for A: it takes hold of the pull star. Hanging on it, the left stick moves the pointer away from it, and the trigger finds
+    nothing; back on it, it does
+  - while the observatory loads the screen stays black, though its map is drawn then to be copied. Through one of its doors, asked for in either
+    step of a picture, the wipe closes over the still picture and not over black
   - Back + White writes the picture on the screen to a file, pixel for pixel, and the game goes on as without it (src/hw/shot.cpp)
   - the profiler (src/hw/prof.cpp) and tools/prof.py say of two threads what they do, as test_prof.cpp made them, and name the functions of the
     stage without changing its state hash. A developer build too
@@ -109,6 +113,9 @@ def right_stick_is(*rows):
 
 CAMERA = right_stick_is("1 tap RIGHT")
 # As the pointer, the default. And then with the row "Auto-grab bits", three below, off
+# The right trigger is A on a pull star. Let go of, Mario hangs there for three seconds, and the left stick aims. Scripts are behind the stage's time: the options were open
+AWAY, AND_BACK = (CAMERA.replace("press A", "press R").replace("stage+12 state", f"stage+10.8 release R\nstage+11 stick left 1 0\nstage+11.4 stick left {x} 0\n"
+                                 "stage+11.8 stick left 0 0\nstage+11.9 press R\nstage+15.5 state") for x in (0, -1))
 GRAB, POINTER = right_stick_is(), right_stick_is("1.2 tap DOWN", "1.4 tap DOWN", "1.6 tap DOWN", "1.9 tap LEFT")
 CROWD = STAGE[:STAGE.index("\n") + 1] + play.stage_line("HeavensDoorGalaxy").replace("title", "stage+1", 1) + "".join(
     f"HeavensDoorGalaxy+{line}\n" for line in ("0.5 stick left 0 1", "1.5 tap A", "2 stick left 1 0", "2.5 tap X", "2f state", *(f"{n}f state" for n in FLARE)))
@@ -1290,6 +1297,40 @@ def right_stick(s):
                f"{far_kept} far star bits are left, not 0 and 3")
     s.say(f"the right stick as the camera: round to a pull star and held by it, {far:.0f} away, near star bits collected; as the pointer {was:.0f} away "
           f"and none, or the near ones with auto-grab; in {took + more + last:.1f} s")
+
+
+@step("pull", developer=True)
+def pull_star(s):
+    """A pull star with the right trigger and the left stick (issues 1 and 3)."""
+    far = []
+    for script in (AWAY, AND_BACK):
+        run, _, took = s.run(0, until="stage+18", script=script, pack="stage")
+        found = actors(run.details)
+        mario, target = (next(at for name, _, at in found if name == who) for who in ("マリオアクター", "GCaptureTarget"))
+        far.append(math.dist(mario, target))
+    if far[0] < 300 or far[1] > 100:
+        s.fail(f"Mario is {far[0]:.0f} from the pull star that the left stick aimed away from, and {far[1]:.0f} from the one that it came back to")
+    s.say(f"a pull star by the right trigger: {far[1]:.0f} away with the pointer on it, and {far[0]:.0f} after the left stick moved it off")
+
+
+@step("door", developer=True)
+def through_a_door(s):
+    """From the observatory to a dome by the doors' wipe, and nothing but black while either of them loads (issue 4)."""
+    took = 0
+    for frames in (200, 201):  # one of the two asks in the first step after a picture and the other in the second
+        script = play.stage_line("AstroGalaxy") + f"stage+1 door\nstage+{frames}f stage AstroDome 1\n"
+        run, images, seconds = s.run(1, until="AstroDome+0.5", script=script, pack="dome")
+        took += seconds
+        light = {number: sum(data[::97]) / len(data[::97]) for number, (_, _, data) in images.items()}
+        stage, there = run.points["stage"], run.points["AstroDome"]
+        seen = [(p[1], light[p[0]]) for p in run.pictures if p[0] in light]
+        load = [at for time, at in seen if stage - 1.3 < time < stage]
+        if not any("MapGalaxyB" in line for line in run.log) or len(load) < 30 or max(load) > 1:
+            s.fail(f"while the observatory loads, {sum(at > 1 for at in load)} of {len(load)} pictures aren't black: its map is drawn then, and not to be seen")
+        still = [at for time, at in seen if stage + frames / 60 + 0.1 < time < stage + frames / 60 + 1]
+        if len(still) < 20 or min(still) < 40:
+            s.fail(f"door at step {frames}: {sum(at < 40 for at in still)} of {len(still)} pictures are black where the wipe closes over a still one")
+    s.say(f"the observatory loads in black, and the wipe at a door closes over the still picture, asked for in either step of one, in {took:.1f} s")
 
 
 @step("shot", developer=True)
