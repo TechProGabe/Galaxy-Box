@@ -69,14 +69,14 @@ dependencies = [
 
 [[package]]
 name = "gxfixture"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gxprep-core",
 ]
 
 [[package]]
 name = "gxprep"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gxfixture",
  "gxprep-core",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "gxprep-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "bzip2",
@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "gxprep-web"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes",
  "bzip2",

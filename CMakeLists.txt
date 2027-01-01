@@ -10,7 +10,7 @@
 #   cmake/host.cmake     H01  the Linux build, chosen with -DGXB_HOST=ON and no toolchain file
 # The game itself comes from third_party/petari, with its own flags: cmake/petari.cmake.
 cmake_minimum_required(VERSION 3.28)
-project(GalaxyBox VERSION 0.1.0 LANGUAGES C CXX)
+project(GalaxyBox VERSION 0.1.1 LANGUAGES C CXX)
 
 # The one place our title ID is defined. "GX" 0001: no retail title uses the publisher code GX (0x4758).
 # It names the folder for saves and logs, so it can never change once people have saves.

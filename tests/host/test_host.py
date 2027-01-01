@@ -80,7 +80,7 @@ class Program(unittest.TestCase):
 class Release(Program):
     def test_starts_and_logs(self):
         output = self.expect(0)
-        for text in ("Galaxy-Box 0.1.0 ", "title 47580001", "fpu: x87 027f, mxcsr 1f80", "16-bit text works", "math works",
+        for text in ("Galaxy-Box 0.1.1 ", "title 47580001", "fpu: x87 027f, mxcsr 1f80", "16-bit text works", "math works",
                      "307200 of 307200 pixels drawn", "quit: 0"):
             self.assertIn(text, output)
         log = (self.root / LOG).read_bytes()
